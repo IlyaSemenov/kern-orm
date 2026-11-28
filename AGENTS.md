@@ -49,6 +49,7 @@ Do not catalog files or restate information evident from their names and locatio
 - Before adding a helper, search for an existing one that does the same.
 - Check a call or a value that types reject against an interface whose only property is named after the reason, such as `NotAKey`, rather than against `never`, so that the error tells the reason.
   Give the property the details that users need to fix the call, such as the keys of the table, or `never` when there are none.
+- Before 1.0, change or remove a public API without a compatibility path in code, such as a deprecated alias, a runtime check of a removed option, or a type that rejects its former use, such as `alias?: never`.
 - Design the API and its documentation for the common case of one `Db` imported across the application, such as `import { db } from "#db"`: code of that case must not need to refer to a schema.
   Require schemas in user code only where the code has no `Db`, such as in code shared by several Dbs.
 
