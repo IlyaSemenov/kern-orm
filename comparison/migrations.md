@@ -129,7 +129,7 @@ The migrator records a migration outside a transaction after its change in a sta
 
 ## Parameters of a function
 
-`createFunction` takes each parameter by its name as its type, or as an object of its type, mode, and default, and drops the function by the parameters without their defaults, which `DROP FUNCTION` rejects.
+`defineFunction` takes each parameter by its name as its type, or as an object of its type, mode, and default, and the rollback of `createFunction` drops the function by the parameters without their defaults, which `DROP FUNCTION` rejects.
 
 - node-pg-migrate, same: `createFunction` takes each parameter as a string or as an object of `mode`, `name`, `type`, and `default`, and its reverse `dropFunction` removes `default` of an object ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/functions/dropFunction.ts#L25-L33)).
 

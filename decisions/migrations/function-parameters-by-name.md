@@ -1,9 +1,9 @@
 # Parameters of a function by name, with defaults as properties
 
-`createFunction` takes the parameters of a function by name, as `createTable` takes columns: each its SQL type, or an object of its type with its mode and its SQL default.
+`defineFunction` takes the parameters of a function by name, as `createTable` takes columns: each its SQL type, or an object of its type with its mode and its SQL default.
 
 ```ts
-createFunction(
+const enqueue = defineFunction(
   "enqueue",
   {
     task: "text",
@@ -12,6 +12,8 @@ createFunction(
   },
   "LANGUAGE sql BEGIN ATOMIC … END",
 )
+
+createFunction(enqueue)
 ```
 
 ```sql
@@ -22,7 +24,7 @@ CREATE FUNCTION "enqueue"(
 ) LANGUAGE sql BEGIN ATOMIC … END
 ```
 
-Rollback drops the function by the modes and types of its parameters, which `DROP FUNCTION` takes without the defaults, and `replaceFunction` finds it by the types of its parameters other than `OUT`.
+Rollback of `createFunction` drops the function by the modes and types of its parameters, which `DROP FUNCTION` takes without the defaults, and `replaceFunction` finds it by the types of its parameters other than `OUT`.
 The helpers read no SQL of a parameter.
 
 The design gives up a parameter of one SQL string, such as `"jsonb DEFAULT null"`, which reads as SQL whatever the parameter has: a parameter with a default or a mode is an object.

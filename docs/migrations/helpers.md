@@ -41,8 +41,9 @@ When you build SQL text from values of your code, quote names with `quoteIdentif
   - `createView(name, query, options)` and `dropView` with the same arguments; the options are `checkOption`, `securityBarrier`, and `securityInvoker`.
   - [`replaceView(name, from, to, options)`](#replace-the-query-of-a-view), whose options are those of `createView` and [`rollback`](#replace-the-query-of-a-view).
 - Functions:
-  - [`createFunction(name, parameters, definition)`](#create-a-function) and `dropFunction` with the same arguments.
-  - [`replaceFunction(name, parameters, from, to)`](#replace-the-definition-of-a-function).
+  - [`defineFunction(name, parameters, definition)`](#create-a-function), which builds no step but the definition that the other function helpers take.
+  - [`createFunction(definition)`](#create-a-function) and `dropFunction` with the same definition.
+  - [`replaceFunction(from, to)`](#replace-the-definition-of-a-function).
 - Enum types:
   - `createEnum(name, values)` and `dropEnum` with the same arguments; pass the values without quotes, such as `createEnum("user_role", ["admin", "member"])`.
 - Extensions:
@@ -180,7 +181,24 @@ The view loses its grants, comment, and triggers, and rolling back fails when ot
 
 ## Create a function
 
-Pass `createFunction` the parameters of the function by name, and the rest of the function after its parameters.
+Define the function with `defineFunction`: its name, its parameters by name, and the rest of the function after its parameters.
+Export the definition from the module of the migration and pass it to `createFunction`; a later migration that replaces or drops the function imports the definition, so this migration never changes:
+
+```ts [src/migrations/0004_create_add.ts]
+import { createFunction, defineFunction, defineMigration } from "kern-migrations"
+
+export const add = defineFunction(
+  "add",
+  {
+    a: "integer",
+    b: "integer",
+  },
+  "RETURNS integer LANGUAGE sql IMMUTABLE RETURN a + b",
+)
+
+export default defineMigration(createFunction(add))
+```
+
 Give a parameter as its type, such as `"text"`, or as an object of:
 
 - `type`: the type of the parameter, such as `"jsonb"`;
@@ -188,7 +206,7 @@ Give a parameter as its type, such as `"text"`, or as an object of:
 - `default`: the SQL value that a call without the parameter takes, such as `"null"`.
 
 ```ts
-createFunction(
+export const enqueue = defineFunction(
   "enqueue",
   {
     task: "text",
@@ -207,23 +225,27 @@ It fails when other objects depend on the function, such as a trigger.
 
 ## Replace the definition of a function
 
-Pass `replaceFunction` the parameters of the function and its definition before and after the change:
+Import the definition of the function from the migration that defined it last, define the function again, and pass both definitions to `replaceFunction`:
 
-```ts
-replaceFunction(
-  "add",
-  {
-    a: "integer",
-    b: "integer",
-  },
-  "RETURNS integer LANGUAGE sql IMMUTABLE RETURN a + b",
+```ts [src/migrations/0007_add_nulls.ts]
+import { defineFunction, defineMigration, replaceFunction } from "kern-migrations"
+
+import { add as previousAdd } from "./0004_create_add.ts"
+
+export const add = defineFunction(
+  previousAdd.name,
+  previousAdd.parameters,
   "RETURNS integer LANGUAGE sql IMMUTABLE RETURN coalesce(a, 0) + coalesce(b, 0)",
 )
+
+export default defineMigration(replaceFunction(previousAdd, add))
 ```
 
 Applying replaces the definition with `CREATE OR REPLACE FUNCTION`, which keeps the owner and grants of the function and the objects that depend on it, and fails when the target schema has no such function.
 Rolling back restores the previous definition the same way.
-Give the parameters that the function has: both directions keep them.
+
+Both definitions give the name and the parameters that the function has, with each type written the same, such as `integer` in both rather than `int` in one.
+The default of a parameter may differ between them, but not whether the parameter has one, since PostgreSQL cannot remove a default.
 To change what `CREATE OR REPLACE FUNCTION` cannot change, such as the types of the parameters or the return type, drop the function with `dropFunction` and create it again with `createFunction`.
 
 ## Drop a table, column, index, constraint, sequence, view, function, or enum type
