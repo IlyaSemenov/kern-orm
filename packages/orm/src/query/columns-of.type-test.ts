@@ -10,6 +10,7 @@ import type { AnyTable, Selectable } from "../table/table"
 import { defineTable, defineView } from "../table/table"
 import * as t from "../types"
 
+import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
 
 const job = defineTable("job", {
@@ -248,9 +249,9 @@ describe("columns", () => {
   test("have records that RecordOf names, as select decodes them", async () => {
     const tasks: "task"[] = []
     const all = columnsOf(db.job, "*")
-    const claimed = columnsOf(db.job, ["id", "task"], { alias: "j" })
-    const partial = columnsOf(db.job, ["id", ...tasks], { alias: "p" })
-    const joined = columnsOf(membership, "*", { alias: "m" }).nullable()
+    const claimed = columnsOf(aliasOf(db.job, "j"), ["id", "task"])
+    const partial = columnsOf(aliasOf(db.job, "p"), ["id", ...tasks])
+    const joined = columnsOf(aliasOf(membership, "m"), "*").nullable()
     const row = await db.$query`SELECT`
       .select({
         all,

@@ -45,7 +45,7 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 
 ## Map
 
-- [Types and expressions](types.md): `type/` and `expression/` of `kern-orm`, and `type/`, `sql/`, `index.ts`, and `types.ts` of `kern-db`.
+- [Types and expressions](types.md): `type/`, `expression/`, and `query/alias-of.ts` of `kern-orm`, and `type/`, `sql/`, `index.ts`, and `types.ts` of `kern-db`.
 - [Tables, schemas, and Db](schemas.md): `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
 - [Queries](queries.md): `query/` and `execution/db.ts`, and `selected-columns.ts` and `sql/comment.ts` of `kern-db`.
 - [Mutations](mutations.md): `query/mutation.ts` and `query/values.ts`.

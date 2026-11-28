@@ -1037,6 +1037,29 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "columns-of-aliases-in-sql",
+          title: "Typed columns of aliases in SQL statements",
+          description:
+            "Write the columns of a table under an alias into a SQL statement by references typed by the table definition, which name the physical columns qualified by the alias.",
+          research: research("sql-queries.md#columns-of-an-alias-in-sql-text"),
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/orm/queries/sql#columns-of-tables-under-an-alias",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`alias`, whose columns `sql` qualifies by the alias; the statement names the table beside the alias.",
+              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L195-L220`,
+            },
+            kysely: {
+              status: "supported",
+              note: '`eb.ref` of an expression builder of the sources, such as of `selectFrom("job as r")`.',
+              href: `${kysely}/src/expression/expression-builder.ts#L422-L482`,
+            },
+          },
+        },
+        {
           id: "names-known-at-runtime",
           title: "Names known at runtime",
           description:

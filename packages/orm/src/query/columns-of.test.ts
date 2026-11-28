@@ -14,6 +14,7 @@ import { createTableFactory, defineTable, defineView } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
+import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
 
 const { defineTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
@@ -73,17 +74,17 @@ describe("columns", () => {
   })
 
   it("take an alias of the table, which is also the prefix of the result columns unless they take another, and the columns to select in their order", () => {
-    expect(columnsOf(db.job, ["runAt", "id"], { alias: "j" }).text).toBe(
+    expect(columnsOf(aliasOf(db.job, "j"), ["runAt", "id"]).text).toBe(
       '"j"."run_at" AS "j__runAt", "j"."id" AS "j__id"',
     )
-    expect(columnsOf(db.job, ["id"], { alias: "j", prefix: "job" }).text).toBe(
+    expect(columnsOf(aliasOf(db.job, "j"), ["id"], { prefix: "job" }).text).toBe(
       '"j"."id" AS "job__id"',
     )
     expect(columnsOf(db.job, ["id"], { prefix: "job" }).text).toBe('"id" AS "job__id"')
   })
 
   it("select a column of a type with a read expression by the expression", () => {
-    expect(columnsOf(event, "*", { alias: "e" }).text).toBe(
+    expect(columnsOf(aliasOf(event, "e"), "*").text).toBe(
       '"e"."id" AS "e__id", extract(epoch from "e"."at") AS "e__at"',
     )
   })
@@ -142,7 +143,7 @@ describe("columns", () => {
       }),
     })
     const recorded = bindSchema(schema, createDatabase({ driver }), { schemaName: "app" })
-    const claimed = columnsOf(recorded.job, ["id", "queueName"], { alias: "j" })
+    const claimed = columnsOf(aliasOf(recorded.job, "j"), ["id", "queueName"])
 
     const rows = await recorded.$query`
       UPDATE ${recorded.job} j SET locked_by = ${"worker"} RETURNING ${claimed}, 5 AS lag
@@ -180,8 +181,8 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
   it("reads the records of two tables of an outer join, null without the row of the joined one", () =>
     testTransaction(async () => {
-      const queueColumns = columnsOf(db.queue, "*", { alias: "q" })
-      const jobColumns = columnsOf(db.job, "*", { alias: "j" }).nullable()
+      const queueColumns = columnsOf(aliasOf(db.queue, "q"), "*")
+      const jobColumns = columnsOf(aliasOf(db.job, "j"), "*").nullable()
 
       const rows = await db.$query`
         SELECT ${queueColumns}, ${jobColumns}, j.id IS NOT NULL AS claimed
@@ -205,7 +206,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
   it("reads the record that a statement built as text returns, selected by the text of the columns", () =>
     testTransaction(async () => {
-      const jobColumns = columnsOf(db.job, "*", { alias: "j" })
+      const jobColumns = columnsOf(aliasOf(db.job, "j"), "*")
       const statement = createStatement(
         `WITH claimed AS (
            UPDATE job j SET locked_by = $1 WHERE j.id = $2::text::integer
@@ -226,7 +227,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
   it("reads the records of a claim that a template of queryOn runs on a wrapper of execute, with the values that it binds", () =>
     testTransaction(async () => {
-      const jobColumns = columnsOf(db.job, ["id", "queueName", "lockedBy"], { alias: "j" })
+      const jobColumns = columnsOf(aliasOf(db.job, "j"), ["id", "queueName", "lockedBy"])
       const sent: string[] = []
       const timed = {
         execute(statement: SqlStatement) {
@@ -260,7 +261,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         CREATE TABLE event (id integer PRIMARY KEY, at timestamptz NOT NULL);
         INSERT INTO event VALUES (1, '2026-01-15T07:00:00.123Z');
       `)
-      const eventColumns = columnsOf(db.event, "*", { alias: "e" }).nullable()
+      const eventColumns = columnsOf(aliasOf(db.event, "e"), "*").nullable()
 
       const rows = await db.$query`
         SELECT ${eventColumns}

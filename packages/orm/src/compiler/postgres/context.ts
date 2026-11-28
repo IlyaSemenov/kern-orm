@@ -16,7 +16,9 @@ export class CompileContext implements ParameterBinder {
   readonly parameters: TextValue[] = []
   /** Whether a select statement of the compilation locks rows. */
   locksRows = false
-  readonly #aliases = new Set<string>()
+  /** Whether the statement is an insert of `DO UPDATE`, which names the row proposed for insertion `excluded`. */
+  namesExcludedRow = false
+  readonly #aliases: Set<string>
   #firstKey: object | undefined
   #firstPlaceholder = ""
   #placeholders: Map<object, string> | undefined
@@ -27,7 +29,11 @@ export class CompileContext implements ParameterBinder {
     readonly objects: ReadonlySet<SchemaObject> | undefined = undefined,
     /** `Db` that runs the statement, the only one whose interpolated tables and sequences it may name; `undefined` for a statement of no `Db`. */
     readonly db: AnyDb | undefined = undefined,
-  ) {}
+    /** Aliases that no alias of `createAlias` takes: those that SQL text gives the sources of the statement, such as of `aliasOf`. */
+    reserved?: ReadonlySet<string>,
+  ) {
+    this.#aliases = new Set(reserved)
+  }
 
   /**
    * Creates an alias based on `name` that is unique in the statement, so that no source shadows another one in SQL.

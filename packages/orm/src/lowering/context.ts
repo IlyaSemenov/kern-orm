@@ -20,6 +20,8 @@ export interface LoweringContext {
   readonly lowerSelect: (node: QueryNode, positions: boolean) => SelectNode
   /** Lowers a query of `exists` nested in the statement to `EXISTS` of its rows, as `lowerExists` does; the context carries it for the same reason as `lowerSelect`. */
   readonly lowerExists: (node: QueryNode) => ExistsNode
+  /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering adds as it visits them; `undefined` until it finds one. */
+  textAliases: Set<string> | undefined
 }
 
 /** Rejects a query of a relation outside the definitions of `context`. */

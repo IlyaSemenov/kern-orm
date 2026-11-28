@@ -50,12 +50,15 @@
 
 ## Statements
 
-- Column references point to an occurrence of a source (`SourceNode`), a table or a derived source, by object identity, never by alias string.
+- Column references point to an occurrence of a source (`SourceNode`), a table or a derived source, by object identity, never by alias string; only the reference to a column of a [table of `aliasOf`](types.md#parameters-and-sql-fragments), an `aliasColumn` node, names the alias that SQL text gives its source, which the statement does not check.
   A reference to a derived source names the key of a projection of its query, never a column of a physical table.
   A derived source can replace an occurrence of a table in `FROM` of its query: outside the query, a reference to the occurrence reads the projection of the derived source under the key of the column, so lowering moves the rows of a query into a derived source without rewriting the references of its other clauses and nested queries.
   The compiler gives every occurrence an alias unique in the statement.
 - Every identifier the compiler generates, such as an alias or the SQL name of a projection, fits the 63 bytes of a PostgreSQL identifier in any server encoding, since PostgreSQL truncates a longer one ([PostgreSQL](https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS)); a character other than ASCII counts as 4 bytes, the most it takes in a server encoding.
   - An alias is the name of its table, or `subquery`, cut to 50 bytes and numbered when the statement already has it.
+    An alias that SQL text gives a table of `aliasOf`, by its name or by the reference to its column, is not one of them, so that neither shadows the other, such as the source of a query of `EXISTS` correlated with a table of `aliasOf` by the reference to its column: lowering collects the aliases of the text in the expressions that it lowers at any depth of the statement, which may include one of an expression that it then drops, such as the order of a query of `count`, and the compiler reserves them before it creates an alias.
+    An insert of `DO UPDATE` rejects a text alias `excluded` that its SQL writes, the name of the row proposed for insertion, which the compiler does not change.
+    Only these aliases are known to the compiler: one that the text writes, such as `FROM job j` with `j.id` in a fragment of a nested query, can shadow a source or be shadowed.
   - Rows of a query of kern-orm are decoded by position, so the key of a result field stays apart from the SQL name of its projection, which only a reference through a derived source uses.
     A key of up to 50 bytes is the name itself, and a longer key is named by its prefix of more than 50 bytes and its position, so the names of the projections of a query differ.
 - A column reference resolves to a source visible from its position, as in PostgreSQL ([PostgreSQL](https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-LATERAL)); the compiler rejects any other reference, including one to a source that has an alias elsewhere in the statement, such as in a sibling subquery:

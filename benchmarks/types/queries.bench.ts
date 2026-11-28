@@ -4,6 +4,7 @@
 import { bench } from "@ark/attest"
 import type { DbOf } from "kern-orm"
 import {
+  aliasOf,
   avg,
   caseWhen,
   coalesce,
@@ -49,7 +50,7 @@ bench.baseline(async () => {
   await tenantDb.form.where({ name: "baseline" }).pluck("id")
   // Another table and other fields, as for the references below.
   await storeDb.$query`SELECT`.select({
-    brand: columnsOf(storeDb.brand, ["id"], { alias: "b" }).nullable(),
+    brand: columnsOf(aliasOf(storeDb.brand, "b"), ["id"]).nullable(),
     total: t.integer,
   })
   await tenantDb.field.where(field => field.label.eq("baseline")).pluck("id")
@@ -739,17 +740,21 @@ bench("query of SQL text of fields of types", async () => {
 }).types([69, "instantiations"])
 
 bench("columns of a table", () => {
-  columnsOf(tenantDb.form, "*", { alias: "f" })
-}).types([49, "instantiations"])
+  columnsOf(tenantDb.form, "*")
+}).types([52, "instantiations"])
+
+bench("comparison of a column of an alias of a table", () => {
+  aliasOf(tenantDb.form, "f").name.eq("Survey")
+}).types([29, "instantiations"])
 
 bench("nullable columns of some columns of a table", () => {
-  columnsOf(tenantDb.field, ["id", "label"], { alias: "d" }).nullable()
-}).types([154, "instantiations"])
+  columnsOf(aliasOf(tenantDb.field, "d"), ["id", "label"]).nullable()
+}).types([174, "instantiations"])
 
 bench("query of SQL text of the columns of two tables", async () => {
   await tenantDb.$query`SELECT`.select({
-    form: columnsOf(tenantDb.form, "*", { alias: "f" }),
-    field: columnsOf(tenantDb.field, "*", { alias: "d" }).nullable(),
+    form: columnsOf(aliasOf(tenantDb.form, "f"), "*"),
+    field: columnsOf(aliasOf(tenantDb.field, "d"), "*").nullable(),
     total: t.integer,
   })
-}).types([170, "instantiations"])
+}).types([210, "instantiations"])

@@ -87,16 +87,20 @@ type FormRecord = RecordOf<typeof form>
 // FormRecord: { id: string; name: string; published: boolean }
 ```
 
-When the statement gives the table an alias, pass it as `alias`; it is also the prefix of the names of the result columns by default, which must differ for several tables of one statement:
+When the statement gives the table an alias, pass the table of [`aliasOf`](#columns-of-tables-under-an-alias) with the alias to `columnsOf`:
 
 ```ts
-const form = columnsOf(db.form, "*", { alias: "f" })
-const firstField = columnsOf(db.field, "*", { alias: "d" }).nullable()
+import { aliasOf, columnsOf } from "kern-orm"
+
+const f = aliasOf(db.form, "f")
+const d = aliasOf(db.field, "d")
+const form = columnsOf(f, "*")
+const firstField = columnsOf(d, "*").nullable()
 
 const forms = await db.$query`
   SELECT ${form}, ${firstField}
-  FROM ${db.form} f
-  LEFT JOIN ${db.field} d ON d.form_id = f.id AND d.position = 1
+  FROM ${f}
+  LEFT JOIN ${d} ON ${d.formId} = ${f.id} AND ${d.position} = 1
 `.select({
   form,
   firstField,
@@ -104,11 +108,51 @@ const forms = await db.$query`
 // forms: { form: { id: string; ... }; firstField: { id: string; ... } | null }[]
 ```
 
-The result columns of each table are named by its alias, such as `f__id`, or by the `prefix` option when you pass it, and by the keys of the columns alone without both.
+The result columns of each table are named by its alias, such as `f__id`, or by the `prefix` option when you pass it, such as `columnsOf(f, "*", { prefix: "form" })`, and by the keys of the columns alone without both; they must differ for several tables of one statement.
 
 `nullable` makes the record `null` when the statement has no row of the table, such as without a match of a `LEFT JOIN`.
 It tells such a row by the columns in its `by` option, which must never be `NULL` in a row, or by the whole primary key of the table without the option.
 For a view, or for columns without the primary key, pass `by`: `columnsOf(db.formStats, "*").nullable({ by: ["formId"] })`.
+
+## Columns of tables under an alias
+
+To write the columns of a table in a statement by their keys, checked against the table, take the table under an alias with `aliasOf`, interpolate it where the statement names the table, and interpolate its columns:
+
+```ts
+import { aliasOf } from "kern-orm"
+
+const f = aliasOf(db.form, "f")
+const d = aliasOf(db.field, "d")
+
+const labels = await db.$query`
+  SELECT DISTINCT ${d.label} FROM ${d}
+  JOIN ${f} ON ${f.id} = ${d.formId}
+  WHERE ${f.published}
+`.pluck(t.text)
+// SQL: SELECT DISTINCT "d"."label" FROM "form_field" AS "d" JOIN "form" AS "f" ON "f"."id" = "d"."form_id" WHERE "f"."published"
+```
+
+The table becomes its name with the alias, such as `"form_field" AS "d"`, in `FROM`, `JOIN`, `UPDATE`, `DELETE FROM`, and `INSERT INTO` alike, and each column its database name after the alias, such as `"d"."form_id"` for `formId`.
+A column is an expression of the type of the column, as in the callback of [`where`](./filtering), so it has the operators of its type, such as `${f.name.eq(name)}`, which encodes `name` as the column does.
+
+To write one expression for several aliases of a table, build it in a function of the alias, such as to compare the labels of fields after trimming spaces and converting them to lowercase:
+
+```ts
+const a = aliasOf(db.field, "a")
+const b = aliasOf(db.field, "b")
+const labelKey = (field: typeof a) => sql`lower(trim(${field.label}))`
+
+// Fields whose label repeats the label of another field of the same form.
+const repeated = await db.$query`
+  SELECT ${a.id} FROM ${a}
+  WHERE EXISTS (
+    SELECT FROM ${b}
+    WHERE ${b.formId} = ${a.formId} AND ${b.id} <> ${a.id} AND ${labelKey(b)} = ${labelKey(a)}
+  )
+`.pluck(t.uuid)
+```
+
+A query interpolated into the statement can compare its own columns with the columns of an alias, such as `${db.field.where(field => field.formId.eq(f.id)).exists()}`.
 
 ## Comments
 
@@ -219,15 +263,16 @@ In code that has the database but no `Db`, run statements with `database.query` 
 To run a statement on a driver, a connection that your code holds, or an object that wraps one, such as to time its statements, write it with the template that `db.$queryOn` returns for it:
 
 ```ts
-import { columnsOf } from "kern-orm"
+import { aliasOf, columnsOf } from "kern-orm"
 import type { StatementExecutor } from "kern-orm/db"
 
-const job = columnsOf(db.job, ["id", "task"], { alias: "j" })
+const j = aliasOf(db.job, "j")
+const job = columnsOf(j, ["id", "task"])
 
 function claimJobs(executor: StatementExecutor, worker: string) {
   return db.$queryOn(executor)`
-    UPDATE ${db.job} j SET locked_by = ${worker}
-    WHERE j.locked_by IS NULL
+    UPDATE ${j} SET locked_by = ${worker}
+    WHERE ${j.lockedBy} IS NULL
     RETURNING ${job}
   `.select({
     job,

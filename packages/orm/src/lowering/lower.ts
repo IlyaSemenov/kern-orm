@@ -52,14 +52,18 @@ export function lowerStatement(
   db?: AnyDb,
 ): StatementNode {
   const context = createContext(definitions, db)
+  let statement: StatementNode
   switch (node.kind) {
     case "query":
-      return lowerSelect(node, context, true, true)
+      statement = lowerSelect(node, context, true, true)
+      break
     case "record":
-      return lowerRecord(node, context)
+      statement = lowerRecord(node, context)
+      break
     default:
-      return lowerMutation(node, context)
+      statement = lowerMutation(node, context)
   }
+  return withTextAliases(statement, context)
 }
 
 /**
@@ -84,8 +88,25 @@ export function lowerTextStatement(
   definitions?: ReadonlySet<RelationDefinition>,
   db?: AnyDb,
 ): RawSqlNode {
+  const context = createContext(definitions, db)
   // Lowering keeps the kind of a node of SQL text.
-  return lowerExpression(node, createContext(definitions, db)) as RawSqlNode
+  return withTextAliases(lowerExpression(node, context) as RawSqlNode, context)
+}
+
+/**
+ * Returns `statement` with the text aliases that lowering found in it, which the compiler reserves before it creates its own aliases, so that a source of the compiler and a source of SQL text, such as of `aliasOf`, never shadow each other.
+ *
+ * A text alias is known only by visiting the text, which lowering does for every node, so the compiler needs no walk of its own.
+ */
+function withTextAliases<N extends StatementNode | RawSqlNode>(
+  statement: N,
+  context: LoweringContext,
+): N {
+  const { textAliases } = context
+  // `Object.assign` rather than a spread, which types a node of a type parameter as an index signature.
+  return textAliases === undefined
+    ? statement
+    : Object.freeze(Object.assign({}, statement, { textAliases }))
 }
 
 /** Creates the context of lowering a statement with `definitions` and `db`, whose nested queries `lowerSelect` lowers. */
@@ -98,6 +119,7 @@ function createContext(
     db,
     lowerSelect: (node, positions) => lowerSelect(node, context, positions, false),
     lowerExists: node => lowerExists(node, context),
+    textAliases: undefined,
   }
   return context
 }

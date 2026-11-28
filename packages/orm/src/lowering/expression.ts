@@ -16,6 +16,12 @@ import { isNestedSelection } from "../query/node"
 import type { LoweringContext } from "./context"
 import { checkDb } from "./context"
 
+// The driver sends a lone surrogate as U+FFFD, so aliases that differ only by lone surrogates must not pass as different, as the compiler compares its own.
+/** Adds `alias`, an alias that SQL text gives a source, to the text aliases of the statement of `context`. */
+function addTextAlias(context: LoweringContext, alias: string): void {
+  ;(context.textAliases ??= new Set()).add(alias.toWellFormed())
+}
+
 /**
  * Lowers an expression, replacing each query in it and checking the query as a nested query.
  * A query of `exists`, such as in a condition, becomes `EXISTS` of its rows, another query of one value a scalar subquery of its value, the query of the values of `IN` its statement, and another query in SQL text its statement in parentheses.
@@ -24,12 +30,19 @@ import { checkDb } from "./context"
  */
 export function lowerExpression(node: ExpressionNode, context: LoweringContext): ExpressionNode {
   switch (node.kind) {
+    case "aliasColumn":
+      addTextAlias(context, node.alias)
+      return node
+    case "name":
+      if (node.alias !== undefined) {
+        addTextAlias(context, node.alias)
+      }
+      return node
     case "column":
     case "param":
     case "boolean":
     case "values":
     case "fragment":
-    case "name":
     // Only lowering creates the queries of subqueries and of `EXISTS`, and the values that a result reads, which are lowered already.
     case "subquery":
     case "exists":

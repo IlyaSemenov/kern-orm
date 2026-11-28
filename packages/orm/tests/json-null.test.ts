@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 
 import type { JsonNull } from "kern-orm"
 import {
+  aliasOf,
   bindSchema,
   caseWhen,
   coalesce,
@@ -183,7 +184,7 @@ describePostgres(
 
     test("reads the columns of a statement of SQL text, also of an outer-joined record, which is null without its row", () =>
       testTransaction(async () => {
-        const jobColumns = columnsOf(db.job, "*", { alias: "j" })
+        const jobColumns = columnsOf(aliasOf(db.job, "j"), "*")
 
         expect(
           await db.$query`

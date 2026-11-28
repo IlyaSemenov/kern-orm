@@ -9,6 +9,13 @@ A query of SQL text decodes each field from the result column of its key by the 
 - Prisma ORM, differs: it types the rows of `$queryRaw` by a type argument that nothing checks ([docs](https://www.prisma.io/docs/orm/v7/prisma-client/using-raw-sql/raw-queries#typing-queryraw-results)), and its preview feature TypedSQL generates the types of the rows of a SQL file from the database ([docs](https://www.prisma.io/docs/orm/v7/prisma-client/using-raw-sql/typedsql)).
 - Orchid ORM, lacks: it types the rows of `$query` by a type argument that nothing checks, over the values that its driver parses ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/orm-methods.md#query)).
 
+## Columns of an alias in SQL text
+
+`aliasOf` gives the columns of a table under an alias of SQL text as references typed by the table, qualified by the alias, and names the table with the alias where the text interpolates it.
+
+- Drizzle ORM, differs: `alias` gives the columns of the table qualified by the alias in `sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/sql/sql.ts#L206-L220)), and the alias interpolated alone is only the alias, `"parent"`, so the text names the table beside it, such as `${user} ${parent}` ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/sql/sql.ts#L195-L204)).
+- Kysely, differs: `eb.ref("r.state")` is typed by the sources of its query, such as of `selectFrom("job as r")`, and `sql` interpolates it ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L422-L482)); outside a query, `expressionBuilder<DB, TB>()` gives one ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L1372-L1385)), whereas `sql.ref` takes any string ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts#L140-L190)).
+
 ## SQL text on a connection of the caller
 
 `queryOn` starts a query of SQL text on any object that executes statements, such as a driver, a reserved connection, or a wrapper that records each statement, with the template and the typed results of `query` of a `Database`.

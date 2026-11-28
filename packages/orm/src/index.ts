@@ -243,6 +243,8 @@ export type {
 } from "./query/conversion"
 export type { FilteredRows, QueryResult } from "./query/rows"
 export type { ColumnRefs, QueryContext, RelationRefs } from "./query/column-refs"
+export type { AliasedTable, TableAlias } from "./query/alias-of"
+export { aliasOf } from "./query/alias-of"
 export type { ColumnsOfOptions, ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"
 export { columnsOf } from "./query/columns-of"
 export type {

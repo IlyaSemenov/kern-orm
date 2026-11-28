@@ -12,6 +12,7 @@ import type { AnyExpression } from "../expression/expression"
 import { toNode } from "../expression/expression"
 import { not, or } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
+import { aliasOf } from "../query/alias-of"
 import { literal } from "../query/literal"
 import { desc } from "../query/order"
 import type { AnySelectQuery } from "../query/select"
@@ -187,6 +188,18 @@ describe("lowerStatement", () => {
     )
   })
 
+  it("sets the aliases that SQL text gives its sources at any depth on the statement, and none without them", () => {
+    const outer = aliasOf(form, "f")
+    const inner = aliasOf(field, "d")
+    const query = schema.form.where(
+      row =>
+        sql`EXISTS (SELECT FROM ${inner} WHERE ${inner.formId} = ${row.id}) AND ${row.id} <> ${outer.id}`,
+    )
+
+    expect(lowerStatement(query.node).textAliases).toEqual(new Set(["d", "f"]))
+    expect(lowerStatement(schema.form.node).textAliases).toBeUndefined()
+  })
+
   it("checks the relations and the Db of the nested queries of a query of $select", () => {
     const database = createDatabase({ driver: createRecordingDriver().driver })
     const db = bindSchema(schema, database)
@@ -221,6 +234,16 @@ describe("lowerTextStatement", () => {
     expect(() => lowerTextStatement(node, undefined, bindSchema(schema, database))).toThrow(
       "bound to another Db",
     )
+  })
+
+  it("sets the aliases that SQL text gives its sources on the statement, also in the queries interpolated into it", () => {
+    const outer = aliasOf(form, "f")
+    const inner = aliasOf(field, "d")
+    const node = toNode(
+      sql`SELECT FROM ${outer} WHERE ${schema.form.where(row => sql`${row.id} = ${inner.formId}`).exists()}`,
+    ) as RawSqlNode
+
+    expect(lowerTextStatement(node).textAliases).toEqual(new Set(["f", "d"]))
   })
 })
 

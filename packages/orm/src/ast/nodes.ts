@@ -54,6 +54,18 @@ export interface ColumnRefNode {
   readonly key: string
 }
 
+/**
+ * Column named by an alias that SQL text gives its source, such as a column of `aliasOf`, rather than by an occurrence of a source of the statement.
+ *
+ * It refers to no source, so the statement does not check that the alias exists.
+ */
+export interface AliasColumnNode {
+  readonly kind: "aliasColumn"
+  readonly alias: string
+  /** Physical name of the column. */
+  readonly name: string
+}
+
 /** Value bound as a query parameter and numbered only when the complete statement is compiled. */
 export interface ParamNode {
   readonly kind: "param"
@@ -161,6 +173,8 @@ export interface RawSqlNode {
   /** Text around interpolations; always one element longer than `values`. */
   readonly fragments: readonly string[]
   readonly values: readonly ExpressionNode[]
+  /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering sets on the statement that it returns, for the compiler to reserve; `undefined` without them. */
+  readonly textAliases?: ReadonlySet<string> | undefined
 }
 
 /** SQL fragment of the database layer, such as a quoted name of `identifier`, which the layer renders with the parameters of the statement. */
@@ -177,6 +191,8 @@ export interface NameNode {
   readonly db: AnyDb | undefined
   /** Whether the name is a `regclass` constant, such as `'"app"."form_number_seq"'::regclass`, which the functions of a sequence take, rather than an identifier. */
   readonly regclass: boolean
+  /** Alias that follows the name of a table of `aliasOf`, such as `"job" AS "j"`. */
+  readonly alias?: string
 }
 
 /** Scalar subquery: the value of the only projection of its query, which must return at most one row. */
@@ -211,6 +227,7 @@ export interface AggregateNode {
 
 export type ExpressionNode =
   | ColumnRefNode
+  | AliasColumnNode
   | ParamNode
   | CastNode
   | ReadNode
@@ -317,6 +334,8 @@ export interface SelectNode<
   readonly recordTemplate?: readonly RecordTemplateField[] | undefined
   /** How code converts the decoded result of the query; see `ResultPlan`. */
   readonly conversion?: ResultConversion | undefined
+  /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering sets on the statement that it returns, for the compiler to reserve; `undefined` without them. */
+  readonly textAliases?: ReadonlySet<string> | undefined
 }
 
 /** Select statement whose clauses can be replaced until lowering freezes it. */
@@ -342,6 +361,8 @@ interface MutationParts<Field> extends ResultMode {
   readonly recordTemplate?: readonly RecordTemplateField[] | undefined
   /** How code converts the decoded result of the mutation; see `ResultPlan`. */
   readonly conversion?: ResultConversion | undefined
+  /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering sets on the statement that it returns, for the compiler to reserve; `undefined` without them. */
+  readonly textAliases?: ReadonlySet<string> | undefined
 }
 
 /** Insert statement of rows of `VALUES`. */

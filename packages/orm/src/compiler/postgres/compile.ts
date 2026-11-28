@@ -61,7 +61,7 @@ export function compileStatement(
   db?: AnyDb,
   comment?: string,
 ): CompiledQuery {
-  const context = new CompileContext(options.schemaName, objects, db)
+  const context = new CompileContext(options.schemaName, objects, db, node.textAliases)
   switch (node.kind) {
     case "select":
       return {
@@ -108,7 +108,7 @@ export function compileTextStatement(
   objects?: ReadonlySet<SchemaObject>,
   db?: AnyDb,
 ): SqlStatement {
-  const context = new CompileContext(options.schemaName, objects, db)
+  const context = new CompileContext(options.schemaName, objects, db, node.textAliases)
   const text = compileExpression(context, undefined, node)
   return createStatement(text, context.parameters)
 }
@@ -117,6 +117,7 @@ export function compileTextStatement(
 function compileMutation(context: CompileContext, node: MutationStatementNode): string {
   // PostgreSQL finds `excluded` of `DO UPDATE` ambiguous beside a source of that alias, even the table of the insert, so the statement takes the alias before any source.
   if (node.kind === "insert" && node.conflict?.update !== undefined) {
+    context.namesExcludedRow = true
     context.createAlias(excludedAlias)
   }
   const scope = declareSource(context, undefined, node.target)
@@ -409,8 +410,26 @@ function compileName(context: CompileContext, node: NameNode): string {
     )
   }
   const name = compileObjectName(context, object)
+  if (node.alias !== undefined) {
+    // `AS`, which an insert requires before the alias of its table, and `FROM`, `JOIN`, `UPDATE`, and `DELETE FROM` take.
+    return `${name} AS ${compileTextAlias(context, node.alias)}`
+  }
   // A constant of the name, rather than a parameter, adds no parameter, so that a script takes the functions of a sequence.
   return node.regclass ? `${renderFragment(literal(name), context)}::regclass` : name
+}
+
+/**
+ * Compiles an alias that SQL text gives a source, such as of `aliasOf`, which the compiler reserves before it creates its own.
+ *
+ * It rejects `excluded` in an insert of `DO UPDATE`, whose row proposed for insertion keeps that name, so the source of the text would shadow it.
+ */
+function compileTextAlias(context: CompileContext, alias: string): string {
+  if (context.namesExcludedRow && alias === excludedAlias) {
+    throw new Error(
+      `An alias "${excludedAlias}" of SQL text would shadow the row proposed for insertion in ON CONFLICT DO UPDATE; give the table another alias`,
+    )
+  }
+  return quoteIdentifier(alias)
 }
 
 function compileColumn(scope: Scope | undefined, node: ColumnRefNode): string {
@@ -439,6 +458,8 @@ function compileExpression(
   switch (node.kind) {
     case "column":
       return compileColumn(scope, node)
+    case "aliasColumn":
+      return `${compileTextAlias(context, node.alias)}.${quoteIdentifier(node.name)}`
     case "param":
       return context.bind(encodeParameter(node.value, node.type))
     case "cast": {

@@ -152,6 +152,7 @@ function refersToSource(node: ExpressionNode, source: SourceNode): boolean {
   switch (node.kind) {
     case "column":
       return node.source === source
+    case "aliasColumn":
     case "param":
     case "boolean":
     case "values":
