@@ -220,6 +220,18 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "recreated-function-privileges",
+          title: "Privileges of a function kept across a change of its parameters",
+          description:
+            "Change what PostgreSQL cannot replace in a function, such as its parameters, with a helper that drops and creates it keeping its owner and privileges.",
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/migrations/helpers#change-the-parameters-of-a-function",
+            },
+          },
+        },
+        {
           id: "enum-changes",
           title: "Reversible helpers that change enum values",
           description:

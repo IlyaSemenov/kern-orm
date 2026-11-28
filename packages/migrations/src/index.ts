@@ -21,7 +21,13 @@ export { createEnum, dropEnum } from "./helpers/enums"
 export type { ExtensionOptions } from "./helpers/extensions"
 export { createExtension } from "./helpers/extensions"
 export type { FunctionDefinition, FunctionParameter, FunctionParameters } from "./helpers/functions"
-export { createFunction, defineFunction, dropFunction, replaceFunction } from "./helpers/functions"
+export {
+  createFunction,
+  defineFunction,
+  dropFunction,
+  recreateFunction,
+  replaceFunction,
+} from "./helpers/functions"
 export type { IndexOptions, SingletonIndexOptions } from "./helpers/indexes"
 export { createIndex, createSingletonIndex, dropIndex, dropSingletonIndex } from "./helpers/indexes"
 export type { SequenceOptions, SequenceState } from "./helpers/sequences"

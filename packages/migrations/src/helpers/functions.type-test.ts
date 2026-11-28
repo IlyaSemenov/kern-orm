@@ -1,9 +1,10 @@
 import { describe, test } from "bun:test"
 
-import type { MigrationStep } from "../migration"
+import type { Migration, MigrationStep } from "../migration"
+import { defineMigration } from "../migration"
 
 import type { FunctionDefinition, FunctionParameter } from "./functions"
-import { createFunction, defineFunction, replaceFunction } from "./functions"
+import { createFunction, defineFunction, recreateFunction, replaceFunction } from "./functions"
 
 describe("defineFunction", () => {
   test("keeps the parameters by name, so that a later definition adds a parameter among them", () => {
@@ -50,5 +51,22 @@ describe("defineFunction", () => {
     defineFunction("f", { a: { type: "integer", mode: "output" } }, "LANGUAGE sql RETURN 1")
     // @ts-expect-error A parameter has no such property, which would drop the default.
     defineFunction("f", { a: { type: "integer", defualt: "0" } }, "LANGUAGE sql RETURN a")
+  })
+})
+
+describe("recreateFunction", () => {
+  test("gives a pair of steps that a migration takes alone, spreads, or puts around other steps", () => {
+    const add = defineFunction("add", { a: "integer" }, "LANGUAGE sql RETURN a")
+    const addOfTwo = defineFunction(
+      "add",
+      { a: "integer", b: "integer" },
+      "LANGUAGE sql RETURN a + b",
+    )
+    const [drop, create] = recreateFunction(add, addOfTwo)
+
+    void (defineMigration([...recreateFunction(add, addOfTwo)]) satisfies Migration)
+    void (defineMigration([drop, { up: "SELECT 1" }, create]) satisfies Migration)
+    // The pair alone is the steps of a migration.
+    void (defineMigration(recreateFunction(add, addOfTwo)) satisfies Migration)
   })
 })

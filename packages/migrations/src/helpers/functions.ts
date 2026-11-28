@@ -1,5 +1,5 @@
 import type { MigrationStep } from "../migration"
-import { endLineComment, quoteIdentifier, quoteLiteral } from "../sql"
+import { endLineComment, quoteDollar, quoteIdentifier, quoteLiteral } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -98,7 +98,7 @@ export function dropFunction(definition: FunctionDefinition): MigrationStep {
  *
  * Replacing keeps the owner of the function, the grants on it, and the objects that depend on it, such as triggers, and requires `to` to return the type that the function returns.
  * `from` and `to` must give the same name and the same parameters as the function has, whose defaults may differ, with each type written the same, such as `integer` in both rather than `int` in one.
- * To change what `CREATE OR REPLACE FUNCTION` cannot change, such as the types of the parameters or the return type, drop the function with `dropFunction` and create it with `createFunction`.
+ * To change what `CREATE OR REPLACE FUNCTION` cannot change, such as the types of the parameters or the return type, recreate the function with `recreateFunction`.
  * It throws for an invalid parameter, for definitions of different names or parameters, and for a default that only one of them gives, which `CREATE OR REPLACE FUNCTION` cannot remove.
  */
 export function replaceFunction(from: FunctionDefinition, to: FunctionDefinition): MigrationStep {
@@ -114,19 +114,203 @@ export function replaceFunction(from: FunctionDefinition, to: FunctionDefinition
 }
 
 /**
+ * Builds a pair of steps that recreate a function of definition `from` as definition `to`, keeping its owner and the privileges on it: the first step drops the function, and the second creates it.
+ *
+ * Use it for a change that `replaceFunction` cannot make, such as of the parameters or the return type, and put between the steps the steps that the function must not exist for, such as an `alterTable` of a table that its body depends on.
+ * Spread the pair into the steps of a migration when nothing goes between them, such as `...recreateFunction(from, to)`.
+ * For functions that depend on each other, drop a function before the functions that it calls, and create the functions that it calls before it.
+ *
+ * Rollback drops `to` and creates `from` with the owner and the privileges that `to` had.
+ * Both steps must be in one migration: the second fails when the first did not run in its transaction.
+ *
+ * Recreating fails when other objects depend on the function, such as a trigger, and loses what the definitions do not describe, such as its comment.
+ * A privilege that a role other than the owner granted becomes one that the owner granted.
+ * Giving the function back to an owner other than the role of the migration requires, unless that role is a superuser, that it can `SET ROLE` to the owner, and that the owner has `CREATE` on the schema of the function.
+ * Restoring privileges that differ from those of the new function then requires that role to inherit the privileges of the owner.
+ * It throws for an invalid parameter.
+ */
+export function recreateFunction(
+  from: FunctionDefinition,
+  to: FunctionDefinition,
+): readonly [drop: MigrationStep, create: MigrationStep] {
+  const fromParameters = checkParameters(from.name, from.parameters)
+  const toParameters = checkParameters(to.name, to.parameters)
+  const fromFunction = formatRegprocedure(from.name, fromParameters)
+  const toFunction = formatRegprocedure(to.name, toParameters)
+  // Names the pair among those of the transaction, such as of the other functions that its migration recreates; JSON keeps the key unambiguous for any names.
+  const key = quoteLiteral(
+    JSON.stringify([
+      from.name,
+      listIdentityTypes(fromParameters),
+      to.name,
+      listIdentityTypes(toParameters),
+    ]),
+  )
+  const createFrom = createFunction(from)
+  const createTo = createFunction(to)
+  return [
+    {
+      up: `${saveOwnerAndPrivileges(key, fromFunction)}\n;\n${createFrom.down as string}`,
+      down: `${createFrom.up as string}\n;\n${restoreOwnerAndPrivileges(key, from.name, fromFunction)}`,
+    },
+    {
+      up: `${createTo.up as string}\n;\n${restoreOwnerAndPrivileges(key, to.name, toFunction)}`,
+      down: `${saveOwnerAndPrivileges(key, toFunction)}\n;\n${createTo.down as string}`,
+    },
+  ]
+}
+
+// Setting local to the transaction that keeps the owners and the privileges of the functions that `recreateFunction` has dropped, as a JSON object by the keys of their pairs of steps.
+const recreatedFunctionsSetting = "'kern_migrations.recreated_functions'"
+
+/**
+ * Builds the SQL expression of the privileges of ACL `acl` of a function owned by `owner` as JSON: an array of the grantees by OID, `0` for `PUBLIC`, each with whether it can grant, in the order of the OIDs.
+ *
+ * - An ACL of `NULL` gives the default privileges of PostgreSQL, so that privileges compare whether the ACL is explicit or not.
+ * - It gives roles by OID rather than by name, as the text of an ACL does, since a step between the steps of a pair may rename a role and give its name to another one.
+ * - It leaves out who granted a privilege, which restoring cannot keep.
+ */
+function formatPrivileges(acl: string, owner: string): string {
+  return `(
+  SELECT coalesce(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object('grantee', held.grantee::pg_catalog.text, 'grantable', held.grantable)
+      ORDER BY held.grantee
+    ),
+    '[]'
+  )
+  FROM (
+    SELECT acl.grantee, pg_catalog.bool_or(acl.is_grantable) AS grantable
+    FROM pg_catalog.aclexplode(coalesce(${acl}, pg_catalog.acldefault('f', ${owner}))) AS acl
+    GROUP BY acl.grantee
+  ) AS held
+)`
+}
+
+/**
+ * Builds the statement that saves the owner and the privileges of the function of SQL expression `target` under SQL literal `key` in a setting local to the transaction, which fails for a function missing from the target schema.
+ *
+ * The steps of a pair are SQL scripts that share no state of the process, which several calls that migrate at once, such as of tenants, would share too, so the transaction carries it.
+ */
+function saveOwnerAndPrivileges(key: string, target: string): string {
+  return `SELECT pg_catalog.set_config(
+  ${recreatedFunctionsSetting},
+  (
+    coalesce(nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), ''), '{}')::pg_catalog.jsonb
+    || pg_catalog.jsonb_build_object(
+      ${key},
+      pg_catalog.jsonb_build_object(
+        'owner', proc.proowner::pg_catalog.text,
+        'privileges', ${formatPrivileges("proc.proacl", "proc.proowner")}
+      )
+    )
+  )::pg_catalog.text,
+  true
+)
+FROM pg_catalog.pg_proc AS proc
+WHERE proc.oid = ${target}`
+}
+
+/**
+ * Builds the statement that gives the function `name` of SQL expression `target` the owner and the privileges saved under SQL literal `key`, and removes them from the setting.
+ *
+ * - It fails when the setting has no such key, since the step that saves it did not run in the transaction.
+ * - It changes the owner first, since PostgreSQL rewrites the ACL of a function for its new owner.
+ * - It changes no privileges of a function whose privileges equal the saved ones, so that the ACL of a function of default privileges stays `NULL` when PostgreSQL creates it so.
+ * - Otherwise it revokes what the function has, such as the default privileges of its owner, which may differ from those that the dropped function was created with, and grants what each saved grantee had, with its grant option.
+ * - It fails for a saved grantee that no longer exists, such as a role that a step between the steps of the pair dropped.
+ * - It fails when the function then has other privileges than the saved ones, since `GRANT` and `REVOKE` by a role that has a privilege without its grant option may only warn and change nothing, such as by a role of the migration that can set the owner but does not inherit its privileges.
+ */
+function restoreOwnerAndPrivileges(key: string, name: string, target: string): string {
+  return `DO ${quoteDollar(`
+DECLARE
+  target pg_catalog.regprocedure := ${target};
+  saved_functions pg_catalog.jsonb := nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), '')::pg_catalog.jsonb;
+  saved pg_catalog.jsonb := saved_functions -> ${key};
+  saved_owner pg_catalog.oid;
+  function_owner pg_catalog.oid;
+  function_privileges pg_catalog.jsonb;
+  item record;
+BEGIN
+  IF saved IS NULL THEN
+    RAISE EXCEPTION 'Cannot restore the owner and the privileges of function %: the step of recreateFunction that drops the function it replaces did not run in this transaction', ${quoteLiteral(name)};
+  END IF;
+  PERFORM pg_catalog.set_config(${recreatedFunctionsSetting}, (saved_functions - ${key})::pg_catalog.text, true);
+  saved_owner := (saved ->> 'owner')::pg_catalog.oid;
+  SELECT proc.proowner INTO function_owner FROM pg_catalog.pg_proc AS proc WHERE proc.oid = target;
+  IF function_owner <> saved_owner THEN
+    EXECUTE pg_catalog.format('ALTER FUNCTION %s OWNER TO %I', target, pg_catalog.pg_get_userbyid(saved_owner));
+  END IF;
+  SELECT ${formatPrivileges("proc.proacl", "proc.proowner")} INTO function_privileges
+  FROM pg_catalog.pg_proc AS proc
+  WHERE proc.oid = target;
+  IF function_privileges <> saved -> 'privileges' THEN
+    FOR item IN
+      SELECT granted.grantee, role.rolname
+      FROM (
+        SELECT (privilege ->> 'grantee')::pg_catalog.oid AS grantee
+        FROM pg_catalog.jsonb_array_elements(function_privileges) AS privilege
+      ) AS granted
+      LEFT JOIN pg_catalog.pg_roles AS role ON role.oid = granted.grantee
+    LOOP
+      EXECUTE pg_catalog.format(
+        'REVOKE ALL ON FUNCTION %s FROM %s',
+        target,
+        CASE item.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_catalog.quote_ident(item.rolname) END
+      );
+    END LOOP;
+    FOR item IN
+      SELECT granted.grantee, granted.grantable, role.rolname
+      FROM (
+        SELECT (privilege ->> 'grantee')::pg_catalog.oid AS grantee, (privilege ->> 'grantable')::boolean AS grantable
+        FROM pg_catalog.jsonb_array_elements(saved -> 'privileges') AS privilege
+      ) AS granted
+      LEFT JOIN pg_catalog.pg_roles AS role ON role.oid = granted.grantee
+    LOOP
+      IF item.grantee <> 0 AND item.rolname IS NULL THEN
+        RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of OID % that had them no longer exists', ${quoteLiteral(name)}, item.grantee;
+      END IF;
+      EXECUTE pg_catalog.format(
+        'GRANT EXECUTE ON FUNCTION %s TO %s%s',
+        target,
+        CASE item.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_catalog.quote_ident(item.rolname) END,
+        CASE WHEN item.grantable THEN ' WITH GRANT OPTION' ELSE '' END
+      );
+    END LOOP;
+    SELECT ${formatPrivileges("proc.proacl", "proc.proowner")} INTO function_privileges
+    FROM pg_catalog.pg_proc AS proc
+    WHERE proc.oid = target;
+    IF function_privileges <> saved -> 'privileges' THEN
+      RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of the migration could not revoke and grant them as the owner of the function', ${quoteLiteral(name)};
+    END IF;
+  END IF;
+END
+`)}`
+}
+
+/**
  * Builds the statement that fails for a function missing from the target schema, with the separator of the statement that follows it.
  *
  * `CREATE OR REPLACE FUNCTION` creates a missing function, such as of a name with a typo or of other types, rather than failing as `DROP FUNCTION` does, so the cast first fails for it.
  */
 function formatExistenceCheck(name: string, parameters: readonly CheckedParameter[]): string {
+  return `SELECT ${formatRegprocedure(name, parameters)}\n;\n`
+}
+
+/** Builds the SQL expression of the function `name` of the target schema as `regprocedure`, whose cast fails for a function that the schema lacks. */
+function formatRegprocedure(name: string, parameters: readonly CheckedParameter[]): string {
+  return `pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), ${quoteLiteral(name)}, ${quoteLiteral(listIdentityTypes(parameters))})::pg_catalog.regprocedure`
+}
+
+/** Lists the types of the parameters that identify a function for PostgreSQL, those other than `OUT`, as `regprocedure` takes them. */
+function listIdentityTypes(parameters: readonly CheckedParameter[]): string {
   const types: string[] = []
   for (const parameter of parameters) {
-    // PostgreSQL identifies a function by the types of its parameters other than `OUT`.
     if (parameter.mode !== "out") {
       types.push(endLineComment(parameter.type))
     }
   }
-  return `SELECT pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), ${quoteLiteral(name)}, ${quoteLiteral(types.join(", "))})::pg_catalog.regprocedure\n;\n`
+  return types.join(", ")
 }
 
 /**
