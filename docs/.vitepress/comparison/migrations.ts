@@ -70,7 +70,7 @@ export const migrationsMatrix = defineMatrix({
           description:
             "Build typical changes, such as of tables, columns, indexes, constraints, sequences, views, functions, and enum types, with helpers that also build their rollback.",
           cells: {
-            kern: { status: "supported", href: "/migrations/helpers" },
+            kern: { status: "supported", href: "/migrations/helpers/" },
           },
         },
         {
@@ -125,7 +125,7 @@ export const migrationsMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Helpers take each column as SQL text, such as `text NOT NULL`.",
-              href: "/migrations/helpers",
+              href: "/migrations/helpers/tables",
             },
             rakeDb: {
               status: "supported",
@@ -143,7 +143,7 @@ export const migrationsMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Change functions and views in migrations, with `replaceFunction` and `replaceView`.",
-              href: "/migrations/helpers",
+              href: "/migrations/helpers/",
               plan: backlog("recurrent-sql-of-migrations.md"),
             },
             rakeDb: {
@@ -167,7 +167,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/migrations/helpers#change-several-columns-and-constraints",
+              href: "/migrations/helpers/tables#change-several-columns-and-constraints",
             },
           },
         },
@@ -177,7 +177,7 @@ export const migrationsMatrix = defineMatrix({
           description:
             "Change the type of a column, converting its values, with a rollback that converts them back.",
           cells: {
-            kern: { status: "supported", href: "/migrations/helpers#change-a-column" },
+            kern: { status: "supported", href: "/migrations/helpers/tables#change-a-column" },
           },
         },
         {
@@ -188,7 +188,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/migrations/helpers#drop-a-table-column-index-constraint-sequence-view-function-or-enum-type",
+              href: "/migrations/helpers/#drop-an-object",
             },
           },
         },
@@ -198,7 +198,10 @@ export const migrationsMatrix = defineMatrix({
           description:
             "Replace the query of a view with a helper whose rollback restores the previous query.",
           cells: {
-            kern: { status: "supported", href: "/migrations/helpers#replace-the-query-of-a-view" },
+            kern: {
+              status: "supported",
+              href: "/migrations/helpers/views#replace-the-query-of-a-view",
+            },
           },
         },
         {
@@ -210,7 +213,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/migrations/helpers#replace-the-definition-of-a-function",
+              href: "/migrations/helpers/functions#replace-the-definition-of-a-function",
             },
             nodePgMigrate: {
               status: "unsupported",
@@ -227,7 +230,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/migrations/helpers#change-the-parameters-of-a-function",
+              href: "/migrations/helpers/functions#change-the-parameters-of-a-function",
             },
           },
         },
@@ -240,7 +243,7 @@ export const migrationsMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "`createEnum` and `dropEnum` create and drop a type; change its values with SQL steps.",
-              href: "/migrations/helpers",
+              href: "/migrations/helpers/enum-types",
               plan: backlog("migration-helpers-of-enums.md"),
             },
           },

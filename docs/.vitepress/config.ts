@@ -145,9 +145,45 @@ export default defineConfig({
           text: "Writing",
           items: [
             { text: "Writing Migrations", link: "/migrations/writing" },
-            { text: "Schema Helpers", link: "/migrations/helpers" },
             { text: "Migrations Outside a Transaction", link: "/migrations/outside-transaction" },
             { text: "Squashing Migrations", link: "/migrations/squashing" },
+          ],
+        },
+        {
+          text: "Schema Helpers",
+          items: [
+            { text: "Overview", link: "/migrations/helpers/", docFooterText: "Schema Helpers" },
+            {
+              text: "Tables, Columns, and Constraints",
+              link: "/migrations/helpers/tables",
+              docFooterText: "Table, Column, and Constraint Helpers",
+            },
+            {
+              text: "Indexes",
+              link: "/migrations/helpers/indexes",
+              docFooterText: "Index Helpers",
+            },
+            {
+              text: "Sequences",
+              link: "/migrations/helpers/sequences",
+              docFooterText: "Sequence Helpers",
+            },
+            {
+              text: "Enum Types",
+              link: "/migrations/helpers/enum-types",
+              docFooterText: "Enum Type Helpers",
+            },
+            { text: "Views", link: "/migrations/helpers/views", docFooterText: "View Helpers" },
+            {
+              text: "Functions",
+              link: "/migrations/helpers/functions",
+              docFooterText: "Function Helpers",
+            },
+            {
+              text: "Extensions",
+              link: "/migrations/helpers/extensions",
+              docFooterText: "Extension Helpers",
+            },
           ],
         },
         {

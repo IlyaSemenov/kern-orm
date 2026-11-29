@@ -1,6 +1,6 @@
 # Custom Migration Helpers
 
-To build steps that the [helpers](./helpers) do not cover, such as comments of tables, write a function that returns a step.
+To build steps that the [helpers](./helpers/) do not cover, such as comments of tables, write a function that returns a step.
 Quote names with `quoteIdentifier` and string values with `quoteLiteral`:
 
 ```ts [src/migration-helpers.ts]

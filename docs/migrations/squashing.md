@@ -50,7 +50,7 @@ When it undoes fewer, it undoes the replaced migrations one by one by their own 
 Delete the replaced migrations once every schema of the history has applied them, in a release whose instances do not run alongside those of an earlier version of the application.
 Until then, a schema may lack some of them, and `migrate` cannot apply them without their modules.
 Delete them with their migration tests, all at once or starting from the first one.
-When a later migration imports a definition from a migration that you delete, such as of a [view](./helpers#create-a-view) or a [function](./helpers#create-a-function), move the definition to the migration that imports it.
+When a later migration imports a definition from a migration that you delete, such as of a [view](./helpers/views#create-a-view) or a [function](./helpers/functions#create-a-function), move the definition to the migration that imports it.
 
 Under the same conditions, you can delete names from the start of `replaces` once their modules are gone; keep the last name.
 

@@ -23,7 +23,7 @@ const fields = await db.publishedField.where({ label: "Email" }).select("formId"
 
 To apply the same [column naming convention](./tables#naming-conventions) to your tables and views, import both declaration functions from your table factory module.
 Declare `nullable()` for a column whose result can be null.
-Create and change the SQL definition in a [migration](../migrations/helpers).
+Create and change the SQL definition in a [migration](../migrations/helpers/views).
 
 A view declared with `declareView` is read-only and its columns cannot declare keys or defaults.
 Use `where` to look up its rows: `find`, `findBy`, and relations `one` targeting the view require a key.

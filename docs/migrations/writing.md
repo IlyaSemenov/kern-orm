@@ -1,6 +1,6 @@
 # Writing Migrations
 
-Write each change of your database, such as a new table or column, as a migration of steps that [helpers](./helpers), such as `createTable`, build together with the SQL that undoes them.
+Write each change of your database, such as a new table or column, as a migration of steps that [helpers](./helpers/), such as `createTable`, build together with the SQL that undoes them.
 Put each migration in its own module and export its steps with `defineMigration`, building them with helpers:
 
 ```ts [src/migrations/0001_create_form.ts]

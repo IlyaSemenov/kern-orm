@@ -38,7 +38,7 @@ test(
 )
 ```
 
-Since the migrations apply to another schema, create extensions in a schema of their own, as [Extensions](./helpers#extensions) describes, even when your application has one schema.
+Since the migrations apply to another schema, create extensions in a schema of their own, as [Extensions](./helpers/extensions) describes, even when your application has one schema.
 
 ## Check how a migration changes data
 
