@@ -231,8 +231,40 @@ await db.$query`ALTER TABLE ${db.form} ALTER COLUMN name SET DEFAULT ${literal(d
 ```
 
 `literal` writes the value into the SQL as a literal, so add no quotes around it.
-To interpolate SQL that your code computes as a string, such as a type with its modifiers, pass it to `unsafeSql` of `kern-orm/db`, and never pass it input of a user.
+To interpolate SQL that your code computes as a string, such as a type with its modifiers, pass it to `unsafeSql` of `kern-orm`, and never pass it input of a user.
 See [SQL Queries and Scripts](../../database/sql#values-in-statements-without-parameters) for the values that `literal` takes and where it is safe.
+
+## Fragments from functions
+
+To share a part of SQL between statements, such as a condition, return it from a function as a fragment of `sql`, and interpolate the result:
+
+```ts
+import { aliasOf, sql } from "kern-orm"
+import type { SqlPart } from "kern-orm"
+
+/** Condition of a time earlier than `days` days ago. */
+function isOlderThan(time: SqlPart, days: number) {
+  return sql<boolean>`${time} < now() - make_interval(days => ${days})`
+}
+
+const s = aliasOf(db.submission, "s")
+
+await db.$query`DELETE FROM ${s} WHERE ${isOlderThan(s.createdAt, 90)}`
+await db.$query`DELETE FROM import_log WHERE ${isOlderThan(sql`finished_at`, 7)}`
+```
+
+Type a part of SQL that a function takes as `SqlPart`: an expression, such as a fragment of `sql` or a column of an [alias](#columns-of-tables-under-an-alias), or a fragment of `kern-orm/db`, such as of [`literal`](#values-in-statements-without-parameters) or `columnsOf`.
+To pass something else that a statement interpolates, such as a table of `db` or a table under an alias for the source that a function reads in `FROM`, pass a fragment of `sql` that interpolates it, such as ``sql`${db.submission}` ``.
+
+The function returns the expression that `sql` or `param` gives it, such as an `UntypedExpression<boolean>` of `sql<boolean>`, which is also a condition of [`where`](./filtering#sql-fragments), as in `db.submission.where(submission => isOlderThan(submission.createdAt, 90))`.
+
+Build the fragments of an application with `sql`, `joinSql`, `identifier`, `unsafeSql`, and `param` of `kern-orm`, each of which returns an expression.
+
+To bind a value once wherever a statement repeats it, such as the time that several conditions compare with, create it with `param` and its type, and interpolate that expression at each place.
+
+The functions of the same names of `kern-orm/db` build fragments for statements that run without the ORM, such as of a [migration](../../migrations/writing) or of [`database.query`](../../database/sql#sql-fragments).
+To share a fragment between such a statement and a statement of a `Db`, build it with the functions of `kern-orm/db`, whose `SqlFragment` both statements take.
+`sql` of `kern-orm/db` takes fragments of `kern-orm/db` and values of parameters, and no expression.
 
 ## Scripts
 

@@ -255,6 +255,9 @@
   - It requires at least one name, and every name must be a non-empty string, since PostgreSQL rejects an empty name; it checks them when it is called.
   - It takes no `undefined` for a missing schema, such as `$schemaName` of a `Db` without one, so that a name never loses its schema silently.
   - It is a function of its own, as `sql` and `param` are ([decision](../decisions/expressions/identifier-function.md)).
+- `unsafeSql` creates a fragment of its text as it is, without parameters, so that the template of a script takes it.
+  - It is an expression of the fragment of `unsafeSql` of the [database layer](#sql-fragments-of-the-database-layer), which checks that the text is a string, so the caller answers for the text.
+  - It takes parentheses as an operand, as a fragment of `identifier` does, since the text may be any SQL.
 - `joinSql` joins items into one raw node, separated by `, ` or by a separator, an expression such as a fragment of `sql`, or a fragment of the database layer.
   - An item is what the template of `sql` interpolates, through the same function.
   - It copies the text and the values of a raw node of an item or of the separator into the node, which interpolation leaves without parentheses anyway, so that a list does not nest a node per item.
@@ -296,3 +299,8 @@
 - The ORM interpolates a fragment of the layer into `sql`, and so into `$query` and `$script`, as a `fragment` node, which the compiler renders with its compile context as the binder.
   - Its parameters are numbered with those of the statement, and the statement binds the parameter of its `param` once, as that of a cast node ([SQL generation](sql.md#statements)), so a template gives the same statement through `$query` as through `query` of a `Database`.
   - Only these templates and `joinSql` take a fragment: an operand of an operator or a function takes an expression.
+- Interpolation goes one way between the fragments of both packages: the templates of the ORM take a fragment of the layer, and those of the layer take no expression, whose tables, queries, and aliases the compiler of the ORM resolves ([decision](../decisions/expressions/fragments-of-both-packages.md)).
+  - `SqlPart` of the root of `kern-orm` is the type of an expression or a fragment of the layer, as the separator of `joinSql` is, so that a function of hand-written SQL that interpolates a part takes the fragments of both packages.
+    It is not another value that a template interpolates as SQL, such as a table of a `Db`, a table of `aliasOf`, or a sequence: such a function takes a fragment of `sql` that interpolates the value.
+  - Each function of fragments of the root, `sql`, `joinSql`, `identifier`, `unsafeSql`, and `param`, returns an expression; the import of these functions from the root is a convention of an application, and interpolation holds whichever package built a fragment.
+  - `literal` of the layer has no expression at the root, whose `literal` is the field of a selection, so a template of the ORM takes it as a fragment of the layer.

@@ -2,12 +2,13 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase } from "kern-db"
+import { createDatabase, param as paramFragment, sql as sqlFragment } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { and } from "../expression/predicates"
-import { param, sql } from "../expression/sql"
+import type { SqlPart } from "../expression/sql"
+import { joinSql, param, sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
 import { createTableFactory } from "../table/table"
@@ -193,6 +194,34 @@ describe("alias", () => {
       text: 'SELECT 1 FROM "app"."job" AS "a" WHERE "a"."locked_by" IS NULL AND "a"."queue_name" = $1 AND EXISTS (SELECT 1 FROM "app"."job" AS "b" WHERE "b"."locked_by" IS NULL AND "b"."queue_name" = $2)',
       parameters: ["mail", "mail"],
     })
+  })
+
+  it("reserves its alias by a reference in a nested query alone, and binds a param of either package once across the statement", () => {
+    // The text gives the table its alias, so only the reference in the nested query tells the compiler of it.
+    const ready = aliasOf(db.job, "job")
+    const now = sql`coalesce(${param(t.timestamptz.nullable(), null)}, statement_timestamp())`
+    const worker = sqlFragment`locked_by = ${paramFragment(t.text, "worker-1")}`
+    const isDue = (runAt: SqlPart) => sql<boolean>`${runAt} <= ${now}`
+    const isFree = (condition: SqlPart) => sql<boolean>`(locked_by IS NULL OR ${condition})`
+    const isSame = (left: SqlPart, right: SqlPart) => sql<boolean>`${left} = ${right}`
+    const earlier = db.job.where(row =>
+      and(isSame(row.queueName, ready.queueName), isDue(row.runAt), isFree(worker)),
+    )
+
+    expect(
+      db.$query`SELECT job.id FROM app.job AS job WHERE ${joinSql([isDue(sql`job.run_at`), isFree(worker), sql`NOT ${earlier.exists()}`, sql`job.id > ${0}`], sql` AND `)}`.toSQL(),
+    ).toEqual({
+      text: 'SELECT job.id FROM app.job AS job WHERE job.run_at <= coalesce(($1::timestamptz), statement_timestamp()) AND (locked_by IS NULL OR locked_by = ($2::text)) AND NOT EXISTS (SELECT FROM "app"."job" AS "job_2" WHERE ("job_2"."queue_name" = "job"."queue_name") AND ("job_2"."run_at" <= coalesce(($1::timestamptz), statement_timestamp())) AND ((locked_by IS NULL OR locked_by = ($2::text)))) AND job.id > $3',
+      parameters: [null, "worker-1", "0"],
+    })
+  })
+
+  it("names its table with the alias in a fragment of sql that a function takes as a part", () => {
+    const countRows = (source: SqlPart) => sql`(SELECT count(*) FROM ${source})`
+
+    expect(db.$query`SELECT ${countRows(sql`${aliasOf(db.job, "j")}`)}`.toSQL().text).toBe(
+      'SELECT (SELECT count(*) FROM "app"."job" AS "j")',
+    )
   })
 
   it("gives columnsOf the columns of its rows qualified by the alias, which is also the prefix of the result columns unless they take another", () => {

@@ -1,4 +1,4 @@
-import { identifier as createIdentifier } from "kern-db"
+import { identifier as createIdentifier, unsafeSql as createUnsafeSql } from "kern-db"
 import { assertUntypedValue, SqlFragment, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode, RawSqlNode } from "../ast/nodes"
@@ -25,6 +25,13 @@ import {
 } from "./expression"
 import type { Operand } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
+
+/**
+ * Expression, such as a fragment of `sql` or a reference to a column, or SQL fragment of `kern-orm/db`: the type of a part of SQL that a function takes to interpolate it into `sql`.
+ *
+ * To pass another value that a template interpolates as SQL, such as a table of a `Db` or a table of `aliasOf`, pass a fragment of `sql` that interpolates it, such as `` sql`${db.form}` ``.
+ */
+export type SqlPart = AnyExpression | SqlFragment
 
 /** Tagged template building a SQL fragment of values `T` that accepts compared values `I`. */
 export type SqlTemplate<T, O extends OperatorDefinitions, I = T> = (
@@ -85,7 +92,7 @@ const listSeparator = /* @__PURE__ */ createNode<RawSqlNode>({
  */
 export function joinSql<T = unknown>(
   items: readonly unknown[],
-  separator?: AnyExpression | SqlFragment,
+  separator?: SqlPart,
 ): UntypedExpression<T> {
   if (!Array.isArray(items)) {
     throw new TypeError("joinSql() takes an array of expressions, fragments, and values")
@@ -138,6 +145,20 @@ function appendNode(fragments: string[], values: ExpressionNode[], node: Express
 export function identifier(...names: [string, ...string[]]): UntypedExpression {
   return toExpression(
     createNode({ kind: "fragment", fragment: createIdentifier(...names) }),
+  ) as UntypedExpression
+}
+
+/**
+ * Creates an expression of SQL `text` as it is, without quoting or checking it, such as of a type with its modifiers or of a comment that code computes.
+ *
+ * The templates of `sql`, and of `$query` and `$script` of a `Db`, take it; `query` and `script` of a `Database` take `unsafeSql` of `kern-orm/db`.
+ *
+ * Never pass it input of a user, or text that contains such input: it runs as SQL.
+ * Interpolate a value as a parameter, a name with `identifier`, and a keyword chosen among a few as a fragment of `sql`, such as `` descending ? sql`DESC` : sql`ASC` ``, whenever one fits.
+ */
+export function unsafeSql(text: string): UntypedExpression {
+  return toExpression(
+    createNode({ kind: "fragment", fragment: createUnsafeSql(text) }),
   ) as UntypedExpression
 }
 

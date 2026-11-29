@@ -1,7 +1,9 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import { sql as sqlFragment } from "kern-db"
+import { sql as sqlFragment, unsafeSql as unsafeSqlFragment } from "kern-db"
 
+import { aliasOf } from "../query/alias-of"
+import { columnsOf } from "../query/columns-of"
 import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
 import type { ExpressionValue } from "../query/selection"
@@ -12,7 +14,9 @@ import * as t from "../types"
 
 import type { AnyExpression } from "./expression"
 import type { Operand } from "./operators/comparison"
-import { joinSql, param, sql } from "./sql"
+import { and } from "./predicates"
+import type { SqlPart } from "./sql"
+import { identifier, joinSql, param, sql, unsafeSql } from "./sql"
 
 describe("sql", () => {
   const account = declareTable("account", {
@@ -65,6 +69,64 @@ describe("joinSql", () => {
   test("rejects a string separator", () => {
     // @ts-expect-error The separator is SQL, not a string.
     joinSql([1, 2], " AND ")
+  })
+})
+
+describe("SqlPart", () => {
+  const job = declareTable("job", {
+    runAt: t.timestamptz,
+  })
+  const row = aliasOf(job, "j")
+  const isDue = (runAt: SqlPart, now: SqlPart) => sql<boolean>`${runAt} <= ${now}`
+  const isAny = (conditions: SqlPart[]) => joinSql<boolean>(conditions, sql` OR `)
+  const selectFrom = (columns: SqlPart, source: SqlPart) => sql`SELECT ${columns} FROM ${source}`
+
+  test("is an expression, of sql, joinSql, identifier, unsafeSql, or param, or a reference to a column", () => {
+    isDue(sql`s.run_at`, sql`now()`)
+    isDue(identifier("s", "run_at"), unsafeSql("now()"))
+    isDue(row.runAt, param(t.timestamptz, new Date(0)))
+    isAny([isDue(row.runAt, sql`now()`), row.runAt.isNull(), isAny([sql`s.paused`])])
+  })
+
+  test("is a fragment of the database layer too, such as the columns of columnsOf", () => {
+    isDue(sqlFragment`s.run_at`, unsafeSqlFragment("now()"))
+    isDue(row.runAt, sqlFragment`now()`)
+    selectFrom(columnsOf(row, ["runAt"]), sqlFragment`job AS j`)
+  })
+
+  test("is not a value, which a template makes a parameter", () => {
+    // @ts-expect-error A string is a value of a parameter, not SQL.
+    isDue(row.runAt, "now()")
+    // @ts-expect-error A Date is a value of a parameter, not SQL.
+    isDue(row.runAt, new Date(0))
+  })
+
+  test("takes a table of aliasOf and a query of a table inside a fragment of sql, not on their own", () => {
+    // @ts-expect-error A table of aliasOf is not an expression.
+    selectFrom(row.runAt, row)
+    // @ts-expect-error A query of a table is not an expression.
+    selectFrom(identifier("runAt"), from(job))
+    selectFrom(row.runAt, sql`${row}`)
+    selectFrom(identifier("runAt"), sql`${from(job)}`)
+  })
+
+  test("makes a condition of a query when its template declares a Boolean", () => {
+    from(job).where(columns => and(isDue(columns.runAt, sql`now()`), columns.runAt.isNull()))
+  })
+})
+
+describe("sql of the database layer", () => {
+  test("rejects an expression, also a reference to a column of aliasOf", () => {
+    const job = declareTable("job", {
+      runAt: t.timestamptz,
+    })
+
+    // @ts-expect-error An expression is not a fragment of the database layer.
+    sqlFragment`${sql`now()`}`
+    // @ts-expect-error A reference to a column is not a fragment of the database layer.
+    sqlFragment`${aliasOf(job, "j").runAt}`
+    // @ts-expect-error An expression is not a fragment of the database layer.
+    sqlFragment`${unsafeSql("now()")}`
   })
 })
 

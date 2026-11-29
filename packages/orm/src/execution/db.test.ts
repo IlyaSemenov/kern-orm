@@ -15,7 +15,7 @@ import { createTestHelpers } from "kern-db/testing"
 import { text } from "kern-db/types"
 
 import { createSubquery } from "../ast/testing"
-import { identifier, joinSql, param, sql } from "../expression/sql"
+import { identifier, joinSql, param, sql, unsafeSql } from "../expression/sql"
 import { lower } from "../lowering/testing"
 import type { AnySelectQuery } from "../query/select"
 import { from, SelectQuery } from "../query/select"
@@ -428,6 +428,16 @@ it("executes a script of a template that interpolates a name from identifier, al
 
   expect(scripts).toEqual([
     { connection: "pool", script: 'ANALYZE "comment"; ANALYZE "app"."post"' },
+  ])
+})
+
+it("executes a script of a template that interpolates the text of unsafeSql", async () => {
+  const { db, scripts } = connectRecorded()
+
+  await db.$script`ALTER TABLE ${db.post} ALTER COLUMN title TYPE ${unsafeSql("varchar(200)")}`
+
+  expect(scripts).toEqual([
+    { connection: "pool", script: 'ALTER TABLE "app"."post" ALTER COLUMN title TYPE varchar(200)' },
   ])
 })
 

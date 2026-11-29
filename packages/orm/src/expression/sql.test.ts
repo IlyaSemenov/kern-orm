@@ -18,7 +18,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { getType, toNode } from "./expression"
-import { identifier, joinSql, param, sql } from "./sql"
+import { identifier, joinSql, param, sql, unsafeSql } from "./sql"
 
 const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -225,6 +225,33 @@ it("rejects a call of identifier without names or with a non-string name", () =>
   // @ts-expect-error A name is a string.
   expect(() => identifier("app", undefined)).toThrow(
     "identifier() takes names as non-empty strings",
+  )
+})
+
+it("creates an expression of its text with unsafeSql, which an interpolation leaves as it is", () => {
+  expect(
+    from(form)
+      .where(() => sql`${1}::${unsafeSql("numeric(10, 2)")} > 0 ${unsafeSql("/*hook:claim*/")}`)
+      .toSQL(),
+  ).toEqual({
+    text: 'SELECT FROM "form" AS "form" WHERE $1::numeric(10, 2) > 0 /*hook:claim*/',
+    parameters: ["1"],
+  })
+  // As an operand, the text may be any SQL, so it takes parentheses.
+  expect(
+    from(form)
+      .where(() => unsafeSql("1 + 1").eq(2))
+      .toSQL(),
+  ).toEqual({
+    text: 'SELECT FROM "form" AS "form" WHERE (1 + 1) = $1',
+    parameters: ["2"],
+  })
+})
+
+it("rejects a call of unsafeSql with a text that is not a string", () => {
+  // @ts-expect-error The text is a string.
+  expect(getThrownError(() => unsafeSql(1))).toEqual(
+    new TypeError("unsafeSql() takes SQL text as a string"),
   )
 })
 
