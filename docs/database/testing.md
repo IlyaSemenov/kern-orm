@@ -317,6 +317,39 @@ Run such tests on a database created without `test: true`, since their transacti
 When the code under test runs the statement on a connection that the test cannot reach, wait for it by a part of its text with `waitForLockedStatement`, which resolves to its backend PID.
 Both reject when nothing waits within 2 seconds; pass `timeout` to wait longer or shorter.
 
+## Plans of statements
+
+To check the plan of a statement in a test, such as whether it scans a table sequentially, explain the statement with `explainStatement`:
+
+```ts
+import assert from "node:assert/strict"
+
+import { explainStatement } from "kern-db/testing"
+
+import { test } from "./helpers"
+
+test("finds the published forms without a sequential scan", async () => {
+  const statement = database.query`
+    SELECT id, name FROM form WHERE published = ${true} ORDER BY name
+  `.toSQL()
+  const explained = await explainStatement(database, statement, { plan: "generic" })
+
+  const scans = explained.findNodes(
+    node => node["Node Type"] === "Seq Scan" && node["Relation Name"] === "form",
+  )
+  assert.deepEqual(scans, [], JSON.stringify(explained.json, null, 2))
+})
+```
+
+`plan: "generic"` explains the generic plan, which PostgreSQL makes without the values of the parameters and, under the default `plan_cache_mode`, may switch to after a few executions of a named prepared statement with parameters, such as of a driver that prepares its statements.
+The drivers of kern-db send unnamed statements, which PostgreSQL plans under the default `plan_cache_mode` for the values of each execution: pass `plan: "custom"` to explain such a plan.
+
+`explainStatement` executes the statement once with `EXPLAIN ANALYZE` in a transaction and then rolls it back.
+This undoes row changes, such as of an `UPDATE`; values of sequences that `nextval` consumed stay consumed.
+Inside a transaction, such as a test transaction, it runs in a nested transaction, so the statement sees the data of the enclosing transaction.
+
+Besides the nodes of the plan, it returns the planning and execution times in milliseconds, the shared buffer blocks that the execution and the planning found in the cache or read, and `json`, the output of `EXPLAIN`, to print when a check fails.
+
 ## Test migrations
 
 To check that every migration applies and rolls back, and how migrations change existing rows, see [Testing Migrations](../migrations/testing).

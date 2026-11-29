@@ -1,7 +1,8 @@
 import { expect, it } from "bun:test"
 
 import type { AnySelectQuery } from "kern-orm"
-import { createStatement } from "kern-orm"
+import type { PlanNode } from "kern-orm/testing"
+import { explainStatement } from "kern-orm/testing"
 
 import { formActivity } from "../src/queries"
 import { createTenantTables, describePostgres } from "../testing/postgres"
@@ -43,20 +44,6 @@ function createGeneratedTenant(schemaName: string, forms: number): string {
       FROM generate_series(1, ${forms}) AS f, generate_series(1, ${submissionsPerForm}) AS n, generate_series(1, 2) AS c;
     ANALYZE ${s}.form, ${s}.form_field, ${s}."user", ${s}.form_submission, ${s}.form_answer, ${s}.form_comment;
   `
-}
-
-/** Node of a plan of `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` with the properties that the tests read. */
-interface PlanNode {
-  readonly "Node Type": string
-  readonly "Parent Relationship"?: string
-  readonly "Relation Name"?: string
-  readonly "Actual Rows": number
-  readonly "Actual Loops": number
-  readonly "Rows Removed by Filter"?: number
-  readonly "Rows Removed by Index Recheck"?: number
-  readonly "Shared Hit Blocks": number
-  readonly "Shared Read Blocks": number
-  readonly Plans?: readonly PlanNode[]
 }
 
 /** What the execution of a statement processed, read from its plan without depending on the shape of the plan. */
@@ -108,17 +95,13 @@ function summarizePlan(plan: PlanNode): PlanSummary {
 describePostgres(
   "query plans in PostgreSQL",
   ({ database, tenantDb, testTransaction, useTestFixture, inTenant }) => {
-    /** Executes `query` with `EXPLAIN ANALYZE` through the tenant `Db` in PostgreSQL schema `schemaName` and returns the summary of its plan. */
+    /** Executes `query` of the tenant `Db` in PostgreSQL schema `schemaName` with `EXPLAIN ANALYZE` under the plan for the values of its parameters, as the drivers of kern-orm run it, and returns the summary of its plan. */
     function explain(schemaName: string, query: AnySelectQuery): Promise<PlanSummary> {
       return inTenant(schemaName, async () => {
-        const { text, parameters } = tenantDb.$compile(query)
-        const { rows } = await database.execute(
-          createStatement(
-            `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ${text}`,
-            parameters,
-          ),
-        )
-        return summarizePlan(JSON.parse(rows[0]![0]!)[0].Plan)
+        const explained = await explainStatement(database, tenantDb.$compile(query), {
+          plan: "custom",
+        })
+        return summarizePlan(explained.plan)
       })
     }
 

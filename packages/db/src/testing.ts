@@ -1,5 +1,7 @@
 export type { DriverContractOptions, DriverContractRunner } from "./driver-contract"
 export { describeDriverContract } from "./driver-contract"
+export type { ExplainedPlan, ExplainStatementOptions, PlanNode } from "./explain"
+export { explainStatement } from "./explain"
 export type { LockWaitOptions } from "./lock-wait"
 export { getBackendPid, waitForLock, waitForLockedStatement } from "./lock-wait"
 export type {

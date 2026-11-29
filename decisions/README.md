@@ -169,6 +169,11 @@ The SQL that loads nested queries and relations.
 - [An error of a baseline without a key](migrations/error-of-a-baseline.md): `key` of its `MigrationError` is `undefined`, rather than the last replaced key.
 - [Each replaced key on a line of the command line](migrations/replaced-keys-on-the-command-line.md): rather than one line for the baseline.
 
+## Testing
+
+- [Plans of a prepared statement in `explainStatement`](testing/plans-of-prepared-statements.md): a statement prepared under a forced plan cache mode and executed with its parameters as literals, rather than `EXPLAIN (GENERIC_PLAN)`, which rejects `ANALYZE`, or parameters bound to `EXECUTE`, which PostgreSQL rejects.
+- [Explaining a statement in a transaction of a `Database`](testing/explaining-in-a-transaction-of-a-database.md): a nested transaction inside the transaction of the caller, rather than `BEGIN` and `ROLLBACK` on a connection, which would take any executor of one session.
+
 ## Packages
 
 - [The database layer as the package `kern-db`](packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of one minor line.

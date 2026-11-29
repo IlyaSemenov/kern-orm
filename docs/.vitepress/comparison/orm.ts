@@ -1140,6 +1140,15 @@ export const ormMatrix = defineMatrix({
             },
           },
         },
+        {
+          id: "query-plans",
+          title: "Checking the plans of queries",
+          description:
+            "Check in a test the generic or custom plan of a query, such as whether it scans a table sequentially.",
+          cells: {
+            kern: { status: "supported", href: "/orm/testing#plans-of-queries" },
+          },
+        },
       ],
     },
     {
