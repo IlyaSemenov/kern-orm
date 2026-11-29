@@ -48,10 +48,11 @@ export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnRefs<T>
  *
  * Interpolate it into the statement where the statement names the table, such as after `FROM`, `JOIN`, or `UPDATE`, to name the table with the alias, such as `"job" AS "r"`.
  * Its property of each column, by the key of the column, is an expression of the type of the column that names the column by its physical name qualified by the alias, such as `"r"."run_at"` for `r.runAt`, and has the operators of the type.
+ * `columnNameOf` gives the name of the column alone, such as for the column list of `INSERT INTO`.
  * Pass it to `columnsOf` for the columns of its rows that a statement selects.
  *
  * `source` is a table of a `Db`, such as `db.job`, or the declaration of a table or view.
- * The statement must name the table by the alias, and a reference to a column, such as in a condition, must be where the alias is visible.
+ * A reference to a column interpolated into the statement, such as in a condition, must be where the alias is visible.
  */
 export function aliasOf<T extends AnyRowSource>(
   source: T | SelectQuery<QueryStateOf<T>, SelectQueryKind>,

@@ -31,8 +31,9 @@ export type NamedRows<R extends DeclaredRows> = RowsName & ColumnShapeRefs<R["co
  *
  * Interpolate it into the statement wherever the statement writes the name, also where it defines it, such as `WITH ${s} AS (...)`, `FROM ${s}`, and `(...) AS ${s}`, so that every place writes one name: it becomes the name alone, such as `"s"`, without a PostgreSQL schema.
  * Its property of each column, by the key of the column, is an expression of the type of the column that names the column by its physical name qualified by the name of the rows, such as `"s"."run_at"` for `s.runAt`, and has the operators of the type.
+ * `columnNameOf` gives the name of the column alone, such as for the name after `AS` in the list of `RETURNING` that gives the rows the column.
  *
- * A reference to a column must be where the name is visible in the statement.
+ * A reference to a column interpolated into the statement must be where the name is visible.
  * For another name of rows of the same columns, such as an alias of the common table expression in `FROM ${s} AS ${r}`, call `rowsOf` with the declaration again.
  */
 export function rowsOf<R extends DeclaredRows>(rows: R, name: string): NamedRows<R> {

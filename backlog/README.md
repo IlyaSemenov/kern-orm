@@ -85,7 +85,6 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Write expression of a type](write-expression-of-a-type.md): a custom type whose parameters are written by a SQL expression of its own, such as `ST_GeomFromGeoJSON($1)`.
 - [Types of result columns](types-of-result-columns.md): checking the OID of each result column against the type of its field once per result, which catches a column whose type changed apart from its table declaration.
 - [Columns of declared rows in results](columns-of-declared-rows-in-results.md): `columnsOf` of rows of `rowsOf`, for the record of each row that a statement returns from a common table expression.
-- [Physical names of columns in SQL text](physical-names-of-columns-in-sql-text.md): the bare name of a column for the column list of `INSERT`, a target of `SET`, and `RETURNING ... AS`.
 
 ## Keeping the backlog
 

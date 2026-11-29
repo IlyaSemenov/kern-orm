@@ -1072,6 +1072,15 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "column-names-in-sql",
+          title: "Typed column names in SQL statements",
+          description:
+            "Write the physical name of a column alone into a SQL statement by the key of the column, such as in the column list of an insert or a target of an update.",
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/sql#column-names-without-the-alias" },
+          },
+        },
+        {
           id: "names-known-at-runtime",
           title: "Names known at runtime",
           description:

@@ -202,6 +202,24 @@ In `FROM` and `JOIN`, PostgreSQL reads a name without a schema as the common tab
 To get such rows from the statement, pass the types of their columns to [`select`](#rows), and where the database name of a column is not the name of its field, rename the column in the SQL, such as `${p.id} AS "formId"`.
 Select a column of a type with a [read expression](../custom-types#reading-values-by-an-expression) by that expression, which `columnsOf` applies for a table.
 
+## Column names without the alias
+
+A column of `aliasOf` or `rowsOf` becomes a reference qualified by its alias, such as `"f"."name"`, which PostgreSQL rejects where it takes the name of a column alone, such as on the left of `=` in `SET`.
+There, interpolate the column with `columnNameOf`, which gives its database name alone:
+
+```ts
+import { aliasOf, columnNameOf } from "kern-orm"
+
+const f = aliasOf(db.form, "f")
+
+await db.$query`UPDATE ${f} SET ${columnNameOf(f.name)} = trim(${f.name}) WHERE ${f.id} = ${formId}`
+// SQL: UPDATE "form" AS "f" SET "name" = trim("f"."name") WHERE "f"."id" = $1
+```
+
+The name is quoted and follows the database name of the column, such as `"form_id"` for `formId` of `aliasOf(db.field, "d")`.
+Write it likewise in the column list of `INSERT` and in the columns of `ON CONFLICT`.
+To name a column of declared rows in the list of `RETURNING`, write `AS ${columnNameOf(published.fields)}` in place of `AS fields` in the common table expression above.
+
 ## Comments
 
 To find the statement in PostgreSQL, label it with `comment`, as you [label a query](./#comments):
