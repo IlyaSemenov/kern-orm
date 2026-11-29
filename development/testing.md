@@ -4,11 +4,12 @@ How to place and write the tests of kern-orm.
 
 ## Placement
 
-- Keep focused module tests beside their source: `foo.test.ts` and `foo.type-test.ts` test `foo.ts`.
+- Keep focused module tests beside their source: `foo.test.ts` and `foo.type-test.ts` test `foo.ts`, also where they run the SQL of the module in PostgreSQL.
 - Test each behavior at the lowest level that can check it: a helper directly, a module that combines helpers by its own unit tests.
 - Keep a test of how several modules work together beside the module that combines them, or beside the modules it covers until such a module exists.
 - Keep a test helper that builds or reads internals beside them in `src/<module>/testing.ts`, such as `src/ast/testing.ts`, so that nothing outside `src/` imports from `src/`.
-- Keep integration and package-boundary tests, with fixtures of their own, in `packages/*/tests/`, importing packages by name: they see only the public API.
+- Keep in `packages/*/tests/` the tests of behavior that no module owns, such as of a type across queries, relations, and transactions, and package-boundary tests, importing packages by name: they see only the public API.
+  A need for PostgreSQL or a fixture of its own does not move a test there.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
 - Use `examples/` as acceptance tests of the public API in realistic multi-schema setups.
