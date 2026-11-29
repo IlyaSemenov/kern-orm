@@ -1,5 +1,17 @@
 # kern-orm
 
+## 0.34.0
+
+### Minor Changes
+
+- 4ebc80d: Rename `defineTable`, `defineView`, and `defineSequence` to `declareTable`, `declareView`, and `declareSequence`.
+- 2d25545: Add `explainStatement()` to `kern-db/testing` and `kern-orm/testing`: it executes a statement with `EXPLAIN ANALYZE` under its generic or custom plan in a transaction that rolls back, and returns the plan with its times, shared buffer blocks, and a method that finds its nodes.
+- 1699cbf: Add `aliasOf`, which names a table with an alias in a SQL statement and gives its columns as typed expressions qualified by the alias; `columnsOf` takes the alias from it instead of the removed `alias` option.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.19.0
+
 ## 0.33.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # kern-migrations
 
+## 0.11.0
+
+### Minor Changes
+
+- ce11b17: Add `defineFunction(name, parameters, definition)`, whose definition a migration exports for a later migration to import; `createFunction(definition)`, `dropFunction(definition)`, and `replaceFunction(from, to)` take definitions instead of the name, the parameters, and the SQL.
+- 8772f5a: Add `recreateFunction(from, to)`, a pair of steps that drop a function and create it again from a new definition, such as with a new parameter, keeping its owner and the privileges on it.
+- 98b4d39: Add `defineView(name, query, options)`, whose definition a migration exports for a later migration to import; `createView(definition)`, `dropView(definition)`, and `replaceView(from, to, { rollback })` take definitions instead of the name, the query, and the options of the view.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.19.0
+
 ## 0.10.1
 
 ### Patch Changes
