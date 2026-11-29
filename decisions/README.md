@@ -116,6 +116,7 @@ The SQL that loads nested queries and relations.
 
 - [Declarations of PostgreSQL objects](schemas/declarations-of-database-objects.md): `declareTable`, `declareView`, and `declareSequence` state what queries rely on, apart from the definitions that the migrator creates objects of, rather than `define` for both, `declare` in the migrator, or qualified names.
 - [Column naming conventions of the table factory](schemas/column-naming-conventions.md).
+- [Physical names of declared columns](schemas/physical-names-of-declared-columns.md): a column of a declared table or view holds its name there, and another declaration of a table or view names it again by its key, rather than a name kept in every declaration, only a name of `columnName` kept, or a name read from the key of each declaration.
 - [Read-only view descriptors](schemas/read-only-views.md): how the descriptor restricts writes and checks the database object.
 - [Singleton tables](schemas/singleton-tables.md): an option of a table whose queries start as queries of its row.
 - [Database of the current context](schemas/database-of-the-current-context.md): a function that returns the database, which a `Db` checks only in the callbacks of its own transactions and sessions, rather than in every transaction of the async context or not at all.

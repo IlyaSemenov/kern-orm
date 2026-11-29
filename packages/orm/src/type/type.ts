@@ -152,7 +152,7 @@ export interface BaseType<
     Operators,
     Parameters
   >
-  /** Creates a column of this type with a physical name different from the column key. */
+  /** Creates a column of this type with the given physical name. */
   columnName(name: string): Column<Type<Output, Input, Operators, Parameters>, undefined, false>
   /** Creates a primary key column of this type; the type must not be nullable. */
   primaryKey(

@@ -111,6 +111,17 @@ Declare the keys that the database guarantees, such as by a constraint, a unique
 A column is named after its key.
 To name it differently, set the name with `columnName`, as `formId` of `field` above does.
 
+A column that you reuse from another table or view, such as `field.columns.label`, is named after its key in each declaration, whatever its name in the other one.
+To keep the name of the source column, call `columnName` on the reused column:
+
+```ts
+export const fieldArchive = declareTable("form_field_archive", {
+  id: t.uuid.primaryKey(),
+  fieldLabel: field.columns.label, // fieldLabel
+  formId: field.columns.formId.columnName("form_id"),
+})
+```
+
 ### Naming conventions
 
 To use snake case for table and view columns, such as `form_id` for `formId`, export both functions from one factory:
@@ -135,6 +146,7 @@ export const field = declareTable("form_field", {
 ```
 
 The factory's `declareView` applies the same conversion, so `formId: t.uuid` reads `form_id` in a view as well.
+It names a column that you reuse from another table or view too, such as `archived_at` for `archivedAt: field.columns.createdAt`.
 
 A run of capital letters is one word, such as `user_id` for `userID` and `json_data` for `JSONData`, and digits stay in their word, such as `line2`.
 `columnName` overrides the derived name of a column, such as `t.text.columnName("line_2")`.

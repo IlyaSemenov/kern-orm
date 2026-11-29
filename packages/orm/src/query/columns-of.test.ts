@@ -73,6 +73,21 @@ describe("columns", () => {
     expect(columnsOf(pendingJob, "*").text).toBe('"id" AS "id", "note" AS "note"')
   })
 
+  it("render reused columns with the physical names of the table or view that reuses them", () => {
+    const member = defineSnakeCaseTable("member", {
+      memberId: membership.columns.userId,
+      queueName: job.columns.queueName,
+    })
+    const jobQueue = declareView("job_queue", {
+      queue: job.columns.queueName,
+    })
+
+    expect(columnsOf(member, "*").text).toBe(
+      '"member_id" AS "memberId", "queue_name" AS "queueName"',
+    )
+    expect(columnsOf(jobQueue, "*").text).toBe('"queue" AS "queue"')
+  })
+
   it("take an alias of the table, which is also the prefix of the result columns unless they take another, and the columns to select in their order", () => {
     expect(columnsOf(aliasOf(db.job, "j"), ["runAt", "id"]).text).toBe(
       '"j"."run_at" AS "j__runAt", "j"."id" AS "j__id"',

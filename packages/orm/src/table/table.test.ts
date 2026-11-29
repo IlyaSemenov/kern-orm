@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { defineType as defineDbType } from "kern-db"
 
 import * as t from "../types"
@@ -61,6 +62,99 @@ describe("declareTable", () => {
     ).toThrow(
       'Column "path" of table "form" must be a type of kern-orm or a column, not a type of kern-db, which has no operators; take a built-in type from kern-orm/types, or create a type from it with defineType() of kern-orm',
     )
+  })
+
+  it("derives a name for each use of a shared unnamed definition", () => {
+    const userId = t.uuid.unique()
+    const form = declareTable("form", {
+      userId,
+      title: t.text,
+    })
+    const submission = declareTable("form_submission", {
+      authorId: userId,
+    })
+
+    expect(form.columns.userId.attributes).toEqual({
+      name: "userId",
+      nameDeclared: true,
+      keyKind: "unique",
+      hasDefault: false,
+      default: undefined,
+    })
+    expect(form.columns.title.attributes.name).toBe("title")
+    expect(submission.columns.authorId.attributes.name).toBe("authorId")
+    expect(userId.attributes.name).toBeUndefined()
+  })
+
+  it("preserves the explicit name of a shared definition", () => {
+    const createdAt = t.timestamptz.columnName("created_at")
+    const form = declareTable("form", {
+      createdAt,
+    })
+    const submission = declareTable("form_submission", {
+      submittedAt: createdAt,
+    })
+
+    expect(form.columns.createdAt.attributes).toMatchObject({
+      name: "created_at",
+      nameDeclared: true,
+    })
+    expect(submission.columns.submittedAt.attributes.name).toBe("created_at")
+    expect(createdAt.attributes).toMatchObject({ name: "created_at", nameDeclared: false })
+  })
+
+  it("names a reused column by its key unless columnName names it again", () => {
+    const { declareTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
+    const form = declareTable("form", {
+      userId: t.uuid,
+      title: t.text.columnName("form_title"),
+    })
+    const field = defineSnakeCaseTable("form_field", {
+      formId: t.uuid.unique(),
+    })
+    const publishedField = declareView("published_field", {
+      fieldLabel: t.text,
+    })
+
+    const copy = declareTable("form_copy", {
+      userId: form.columns.userId,
+      ownerId: form.columns.userId,
+      authorId: form.columns.userId.unique(),
+      editorId: form.columns.userId.columnName("userId"),
+      formId: field.columns.formId,
+      label: publishedField.columns.fieldLabel,
+      name: form.columns.title,
+      title: form.columns.title.columnName("form_title"),
+    })
+
+    expect(copy.columns.userId.attributes.name).toBe("userId")
+    expect(copy.columns.ownerId.attributes.name).toBe("ownerId")
+    expect(copy.columns.authorId.attributes).toMatchObject({ name: "authorId", keyKind: "unique" })
+    expect(copy.columns.editorId.attributes.name).toBe("userId")
+    expect(copy.columns.formId.attributes).toEqual({
+      name: "formId",
+      nameDeclared: true,
+      keyKind: "unique",
+      hasDefault: false,
+      default: undefined,
+    })
+    expect(copy.columns.label.attributes.name).toBe("label")
+    expect(copy.columns.name.attributes.name).toBe("name")
+    expect(copy.columns.title.attributes.name).toBe("form_title")
+    expect(form.columns.title.attributes.name).toBe("form_title")
+    expect(field.columns.formId.attributes.name).toBe("form_id")
+  })
+
+  it("allows a name of columnName that another column has, as its key or by columnName", () => {
+    const submission = declareTable("form_submission", {
+      userId: t.uuid,
+      owner: t.uuid.columnName("userId"),
+      author: t.uuid.columnName("userId"),
+    })
+
+    expect(submission.columns.userId.attributes.name).toBe("userId")
+    expect(submission.columns.owner.attributes.name).toBe("userId")
+    expect(submission.columns.author.attributes.name).toBe("userId")
   })
 
   it("freezes column attributes, so that tables sharing a column cannot change it", () => {
@@ -296,18 +390,21 @@ describe("createTableFactory", () => {
     expect(field.name).toBe("form_field")
     expect(field.columns.id.attributes).toEqual({
       name: "id",
+      nameDeclared: true,
       keyKind: "primaryKey",
       hasDefault: true,
       default: undefined,
     })
     expect(field.columns.formId.attributes).toEqual({
       name: "form_id",
+      nameDeclared: true,
       keyKind: undefined,
       hasDefault: false,
       default: undefined,
     })
     expect(field.columns.createdAt.attributes).toEqual({
       name: "created_at",
+      nameDeclared: true,
       keyKind: "unique",
       hasDefault: false,
       default: undefined,
@@ -337,7 +434,7 @@ describe("createTableFactory", () => {
     expect(person.columns.person_category_id.attributes.name).toBe("personCategoryId")
   })
 
-  it("calls the function once for each column without a name", () => {
+  it("calls the function once for each column that columnName does not name in the declaration", () => {
     const keys: string[] = []
     const { declareTable: defineRecordingTable } = createTableFactory({
       columnName: key => {
@@ -346,13 +443,17 @@ describe("createTableFactory", () => {
       },
     })
 
-    defineRecordingTable("form", {
+    const form = defineRecordingTable("form", {
       id: t.uuid,
       formId: t.uuid,
       lineTwo: t.text.columnName("line_2"),
     })
+    defineRecordingTable("form_copy", {
+      sourceId: form.columns.id,
+      lineTwo: form.columns.lineTwo,
+    })
 
-    expect(keys).toEqual(["id", "formId"])
+    expect(keys).toEqual(["id", "formId", "sourceId", "lineTwo"])
   })
 
   it("keeps a name of columnName", () => {
@@ -373,8 +474,46 @@ describe("createTableFactory", () => {
     })
 
     expect(field.columns.formId.attributes.name).toBe("form_id")
+    expect(plain.columns.formId.attributes.name).toBe("formId")
     expect(formId.attributes.name).toBeUndefined()
-    expect(plain.columns.formId).toBe(formId)
+  })
+
+  it("names a reused column by the function unless columnName names it again", () => {
+    const form = declareTable("form", {
+      userId: t.uuid,
+      title: t.text.columnName("Title"),
+    })
+    const field = defineSnakeCaseTable("form_field", {
+      formId: t.uuid,
+    })
+    const publishedField = declareView("published_field", {
+      fieldLabel: t.text,
+    })
+
+    const copy = defineSnakeCaseTable("form_copy", {
+      userId: form.columns.userId,
+      ownerId: form.columns.userId,
+      authorId: form.columns.userId.unique(),
+      sourceFormId: field.columns.formId,
+      parentFormId: field.columns.formId.columnName("form_id"),
+      fieldLabel: publishedField.columns.fieldLabel,
+      formTitle: form.columns.title,
+      title: form.columns.title.columnName("Title"),
+    })
+    const view = defineSnakeCaseView("form_owner", {
+      ownerId: form.columns.userId,
+    })
+
+    expect(copy.columns.userId.attributes.name).toBe("user_id")
+    expect(copy.columns.ownerId.attributes.name).toBe("owner_id")
+    expect(copy.columns.authorId.attributes).toMatchObject({ name: "author_id", keyKind: "unique" })
+    expect(copy.columns.sourceFormId.attributes.name).toBe("source_form_id")
+    expect(copy.columns.parentFormId.attributes.name).toBe("form_id")
+    expect(copy.columns.fieldLabel.attributes.name).toBe("field_label")
+    expect(copy.columns.formTitle.attributes.name).toBe("form_title")
+    expect(copy.columns.title.attributes.name).toBe("Title")
+    expect(view.columns.ownerId.attributes.name).toBe("owner_id")
+    expect(form.columns.userId.attributes.name).toBe("userId")
   })
 
   it("keeps column keys in the keys of the options", () => {
@@ -459,6 +598,37 @@ describe("createTableFactory", () => {
     expect(submission.columns.author.attributes.name).toBe("user_id")
   })
 
+  it("rejects collisions for reused columns unless both names are explicit", () => {
+    const user = declareTable("user", {
+      id: t.uuid,
+    })
+    const account = defineSnakeCaseTable("account", {
+      id: t.uuid,
+    })
+    const collision = new Error(
+      'Columns "id" and "owner" of table "form_submission" have one physical name "id"; set another name with columnName()',
+    )
+
+    for (const id of [user.columns.id, account.columns.id]) {
+      expect(
+        getThrownError(() =>
+          defineSnakeCaseTable("form_submission", {
+            id,
+            owner: t.uuid.columnName("id"),
+          }),
+        ),
+      ).toEqual(collision)
+    }
+
+    const submission = defineSnakeCaseTable("form_submission", {
+      id: account.columns.id.columnName("id"),
+      owner: t.uuid.columnName("id"),
+    })
+
+    expect(submission.columns.id.attributes.name).toBe("id")
+    expect(submission.columns.owner.attributes.name).toBe("id")
+  })
+
   it("rejects a derived name that is not a non-empty string", () => {
     const { declareTable: defineEmptyTable } = createTableFactory({
       columnName: () => "",
@@ -492,6 +662,24 @@ describe("createTableFactory", () => {
 })
 
 describe("declareView", () => {
+  it("uses view keys for new and reused columns unless explicitly overridden", () => {
+    const form = declareTable("form", {
+      userId: t.uuid,
+      title: t.text.columnName("form_title"),
+    })
+    const view = declareView("form_owner", {
+      formTitle: t.text,
+      ownerId: form.columns.userId,
+      title: form.columns.title,
+      heading: form.columns.title.columnName("form_title"),
+    })
+
+    expect(view.columns.formTitle.attributes.name).toBe("formTitle")
+    expect(view.columns.ownerId.attributes.name).toBe("ownerId")
+    expect(view.columns.title.attributes.name).toBe("title")
+    expect(view.columns.heading.attributes.name).toBe("form_title")
+  })
+
   it("rejects keys and defaults on view columns", () => {
     for (const id of [
       t.uuid.primaryKey(),

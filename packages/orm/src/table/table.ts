@@ -13,7 +13,7 @@ export type ColumnDefinitions = Record<string, AnyType | AnyColumn>
 /** Columns by their keys. */
 export type ColumnShape = Record<string, AnyColumn>
 
-/** Columns of column definitions, with a column of every type without attributes. */
+/** Columns of column definitions, with a column of every type that has no key and no default. */
 export type ToColumns<D extends ColumnDefinitions> = { [K in keyof D]: ToColumn<D[K]> }
 
 /** Column keys of a key of a table, in its order. */
@@ -111,7 +111,7 @@ export interface TableOptions<
 
 /** Options of `createTableFactory`. */
 export interface TableFactoryOptions {
-  /** Returns the physical name of a column from its key, such as `toSnakeCase` does, for each column without an explicit `columnName()`. */
+  /** Returns the physical name of a column from its key, such as `toSnakeCase` does, for each column that `columnName()` does not name in the declaration. */
   readonly columnName: (key: string) => string
 }
 
@@ -300,6 +300,7 @@ export type IsExactKey<K> =
 
 /**
  * Declares an ordinary or materialized PostgreSQL view for read queries.
+ * View columns follow the same naming rules as table columns.
  * Use `createTableFactory` to share a column naming convention with tables, or `columnName()` to specify a physical name.
  * View columns cannot declare keys or defaults.
  */
@@ -312,8 +313,10 @@ export function declareView(name: string, definitions: ColumnDefinitions): AnyRo
 }
 
 /**
- * Declares a table; a type without column attributes becomes a column as it is.
+ * Declares a table; a type becomes a column without a key or a default.
  *
+ * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
+ * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
  * A key of one column is marked on its column.
  */
 export function declareTable<Name extends string, Definitions extends ColumnDefinitions>(
@@ -322,8 +325,10 @@ export function declareTable<Name extends string, Definitions extends ColumnDefi
 ): Table<Name, ToColumns<Definitions>, DefinedKeys<ToColumns<Definitions>, undefined>, false>
 // A required parameter, rather than an optional one, keeps `undefined` of an argument such as `flag ? options : undefined` in `Options`, so that its keys are not taken for certain.
 /**
- * Declares a table; a type without column attributes becomes a column as it is.
+ * Declares a table; a type becomes a column without a key or a default.
  *
+ * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
+ * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
  * A key of one column is marked on its column, and `options` list the columns of the keys of several columns and tell whether the table holds at most one row.
  */
 export function declareTable<
@@ -379,7 +384,7 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
   }
 }
 
-/** Creates a table or view descriptor, applying the naming convention to unnamed columns and rejecting keys and defaults on view columns. */
+/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting keys and defaults on view columns. */
 function createRowSource(
   kind: "table" | "view",
   name: string,
@@ -412,9 +417,7 @@ function createRowSource(
     }
     columns[key] = column
   }
-  if (deriveColumnName) {
-    nameColumns(kind, name, columns, deriveColumnName)
-  }
+  nameColumns(kind, name, columns, deriveColumnName)
   const singleton = options?.singleton
   if (singleton !== undefined && typeof singleton !== "boolean") {
     throw new TypeError(`The singleton option of table "${name}" must be a boolean`)
@@ -429,31 +432,42 @@ function createRowSource(
 }
 
 /**
- * Replaces unnamed columns of a table or view with copies whose physical names are derived from their keys, preserving shared column definitions.
+ * Gives each column of a table or view its physical name, recorded as a name of a declaration, without changing a column definition that it takes.
  *
- * It calls `deriveColumnName`, which an application gives, once for each such column.
- * It rejects a derived name that is not a non-empty string, which PostgreSQL rejects only when a query runs, and a derived name that another column has, since two keys would silently read one column.
- * Duplicate names set with `columnName` are allowed, as in `declareTable`.
+ * A column keeps a name that `columnName` gives it for this declaration, and takes any other name from its key, also a column of another table or view, whatever its physical name there: the key itself without `deriveColumnName`, and otherwise what `deriveColumnName`, which an application gives, returns for the key; it is called once for each such column.
+ * It rejects a result of `deriveColumnName` that is not a non-empty string, and one that another column has as its name, since two keys would silently read one column.
+ * Duplicate names set with `columnName` are allowed, and so is a name of `columnName` that is the key of another column of a declaration without `deriveColumnName`.
  */
 function nameColumns(
   kind: AnyRowSource["kind"],
   name: string,
   columns: ColumnShape,
-  deriveColumnName: (key: string) => string,
+  deriveColumnName: ((key: string) => string) | undefined,
 ): void {
   const keys = Object.keys(columns)
   const derivedKeys: string[] = []
   for (const key of keys) {
     const column = columns[key]!
-    if (column.attributes.name === undefined) {
-      const columnName: unknown = deriveColumnName(key)
+    const { attributes } = column
+    let columnName = key
+    if (attributes.name !== undefined && !attributes.nameDeclared) {
+      columnName = attributes.name
+    } else if (deriveColumnName !== undefined) {
+      columnName = deriveColumnName(key)
       if (typeof columnName !== "string" || columnName === "") {
         throw new TypeError(
           `The name derived for column "${key}" of ${kind} "${name}" must be a non-empty string`,
         )
       }
-      columns[key] = column.columnName(columnName)
       derivedKeys.push(key)
+    }
+    // A name of `columnName` is also recorded as a name of the declaration, though the name itself stays, so that a declaration that reuses the column replaces it.
+    if (attributes.name !== columnName || !attributes.nameDeclared) {
+      columns[key] = new Column(column.type, {
+        ...attributes,
+        name: columnName,
+        nameDeclared: true,
+      })
     }
   }
   for (const key of derivedKeys) {

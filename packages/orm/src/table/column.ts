@@ -27,8 +27,10 @@ interface StrictNullChecksRequired {
  * `Key` is the kind of the key that the column forms alone, or `undefined` for none.
  */
 export interface ColumnAttributes<Key extends KeyKind | undefined = KeyKind | undefined> {
-  /** Physical column name; the column key is used when it is not set. */
+  /** Physical column name, or `undefined` when no name has been assigned. */
   readonly name: string | undefined
+  /** Whether `name` comes from a declaration of a table or view, which another such declaration that reuses the column replaces with a name of its own; calling `columnName()` sets `nameDeclared` to `false` on the returned column. */
+  readonly nameDeclared: boolean
   readonly keyKind: Key
   /** Whether the database gives the column a value when an insert omits it, such as by `DEFAULT` or an identity, as `hasDefault` marks it. */
   readonly hasDefault: boolean
@@ -39,6 +41,7 @@ export interface ColumnAttributes<Key extends KeyKind | undefined = KeyKind | un
 /** Attributes of a column of a type without attributes. */
 export const noColumnAttributes: ColumnAttributes<undefined> = /* @__PURE__ */ Object.freeze({
   name: undefined,
+  nameDeclared: false,
   keyKind: undefined,
   hasDefault: false,
   default: undefined,
@@ -69,9 +72,13 @@ export class Column<
     Object.freeze(this)
   }
 
-  /** Uses a physical column name different from the column key. */
+  /**
+   * Sets the physical name of the column in the declaration that takes it, which names the column by its key otherwise.
+   *
+   * To keep the physical name of a column of another table or view, call it on the reused column, such as `form.columns.id.columnName("id")`.
+   */
   columnName(name: string): Column<T, Key, Default> {
-    return new Column(this.type, { ...this.attributes, name })
+    return new Column(this.type, { ...this.attributes, name, nameDeclared: false })
   }
 
   /** Marks the column as the primary key; the type must not be nullable. */
@@ -137,7 +144,7 @@ function markKey<T extends AnyType, K extends KeyKind, D extends boolean>(
 // oxlint-disable-next-line typescript/no-explicit-any -- any column regardless of its type
 export type AnyColumn = Column<any>
 
-/** Column of a column definition: the column itself, or a column of a type without attributes. */
+/** Column of a column definition: for a column, a column of its type, key kind, and default flag, and for a type `D`, `Column<D, undefined, false>`. */
 export type ToColumn<D extends AnyType | AnyColumn> = D extends AnyColumn
   ? D
   : D extends AnyType

@@ -5,24 +5,28 @@ import * as t from "../types"
 it("marks the key that a column forms alone, keeping its name", () => {
   expect(t.uuid.primaryKey().attributes).toEqual({
     name: undefined,
+    nameDeclared: false,
     keyKind: "primaryKey",
     hasDefault: false,
     default: undefined,
   })
   expect(t.text.columnName("email").unique().attributes).toEqual({
     name: "email",
+    nameDeclared: false,
     keyKind: "unique",
     hasDefault: false,
     default: undefined,
   })
   expect(t.uuid.primaryKey().columnName("user_id").attributes).toEqual({
     name: "user_id",
+    nameDeclared: false,
     keyKind: "primaryKey",
     hasDefault: false,
     default: undefined,
   })
   expect(t.uuid.columnName("user_id").attributes).toEqual({
     name: "user_id",
+    nameDeclared: false,
     keyKind: undefined,
     hasDefault: false,
     default: undefined,
@@ -32,18 +36,21 @@ it("marks the key that a column forms alone, keeping its name", () => {
 it("marks a column with a default, keeping its name and key in any order", () => {
   expect(t.uuid.hasDefault().attributes).toEqual({
     name: undefined,
+    nameDeclared: false,
     keyKind: undefined,
     hasDefault: true,
     default: undefined,
   })
   expect(t.uuid.primaryKey().hasDefault().columnName("user_id").attributes).toEqual({
     name: "user_id",
+    nameDeclared: false,
     keyKind: "primaryKey",
     hasDefault: true,
     default: undefined,
   })
   expect(t.uuid.hasDefault().columnName("user_id").primaryKey().attributes).toEqual({
     name: "user_id",
+    nameDeclared: false,
     keyKind: "primaryKey",
     hasDefault: true,
     default: undefined,
@@ -54,12 +61,14 @@ it("gives a column a default of kern-orm, keeping its other attributes", () => {
   const create = () => "draft"
   expect(t.text.default("draft").attributes).toEqual({
     name: undefined,
+    nameDeclared: false,
     keyKind: undefined,
     hasDefault: false,
     default: "draft",
   })
   expect(t.text.unique().hasDefault().default(create).columnName("state").attributes).toEqual({
     name: "state",
+    nameDeclared: false,
     keyKind: "unique",
     hasDefault: true,
     default: create,
