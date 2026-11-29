@@ -1,5 +1,14 @@
 # kern-orm
 
+## 0.35.0
+
+### Minor Changes
+
+- 986999c: Add `columnNameOf`, which writes the database name of a column of `aliasOf` or `rowsOf` without the alias, such as in the column list of `INSERT` or a target of `SET`.
+- 3b90305: Add `declareRows`, standalone and from `createTableFactory`, and `rowsOf`, which names a common table expression or a derived table in SQL text and references its columns by typed keys.
+- d40352b: **Breaking:** A column reused from another table or view, such as `field.columns.formId`, is now named by its key in the new declaration instead of keeping its name; call `columnName()` on it to set the name.
+- 84c12a9: Add `unsafeSql` to build an expression from trusted SQL text, and the type `SqlPart` for functions that take an expression or a fragment of `kern-orm/db`.
+
 ## 0.34.0
 
 ### Minor Changes
