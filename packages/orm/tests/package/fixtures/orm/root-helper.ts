@@ -4,9 +4,9 @@ import type { AnyDb, Database, RecordOf } from "kern-orm"
 import {
   aliasOf,
   columnsOf,
+  declareSequence,
+  declareTable,
   defineSchema,
-  defineSequence,
-  defineTable,
   defineType,
   orderingOperators,
   textOperators,
@@ -42,7 +42,7 @@ export function getQueryOn(db: AnyDb) {
   return db.$queryOn
 }
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   lockedBy: t.text.nullable().columnName("locked_by"),
 })
@@ -67,7 +67,7 @@ export function findLockedJobs(database: Database) {
 }
 
 /** Schema of a table and a sequence, whose declaration names the sequences of kern-orm; see the file header. */
-export const jobSchema = defineSchema({ job, claimSeq: defineSequence("claim_seq") })
+export const jobSchema = defineSchema({ job, claimSeq: declareSequence("claim_seq") })
 
 /** Next value of the sequence of the schema, whose declaration names the expression of a sequence; see the file header. */
 export const nextClaim = jobSchema.claimSeq.nextval()

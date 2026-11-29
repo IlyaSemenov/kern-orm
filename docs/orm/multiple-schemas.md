@@ -1,54 +1,54 @@
 # Multiple Schemas
 
-When several PostgreSQL schemas contain tables with the same structure, such as a schema per tenant and a shared one, define the tables once and reuse their definitions and queries across schemas.
+When several PostgreSQL schemas contain tables with the same structure, such as a schema per tenant and a shared one, declare the tables once and reuse their declarations and queries across schemas.
 
 This page follows a multi-tenant SaaS application:
 
 - Each tenant has its own PostgreSQL schema, such as `tenant_1`, with its users, forms, and the submissions of forms with their answers.
 - The shared `saas` PostgreSQL schema keeps the tenants, and the form templates that new tenants start with.
 
-Forms and their fields have the same structure in both places, so they are defined once.
+Forms and their fields have the same structure in both places, so they are declared once.
 
 ## Tables
 
-Define the tables:
+Declare the tables:
 
 ```ts
-import { defineTable } from "kern-orm"
+import { declareTable } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const form = defineTable("form", {
+export const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
 })
 
-export const field = defineTable("form_field", {
+export const field = declareTable("form_field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid.columnName("form_id"),
   position: t.integer,
   label: t.text,
 })
 
-export const user = defineTable("user", {
+export const user = declareTable("user", {
   id: t.uuid.primaryKey(),
   email: t.text,
 })
 
-export const submission = defineTable("form_submission", {
+export const submission = declareTable("form_submission", {
   id: t.uuid.primaryKey(),
   formId: t.uuid.columnName("form_id"),
   userId: t.uuid.columnName("user_id"),
 })
 
-export const answer = defineTable("form_answer", {
+export const answer = declareTable("form_answer", {
   id: t.uuid.primaryKey(),
   submissionId: t.uuid.columnName("submission_id"),
   fieldId: t.uuid.columnName("field_id"),
   value: t.text,
 })
 
-export const tenant = defineTable("tenant", {
+export const tenant = declareTable("tenant", {
   id: t.uuid.primaryKey(),
   subdomain: t.text,
 })

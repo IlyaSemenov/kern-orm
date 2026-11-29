@@ -37,23 +37,23 @@ import { createColumnRefs } from "../../query/testing"
 import { decodeResult } from "../../result/result"
 import { defineSchema } from "../../schema/schema"
 import type { AnyTable } from "../../table/table"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 
 import { compileStatement, compileTextStatement } from "./compile"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
   createdAt: t.timestamptz.columnName("created_at"),
 })
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer,
   name: t.text,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer,
   formId: t.integer.columnName("form_id"),
   label: t.text.nullable(),
@@ -1220,7 +1220,7 @@ describe("mutations", () => {
   })
 
   it("keeps the alias excluded of DO UPDATE from a table of that name", () => {
-    const table = defineTable("excluded", {
+    const table = declareTable("excluded", {
       id: t.integer.primaryKey(),
     })
     const occurrence: TableSourceNode = { kind: "table", table }
@@ -1380,7 +1380,7 @@ describe("statements of SQL text", () => {
 
 describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
   /** Forms in a table whose name takes the whole length of an identifier. */
-  const longForm = defineTable("x".repeat(63), {
+  const longForm = declareTable("x".repeat(63), {
     id: t.integer,
     name: t.text,
   })

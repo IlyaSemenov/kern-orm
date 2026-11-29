@@ -8,14 +8,14 @@ import { bindSchema } from "../../execution/db"
 import type { AnySelectQuery } from "../../query/select"
 import { from } from "../../query/select"
 import { defineSchema } from "../../schema/schema"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import { param } from "../sql"
 
 import { equalityOperators, isEqualityCompatible } from "./equality"
 
-const user = defineTable("user", {
+const user = declareTable("user", {
   id: t.uuid,
 })
 

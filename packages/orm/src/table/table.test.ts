@@ -10,17 +10,17 @@ import type { TableOptions } from "./table"
 import {
   containsKey,
   createTableFactory,
-  defineTable,
-  defineView,
+  declareTable,
+  declareView,
   findColumn,
   findKey,
   isKey,
 } from "./table"
 
-describe("defineTable", () => {
+describe("declareTable", () => {
   it("rejects column keys reserved for column reference members", () => {
     expect(() =>
-      defineTable("form", {
+      declareTable("form", {
         $name: t.text,
       }),
     ).toThrow('Column key "$name" of table "form" must not start with "$"')
@@ -28,7 +28,7 @@ describe("defineTable", () => {
 
   it("rejects the __proto__ column key", () => {
     expect(() =>
-      defineTable("form", {
+      declareTable("form", {
         ["__proto__"]: t.text,
       }),
     ).toThrow('Column key "__proto__" of table "form" is not allowed')
@@ -36,7 +36,7 @@ describe("defineTable", () => {
 
   it("rejects a nullable primary key column", () => {
     expect(() =>
-      defineTable("form", {
+      declareTable("form", {
         // @ts-expect-error A primary key column is not nullable.
         id: t.uuid.nullable().primaryKey(),
       }),
@@ -45,7 +45,7 @@ describe("defineTable", () => {
 
   it("rejects a column definition that is neither a type nor a column", () => {
     expect(() =>
-      defineTable("form", {
+      declareTable("form", {
         // @ts-expect-error A column definition is a type or a column.
         id: "uuid",
       }),
@@ -54,7 +54,7 @@ describe("defineTable", () => {
 
   it("rejects a type of kern-db as a column definition, naming defineType", () => {
     expect(() =>
-      defineTable("form", {
+      declareTable("form", {
         // @ts-expect-error A type of kern-db without operators is not a type of kern-orm.
         path: defineDbType({ sqlType: "ltree" }),
       }),
@@ -65,7 +65,7 @@ describe("defineTable", () => {
 
   it("freezes column attributes, so that tables sharing a column cannot change it", () => {
     const id = t.uuid.primaryKey()
-    const form = defineTable("form", {
+    const form = declareTable("form", {
       id,
     })
     expect(Object.isFrozen(form.columns.id.attributes)).toBe(true)
@@ -73,7 +73,7 @@ describe("defineTable", () => {
 
   describe("keys", () => {
     it("defines the keys marked on the columns, followed by the unique keys of the options", () => {
-      const field = defineTable(
+      const field = declareTable(
         "form_field",
         {
           id: t.uuid.primaryKey(),
@@ -89,7 +89,7 @@ describe("defineTable", () => {
     })
 
     it("takes a primary key of several columns from the options, in its order", () => {
-      const membership = defineTable(
+      const membership = declareTable(
         "membership",
         {
           userId: t.uuid,
@@ -103,10 +103,10 @@ describe("defineTable", () => {
     })
 
     it("has no keys for a table that declares none, also with undefined options", () => {
-      const log = defineTable("log", {
+      const log = declareTable("log", {
         message: t.text,
       })
-      const audit = defineTable(
+      const audit = declareTable(
         "audit",
         {
           message: t.text,
@@ -121,7 +121,7 @@ describe("defineTable", () => {
 
     it("keeps the keys of its options frozen when the arrays change", () => {
       const primaryKey: ["userId", "groupId"] = ["userId", "groupId"]
-      const membership = defineTable(
+      const membership = declareTable(
         "membership",
         {
           userId: t.uuid,
@@ -140,7 +140,7 @@ describe("defineTable", () => {
 
     it("rejects several columns marked with primaryKey()", () => {
       expect(() =>
-        defineTable("membership", {
+        declareTable("membership", {
           userId: t.uuid.primaryKey(),
           groupId: t.uuid.primaryKey(),
         }),
@@ -151,7 +151,7 @@ describe("defineTable", () => {
 
     it("rejects a primary key both on a column and in the options", () => {
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid.primaryKey(),
@@ -167,7 +167,7 @@ describe("defineTable", () => {
 
     it("rejects a key of the options with fewer than two columns", () => {
       expect(() =>
-        defineTable(
+        declareTable(
           "user",
           {
             email: t.text,
@@ -182,7 +182,7 @@ describe("defineTable", () => {
 
     it("rejects a key of the options that lists an unknown column or a column twice", () => {
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid,
@@ -192,7 +192,7 @@ describe("defineTable", () => {
         ),
       ).toThrow('A key in the options of table "membership" lists unknown column "groupId"')
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid,
@@ -202,7 +202,7 @@ describe("defineTable", () => {
         ),
       ).toThrow('A key in the options of table "membership" lists unknown column "toString"')
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid,
@@ -214,7 +214,7 @@ describe("defineTable", () => {
 
     it("rejects a nullable column of the primary key of the options", () => {
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid,
@@ -228,7 +228,7 @@ describe("defineTable", () => {
 
     it("rejects two keys of the same columns, in any order", () => {
       expect(() =>
-        defineTable(
+        declareTable(
           "membership",
           {
             userId: t.uuid,
@@ -243,7 +243,7 @@ describe("defineTable", () => {
       const options = { unique: "email" } as unknown as TableOptions<"email">
 
       expect(() =>
-        defineTable(
+        declareTable(
           "user",
           {
             email: t.text,
@@ -260,17 +260,17 @@ describe("defineTable", () => {
         token: t.text,
       }
 
-      expect(defineTable("license", columns, { singleton: true }).singleton).toBe(true)
-      expect(defineTable("license", columns, { singleton: false }).singleton).toBe(false)
-      expect(defineTable("license", columns, {}).singleton).toBe(false)
-      expect(defineTable("license", columns).singleton).toBe(false)
+      expect(declareTable("license", columns, { singleton: true }).singleton).toBe(true)
+      expect(declareTable("license", columns, { singleton: false }).singleton).toBe(false)
+      expect(declareTable("license", columns, {}).singleton).toBe(false)
+      expect(declareTable("license", columns).singleton).toBe(false)
     })
 
     it("rejects an option that is not a boolean", () => {
       const options = { singleton: "yes" } as unknown as TableOptions<"token">
 
       expect(() =>
-        defineTable(
+        declareTable(
           "license",
           {
             token: t.text,
@@ -283,9 +283,8 @@ describe("defineTable", () => {
 })
 
 describe("createTableFactory", () => {
-  const { defineTable: defineSnakeCaseTable, defineView: defineSnakeCaseView } = createTableFactory(
-    { columnName: toSnakeCase },
-  )
+  const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
+    createTableFactory({ columnName: toSnakeCase })
 
   it("names a type and a column by the function, keeping the other attributes", () => {
     const field = defineSnakeCaseTable("form_field", {
@@ -328,7 +327,7 @@ describe("createTableFactory", () => {
 
   it("names columns by any function", () => {
     // Orchid ORM 1.78.47 has only its own snakeCase, and declined a function of names: https://github.com/romeerez/orchid-orm/issues/197
-    const { defineTable: defineCamelCaseTable } = createTableFactory({
+    const { declareTable: defineCamelCaseTable } = createTableFactory({
       columnName: key => key.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase()),
     })
     const person = defineCamelCaseTable("person", {
@@ -340,7 +339,7 @@ describe("createTableFactory", () => {
 
   it("calls the function once for each column without a name", () => {
     const keys: string[] = []
-    const { defineTable: defineRecordingTable } = createTableFactory({
+    const { declareTable: defineRecordingTable } = createTableFactory({
       columnName: key => {
         keys.push(key)
         return key
@@ -369,7 +368,7 @@ describe("createTableFactory", () => {
     const field = defineSnakeCaseTable("form_field", {
       formId,
     })
-    const plain = defineTable("plain", {
+    const plain = declareTable("plain", {
       formId,
     })
 
@@ -391,7 +390,7 @@ describe("createTableFactory", () => {
     expect(answer.keys.primaryKey).toEqual(["submissionId", "fieldId"])
   })
 
-  it("keeps the checks of defineTable", () => {
+  it("keeps the checks of declareTable", () => {
     expect(() =>
       defineSnakeCaseTable("form", {
         $name: t.text,
@@ -461,10 +460,10 @@ describe("createTableFactory", () => {
   })
 
   it("rejects a derived name that is not a non-empty string", () => {
-    const { defineTable: defineEmptyTable } = createTableFactory({
+    const { declareTable: defineEmptyTable } = createTableFactory({
       columnName: () => "",
     })
-    const { defineTable: defineUntypedTable } = createTableFactory({
+    const { declareTable: defineUntypedTable } = createTableFactory({
       columnName: () => undefined as unknown as string,
     })
 
@@ -492,7 +491,7 @@ describe("createTableFactory", () => {
   })
 })
 
-describe("defineView", () => {
+describe("declareView", () => {
   it("rejects keys and defaults on view columns", () => {
     for (const id of [
       t.uuid.primaryKey(),
@@ -501,7 +500,7 @@ describe("defineView", () => {
       t.uuid.default("id"),
     ]) {
       // @ts-expect-error View columns accept only a physical name.
-      expect(() => defineView("published_form", { id })).toThrow(
+      expect(() => declareView("published_form", { id })).toThrow(
         "cannot declare a key or a default",
       )
     }
@@ -509,7 +508,7 @@ describe("defineView", () => {
 })
 
 describe("findColumn", () => {
-  const form = defineTable("form", {
+  const form = declareTable("form", {
     name: t.text,
   })
 
@@ -525,7 +524,7 @@ describe("findColumn", () => {
 })
 
 describe("isKey, findKey, and containsKey", () => {
-  const membership = defineTable(
+  const membership = declareTable(
     "membership",
     {
       userId: t.uuid,
@@ -556,7 +555,7 @@ describe("isKey, findKey, and containsKey", () => {
   })
 
   it("find no key of a table without keys", () => {
-    const log = defineTable("log", {
+    const log = declareTable("log", {
       id: t.uuid,
     })
 
@@ -566,11 +565,11 @@ describe("isKey, findKey, and containsKey", () => {
 
   it("read the keys of a table whose type does not tell them", () => {
     const id: Column<typeof t.uuid> = t.uuid.primaryKey()
-    const widened = defineTable("widened", {
+    const widened = declareTable("widened", {
       id,
     })
     const pick = (keyed: boolean) =>
-      defineTable("picked", {
+      declareTable("picked", {
         id: keyed ? t.uuid.primaryKey() : t.uuid,
       })
 

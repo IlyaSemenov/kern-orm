@@ -9,7 +9,7 @@ import { or } from "../expression/predicates"
 import { param } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { matches } from "./matches"
@@ -17,7 +17,7 @@ import { defineExpression } from "./reusable-expression"
 import type { ResultOf } from "./select"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
@@ -25,7 +25,7 @@ const form = defineTable("form", {
   settings: t.json.nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   label: t.text.nullable(),
@@ -78,7 +78,7 @@ describe("result", () => {
   })
 
   test("is the result of a custom eq", () => {
-    const custom = defineTable("custom", {
+    const custom = declareTable("custom", {
       nullable: t.text.withOperators({
         eq: (_self, _value: string) => param(t.boolean.nullable(), null),
       }),

@@ -5,7 +5,7 @@ import { sql as sqlFragment } from "kern-db"
 import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
 import type { ExpressionValue } from "../query/selection"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { text } from "../type/builtins/text"
 import { defineType } from "../type/type"
 import * as t from "../types"
@@ -15,7 +15,7 @@ import type { Operand } from "./operators/comparison"
 import { joinSql, param, sql } from "./sql"
 
 describe("sql", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     email: t.text,
   })
 
@@ -42,7 +42,7 @@ describe("sql", () => {
 })
 
 describe("joinSql", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     email: t.text,
   })
 
@@ -72,7 +72,7 @@ describe("param", () => {
   const numericCode = defineType({ sqlType: "text" }).withOperators({
     eq: (self, value: number) => sql<boolean>`${self} = ${value.toFixed(0)}`,
   })
-  const coded = defineTable("coded", {
+  const coded = declareTable("coded", {
     code: numericCode,
   })
 
@@ -97,7 +97,7 @@ describe("param", () => {
   })
 
   test("takes a query of one value as an expression of its value, nullable without its row", () => {
-    const item = defineTable("item", {
+    const item = declareTable("item", {
       id: t.integer,
     })
     const value = param(t.integer, 1)

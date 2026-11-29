@@ -6,7 +6,7 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
@@ -15,12 +15,12 @@ import type { SelectQueryKind } from "./kind"
 import type { ResultOf } from "./select"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.integer.primaryKey(),
   formId: t.integer,
   label: t.text,
@@ -28,7 +28,7 @@ const field = defineTable("field", {
   details: t.jsonb,
 })
 
-const other = defineTable("other", {
+const other = declareTable("other", {
   id: t.integer.primaryKey(),
 })
 

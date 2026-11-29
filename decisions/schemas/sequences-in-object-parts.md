@@ -1,6 +1,6 @@
 # Sequences in object parts of a schema
 
-An object part of `defineSchema` holds tables and sequences, such as `defineSchema({ form, formNumberSeq: defineSequence("form_number_seq") })`, and the types of the schema give the tables in `$tables` and the sequences in `$sequences`.
+An object part of `defineSchema` holds tables and sequences, such as `defineSchema({ form, formNumberSeq: declareSequence("form_number_seq") })`, and the types of the schema give the tables in `$tables` and the sequences in `$sequences`.
 The type of a part without sequences gives its tables as the part itself, and only a part with a sequence splits its keys by the kind of their objects, with `Pick` of the keys of each kind:
 
 ```ts

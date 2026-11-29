@@ -8,7 +8,7 @@ import { falseNode, trueNode } from "../ast/nodes"
 import { bindSchema } from "../execution/db"
 import { from } from "../query/select"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { Expression } from "./expression"
@@ -16,7 +16,7 @@ import { toExpression, toNode } from "./expression"
 import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
 
-const user = defineTable("user", {
+const user = declareTable("user", {
   id: t.uuid,
   name: t.text,
 })
@@ -187,7 +187,7 @@ describe("object conditions", () => {
     const caseless = t.text.withOperators({
       eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: caseless,
       aliases: t.array(caseless),
     })
@@ -212,7 +212,7 @@ describe("object conditions", () => {
     const jsonWithEq = t.json.withOperators({
       eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       settings: jsonWithEq.nullable(),
     })
 
@@ -230,7 +230,7 @@ describe("object conditions", () => {
     const broken = t.text.withOperators({
       eq: (_self, _value: string) => true as unknown as Expression<boolean>,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: broken,
     })
 
@@ -240,7 +240,7 @@ describe("object conditions", () => {
   })
 
   describe("of columns without eq", () => {
-    const event = defineTable("event", {
+    const event = declareTable("event", {
       payload: t.json.nullable(),
       tags: t.array(t.json),
     })

@@ -14,7 +14,7 @@ import { desc } from "../query/order"
 import { from } from "../query/select"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { getType, toNode } from "./expression"
@@ -27,7 +27,7 @@ const scoreType = t.integer.transform({
   encode: (score: { value: number }) => score.value,
 })
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   hint: t.text.nullable(),
@@ -37,7 +37,7 @@ const form = defineTable("form", {
   score: scoreType.nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   position: t.integer,

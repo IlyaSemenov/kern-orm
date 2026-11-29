@@ -21,16 +21,16 @@ Key capabilities:
 
 - [Nested related records](./queries/relations), typed and loaded in one SQL statement.
 - [Transactions shared across function calls](./transactions) without passing a transaction object.
-- [One `db` for a schema per tenant](./multiple-schemas), with the same table definitions and queries.
+- [One `db` for a schema per tenant](./multiple-schemas), with the same table declarations and queries.
 - [Tests in transactions that roll back](./testing), including the transactions of the tested code.
-- [Records of tables from SQL statements](./queries/sql#rows-of-tables), decoded by your column definitions.
+- [Records of tables from SQL statements](./queries/sql#rows-of-tables), decoded by the declared types of your columns.
 
 ## When kern-orm does not fit
 
 Choose another library when you need:
 
 - Databases other than PostgreSQL.
-- Migrations generated from your table definitions: with kern-migrations, you write each migration with helpers, SQL, or TypeScript.
+- Migrations generated from your table declarations: with kern-migrations, you write each migration with helpers, SQL, or TypeScript.
 - A stable API: kern-orm is in early development, and its API changes between minor versions.
 
 ## Features

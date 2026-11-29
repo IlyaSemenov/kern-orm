@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import type { Expression } from "../expression"
 import { param, sql } from "../sql"
@@ -25,7 +25,7 @@ it("generic operators receive the expression with its own type", () => {
     decode: String,
     encode: (value: string) => Number(value),
   })
-  const event = defineTable("event", {
+  const event = declareTable("event", {
     rank,
     limit: rank,
   })
@@ -45,7 +45,7 @@ it("generic operators compare with operands of a type derived after they were ad
     decode: Number,
     encode: (value: string) => Number(value),
   })
-  const event = defineTable("event", {
+  const event = declareTable("event", {
     rank,
   })
 

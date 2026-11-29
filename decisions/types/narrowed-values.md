@@ -5,7 +5,7 @@
 ```ts
 type FieldType = "text" | "email" | "choice"
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   type: t.text.of<FieldType>(),
   width: t.smallint.of<1 | 2>(),
   options: t.jsonb.of<{ choices: string[] }>(),
@@ -22,7 +22,7 @@ The alternatives:
   ```ts
   const fieldTypes = ["text", "email", "choice"] as const
 
-  const field = defineTable("form_field", {
+  const field = declareTable("form_field", {
     type: t.text.of<(typeof fieldTypes)[number]>(),
   })
   ```

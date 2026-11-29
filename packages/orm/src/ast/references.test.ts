@@ -4,7 +4,7 @@ import { toNode } from "../expression/expression"
 import { and } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { from } from "../query/select"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ExpressionNode, SelectNode } from "./nodes"
@@ -21,7 +21,7 @@ import {
   createTextSubquery,
 } from "./testing"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer,
   name: t.text,
   ownerId: t.integer,

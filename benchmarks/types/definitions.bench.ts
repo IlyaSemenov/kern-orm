@@ -1,26 +1,26 @@
-// Instantiations that one more table definition, schema with relations, or the first expression or helper of a table adds to a consumer that already defines one of each kind.
+// Instantiations that one more table declaration, schema with relations, or the first expression or helper of a table adds to a consumer that already defines one of each kind.
 // The count in `.types([...])` is the one that `bun run --cwd benchmarks bench:types -u` wrote; a run prints the change from it.
 
 import { bench } from "@ark/attest"
-import { defineExpression, defineHelper, defineSchema, defineTable, many, one } from "kern-orm"
+import { declareTable, defineExpression, defineHelper, defineSchema, many, one } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { formsSchema } from "./fixture.ts"
 
-const node = defineTable("node", {
+const node = declareTable("node", {
   id: t.uuid.primaryKey(),
   parentId: t.uuid,
 })
 
 bench.baseline(() => {
-  defineTable("baselineItem", {
+  declareTable("baselineItem", {
     id: t.uuid.primaryKey(),
     code: t.text,
     shelf: t.integer,
     slot: t.integer,
     parentId: t.uuid,
   })
-  defineTable(
+  declareTable(
     "baselineKeyedItem",
     {
       id: t.uuid.primaryKey(),
@@ -31,7 +31,7 @@ bench.baseline(() => {
     },
     { unique: [["shelf", "slot"]] },
   )
-  const baselineNode = defineTable("baselineNode", {
+  const baselineNode = declareTable("baselineNode", {
     id: t.uuid.primaryKey(),
     parentId: t.uuid,
   })
@@ -46,7 +46,7 @@ bench.baseline(() => {
 })
 
 bench("table", () => {
-  defineTable("item", {
+  declareTable("item", {
     id: t.uuid.primaryKey(),
     code: t.text,
     shelf: t.integer,
@@ -56,7 +56,7 @@ bench("table", () => {
 }).types([247, "instantiations"])
 
 bench("table with keys", () => {
-  defineTable(
+  declareTable(
     "keyedItem",
     {
       id: t.uuid.primaryKey(),

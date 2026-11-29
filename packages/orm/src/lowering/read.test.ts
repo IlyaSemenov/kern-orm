@@ -11,7 +11,7 @@ import { desc } from "../query/order"
 import { from } from "../query/select"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -37,11 +37,11 @@ const negated = defineType({
   .transform({ decode: text => -Number(text), encode: (value: number) => String(value) })
   .withOperators(orderingOperators)
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   id: t.integer.primaryKey(),
 })
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueId: t.integer.columnName("queue_id"),
   priority: negated,

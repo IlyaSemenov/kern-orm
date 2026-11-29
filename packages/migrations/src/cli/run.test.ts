@@ -5,7 +5,7 @@ import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { createDatabase } from "kern-db"
-import { bindSchema, defineSchema, defineTable } from "kern-orm"
+import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
@@ -19,7 +19,7 @@ import { usage } from "./args"
 import type { MigrationCliOptions } from "./run"
 import { runCli } from "./run"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
 })
 

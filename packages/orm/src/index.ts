@@ -317,7 +317,7 @@ export type {
   Sequences,
   SequenceValue,
 } from "./schema/sequence"
-export { defineSequence } from "./schema/sequence"
+export { declareSequence } from "./schema/sequence"
 export type {
   DeclaredRelations,
   MergeRelations,
@@ -366,5 +366,5 @@ export type {
   ToColumns,
   View,
 } from "./table/table"
-export { createTableFactory, defineTable, defineView } from "./table/table"
+export { createTableFactory, declareTable, declareView } from "./table/table"
 export { toSnakeCase } from "./table/snake-case"

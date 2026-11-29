@@ -4,7 +4,7 @@ import type { OrchidInterop } from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
 import { identifier } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
-import { bindSchema, defineSchema, defineTable } from "kern-orm"
+import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 import { createBaseTable, QueryError, testTransaction as orchidTestTransaction } from "orchid-orm"
 
@@ -31,7 +31,7 @@ class ChildTable extends BaseTable {
 }
 const tables = { item: ItemTable, child: ChildTable }
 const schema = defineSchema({
-  item: defineTable("kern_orchid_item", {
+  item: declareTable("kern_orchid_item", {
     id: t.integer.primaryKey(),
     name: t.text,
   }),

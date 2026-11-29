@@ -96,7 +96,7 @@ type FormSummary = ResultOf<typeof selectSummary>
 It gives one record, with only the fields that the helper selects, or what its `map` gives.
 
 When the code that defines a helper has no `Db`, such as code [shared by several Dbs](../multiple-schemas#shared-code), define it with a table of the schema, such as `schema.form`.
-Pass the table returned by `defineTable`, such as `form`, when the helper does not need the relations of the table.
+Pass the table returned by `declareTable`, such as `form`, when the helper does not need the relations of the table.
 
 ## Reusable queries
 

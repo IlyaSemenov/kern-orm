@@ -21,16 +21,16 @@ import type { AnySelectQuery } from "../query/select"
 import { from, SelectQuery } from "../query/select"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { bindSchema } from "./db"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
 })
-const comment = defineTable("comment", {
+const comment = declareTable("comment", {
   id: t.uuid,
 })
 const schema = defineSchema({ post })
@@ -934,7 +934,7 @@ it("rejects a table outside its schema, also in a nested query", () => {
 })
 
 it("rejects a relation outside its schema, also in a nested query, even of the same keys", () => {
-  const commented = defineTable("commented", {
+  const commented = declareTable("commented", {
     id: t.uuid,
     postId: t.uuid,
   })

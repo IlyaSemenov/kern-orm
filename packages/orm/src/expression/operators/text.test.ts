@@ -4,7 +4,7 @@ import { describePostgres } from "../../../testing/postgres"
 import { bindSchema } from "../../execution/db"
 import { from } from "../../query/select"
 import { defineSchema } from "../../schema/schema"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import type { AnyExpression } from "../expression"
@@ -15,7 +15,7 @@ import { defineGenericOperator } from "./generic"
 import type { PatternSignature } from "./text"
 import { textOperators } from "./text"
 
-const user = defineTable("user", {
+const user = declareTable("user", {
   name: t.text,
 })
 
@@ -87,7 +87,7 @@ it("a custom pattern operator sends a string pattern as it is", () => {
 })
 
 describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     id: t.integer.primaryKey(),
     name: encodedText.withOperators(textOperators).nullable(),
   })

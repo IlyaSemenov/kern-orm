@@ -8,7 +8,7 @@ import { count, sum } from "../expression/aggregates"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { defineHelper } from "./helper"
@@ -22,13 +22,13 @@ import type { EmptyRecord, InitialQueryState, QueryStateOf } from "./state"
 
 declare const flag: boolean
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid,
   name: t.text,
   ownerId: t.uuid,
   published: t.boolean,
 })
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid,
 })
 
@@ -414,7 +414,7 @@ describe("defineHelper", () => {
       defineHelper(schema.form, form => (clear ? form.take().clearSelect() : form))
     void pick
 
-    const document = defineTable("document", {
+    const document = declareTable("document", {
       // oxlint-disable-next-line typescript/no-explicit-any -- a column of values of any type
       payload: t.json.of<any>(),
     })
@@ -431,12 +431,12 @@ describe("defineHelper", () => {
 })
 
 describe("queries of a required relation", () => {
-  const keyedForm = defineTable("form", {
+  const keyedForm = declareTable("form", {
     id: t.uuid.primaryKey(),
     name: t.text,
     published: t.boolean,
   })
-  const formField = defineTable("form_field", {
+  const formField = declareTable("form_field", {
     id: t.uuid,
     formId: t.uuid,
   })
@@ -514,7 +514,7 @@ describe("queries of a required relation", () => {
 })
 
 describe("relations", () => {
-  const formField = defineTable("form_field", {
+  const formField = declareTable("form_field", {
     id: t.uuid,
     formId: t.uuid,
   })
@@ -523,7 +523,7 @@ describe("relations", () => {
       fields: many(formField, { from: "id", to: "formId" }),
     },
   })
-  const answer = defineTable("answer", {
+  const answer = declareTable("answer", {
     fieldId: t.uuid,
     value: t.text,
   })
@@ -622,7 +622,7 @@ describe("relations", () => {
   })
 
   test("rejects a query of the table under another key, whose relations the callback would read", () => {
-    const otherForm = defineTable("other_form", {
+    const otherForm = declareTable("other_form", {
       id: t.uuid,
     })
     const moved = defineSchema({ form: otherForm, elsewhere: form, field: formField }).$relations({
@@ -675,7 +675,7 @@ describe("relations", () => {
   })
 
   test("rejects a query whose relation one may miss the record that the relation of the helper requires", () => {
-    const owner = defineTable("owner", {
+    const owner = declareTable("owner", {
       id: t.uuid.primaryKey(),
       name: t.text,
     })

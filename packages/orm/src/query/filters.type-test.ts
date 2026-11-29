@@ -3,14 +3,14 @@ import { describe, test } from "bun:test"
 import { not, or } from "../expression/predicates"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { WhereCondition, WhereFilter } from "./filters"
 import { defineHelper } from "./helper"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   name: t.text,
   published: t.boolean,
   hint: t.text.nullable(),
@@ -45,12 +45,12 @@ test("a function generic over its query keeps its type", () => {
 })
 
 describe("a callback that returns literals of the values of a column", () => {
-  const article = defineTable("article", {
+  const article = declareTable("article", {
     id: t.uuid.primaryKey(),
     status: t.enum("article_status", ["draft", "live"]),
     history: t.array(t.enum("article_status", ["draft", "live"])),
   })
-  const comment = defineTable("comment", {
+  const comment = declareTable("comment", {
     id: t.uuid.primaryKey(),
     articleId: t.uuid,
   })

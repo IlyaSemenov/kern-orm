@@ -2,10 +2,10 @@ import { expectTypeOf, test } from "bun:test"
 
 import type { ResultOf } from "../../query/select"
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 
-const document = defineTable("document", {
+const document = declareTable("document", {
   embedding: t.vector.with(3),
   summary: t.vector.with(3).nullable(),
   title: t.text,

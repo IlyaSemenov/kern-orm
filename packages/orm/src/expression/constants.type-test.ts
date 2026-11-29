@@ -2,14 +2,14 @@ import { expectTypeOf, test } from "bun:test"
 
 import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { FALSE, TRUE } from "./constants"
 import { caseWhen } from "./functions"
 import { and, not, or } from "./predicates"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   name: t.text,
   published: t.boolean,
 })

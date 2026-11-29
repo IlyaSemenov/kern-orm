@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test"
 
-import { bindSchema, count, defineSchema, defineTable, defineView } from "kern-orm"
+import { bindSchema, count, declareTable, declareView, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { describePostgres } from "../testing/postgres"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid,
 })
-const publishedField = defineView("published_field", {
+const publishedField = declareView("published_field", {
   formId: t.uuid.columnName("form_id"),
   label: t.text,
 })

@@ -9,7 +9,7 @@ import { caseWhen, coalesce } from "../expression/functions"
 import { and, not, or } from "../expression/predicates"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { matches } from "./matches"
@@ -18,20 +18,20 @@ import { defineExpression } from "./reusable-expression"
 import type { ResultOf } from "./select"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
   hint: t.text.nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   label: t.text,
 })
 
-const answer = defineTable("answer", {
+const answer = declareTable("answer", {
   id: t.uuid.primaryKey(),
   fieldId: t.uuid,
 })

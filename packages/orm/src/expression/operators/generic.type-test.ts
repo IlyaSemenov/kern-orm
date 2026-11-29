@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import type { Expression } from "../expression"
 import { param, sql } from "../sql"
@@ -23,7 +23,7 @@ const between = defineGenericOperator<Between>(
   (self, low, high) => sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
 )
 const score = t.integer.withOperators({ between })
-const event = defineTable("event", {
+const event = declareTable("event", {
   rank: score,
   day: t.date.withOperators({ between }),
   level: score.transform({

@@ -1,12 +1,12 @@
 import { expect, it } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import { and } from "../predicates"
 
 it("ordering operators compare ordered types with operands of their type", () => {
-  const event = defineTable("event", {
+  const event = declareTable("event", {
     at: t.timestamptz,
     rank: t.integer,
   })
@@ -23,7 +23,7 @@ it("ordering operators compare ordered types with operands of their type", () =>
 })
 
 it("ordering operators compare with the value of a query of one value as a scalar subquery", () => {
-  const event = defineTable("event", {
+  const event = declareTable("event", {
     rank: t.integer,
   })
 

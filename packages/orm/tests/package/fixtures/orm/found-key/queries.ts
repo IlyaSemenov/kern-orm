@@ -1,9 +1,9 @@
 // Queries by `id` and by `tenantId` and `id`, which stay distinct for `upsert` with `strictNullChecks` alone.
 import type { FoundKey, QueryStateOf, SelectQuery, SelectQueryKind } from "kern-orm"
-import { defineSchema, defineTable } from "kern-orm"
+import { declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const item = defineTable(
+const item = declareTable(
   "item",
   {
     id: t.uuid.primaryKey(),

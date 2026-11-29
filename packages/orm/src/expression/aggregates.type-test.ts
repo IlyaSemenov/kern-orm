@@ -5,7 +5,7 @@ import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { avg, count, countDistinct, every, max, min, some, stringAgg, sum } from "./aggregates"
@@ -17,12 +17,12 @@ const scoreType = t.integer.transform({
   encode: (score: { value: number }) => score.value,
 })
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   position: t.integer,

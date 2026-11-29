@@ -7,8 +7,8 @@ import {
   caseWhen,
   coalesce,
   columnsOf,
+  declareTable,
   defineSchema,
-  defineTable,
   jsonNull,
   many,
   param,
@@ -22,12 +22,12 @@ import { describePostgres } from "../testing/postgres"
 
 type Payload = { url?: string | null }
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   id: t.integer.primaryKey(),
 })
 // The type of "JSON null values" of the Types page of the ORM group.
 const payloadType = t.jsonbWithJsonNull.of<Payload | JsonNull>()
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueId: t.integer.nullable().columnName("queue_id"),
   payload: payloadType.nullable(),

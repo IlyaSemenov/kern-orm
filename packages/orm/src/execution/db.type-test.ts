@@ -12,19 +12,19 @@ import { many, one } from "../schema/relation"
 import type { Schema } from "../schema/schema"
 import { defineSchema, schemaRelations } from "../schema/schema"
 import type { AnySequence } from "../schema/sequence"
-import { defineSequence } from "../schema/sequence"
+import { declareSequence } from "../schema/sequence"
 import type { AnyRowSource } from "../table/table"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { AnyDb, Db, DbOf } from "./db"
 import { bindSchema } from "./db"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
   title: t.text,
 })
-const other = defineTable("other", {
+const other = declareTable("other", {
   id: t.uuid,
 })
 const schema = defineSchema({ post })
@@ -33,7 +33,7 @@ const db = bindSchema(schema, database)
 
 describe("bindSchema", () => {
   test("takes the tables, the sequences, and the relations of a schema in this order", () => {
-    const postSeq = defineSequence("post_seq")
+    const postSeq = declareSequence("post_seq")
     const related = defineSchema({ post, other, postSeq }).$relations({
       post: {
         others: many(other, { from: "id", to: "id" }),
@@ -61,7 +61,7 @@ describe("bindSchema", () => {
 
 describe("AnyDb", () => {
   test("accepts a Db with relations and exposes its table and sequence descriptors", () => {
-    const postSeq = defineSequence("post_seq")
+    const postSeq = declareSequence("post_seq")
     const related = defineSchema({ post, other, postSeq }).$relations({
       post: {
         others: many(other, { from: "id", to: "id" }),
@@ -197,7 +197,7 @@ describe("$transaction, $ensureTransaction, and $session", () => {
 })
 
 describe("relations", () => {
-  const comment = defineTable("comment", {
+  const comment = declareTable("comment", {
     id: t.uuid,
     postId: t.uuid,
   })

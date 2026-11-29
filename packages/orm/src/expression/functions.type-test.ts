@@ -7,7 +7,7 @@ import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { caseWhen, coalesce, greatest, least } from "./functions"
@@ -21,7 +21,7 @@ const scoreType = t.integer.transform({
 
 const kindType = t.enum("kind", ["a", "b"])
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   hint: t.text.nullable(),
@@ -35,7 +35,7 @@ const form = defineTable("form", {
   tags: t.array(t.text).nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   formId: t.uuid,
   label: t.text.nullable(),
   position: t.integer,

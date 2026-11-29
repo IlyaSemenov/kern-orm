@@ -6,7 +6,7 @@ import { toNode } from "../expression/expression"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import type { AnyType } from "../type/type"
 import * as t from "../types"
 
@@ -14,13 +14,13 @@ import { noContext } from "./column-refs"
 import { from, SelectQuery } from "./select"
 import { addColumnDefaults, toAssignments, toInsertRows } from "./values"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   note: t.text.nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey().hasDefault(),
   formId: t.uuid,
 })
@@ -115,7 +115,7 @@ describe("addColumnDefaults", () => {
 
   it("gives each record that omits a column its default, calling a function record by record, and adds the columns that no record gives", () => {
     const calls: string[] = []
-    const task = defineTable("task", {
+    const task = declareTable("task", {
       id: t.integer.primaryKey().hasDefault(),
       state: t.text.default("draft"),
       token: t.text.default(() => {
@@ -142,7 +142,7 @@ describe("addColumnDefaults", () => {
   })
 
   it("keeps a value of null, and DEFAULT where a function returns undefined", () => {
-    const task = defineTable("task", {
+    const task = declareTable("task", {
       note: t.text.nullable().default("note"),
       label: t.text.default(() => undefined as unknown as string),
     })
@@ -156,7 +156,7 @@ describe("addColumnDefaults", () => {
 
   it("keeps an expression as its node", () => {
     const createdAt = sql<string>`now()`
-    const task = defineTable("task", {
+    const task = declareTable("task", {
       createdAt: t.timestamptz.default(createdAt),
       dueAt: t.timestamptz.default(() => createdAt),
     })

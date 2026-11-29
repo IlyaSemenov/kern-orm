@@ -12,7 +12,7 @@ import type { AnySelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { InsertValues } from "../query/values"
 import type { Selectable } from "../table/table"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { Type, TypeInput, TypeOutput } from "./type"
@@ -73,7 +73,7 @@ describe("defineType", () => {
 
   test("defines a type that takes operators and makes columns", () => {
     const vector = defineType(dbVector).withOperators(orderingOperators)
-    const document = defineTable("document", {
+    const document = declareTable("document", {
       id: t.uuid.primaryKey(),
       embedding: vector.with(1536),
     })
@@ -86,7 +86,7 @@ describe("defineType", () => {
     sql(dbVector)
     // @ts-expect-error A type of kern-db is not a type of kern-orm.
     param(dbVector, [1, 2])
-    defineTable("document", {
+    declareTable("document", {
       // @ts-expect-error A type of kern-db is not a type of kern-orm.
       embedding: dbVector,
     })
@@ -133,7 +133,7 @@ describe("Type of kern-db", () => {
 })
 
 describe("transform", () => {
-  const price = defineTable("price", {
+  const price = declareTable("price", {
     amount: t.numeric.with(10, 2).transform({ decode: Number }),
     discount: t.numeric.with(10, 2).nullable().transform({ decode: Number }),
     at: t.timestamptz.transform({ decode: value => new Date(value) }),
@@ -230,7 +230,7 @@ describe("nullableAs", () => {
   /** Result of executing query `Q`. */
   type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
 
-  const job = defineTable("job", {
+  const job = declareTable("job", {
     id: t.uuid.primaryKey().hasDefault(),
     payload: t.jsonb.nullableAs(() => undefined),
   })
@@ -266,7 +266,7 @@ describe("nullableAs", () => {
   test("gives a derivable type of kern-db rather than a type of kern-orm for values without null where `this` is not checked, such as of the method passed as a callback", () => {
     const [hint] = [() => undefined].map(t.text.nullableAs)
     // @ts-expect-error The result names the reason and is not a column of kern-orm.
-    defineTable("field", { hint: hint! })
+    declareTable("field", { hint: hint! })
     // @ts-expect-error The result has no operators of kern-orm.
     void hint!.operators
 
@@ -323,7 +323,7 @@ describe("nullableAs", () => {
 describe("of", () => {
   type FieldType = "text" | "email" | "choice"
 
-  const field = defineTable("field", {
+  const field = declareTable("field", {
     id: t.integer.primaryKey(),
     type: t.text.of<FieldType>(),
     width: t.smallint.of<1 | 2>().nullable(),
@@ -423,7 +423,7 @@ describe("with", () => {
 })
 
 describe("selected values", () => {
-  const message = defineTable("message", {
+  const message = declareTable("message", {
     code: t.varchar.with(10),
     body: t.varchar,
     meta: t.jsonb.of<{ tags: string[] }>(),
@@ -453,7 +453,7 @@ describe("selected values", () => {
 
 describe("accepted values", () => {
   test("of `jsonb` take null only for a nullable column", () => {
-    const event = defineTable("event", {
+    const event = declareTable("event", {
       payload: t.jsonb,
       extra: t.jsonb.nullable(),
     })

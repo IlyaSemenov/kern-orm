@@ -15,15 +15,15 @@ import { bindSchema } from "../execution/db"
 import { param, sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer.primaryKey(),
   formId: t.integer.columnName("form_id"),
 })

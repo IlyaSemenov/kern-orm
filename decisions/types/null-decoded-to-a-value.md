@@ -4,7 +4,7 @@ A nullable type returns `null` for `NULL`, which an application that has no `nul
 `nullableAs` creates a nullable type from a function that returns the value that a result has for `NULL` instead:
 
 ```ts
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.uuid.primaryKey().hasDefault(),
   payload: t.jsonb.nullableAs(() => undefined), // undefined for NULL, null for a JSON null value
 })

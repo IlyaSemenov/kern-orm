@@ -3,18 +3,18 @@ import { expect, test } from "bun:test"
 import { coalesce } from "../expression/functions"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { desc } from "./order"
 import { defineExpression } from "./reusable-expression"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   name: t.text,

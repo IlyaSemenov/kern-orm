@@ -2,7 +2,7 @@
 
 ## Reading PostgreSQL views
 
-`defineView` describes the result columns of an existing ordinary or materialized view for read-only queries through the same schema entries as tables.
+`declareView` describes the result columns of an existing ordinary or materialized view for read-only queries through the same schema entries as tables.
 The SQL definition belongs to a migration.
 
 - Orchid ORM 1.78.61, differs: its table factory supplies `defineView`, which applies the factory's naming convention.
@@ -78,7 +78,7 @@ A type of `nullableAs` returns the value of its function for `NULL` instead of `
 
 ## Where the naming convention is set
 
-A naming convention is an option of the definition of tables and views, `createTableFactory`, rather than of a database.
+A naming convention is an option of the declarations of tables and views, `createTableFactory`, rather than of a database.
 
 - Drizzle ORM, differs: `casing` is an option of `drizzle` ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/utils.ts)), and its documentation describes the builder `snakeCase.table` ([docs](https://orm.drizzle.team/docs/sql-schema-declaration#camel-and-snake-casing)).
 

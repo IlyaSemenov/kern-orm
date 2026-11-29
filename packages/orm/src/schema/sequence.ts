@@ -31,10 +31,10 @@ export type Sequences = Record<string, AnySequence>
 export type SequenceValue<T extends TypeOutput<typeof bigint> | null = TypeOutput<typeof bigint>> =
   Expression<T, TypeOperators<typeof bigint>, TypeInput<typeof bigint>>
 
-/** Defines a sequence of a schema by its name in PostgreSQL, such as `defineSequence("form_number_seq")`. */
-export function defineSequence<Name extends string>(name: Name): Sequence<Name> {
+/** Declares a sequence of a schema by its name in PostgreSQL, such as `declareSequence("form_number_seq")`. */
+export function declareSequence<Name extends string>(name: Name): Sequence<Name> {
   if (typeof name !== "string" || name === "") {
-    throw new TypeError("defineSequence() takes the name of a sequence as a non-empty string")
+    throw new TypeError("declareSequence() takes the name of a sequence as a non-empty string")
   }
   return Object.freeze({ kind: "sequence", name })
 }

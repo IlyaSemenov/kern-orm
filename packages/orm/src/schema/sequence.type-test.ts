@@ -9,23 +9,23 @@ import { coalesce } from "../expression/functions"
 import { sql } from "../expression/sql"
 import type { SelectQuery } from "../query/select"
 import type { EmptyRecord, InitialQueryState } from "../query/state"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { SchemaObjects } from "./schema"
 import { defineSchema } from "./schema"
 import type { Sequence, SequenceReference, SequenceValue } from "./sequence"
-import { defineSequence } from "./sequence"
+import { declareSequence } from "./sequence"
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   claim: t.bigint.nullable(),
 })
-const claimSeq = defineSequence("claim_seq")
+const claimSeq = declareSequence("claim_seq")
 const schema = defineSchema({ job, claimSeq })
 const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
-describe("defineSequence", () => {
+describe("declareSequence", () => {
   test("keeps the name of the sequence", () => {
     expectTypeOf(claimSeq).toEqualTypeOf<Sequence<"claim_seq">>()
   })
@@ -40,7 +40,7 @@ describe("schemas", () => {
   })
 
   test("include the sequences of other schemas and keep them with added relations", () => {
-    const other = defineTable("other", {
+    const other = declareTable("other", {
       id: t.uuid,
     })
     const composed = defineSchema(schema, { other })
@@ -51,7 +51,7 @@ describe("schemas", () => {
   })
 
   test("give the tables and the sequences of known kinds of a part whose other keys may be of either kind", () => {
-    const other = defineTable("other", {
+    const other = declareTable("other", {
       id: t.uuid,
     })
     const pick = (flag: boolean) => defineSchema({ job, claimSeq, either: flag ? other : claimSeq })

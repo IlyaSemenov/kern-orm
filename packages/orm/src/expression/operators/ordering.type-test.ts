@@ -1,10 +1,10 @@
 import { test } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 
-const event = defineTable("event", {
+const event = declareTable("event", {
   at: t.timestamptz.nullable(),
   rank: t.integer,
   done: t.boolean,

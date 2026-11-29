@@ -1,13 +1,13 @@
 import { expect, it } from "bun:test"
 
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { isAggregateQuery } from "./aggregate"
 import { isExistsQuery } from "./exists"
 import { from } from "./select"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   title: t.text,
 })
 

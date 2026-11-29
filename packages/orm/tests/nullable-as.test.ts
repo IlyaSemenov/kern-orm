@@ -6,8 +6,8 @@ import {
   bindSchema,
   coalesce,
   columnsOf,
+  declareTable,
   defineSchema,
-  defineTable,
   many,
   param,
   ResultDecodeError,
@@ -17,12 +17,12 @@ import * as t from "kern-orm/types"
 
 import { describePostgres } from "../testing/postgres"
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   id: t.integer.primaryKey(),
 })
 // The type of "JSON null values" of the Types page of the ORM group.
 const payloadType = t.jsonb.nullableAs(() => undefined)
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueId: t.integer.nullable().columnName("queue_id"),
   payload: payloadType,

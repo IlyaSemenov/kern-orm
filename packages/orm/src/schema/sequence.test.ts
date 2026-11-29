@@ -7,17 +7,17 @@ import { createDatabase } from "kern-db"
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { param, sql } from "../expression/sql"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { defineSchema } from "./schema"
-import { defineSequence, SequenceReference } from "./sequence"
+import { declareSequence, SequenceReference } from "./sequence"
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   claim: t.bigint.nullable(),
 })
-const claimSeq = defineSequence("claim_seq")
+const claimSeq = declareSequence("claim_seq")
 const schema = defineSchema({ job, claimSeq })
 
 function bindRecorded(schemaName?: string | (() => string)) {
@@ -32,8 +32,8 @@ it("is a frozen descriptor of its name", () => {
 })
 
 it("rejects an empty name", () => {
-  expect(getThrownError(() => defineSequence(""))).toEqual(
-    new TypeError("defineSequence() takes the name of a sequence as a non-empty string"),
+  expect(getThrownError(() => declareSequence(""))).toEqual(
+    new TypeError("declareSequence() takes the name of a sequence as a non-empty string"),
   )
 })
 
@@ -100,7 +100,7 @@ describe("functions", () => {
   })
 
   it("quotes a name with quotes and backslashes in its constant", () => {
-    const quoted = defineSequence(`it's\\seq`)
+    const quoted = declareSequence(`it's\\seq`)
     const db = bindSchema(
       defineSchema({ quoted }),
       createDatabase({ driver: createRecordingDriver().driver }),
@@ -191,7 +191,7 @@ describe("Db", () => {
 
   it("rejects a sequence of another schema", () => {
     const { db } = bindRecorded()
-    const other = defineSchema({ claimSeq: defineSequence("claim_seq") })
+    const other = defineSchema({ claimSeq: declareSequence("claim_seq") })
 
     expect(getThrownError(() => db.$query`SELECT ${other.claimSeq.nextval()}`.toSQL())).toEqual(
       new Error('Sequence "claim_seq" is not part of the schema'),

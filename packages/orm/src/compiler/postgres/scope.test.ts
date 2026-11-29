@@ -3,13 +3,13 @@ import { expect, it } from "bun:test"
 import { createSelectNode } from "../../ast/nodes"
 import { createDerivedSource, createRef } from "../../ast/testing"
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 
 import { CompileContext } from "./context"
 import { declareSource, resolveSource } from "./scope"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
 })
 

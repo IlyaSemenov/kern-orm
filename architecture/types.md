@@ -65,7 +65,7 @@
   PostgreSQL type parameters, such as `varchar.with(255)`, change only the SQL type name and not the cast type of parameters, so they apply at any point of a chain of type changes.
   `nullable` adds `null` to the values that a type returns and accepts, where it stands for `NULL`, as `coalesce`, object conditions, and the results of operators read it, so the decoder of `transform` cannot return `null` in types; it can return `undefined`, which stays a value and reaches the decoder of a type derived from it.
   A type is nullable when it accepts `null`, which a query always passes as `NULL`: `primaryKey`, the keys of a table, `of`, and `transform` read nullability from the values that a type accepts rather than from those that it returns ([decision](../decisions/types/nullability-of-accepted-values.md)), so an `encode` of `transform` that takes `null`, also as `unknown`, makes the type nullable.
-  At runtime, only `nullable` and `nullableAs` set `isNullable`, which `defineTable` and `$relations` check, since a function does not tell the values it takes.
+  At runtime, only `nullable` and `nullableAs` set `isNullable`, which `declareTable` and `$relations` check, since a function does not tell the values it takes.
   - The values of `json` and `jsonb` are `unknown`, which includes a JSON `null` value: it decodes to `null`, which kern-orm does not tell from `NULL` unless the type [decodes `NULL` to a value](#values-of-null).
     They accept `{}`, the values other than `null` and `undefined`, so that only `nullable` and `nullableAs` make them nullable.
   - For such values, `coalesce` keeps `unknown`, and the result of an operator includes `null`, such as of `eq` of a `jsonb` column that is not nullable, until `of` declares a shape, which has no `null`.
@@ -81,7 +81,7 @@
   - A type copies the members of its type of the database layer with the brand, so the database layer takes a type of the ORM wherever it takes its own, and `encode` and `decode` of a type are the functions of its type of the layer, without a call of the type for each value.
   - `nullable`, `transform`, `withParameters`, and `with` of a type derive its type of the database layer and give the result the operators of the type as they are, so an operator defined as a function is wrapped once, by the `withOperators` that added it.
   - `Type` of the ORM declares the members of `Type` of `kern-db` and these methods itself rather than inheriting them, which would cost instantiations for each type derived in user code ([decision](../decisions/types/db-type-members-of-a-type.md)); type tests check that a type of the ORM is assignable to `Type` of `kern-db`.
-  - A type of the database layer is not a type of the ORM, which `isType` of the ORM tells by a brand of its own: `sql`, `param`, `caseWhen`, and `defineTable` reject it in types and at runtime, with an error that names `kern-orm/types` and `defineType` of `kern-orm`.
+  - A type of the database layer is not a type of the ORM, which `isType` of the ORM tells by a brand of its own: `sql`, `param`, `caseWhen`, and `declareTable` reject it in types and at runtime, with an error that names `kern-orm/types` and `defineType` of `kern-orm`.
 - **Expression** (`expression/`): public wrapper over an expression node and its type, with operators, `and`/`or`/`not`, `sql`/`param` fragments, and functions such as `coalesce` and `caseWhen`.
   Every expression has `isNull`; the operators of its type are added to it and replace `isNull` if one has its name, in types and at runtime alike.
   SQL `=` is a capability of a type given only by the operators of `equalityOperators`, which `orderingOperators` include; these operators are marked, so that another operator named `eq` does not give it, and an array type has them only when its element type has the capability.
@@ -118,7 +118,7 @@
 ## Expression objects
 
 - Library code builds expressions from nodes and calls no expression method except `eq` for an object condition, so a custom operator changes only its own calls and the object conditions of its type.
-- Types, columns, and expressions are told apart at runtime by a brand or a class, never by their shape or `typeof`, so `sql`, `param`, and `defineTable` reject a column where a type is expected.
+- Types, columns, and expressions are told apart at runtime by a brand or a class, never by their shape or `typeof`, so `sql`, `param`, and `declareTable` reject a column where a type is expected.
 - The internals of an expression live under symbol keys, so operators of any name cannot replace them; the operators of a type are methods of an expression prototype created once per type.
   `withOperators` rejects an operator named `then`, which would make expressions thenable.
 
@@ -236,7 +236,7 @@
 - `sql` interpolates a query of a table without clauses, such as `db.form`, as the name of its table, which the compiler qualifies with the PostgreSQL schema of the statement and checks against the tables of a `Db`, as an occurrence of the table.
   - The name of a table of a query bound to a `Db` compiles only in a statement of that `Db`, as a nested query does.
   - A [sequence](schemas.md) of a schema or a `Db`, such as `db.formNumberSeq`, interpolates as its name in the same way.
-- `aliasOf` of `query/alias-of.ts` creates a table of SQL text under an alias, of a table of a `Db`, such as `db.job`, or of the definition of a table or view, and rejects another query of the table, as `columnsOf` does.
+- `aliasOf` of `query/alias-of.ts` creates a table of SQL text under an alias, of a table of a `Db`, such as `db.job`, or of the declaration of a table or view, and rejects another query of the table, as `columnsOf` does.
   - `sql` interpolates it as the name of its table, as it interpolates the table, followed by `AS` and the quoted alias, by the alias of the node of the name, for `FROM`, `JOIN`, `UPDATE`, `DELETE FROM`, and `INSERT INTO`, which requires `AS`; a statement that takes no alias of a table, such as `TRUNCATE`, must interpolate the table itself.
   - Its property of each column, by the key of the column, is an expression of the type of the column, which has the operators of the type, typed as the reference of the callbacks of queries, `ColumnRefs`, and compiles as the physical name of the column qualified by the quoted alias, such as `"r"."run_at"`.
     It is an `aliasColumn` node rather than a fragment of `identifier`, which takes parentheses as an operand, since a fragment may be any SQL.

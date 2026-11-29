@@ -9,7 +9,7 @@ import { lower } from "../lowering/testing"
 import { from } from "../query/select"
 import { decodeResult } from "../result/result"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { text } from "../type/builtins/text"
 import { defineType } from "../type/type"
 import * as t from "../types"
@@ -19,7 +19,7 @@ import { equalityOperators } from "./operators/equality"
 import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
 
-const user = defineTable("user", {
+const user = declareTable("user", {
   id: t.uuid,
   name: t.text,
 })
@@ -83,7 +83,7 @@ describe("operators of a type", () => {
           sql<boolean>`${self} <-> ${param(self, other)} < ${distance}`,
       })
       .withParameters((dimensions: number) => `vector(${dimensions})`)
-    const doc = defineTable("doc", {
+    const doc = declareTable("doc", {
       embedding: vector.with(3),
     })
 
@@ -102,7 +102,7 @@ describe("operators of a type", () => {
       decode: value => value.split(","),
       encode: (value: string[]) => value.join(","),
     })
-    const post = defineTable("post", {
+    const post = declareTable("post", {
       tags,
     })
 
@@ -120,7 +120,7 @@ describe("operators of a type", () => {
         eq: (self, value: string) => self.ne(value),
         ne: (self, value: number) => sql<boolean>`${self} <> ${value.toFixed(0)}`,
       })
-    const item = defineTable("item", {
+    const item = declareTable("item", {
       code,
     })
 
@@ -146,7 +146,7 @@ describe("operators of a type", () => {
       decode: value => Number(value) * 100,
       encode: (value: number) => value / 100,
     })
-    const price = defineTable("price", {
+    const price = declareTable("price", {
       amount,
       nullable: amount.nullable(),
       scaled: amount.with(10, 2),
@@ -181,7 +181,7 @@ describe("operators of a type", () => {
       type: (self, value: string) => sql<boolean>`${self} <> ${value}`,
       ["__proto__"]: (self, value: string) => sql<boolean>`${self} > ${value}`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: tagged,
     })
 
@@ -211,7 +211,7 @@ describe("operators of a type", () => {
       ...equalityOperators,
       eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: caseless,
     })
 

@@ -1119,7 +1119,7 @@ export const ormMatrix = defineMatrix({
           id: "table-check",
           title: "Checking tables against the database",
           description:
-            "Check in a test that the database has the columns, keys, and foreign keys that the table definitions rely on.",
+            "Check in a test that the database has the columns, keys, and foreign keys that the table declarations rely on.",
           research: research("schemas.md#checking-tables-against-the-database"),
           cells: {
             kern: { status: "supported", href: "/orm/testing#tables-that-match-the-database" },
@@ -1188,7 +1188,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "unsupported",
-              note: "Write the table definitions, and check them against the database in a test.",
+              note: "Write the table declarations, and check them against the database in a test.",
               href: "/orm/testing#tables-that-match-the-database",
             },
             drizzle: {

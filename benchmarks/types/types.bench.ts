@@ -2,11 +2,11 @@
 // The count in `.types([...])` is the one that `bun run --cwd benchmarks bench:types -u` wrote; a run prints the change from it.
 
 import { bench } from "@ark/attest"
-import { defineTable, defineType, orderingOperators, param, sql } from "kern-orm"
+import { declareTable, defineType, orderingOperators, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 bench.baseline(() => {
-  defineTable("baselineItem", {
+  declareTable("baselineItem", {
     id: t.uuid.primaryKey(),
     note: t.varchar.nullable(),
     weight: t.real.transform({
@@ -68,7 +68,7 @@ bench("enum", () => {
 }).types([22, "instantiations"])
 
 bench("table of derived types", () => {
-  defineTable("item", {
+  declareTable("item", {
     id: t.uuid.primaryKey(),
     note: t.text.nullable(),
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),

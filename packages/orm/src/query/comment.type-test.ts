@@ -6,10 +6,10 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })

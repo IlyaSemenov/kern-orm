@@ -9,7 +9,7 @@ import { not } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { asc, desc } from "./order"
@@ -21,17 +21,17 @@ import type { EmptyRecord } from "./state"
 
 declare const flag: boolean
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
 })
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   label: t.text.nullable(),
 })
 /** An answer keeps its value when its field is removed. */
-const answer = defineTable("answer", {
+const answer = declareTable("answer", {
   id: t.uuid.primaryKey(),
   fieldId: t.uuid.nullable(),
   value: t.text,
@@ -122,7 +122,7 @@ describe("select", () => {
   })
 
   test("gives the records of a relation to a singleton table in the rows mode of the relation", () => {
-    const license = defineTable(
+    const license = declareTable(
       "license",
       {
         id: t.uuid.primaryKey(),
@@ -130,7 +130,7 @@ describe("select", () => {
       },
       { singleton: true },
     )
-    const owner = defineTable("owner", {
+    const owner = declareTable("owner", {
       id: t.uuid.primaryKey(),
       licenseId: t.uuid,
     })

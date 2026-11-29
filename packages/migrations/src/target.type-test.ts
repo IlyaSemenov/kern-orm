@@ -2,15 +2,15 @@ import { describe, test } from "bun:test"
 
 import type { Database, Driver } from "kern-db"
 import type { DbOf } from "kern-orm"
-import { defineSchema, defineTable, many } from "kern-orm"
+import { declareTable, defineSchema, many } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import type { MigrationTarget, MigrationTargetDb } from "./target"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
 })
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid.columnName("form_id"),
 })

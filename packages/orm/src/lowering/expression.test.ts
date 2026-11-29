@@ -10,22 +10,22 @@ import { desc } from "../query/order"
 import type { AnySelectQuery } from "../query/select"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { lowerQuery, lowerStatement } from "./lower"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer,
   formId: t.integer,
   label: t.text,
 })
 
-const option = defineTable("field_option", {
+const option = declareTable("field_option", {
   fieldId: t.integer,
 })
 

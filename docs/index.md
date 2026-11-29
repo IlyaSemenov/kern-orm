@@ -22,7 +22,7 @@ features:
   - title: Transactions across function calls
     details: Queries join the current transaction without passing a transaction object through your code.
   - title: Schema per tenant
-    details: Reuse table definitions and queries across PostgreSQL schemas, such as tenant schemas and a shared application schema.
+    details: Reuse table declarations and queries across PostgreSQL schemas, such as tenant schemas and a shared application schema.
   - title: Tests that roll back
     details: Run each test in a transaction that rolls back, with node:test, bun:test, or Vitest.
   - title: SQL when you need it

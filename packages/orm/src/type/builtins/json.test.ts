@@ -6,12 +6,12 @@ import { jsonNull } from "kern-db"
 
 import { param } from "../../expression/sql"
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 
 describe("jsonbWithJsonNull", () => {
   type Payload = { url?: string }
-  const job = defineTable("job", {
+  const job = declareTable("job", {
     id: t.integer.primaryKey(),
     payload: t.jsonbWithJsonNull.of<Payload | JsonNull>().nullable().default(jsonNull),
   })
@@ -52,7 +52,7 @@ describe("jsonbWithJsonNull", () => {
 
 describe("jsonb", () => {
   it("rejects the marker when the statement compiles", () => {
-    const job = defineTable("job", {
+    const job = declareTable("job", {
       id: t.integer.primaryKey(),
       payload: t.jsonb,
     })

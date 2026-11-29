@@ -5,7 +5,7 @@ It adds no instantiations to any of the [type benchmarks](../../benchmarks/types
 The values of `json` and `jsonb` are `unknown`, which includes a JSON `null` value, and they accept `{}`:
 
 ```ts
-const event = defineTable("event", {
+const event = declareTable("event", {
   payload: t.jsonb, // returns unknown, accepts {}
   extra: t.jsonb.nullable().of<{ source: string }>(), // { source: string } | null
 })

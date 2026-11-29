@@ -1,15 +1,15 @@
 import { createTableFactory, toSnakeCase } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const { defineTable } = createTableFactory({ columnName: toSnakeCase })
+const { declareTable } = createTableFactory({ columnName: toSnakeCase })
 
-export const form = defineTable("form", {
+export const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   published: t.boolean,
 })
 
-export const field = defineTable(
+export const field = declareTable(
   "form_field",
   {
     id: t.uuid.primaryKey().hasDefault(),
@@ -24,13 +24,13 @@ export const field = defineTable(
 )
 
 /** Tenant-only: a user of the tenant. */
-export const user = defineTable("user", {
+export const user = declareTable("user", {
   id: t.uuid.primaryKey(),
   email: t.text.unique(),
 })
 
 /** Tenant-only: a form filled in by a user. */
-export const submission = defineTable("form_submission", {
+export const submission = declareTable("form_submission", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   userId: t.uuid,
@@ -40,7 +40,7 @@ export const submission = defineTable("form_submission", {
 })
 
 /** Tenant-only: the answer of a submission to a form field. */
-export const answer = defineTable(
+export const answer = declareTable(
   "form_answer",
   {
     id: t.uuid.primaryKey(),
@@ -52,7 +52,7 @@ export const answer = defineTable(
 )
 
 /** Tenant-only: a comment of a user on an answer or on a whole submission. */
-export const comment = defineTable("form_comment", {
+export const comment = declareTable("form_comment", {
   id: t.uuid.primaryKey(),
   submissionId: t.uuid,
   /** Field of the answer that the comment is on, or `null` for a comment on the whole submission. */
@@ -63,7 +63,7 @@ export const comment = defineTable("form_comment", {
 })
 
 /** SaaS-only: a SaaS tenant. */
-export const tenant = defineTable("tenant", {
+export const tenant = declareTable("tenant", {
   id: t.uuid.primaryKey(),
   subdomain: t.text.unique(),
 })

@@ -13,13 +13,13 @@ import type {
   TableKeys,
   TableOptions,
 } from "./table"
-import { createTableFactory, defineTable, defineView } from "./table"
+import { createTableFactory, declareTable, declareView } from "./table"
 
 declare const flag: boolean
 
-describe("defineTable", () => {
+describe("declareTable", () => {
   test("types the keys marked on the columns and those of the options", () => {
-    const field = defineTable(
+    const field = declareTable(
       "form_field",
       {
         id: t.uuid.primaryKey(),
@@ -29,7 +29,7 @@ describe("defineTable", () => {
       },
       { unique: [["formId", "position"]] },
     )
-    const membership = defineTable(
+    const membership = declareTable(
       "membership",
       {
         userId: t.uuid,
@@ -37,7 +37,7 @@ describe("defineTable", () => {
       },
       { primaryKey: ["groupId", "userId"] },
     )
-    const log = defineTable("log", {
+    const log = declareTable("log", {
       message: t.text,
     })
 
@@ -49,7 +49,7 @@ describe("defineTable", () => {
   })
 
   test("rejects keys of the options that a table cannot have", () => {
-    defineTable(
+    declareTable(
       "user",
       {
         email: t.text,
@@ -58,7 +58,7 @@ describe("defineTable", () => {
       // @ts-expect-error A key of one column is marked on the column.
       { unique: [["email"]] },
     )
-    defineTable(
+    declareTable(
       "membership",
       {
         userId: t.uuid,
@@ -66,7 +66,7 @@ describe("defineTable", () => {
       // @ts-expect-error The table has no column "groupId".
       { primaryKey: ["userId", "groupId"] },
     )
-    defineTable(
+    declareTable(
       "membership",
       {
         userId: t.uuid,
@@ -75,7 +75,7 @@ describe("defineTable", () => {
       // @ts-expect-error A primary key column is not nullable.
       { primaryKey: ["userId", "groupId"] },
     )
-    defineTable(
+    declareTable(
       "membership",
       {
         userId: t.uuid,
@@ -87,7 +87,7 @@ describe("defineTable", () => {
       // @ts-expect-error A primary key column is not nullable, as a type whose `encode` takes null is.
       { primaryKey: ["userId", "groupId"] },
     )
-    defineTable(
+    declareTable(
       "membership",
       {
         userId: t.uuid.primaryKey(),
@@ -99,7 +99,7 @@ describe("defineTable", () => {
   })
 
   test("takes a primary key of columns that are not nullable, whose values may include null", () => {
-    const event = defineTable(
+    const event = declareTable(
       "event",
       {
         source: t.text,
@@ -111,7 +111,7 @@ describe("defineTable", () => {
   })
 
   test("gives the union of the keys of a union of options, which may be undefined", () => {
-    const either = defineTable(
+    const either = declareTable(
       "either",
       {
         a: t.uuid,
@@ -119,7 +119,7 @@ describe("defineTable", () => {
       },
       flag ? { primaryKey: ["a", "b"] } : { unique: [["a", "b"]] },
     )
-    const optional = defineTable(
+    const optional = declareTable(
       "optional",
       {
         a: t.uuid.primaryKey(),
@@ -138,18 +138,18 @@ describe("defineTable", () => {
 
   test("gives AnyTableKeys where the types of the columns or of the options do not tell the keys", () => {
     const id: Column<typeof t.uuid> = t.uuid.primaryKey()
-    const widened = defineTable("widened", {
+    const widened = declareTable("widened", {
       id,
     })
-    const picked = defineTable("picked", {
+    const picked = declareTable("picked", {
       id: flag ? t.uuid.primaryKey() : t.uuid,
     })
-    const doubled = defineTable("doubled", {
+    const doubled = declareTable("doubled", {
       a: t.uuid.primaryKey(),
       b: t.uuid.primaryKey(),
     })
     const options: TableOptions<"a" | "b"> = { primaryKey: ["a", "b"] }
-    const optioned = defineTable(
+    const optioned = declareTable(
       "optioned",
       {
         a: t.uuid,
@@ -163,12 +163,12 @@ describe("defineTable", () => {
       c: t.uuid,
     }
     const choices = [
-      defineTable("choice", columns, { primaryKey: flag ? ["a", "b"] : ["a", "c"] }),
-      defineTable("choice", columns, { unique: flag ? [["a", "b"]] : [] }),
-      defineTable("choice", columns, { unique: [flag ? ["a", "b"] : ["a", "c"]] }),
+      declareTable("choice", columns, { primaryKey: flag ? ["a", "b"] : ["a", "c"] }),
+      declareTable("choice", columns, { unique: flag ? [["a", "b"]] : [] }),
+      declareTable("choice", columns, { unique: [flag ? ["a", "b"] : ["a", "c"]] }),
     ] as const
     const define = <D extends ColumnDefinitions>(definitions: D) =>
-      defineTable("generic", definitions)
+      declareTable("generic", definitions)
 
     expectTypeOf(widened.keys).toEqualTypeOf<AnyTableKeys>()
     expectTypeOf(picked.keys).toEqualTypeOf<AnyTableKeys>()
@@ -187,30 +187,30 @@ describe("defineTable", () => {
     const options: TableOptions<"token"> = { singleton: true }
 
     expectTypeOf(
-      defineTable("license", columns, { singleton: true }).singleton,
+      declareTable("license", columns, { singleton: true }).singleton,
     ).toEqualTypeOf<true>()
     expectTypeOf(
-      defineTable("license", columns, { singleton: false }).singleton,
+      declareTable("license", columns, { singleton: false }).singleton,
     ).toEqualTypeOf<false>()
-    expectTypeOf(defineTable("license", columns, {}).singleton).toEqualTypeOf<false>()
-    expectTypeOf(defineTable("license", columns).singleton).toEqualTypeOf<false>()
+    expectTypeOf(declareTable("license", columns, {}).singleton).toEqualTypeOf<false>()
+    expectTypeOf(declareTable("license", columns).singleton).toEqualTypeOf<false>()
     expectTypeOf(
-      defineTable("license", columns, flag ? { singleton: true } : undefined).singleton,
+      declareTable("license", columns, flag ? { singleton: true } : undefined).singleton,
     ).toEqualTypeOf<boolean>()
-    expectTypeOf(defineTable("license", columns, options).singleton).toEqualTypeOf<boolean>()
+    expectTypeOf(declareTable("license", columns, options).singleton).toEqualTypeOf<boolean>()
     expectTypeOf<Table<"license">["singleton"]>().toEqualTypeOf<boolean>()
   })
 })
 
 describe("createTableFactory", () => {
-  test("preserves the signatures of defineTable and defineView", () => {
+  test("preserves the signatures of declareTable and declareView", () => {
     const factory = createTableFactory({ columnName: toSnakeCase })
-    expectTypeOf(factory.defineTable).toEqualTypeOf<typeof defineTable>()
-    expectTypeOf(factory.defineView).toEqualTypeOf<typeof defineView>()
+    expectTypeOf(factory.declareTable).toEqualTypeOf<typeof declareTable>()
+    expectTypeOf(factory.declareView).toEqualTypeOf<typeof declareView>()
   })
 
-  test("types the keys of a table as defineTable does", () => {
-    const { defineTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
+  test("types the keys of a table as declareTable does", () => {
+    const { declareTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
     const field = defineSnakeCaseTable(
       "form_field",
       {
@@ -236,7 +236,7 @@ describe("createTableFactory", () => {
 })
 
 describe("IsKey and ContainsKey", () => {
-  const membership = defineTable(
+  const membership = declareTable(
     "membership",
     {
       userId: t.uuid,
@@ -260,7 +260,7 @@ describe("IsKey and ContainsKey", () => {
   })
 
   test("find no key of a table without keys", () => {
-    const log = defineTable("log", {
+    const log = declareTable("log", {
       id: t.uuid,
     })
 
@@ -282,13 +282,13 @@ describe("IsKey and ContainsKey", () => {
   })
 
   test("give the union of the results of a union of tables or of their keys", () => {
-    const user = defineTable("user", {
+    const user = declareTable("user", {
       id: t.uuid.primaryKey(),
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       id: t.uuid.unique(),
     })
-    const log = defineTable("log", {
+    const log = declareTable("log", {
       id: t.uuid,
     })
     type Either = Table<"either", typeof user.columns, typeof user.keys | typeof log.keys>
@@ -299,11 +299,11 @@ describe("IsKey and ContainsKey", () => {
   })
 
   test("cannot be given other keys by typing a table as a table of other keys", () => {
-    const user = defineTable("user", {
+    const user = declareTable("user", {
       id: t.uuid.primaryKey(),
       tenantId: t.uuid,
     })
-    const member = defineTable("user", {
+    const member = declareTable("user", {
       id: t.uuid.primaryKey(),
       tenantId: t.uuid.unique(),
     })

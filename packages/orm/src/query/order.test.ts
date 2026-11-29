@@ -5,7 +5,7 @@ import { toNode } from "../expression/expression"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
@@ -15,12 +15,12 @@ import { addOrder, asc, desc, orderBy } from "./order"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
   createdAt: t.timestamptz.columnName("created_at"),
 })
-const comment = defineTable("comment", {
+const comment = declareTable("comment", {
   id: t.uuid,
   postId: t.uuid.columnName("post_id"),
 })

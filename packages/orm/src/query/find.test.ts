@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test"
 
-import { defineTable, defineView } from "../table/table"
+import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { toConflictTarget, toKeyValues, toPrimaryKeyValues } from "./find"
 
-const membership = defineTable(
+const membership = declareTable(
   "membership",
   {
     userId: t.uuid,
@@ -16,7 +16,7 @@ const membership = defineTable(
   { primaryKey: ["userId", "groupId"] },
 )
 
-const log = defineTable("log", {
+const log = declareTable("log", {
   id: t.uuid,
 })
 
@@ -35,7 +35,7 @@ describe("toPrimaryKeyValues", () => {
   })
 
   it("rejects a view and suggests where", () => {
-    const view = defineView("published_form", {
+    const view = declareView("published_form", {
       id: t.uuid,
     })
     expect(() => toPrimaryKeyValues(view, ["id"])).toThrow(

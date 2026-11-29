@@ -7,7 +7,7 @@ import { bindSchema } from "../execution/db"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { SelectQueryKind } from "./kind"
@@ -15,12 +15,12 @@ import type { RecordQuery, RecordQueryState } from "./record"
 import type { ResultOf } from "./select"
 import type { EmptyRecord } from "./state"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
   title: t.text,
 })
 
-const comment = defineTable("comment", {
+const comment = declareTable("comment", {
   id: t.uuid,
   postId: t.uuid,
 })

@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { QueryResult } from "./rows"
@@ -8,7 +8,7 @@ import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
 import type { QueryStateOf } from "./state"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
 })

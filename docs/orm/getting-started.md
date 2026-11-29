@@ -31,7 +31,7 @@ Use TypeScript 6.0 or newer, and keep `strict`, or at least `strictNullChecks`, 
 
 kern-orm is tested on PostgreSQL 18.
 
-## Define tables
+## Declare tables
 
 kern-orm queries the tables that already exist in your database and does not create or alter them: create them with SQL, directly or in [migrations](../migrations/getting-started):
 
@@ -43,13 +43,13 @@ CREATE TABLE form (
 );
 ```
 
-Describe each table with `defineTable` and put the tables in a schema:
+Describe each table with `declareTable` and put the tables in a schema:
 
 ```ts [src/schema.ts]
-import { defineSchema, defineTable } from "kern-orm"
+import { declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   published: t.boolean,
@@ -115,8 +115,8 @@ See [Database of the current context](./schemas#database-of-the-current-context)
 
 ## Next steps
 
-- [Tables](./tables): define tables, their columns, and keys.
-- [Views](./views): define views.
+- [Tables](./tables): declare tables, their columns, and keys.
+- [Views](./views): declare views.
 - [Schemas and Relations](./schemas): bind a schema to a database, relate tables, and choose a PostgreSQL schema.
 - [Multiple Schemas](./multiple-schemas): reuse tables across tenant schemas and a shared schema.
 - [Types](./types): column types and nullable columns.

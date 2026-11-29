@@ -2,19 +2,19 @@ import { describe, expectTypeOf, test } from "bun:test"
 
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { literal } from "./literal"
 import type { ResultOf } from "./select"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   status: t.text.of<"draft" | "published">(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.integer.primaryKey(),
   formId: t.integer,
 })

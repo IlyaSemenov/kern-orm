@@ -42,7 +42,7 @@ export type IncludesPrimaryKey<T extends AnyRowSource, K> =
 /**
  * Returns the columns of the rows of a table or view for a statement of SQL text, such as of `$query`: interpolate them into its text, such as after `SELECT` or `RETURNING`, and pass them to `select` of the query as a field, which is the record of the row, with the keys and the types of its columns.
  *
- * `source` is a table of a `Db`, such as `db.form`, the definition of a table or view, or a table of `aliasOf`, whose alias qualifies the columns.
+ * `source` is a table of a `Db`, such as `db.form`, the declaration of a table or view, or a table of `aliasOf`, whose alias qualifies the columns.
  * `columns` is `"*"` for all the columns of the table, or an array of the keys of the columns in their order.
  * The record requires a column of a list only when the list guarantees its key, as `select` of a query by keys does: the column of a key that is a union of keys, a key of a spread array, or a key typed as `string` is optional, and a key of one known column written before or after a spread is guaranteed.
  * When the statement gives the table an alias, pass the table of `aliasOf` with the alias; the result columns of several tables whose columns the statement selects must have different names, such as by an alias of each.

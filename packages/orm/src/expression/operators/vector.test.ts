@@ -4,7 +4,7 @@ import { describePostgres } from "../../../testing/postgres"
 import { bindSchema } from "../../execution/db"
 import { from } from "../../query/select"
 import { defineSchema } from "../../schema/schema"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import { getType } from "../expression"
@@ -12,7 +12,7 @@ import { param, sql } from "../sql"
 
 import { vectorOperators } from "./vector"
 
-const document = defineTable("document", {
+const document = declareTable("document", {
   embedding: t.vector.with(3),
   summary: t.vector.with(3),
 })
@@ -76,7 +76,7 @@ it("sorts by a distance and compares it without parentheses, and puts it in pare
 })
 
 describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
-  const document = defineTable("document", {
+  const document = declareTable("document", {
     id: t.integer.primaryKey(),
     embedding: t.vector.with(2),
     summary: t.vector.with(2).nullable(),

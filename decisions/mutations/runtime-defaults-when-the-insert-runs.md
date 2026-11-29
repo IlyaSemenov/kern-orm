@@ -3,7 +3,7 @@
 A default of kern-orm of a column, of `default`, is added to the records of an insert that omit the column when the insert runs, by lowering, rather than when `insert` is called.
 
 ```ts
-const task = defineTable("task", {
+const task = declareTable("task", {
   id: t.uuid.primaryKey().default(() => randomUUID()),
   name: t.text,
 })

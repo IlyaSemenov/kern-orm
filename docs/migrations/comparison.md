@@ -30,7 +30,7 @@ Key capabilities:
 
 Choose another migrator when you need:
 
-- Migrations generated from your table definitions: with kern-migrations, you write each migration with helpers, SQL, or TypeScript.
+- Migrations generated from your table declarations: with kern-migrations, you write each migration with helpers, SQL, or TypeScript.
 - Databases other than PostgreSQL.
 - A stable API: kern-migrations is in early development, and its API changes between minor versions.
 

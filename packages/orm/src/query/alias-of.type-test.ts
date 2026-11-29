@@ -5,20 +5,20 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
-import { defineTable, defineView } from "../table/table"
+import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import type { ColumnRefs } from "./column-refs"
 import { columnsOf } from "./columns-of"
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   runAt: t.timestamptz,
   lockedBy: t.text.nullable(),
 })
 
-const pendingJob = defineView("pending_job", {
+const pendingJob = declareView("pending_job", {
   id: t.integer,
 })
 
@@ -28,7 +28,7 @@ const db = bindSchema(
 )
 
 describe("alias", () => {
-  test("has a reference of the type of each column, as the callbacks of queries have, of a table of a Db or of its definition", () => {
+  test("has a reference of the type of each column, as the callbacks of queries have, of a table of a Db or of its declaration", () => {
     const j = aliasOf(db.job, "j")
 
     expectTypeOf(j.runAt).toEqualTypeOf<ColumnRefs<typeof job>["runAt"]>()

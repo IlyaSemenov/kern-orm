@@ -1,19 +1,19 @@
 # Tables
 
-Define each table of the database with `defineTable`, giving its name and columns:
+Declare each table of the database with `declareTable`, giving its name and columns:
 
 ```ts
-import { defineTable } from "kern-orm"
+import { declareTable } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const form = defineTable("form", {
+export const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
 })
 ```
 
-The definitions describe tables that already exist: create and change them with SQL or [migrations](../migrations/getting-started), and check in a test that they [match the database](./testing#tables-that-match-the-database).
+The declarations describe tables without creating or changing them: create and change them with SQL or [migrations](../migrations/getting-started), and check in a test that they [match the database](./testing#tables-that-match-the-database).
 
 Put the tables in a [schema](./schemas), then query them through your application's `db`:
 
@@ -34,7 +34,7 @@ To read a PostgreSQL view, see [Views](./views).
 Give each column a [type](./types), followed by its attributes:
 
 ```ts
-export const field = defineTable("form_field", {
+export const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
   formId: t.uuid.columnName("form_id"),
   label: t.text,
@@ -61,10 +61,10 @@ To fill in a column in your application rather than in the database, pass its de
 ```ts
 import { randomUUID } from "node:crypto"
 
-import { defineTable, sql } from "kern-orm"
+import { declareTable, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const task = defineTable("task", {
+export const task = declareTable("task", {
   id: t.uuid.primaryKey().default(() => randomUUID()),
   state: t.text.default("draft"),
   dueAt: t.timestamptz.default(() => (isUrgent() ? sql`now()` : sql`now() + interval '1 day'`)),
@@ -79,16 +79,16 @@ The database needs no default of its own for such a column.
 Mark the primary key column with `primaryKey()` and each column of unique values with `unique()`:
 
 ```ts
-export const user = defineTable("user", {
+export const user = declareTable("user", {
   id: t.uuid.primaryKey(),
   email: t.text.unique(),
 })
 ```
 
-List the columns of a key of several columns in the options of `defineTable`:
+List the columns of a key of several columns in the options of `declareTable`:
 
 ```ts
-export const membership = defineTable(
+export const membership = declareTable(
   "membership",
   {
     userId: t.uuid,
@@ -119,22 +119,22 @@ To use snake case for table and view columns, such as `form_id` for `formId`, ex
 // db/table-factory.ts
 import { createTableFactory, toSnakeCase } from "kern-orm"
 
-export const { defineTable, defineView } = createTableFactory({ columnName: toSnakeCase })
+export const { declareTable, declareView } = createTableFactory({ columnName: toSnakeCase })
 ```
 
 ```ts
 import * as t from "kern-orm/types"
 
-import { defineTable } from "./db/table-factory"
+import { declareTable } from "./db/table-factory"
 
-export const field = defineTable("form_field", {
+export const field = declareTable("form_field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid, // form_id
   createdAt: t.timestamptz, // created_at
 })
 ```
 
-The factory's `defineView` applies the same conversion, so `formId: t.uuid` reads `form_id` in a view as well.
+The factory's `declareView` applies the same conversion, so `formId: t.uuid` reads `form_id` in a view as well.
 
 A run of capital letters is one word, such as `user_id` for `userID` and `json_data` for `JSONData`, and digits stay in their word, such as `line2`.
 `columnName` overrides the derived name of a column, such as `t.text.columnName("line_2")`.
@@ -142,7 +142,7 @@ A run of capital letters is one word, such as `user_id` for `userID` and `json_d
 For another convention, pass your own function, which gets the key of each column and returns its name:
 
 ```ts
-export const { defineTable, defineView } = createTableFactory({
+export const { declareTable, declareView } = createTableFactory({
   // personCategoryId for person_category_id
   columnName: key => key.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase()),
 })

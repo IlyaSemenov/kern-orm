@@ -39,23 +39,23 @@ await db.$transaction(async () => {
 })
 ```
 
-`db` comes from the definitions of your tables and their relations, bound to a database.
-The definitions describe tables that already exist: create and change them with SQL or [migrations](https://ilyasemenov.github.io/kern-orm/migrations/getting-started).
+`db` comes from the declarations of your tables and their relations, bound to a database.
+The declarations describe tables without creating or changing them: create and change them with SQL or [migrations](https://ilyasemenov.github.io/kern-orm/migrations/getting-started).
 
 ```ts
 // db.ts
-import { bindSchema, createDatabase, defineSchema, defineTable, many } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, many } from "kern-orm"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   published: t.boolean,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
   formId: t.uuid.columnName("form_id"),
   label: t.text,

@@ -5,14 +5,14 @@ import { bindSchema } from "../execution/db"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
-import { createTableFactory, defineTable, defineView } from "../table/table"
+import { createTableFactory, declareTable, declareView } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { findTableMismatches } from "./tables"
 
 describePostgres("findTableMismatches", ({ database, testTransaction }) => {
-  const { defineTable: defineSnakeTable } = createTableFactory({ columnName: toSnakeCase })
+  const { declareTable: defineSnakeTable } = createTableFactory({ columnName: toSnakeCase })
 
   const user = defineSnakeTable("user", {
     id: t.uuid.primaryKey().hasDefault(),
@@ -109,7 +109,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
   it("finds a relation of another kind under the name of a table", () =>
     testTransaction(async () => {
       await database.script("CREATE SEQUENCE item")
-      const item = defineTable("item", {
+      const item = declareTable("item", {
         id: t.integer,
       })
 
@@ -153,7 +153,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
   it("finds a column whose SQL type does not exist", () =>
     testTransaction(async () => {
       await database.script("CREATE TABLE item (code text NOT NULL)")
-      const item = defineTable("item", {
+      const item = declareTable("item", {
         code: defineType({ sqlType: "item_code" }),
       })
 
@@ -169,7 +169,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         ALTER TABLE item ADD CONSTRAINT item_code_not_null NOT NULL code NOT VALID;
         ALTER TABLE item ADD CONSTRAINT item_comment_not_null NOT NULL comment NOT VALID;
       `)
-      const item = defineTable("item", {
+      const item = declareTable("item", {
         title: t.text,
         note: t.text.nullable(),
         code: t.text,
@@ -179,20 +179,20 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
         {
           table: "item",
-          message: 'Column "title" is nullable, but the table defines it as not nullable',
+          message: 'Column "title" is nullable, but the table declares it as not nullable',
         },
         {
           table: "item",
-          message: 'Column "note" is NOT NULL, but the table defines it as nullable',
+          message: 'Column "note" is NOT NULL, but the table declares it as nullable',
         },
         {
           table: "item",
           message:
-            'Column "code" has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table defines it as not nullable',
+            'Column "code" has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable',
         },
         {
           table: "item",
-          message: 'Column "comment" is NOT NULL, but the table defines it as nullable',
+          message: 'Column "comment" is NOT NULL, but the table declares it as nullable',
         },
       ])
     }))
@@ -225,7 +225,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("finds a column that the table does not define and that every insert must give", () =>
+  it("finds a column that the table does not declare and that every insert must give", () =>
     testTransaction(async () => {
       await database.script(`
         CREATE TABLE item (
@@ -237,7 +237,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         );
         ALTER TABLE item ADD CONSTRAINT item_legacy_not_null NOT NULL legacy NOT VALID;
       `)
-      const item = defineTable("item", {
+      const item = declareTable("item", {
         title: t.text,
       })
 
@@ -245,12 +245,12 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         {
           table: "item",
           message:
-            'Column "code" is NOT NULL without a default, so every insert of the table, which does not define it, fails',
+            'Column "code" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
         },
         {
           table: "item",
           message:
-            'Column "legacy" is NOT NULL without a default, so every insert of the table, which does not define it, fails',
+            'Column "legacy" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
         },
       ])
     }))
@@ -258,7 +258,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
   it("checks each column key mapped to the same physical column", () =>
     testTransaction(async () => {
       await database.script("CREATE TABLE item (title text)")
-      const item = defineTable("item", {
+      const item = declareTable("item", {
         title: t.text.nullable(),
         heading: t.text.columnName("title"),
       })
@@ -266,7 +266,8 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
         {
           table: "item",
-          message: 'Column "heading" (title) is nullable, but the table defines it as not nullable',
+          message:
+            'Column "heading" (title) is nullable, but the table declares it as not nullable',
         },
       ])
     }))
@@ -356,7 +357,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         CREATE TABLE swapped (x integer NOT NULL, y integer NOT NULL, FOREIGN KEY (x, y) REFERENCES parent (b, a));
         CREATE TABLE missing (x integer NOT NULL, y integer NOT NULL);
       `)
-      const parent = defineTable(
+      const parent = declareTable(
         "parent",
         {
           a: t.integer,
@@ -364,16 +365,16 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         },
         { unique: [["a", "b"]] },
       )
-      const child = defineTable("child", {
+      const child = declareTable("child", {
         id: t.integer,
         x: t.integer,
         y: t.integer,
       })
-      const swapped = defineTable("swapped", {
+      const swapped = declareTable("swapped", {
         x: t.integer,
         y: t.integer,
       })
-      const missing = defineTable("missing", {
+      const missing = declareTable("missing", {
         x: t.integer,
         y: t.integer,
       })
@@ -412,7 +413,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         ALTER TABLE unvalidated ADD CONSTRAINT unvalidated_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES parent NOT VALID;
         CREATE TABLE unenforced (parent_id integer NOT NULL REFERENCES parent NOT ENFORCED);
       `)
-      const parent = defineTable("parent", {
+      const parent = declareTable("parent", {
         id: t.integer.primaryKey(),
       })
       const deferred = defineSnakeTable("deferred", {
@@ -456,7 +457,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("requires an ordinary or materialized view to exist for defineView", () =>
+  it("requires an ordinary or materialized view to exist for declareView", () =>
     testTransaction(async () => {
       await database.script(`
         CREATE TABLE form (id integer);
@@ -465,10 +466,10 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       `)
       const columns = { id: t.integer }
       const sources = defineSchema({
-        form: defineView("form", columns),
-        published: defineView("published_form", columns),
-        snapshot: defineView("form_snapshot", columns),
-        missing: defineView("missing_form", columns),
+        form: declareView("form", columns),
+        published: declareView("published_form", columns),
+        snapshot: declareView("form_snapshot", columns),
+        missing: declareView("missing_form", columns),
       })
       expect(await findTableMismatches(bindSchema(sources, database))).toEqual([
         { table: "form", message: '"form" in schema "public" is not a view' },

@@ -10,7 +10,7 @@ kern-orm is in early development, and the API changes between minor versions.
 
 - **Related records in one query**: select the related records of each row, at any depth, in a single SQL statement, with the shape of the result inferred.
 - **Transactions across function calls**: queries join the current transaction without passing a transaction object through your code.
-- **Schema per tenant**: reuse table definitions and queries across PostgreSQL schemas, such as tenant schemas and a shared application schema.
+- **Schema per tenant**: reuse table declarations and queries across PostgreSQL schemas, such as tenant schemas and a shared application schema.
 - **Tests that roll back**: run each test in a transaction that rolls back, with `node:test`, `bun:test`, or Vitest.
 - **SQL when you need it**: add SQL conditions to queries, or run any SQL statement and get typed rows.
 - **Migrations**: write migrations with schema helpers, SQL, or TypeScript functions, ship them in a package, and test them.
@@ -50,23 +50,23 @@ await db.$transaction(async () => {
 })
 ```
 
-`db` comes from the definitions of your tables and their relations, bound to a database.
-The definitions describe tables that already exist: create and change them with SQL or [migrations](https://ilyasemenov.github.io/kern-orm/migrations/getting-started).
+`db` comes from the declarations of your tables and their relations, bound to a database.
+The declarations describe tables without creating or changing them: create and change them with SQL or [migrations](https://ilyasemenov.github.io/kern-orm/migrations/getting-started).
 
 ```ts
 // db.ts
-import { bindSchema, createDatabase, defineSchema, defineTable, many } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, many } from "kern-orm"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   published: t.boolean,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
   formId: t.uuid.columnName("form_id"),
   label: t.text,

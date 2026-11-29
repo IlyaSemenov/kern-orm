@@ -2,7 +2,7 @@
 
 ## Schemas
 
-Pass your [table](./tables) and [view](./views) definitions to `defineSchema`, then bind the schema to the [database](./getting-started#connect) with `bindSchema`:
+Pass your [table](./tables) and [view](./views) declarations to `defineSchema`, then bind the schema to the [database](./getting-started#connect) with `bindSchema`:
 
 ```ts
 import { bindSchema, defineSchema } from "kern-orm"
@@ -124,9 +124,9 @@ Read the PostgreSQL schema of a `Db` with `$schemaName`, which calls the functio
 db.$schemaName // "tenant_1"
 ```
 
-## Inspecting schema definitions
+## Inspecting the declarations of a schema
 
-Read table and view definitions from `db.$schema.$tables` and sequence definitions from `db.$schema.$sequences`.
+Read table and view declarations from `db.$schema.$tables` and sequence declarations from `db.$schema.$sequences`.
 Both maps use the keys passed to `defineSchema`.
 For example, a function that lists the declared sequence names can take an `AnyDb`:
 

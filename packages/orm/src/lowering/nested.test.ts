@@ -11,26 +11,26 @@ import { sql } from "../expression/sql"
 import { from } from "../query/select"
 import { createColumnRefs } from "../query/testing"
 import { decodeResult } from "../result/result"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { packRows, projectRows } from "./nested"
 import { lower } from "./testing"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer,
   name: t.text,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer,
   formId: t.integer.columnName("form_id"),
   label: t.text.nullable(),
   position: t.integer,
 })
 
-const option = defineTable("field_option", {
+const option = declareTable("field_option", {
   id: t.integer,
   fieldId: t.integer.columnName("field_id"),
   value: t.text,
@@ -231,7 +231,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
   /** Composite type `pair` as its text representation. */
   const pair = defineType({ sqlType: "pair" })
 
-  const sample = defineTable("sample", {
+  const sample = declareTable("sample", {
     id: t.integer,
     formId: t.integer.columnName("form_id"),
     big: t.bigint.nullable(),

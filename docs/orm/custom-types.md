@@ -6,11 +6,11 @@ Its expressions have only `isNull` until [`withOperators`](#operators) adds the 
 Such a type is used like a built-in one, in tables and in queries.
 
 ```ts
-import { defineTable, defineType, equalityOperators } from "kern-orm"
+import { declareTable, defineType, equalityOperators } from "kern-orm"
 
 const ltree = defineType({ sqlType: "ltree" }).withOperators(equalityOperators)
 
-export const category = defineTable("category", {
+export const category = declareTable("category", {
   path: ltree,
 })
 ```
@@ -28,7 +28,7 @@ const halfvec = defineType({ sqlType: "halfvec" })
   })
   .withParameters((dimensions: number) => `halfvec(${dimensions})`)
 
-export const document = defineTable("document", {
+export const document = declareTable("document", {
   embedding: halfvec.with(1536),
 })
 ```
@@ -43,7 +43,7 @@ The type then decodes the result of the expression.
 The built-in [`timestamptzPortable`](./types#points-in-time-on-any-connection) reads `timestamptz` values this way as strings, and the type below reads them as `Date` values with millisecond precision:
 
 ```ts
-import { defineTable, defineType, orderingOperators } from "kern-orm"
+import { declareTable, defineType, orderingOperators } from "kern-orm"
 import * as t from "kern-orm/types"
 
 // Seconds since the epoch read the same with any DateStyle
@@ -57,7 +57,7 @@ const epochDate = defineType({
   })
   .withOperators(orderingOperators)
 
-export const job = defineTable("job", {
+export const job = declareTable("job", {
   id: t.integer.primaryKey(),
   runAt: epochDate,
 })
@@ -109,7 +109,7 @@ Unlike `param` with a type, it adds no cast: PostgreSQL types the parameter by t
 This example adds a distance operator to `vector`:
 
 ```ts
-import { defineTable, param, sql } from "kern-orm"
+import { declareTable, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 const embedding = t.vector.withOperators({
@@ -117,7 +117,7 @@ const embedding = t.vector.withOperators({
     sql(t.boolean)`${self} <-> ${param(self, other)} < ${distance}`,
 })
 
-const document = defineTable("document", {
+const document = declareTable("document", {
   id: t.uuid.primaryKey(),
   embedding: embedding.with(1536),
 })
@@ -132,7 +132,7 @@ const caseless = t.text.withOperators({
   eq: (self, value: string) => sql(t.boolean)`lower(${self}) = lower(${value})`,
 })
 
-const account = defineTable("account", {
+const account = declareTable("account", {
   email: caseless,
 })
 
@@ -154,7 +154,7 @@ The signature of a generic operator is an interface extending `OperatorSignature
 
 ```ts
 import type { BooleanResult, Expression, Operand, OperandValue, OperatorSignature } from "kern-orm"
-import { defineGenericOperator, defineTable, param, sql } from "kern-orm"
+import { declareTable, defineGenericOperator, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 interface Between extends OperatorSignature {
@@ -168,7 +168,7 @@ const between = defineGenericOperator<Between>(
   (self, low, high) => sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
 )
 
-const event = defineTable("event", {
+const event = declareTable("event", {
   rank: t.integer.withOperators({ between }),
   day: t.date.withOperators({ between }),
 })
@@ -185,13 +185,13 @@ The second type argument of `defineGenericOperator` restricts the types it can b
 To give operators to a type defined without the ORM, such as in a package of a PostgreSQL extension that works with kern-db alone, pass it to `defineType` of `kern-orm` and add its operators with `withOperators`:
 
 ```ts
-import { defineTable, defineType, equalityOperators } from "kern-orm"
+import { declareTable, defineType, equalityOperators } from "kern-orm"
 
 import { halfvec as dbHalfvec } from "./db-types"
 
 const halfvec = defineType(dbHalfvec).withOperators(equalityOperators)
 
-export const document = defineTable("document", {
+export const document = declareTable("document", {
   embedding: halfvec.with(1536),
 })
 ```

@@ -3,7 +3,7 @@
 // - Events of 10 columns of several types, for wide records.
 
 import type { Driver, DriverResult } from "kern-orm"
-import { bindSchema, createDatabase, defineSchema, defineTable, many, one } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, many, one } from "kern-orm"
 import * as t from "kern-orm/types"
 
 /** Result without rows, which the driver of a fixture answers with by default. */
@@ -11,24 +11,24 @@ const noRows: DriverResult = { command: "SELECT", count: 0, columns: [], rows: [
 
 /** Creates the tables, the schema, and a `Db` of them, whose driver answers every statement with `result`. */
 export function createFixture(result: DriverResult = noRows) {
-  const form = defineTable("form", {
+  const form = declareTable("form", {
     id: t.uuid.primaryKey(),
     name: t.text,
     published: t.boolean,
     position: t.integer,
   })
-  const field = defineTable("field", {
+  const field = declareTable("field", {
     id: t.uuid.primaryKey(),
     formId: t.uuid,
     position: t.integer,
     label: t.text,
   })
-  const answer = defineTable("answer", {
+  const answer = declareTable("answer", {
     id: t.uuid.primaryKey(),
     fieldId: t.uuid,
     value: t.text,
   })
-  const event = defineTable("event", {
+  const event = declareTable("event", {
     id: t.uuid.primaryKey(),
     accountId: t.integer,
     kind: t.text,

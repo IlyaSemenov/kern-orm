@@ -16,22 +16,22 @@ import * as t from "../types"
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
 
-const { defineTable } = createTableFactory({ columnName: toSnakeCase })
+const { declareTable } = createTableFactory({ columnName: toSnakeCase })
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   name: t.text.primaryKey(),
   paused: t.boolean,
 })
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueName: t.text,
   runAt: t.timestamptz,
   lockedBy: t.text.nullable(),
 })
 
-/** Table whose columns take the keys by which a table definition is told, which an alias must not read as its own. */
-const definitionLike = defineTable("definition_like", {
+/** Table whose columns take the keys by which a table declaration is told, which an alias must not read as its own. */
+const definitionLike = declareTable("definition_like", {
   columns: t.text.primaryKey(),
   keys: t.text,
   name: t.text,
@@ -204,7 +204,7 @@ describe("alias", () => {
     expect(columnsOf(j, ["id"], { prefix: "job" }).text).toBe('"j"."id" AS "job__id"')
   })
 
-  it("has the references to its columns as its only enumerable properties, also of columns under the keys by which a table definition is told", () => {
+  it("has the references to its columns as its only enumerable properties, also of columns under the keys by which a table declaration is told", () => {
     expect(Object.keys(aliasOf(job, "j"))).toEqual(["id", "queueName", "runAt", "lockedBy"])
 
     const d = aliasOf(definitionLike, "d")
@@ -224,7 +224,7 @@ describe("alias", () => {
       ),
     )
     expect(getThrownError(() => aliasOf("job" as never, "j"))).toEqual(
-      new TypeError("aliasOf takes a table or view, such as db.form or its definition"),
+      new TypeError("aliasOf takes a table or view, such as db.form or its declaration"),
     )
     expect(getThrownError(() => aliasOf(aliasOf(definitionLike, "d") as never, "e"))).toEqual(
       new TypeError("aliasOf takes a table, such as db.form, not a table of aliasOf"),

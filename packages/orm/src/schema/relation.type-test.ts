@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { Table } from "../table/table"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { many, one } from "./relation"
@@ -9,12 +9,12 @@ import { defineSchema, schemaRelations } from "./schema"
 
 declare const flag: boolean
 
-const user = defineTable("user", {
+const user = declareTable("user", {
   id: t.uuid.primaryKey(),
   email: t.text.unique(),
   name: t.text,
 })
-const membership = defineTable(
+const membership = declareTable(
   "membership",
   {
     userId: t.uuid,
@@ -22,7 +22,7 @@ const membership = defineTable(
   },
   { primaryKey: ["userId", "groupId"] },
 )
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
   authorId: t.uuid,
   editorId: t.uuid.nullable(),
@@ -101,7 +101,7 @@ describe("one", () => {
 
   test("accepts columns to beyond a key, of a target whose type does not tell its keys, or of a union of tables of which one has the key", () => {
     const widened: Table<"user", typeof user.columns> = user
-    const log = defineTable("log", {
+    const log = declareTable("log", {
       id: t.uuid,
     })
 

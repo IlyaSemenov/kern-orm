@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import type { Expression } from "../expression"
@@ -11,7 +11,7 @@ import { param, sql } from "../sql"
 import { equalityOperators } from "./equality"
 import { orderingOperators } from "./ordering"
 
-const doc = defineTable("doc", {
+const doc = declareTable("doc", {
   body: t.json,
   note: t.json.nullable(),
   meta: t.jsonb,
@@ -48,13 +48,13 @@ test("equality operators come from equalityOperators or orderingOperators", () =
 
 test("object conditions accept only null for columns without eq", () => {
   from(doc).where({ meta: {}, tags: [], note: null })
-  from(defineTable("log", { body: t.json.nullable() })).where({ body: null })
+  from(declareTable("log", { body: t.json.nullable() })).where({ body: null })
 
   // @ts-expect-error A column without eq matches only null.
   from(doc).where({ body: {} })
 
   // @ts-expect-error A column without eq matches only null.
-  from(defineTable("log", { body: t.json })).where({ body: { a: 1 } })
+  from(declareTable("log", { body: t.json })).where({ body: { a: 1 } })
 
   // @ts-expect-error A column without eq matches only null.
   from(doc).where(or({ parts: [] }, { meta: {} }))
@@ -64,7 +64,7 @@ test("equality operators are kept after eq is replaced", () => {
   const caseless = t.text.withOperators({
     eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
   })
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     email: caseless,
     aliases: t.array(caseless),
   })
@@ -77,7 +77,7 @@ test("equality operators are not given by another operator named eq", () => {
   const jsonWithEq = t.json.withOperators({
     eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
   })
-  const log = defineTable("log", {
+  const log = declareTable("log", {
     parts: t.array(jsonWithEq),
   })
 
@@ -100,7 +100,7 @@ test("in is nullable when the expression or a list item is, except for an empty 
 })
 
 test("in takes a query of values of its type, nullable as the expression or the values", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     rank: t.integer,
     score: t.integer.nullable(),
     email: t.text,

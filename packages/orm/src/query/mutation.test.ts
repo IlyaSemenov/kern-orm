@@ -14,7 +14,7 @@ import { coalesce } from "../expression/functions"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable, defineView } from "../table/table"
+import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { defineHelper } from "./helper"
@@ -23,13 +23,13 @@ import { defineExpression } from "./reusable-expression"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey().hasDefault(),
   name: t.text,
   note: t.text.nullable(),
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer.primaryKey().hasDefault(),
   formId: t.integer.columnName("form_id"),
   label: t.text,
@@ -44,7 +44,7 @@ const schema = defineSchema({ form, field }).$relations({
   },
 })
 
-const vote = defineTable(
+const vote = declareTable(
   "vote",
   {
     id: t.integer.primaryKey().hasDefault(),
@@ -56,7 +56,7 @@ const vote = defineTable(
   { unique: [["formId", "userId"]] },
 )
 
-const task = defineTable(
+const task = declareTable(
   "task",
   {
     id: t.integer.primaryKey().hasDefault(),
@@ -69,7 +69,7 @@ const task = defineTable(
 
 let tokens = 0
 
-const license = defineTable(
+const license = declareTable(
   "license",
   {
     id: t.integer.primaryKey().hasDefault(),
@@ -87,7 +87,7 @@ function connect(count: number, rows: string[][] = []) {
 
 it("rejects writes to a view before execution", () => {
   const fields = from(
-    defineView("published_field", {
+    declareView("published_field", {
       formId: t.uuid,
       label: t.text,
     }),
@@ -570,10 +570,10 @@ describe("values of queries", () => {
   it("are scalar subqueries in a default of kern-orm, which a Db checks", () => {
     const { driver } = createRecordingDriver()
     const other = bindSchema(schema, createDatabase({ driver }))
-    const draft = defineTable("draft", {
+    const draft = declareTable("draft", {
       name: t.text.default(sql<string>`upper(${value})`),
     })
-    const copy = defineTable("copy", {
+    const copy = declareTable("copy", {
       note: t.text.nullable().default(() => sql<string | null>`${other.form.get("note")}`),
     })
     const db = bindSchema(defineSchema({ copy }), createDatabase({ driver }))
@@ -1191,7 +1191,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 })
 
 describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
-  const tag = defineTable("tag", {
+  const tag = declareTable("tag", {
     id: t.integer.primaryKey(),
     name: t.text.unique(),
     uses: t.integer.hasDefault(),
@@ -1392,7 +1392,7 @@ describePostgres(
     )
 
     let urgent: boolean
-    const reminder = defineTable("reminder", {
+    const reminder = declareTable("reminder", {
       id: t.integer.primaryKey(),
       dueAt: t.timestamptz
         .columnName("due_at")
@@ -1588,14 +1588,14 @@ describePooledPostgres("concurrent upserts in PostgreSQL", ({ database }) => {
 describePostgres(
   "values of queries in PostgreSQL",
   ({ database, testTransaction, useTestFixture }) => {
-    const board = defineTable("board", {
+    const board = declareTable("board", {
       id: t.integer.primaryKey(),
       parentId: t.integer.nullable().columnName("parent_id"),
       title: t.text.nullable(),
       postCount: t.integer.nullable().columnName("post_count"),
       hasPosts: t.boolean.nullable().columnName("has_posts"),
     })
-    const post = defineTable("post", {
+    const post = declareTable("post", {
       id: t.integer.primaryKey(),
       boardId: t.integer.columnName("board_id"),
       title: t.text,

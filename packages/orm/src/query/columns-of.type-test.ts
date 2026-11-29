@@ -7,19 +7,19 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
 import type { AnyTable, Selectable } from "../table/table"
-import { defineTable, defineView } from "../table/table"
+import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   task: t.text,
   lockedBy: t.text.nullable(),
 })
 
-const membership = defineTable(
+const membership = declareTable(
   "membership",
   {
     userId: t.integer,
@@ -29,12 +29,12 @@ const membership = defineTable(
   { primaryKey: ["userId", "teamId"] },
 )
 
-const pendingJob = defineView("pending_job", {
+const pendingJob = declareView("pending_job", {
   id: t.integer,
   note: t.text.nullable(),
 })
 
-const event = defineView("event", {
+const event = declareView("event", {
   payload: t.jsonb,
   seenAt: t.text.transform({ decode: (value): string | undefined => value || undefined }),
   note: t.text.nullable(),
@@ -46,7 +46,7 @@ const db = bindSchema(
 )
 
 describe("columns", () => {
-  test('of "*" are of the record of the table, of a table of a Db or of its definition', () => {
+  test('of "*" are of the record of the table, of a table of a Db or of its declaration', () => {
     expectTypeOf(columnsOf(db.job, "*")).toEqualTypeOf<
       SqlColumns<{ id: number; task: string; lockedBy: string | null }, true>
     >()
@@ -156,7 +156,7 @@ describe("columns", () => {
   })
 
   test("of keys of a list typed as patterns are optional and include the primary key only by the keys typed as single keys", () => {
-    const grant = defineTable(
+    const grant = declareTable(
       "grant",
       {
         userId: t.integer,
@@ -165,7 +165,7 @@ describe("columns", () => {
       } as Record<string, typeof t.integer>,
       { primaryKey: ["userId", "teamId"] },
     )
-    const slot = defineTable(
+    const slot = declareTable(
       "slot",
       {
         key1: t.integer,
@@ -174,7 +174,7 @@ describe("columns", () => {
       } as Record<`key${number}`, typeof t.integer>,
       { primaryKey: ["key1", "key2"] },
     )
-    const tenantSlot = defineTable(
+    const tenantSlot = declareTable(
       "tenant_slot",
       {
         tenant: t.integer,
@@ -210,7 +210,7 @@ describe("columns", () => {
   })
 
   test("of columns named as members of Object.prototype, such as toString, tell their keys as single keys", () => {
-    const named = defineTable("named", {
+    const named = declareTable("named", {
       toString: t.integer.primaryKey(),
       valueOf: t.text,
     })

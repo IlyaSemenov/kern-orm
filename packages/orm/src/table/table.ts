@@ -60,7 +60,7 @@ export interface RowSource<
   readonly name: Name
   readonly columns: Columns
   readonly keys: Keys
-  /** Whether the table holds at most one row, as the `singleton` option of `defineTable` declares; `boolean` where the type of the table does not tell it. */
+  /** Whether the table holds at most one row, as the `singleton` option of `declareTable` declares; `boolean` where the type of the table does not tell it. */
   readonly singleton: Singleton
 }
 
@@ -89,7 +89,7 @@ export type AnyTable = Table<string, ColumnShape>
 export type AnyRowSource = RowSource<string, ColumnShape>
 
 /**
- * Options of `defineTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, and whether the table holds at most one row.
+ * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, and whether the table holds at most one row.
  *
  * The columns of the primary key are of `PrimaryKeyColumn`.
  */
@@ -210,9 +210,9 @@ type PrimaryKeyOption<C extends ColumnShape> = [KeyedColumn<C, "primaryKey">] ex
   : never
 
 /**
- * Keys of a table of columns `C` and options `O`, as `defineTable` defines them, or `AnyTableKeys` where the types do not tell them.
+ * Keys of a table of columns `C` and options `O`, as `declareTable` declares them, or `AnyTableKeys` where the types do not tell them.
  *
- * The types do not tell them for a column whose type does not tell its key, such as `Column<T>`, for several columns marked with `primaryKey()`, which `defineTable` rejects, and for options whose keys are not tuples of single column keys, such as a variable of type `TableOptions` or a union in a key or in the list of unique keys.
+ * The types do not tell them for a column whose type does not tell its key, such as `Column<T>`, for several columns marked with `primaryKey()`, which `declareTable` rejects, and for options whose keys are not tuples of single column keys, such as a variable of type `TableOptions` or a union in a key or in the list of unique keys.
  * A union of options, which may include `undefined`, gives the union of their keys.
  */
 type DefinedKeys<C extends ColumnShape, O> = O extends unknown
@@ -299,34 +299,34 @@ export type IsExactKey<K> =
       : false
 
 /**
- * Describes an ordinary or materialized PostgreSQL view for read queries.
+ * Declares an ordinary or materialized PostgreSQL view for read queries.
  * Use `createTableFactory` to share a column naming convention with tables, or `columnName()` to specify a physical name.
  * View columns cannot declare keys or defaults.
  */
-export function defineView<
+export function declareView<
   Name extends string,
   Definitions extends Record<string, AnyType | Column<AnyType, undefined, false>>,
 >(name: Name, definitions: Definitions): View<Name, ToColumns<Definitions>>
-export function defineView(name: string, definitions: ColumnDefinitions): AnyRowSource {
+export function declareView(name: string, definitions: ColumnDefinitions): AnyRowSource {
   return createRowSource("view", name, definitions, undefined, undefined)
 }
 
 /**
- * Defines a table; a type without column attributes becomes a column as it is.
+ * Declares a table; a type without column attributes becomes a column as it is.
  *
  * A key of one column is marked on its column.
  */
-export function defineTable<Name extends string, Definitions extends ColumnDefinitions>(
+export function declareTable<Name extends string, Definitions extends ColumnDefinitions>(
   name: Name,
   definitions: Definitions,
 ): Table<Name, ToColumns<Definitions>, DefinedKeys<ToColumns<Definitions>, undefined>, false>
 // A required parameter, rather than an optional one, keeps `undefined` of an argument such as `flag ? options : undefined` in `Options`, so that its keys are not taken for certain.
 /**
- * Defines a table; a type without column attributes becomes a column as it is.
+ * Declares a table; a type without column attributes becomes a column as it is.
  *
  * A key of one column is marked on its column, and `options` list the columns of the keys of several columns and tell whether the table holds at most one row.
  */
-export function defineTable<
+export function declareTable<
   Name extends string,
   Definitions extends ColumnDefinitions,
   const Options extends
@@ -342,7 +342,7 @@ export function defineTable<
   DefinedKeys<ToColumns<Definitions>, Options>,
   DefinedSingleton<Options>
 >
-export function defineTable(
+export function declareTable(
   name: string,
   definitions: ColumnDefinitions,
   options?: TableOptions,
@@ -350,20 +350,32 @@ export function defineTable(
   return createRowSource("table", name, definitions, options, undefined)
 }
 
-/** Creates table and view definition functions that share the column naming convention in `factoryOptions`. */
+/** Creates table and view declaration functions that share the column naming convention in `factoryOptions`. */
 export function createTableFactory(factoryOptions: TableFactoryOptions): {
-  defineTable: typeof defineTable
-  defineView: typeof defineView
+  declareTable: typeof declareTable
+  declareView: typeof declareView
 } {
   const deriveColumnName = factoryOptions.columnName
   if (typeof deriveColumnName !== "function") {
     throw new TypeError("The columnName option of createTableFactory must be a function")
   }
   return {
-    defineTable: ((name: string, definitions: ColumnDefinitions, options?: TableOptions) =>
-      createRowSource("table", name, definitions, options, deriveColumnName)) as typeof defineTable,
-    defineView: ((name: string, definitions: ColumnDefinitions) =>
-      createRowSource("view", name, definitions, undefined, deriveColumnName)) as typeof defineView,
+    declareTable: ((name: string, definitions: ColumnDefinitions, options?: TableOptions) =>
+      createRowSource(
+        "table",
+        name,
+        definitions,
+        options,
+        deriveColumnName,
+      )) as typeof declareTable,
+    declareView: ((name: string, definitions: ColumnDefinitions) =>
+      createRowSource(
+        "view",
+        name,
+        definitions,
+        undefined,
+        deriveColumnName,
+      )) as typeof declareView,
   }
 }
 
@@ -421,7 +433,7 @@ function createRowSource(
  *
  * It calls `deriveColumnName`, which an application gives, once for each such column.
  * It rejects a derived name that is not a non-empty string, which PostgreSQL rejects only when a query runs, and a derived name that another column has, since two keys would silently read one column.
- * Duplicate names set with `columnName` are allowed, as in `defineTable`.
+ * Duplicate names set with `columnName` are allowed, as in `declareTable`.
  */
 function nameColumns(
   kind: AnyRowSource["kind"],

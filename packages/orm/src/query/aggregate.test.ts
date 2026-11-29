@@ -4,7 +4,7 @@ import { getThrownError } from "@kern-orm/test-harness/errors"
 
 import type { ScalarProjection } from "../ast/nodes"
 import { param, sql } from "../expression/sql"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import type { AnyType } from "../type/type"
 import { defineType } from "../type/type"
 import * as t from "../types"
@@ -25,7 +25,7 @@ const truncated = t.numeric.transform({
   encode: (value: bigint | number) => value,
 })
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   title: t.text,
   views: t.integer,
   stars: t.integer.transform({
@@ -77,7 +77,7 @@ it("decodes a sum of integer values by their type, rejecting a sum outside the s
 it("decodes NULL of a sum of integer values, such as without rows, as their type does", () => {
   // A type of any values, since `nullableAs` applies only to values that include null.
   const anyInteger: AnyType = t.integer
-  const scored = defineTable("scored", {
+  const scored = declareTable("scored", {
     views: t.integer,
     bonus: anyInteger.nullableAs(() => undefined),
   })
@@ -94,7 +94,7 @@ it("decodes NULL of a sum of integer values, such as without rows, as their type
 
 it("rejects a sum of integer values of a type with a read expression, whose result its check of the range cannot read", () => {
   const read = (value: string) => `'#' || ${value}`
-  const tag = defineTable("tag", {
+  const tag = declareTable("tag", {
     views: defineType({ sqlType: "integer", read }).transform({
       decode: text => Number(text.slice(1)),
     }),
@@ -117,7 +117,7 @@ it("gives a sum of integer values the operators of their type", () => {
   const near = t.integer.withOperators({
     near: (self, value: number) => sql<boolean>`abs(${self} - ${param(self, value)}) < 10`,
   })
-  const rated = defineTable("rated", {
+  const rated = declareTable("rated", {
     views: near,
   })
   const query = from(rated).where(() => from(rated).sum("views").expr().near(5))

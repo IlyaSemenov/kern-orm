@@ -3,7 +3,7 @@
 `where` takes its filter as `QueryWhereFilter`, a conditional type of the state of the query, so that the callback types a literal that it returns by its column, such as of an enum:
 
 ```ts
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   status: t.enum("form_status", ["draft", "live"]),
 })

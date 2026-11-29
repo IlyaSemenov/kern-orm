@@ -1,12 +1,12 @@
 # Views
 
-Use `defineView` to read an ordinary or materialized PostgreSQL view through a schema:
+Use `declareView` to read an ordinary or materialized PostgreSQL view through a schema:
 
 ```ts
-import { defineView } from "kern-orm"
+import { declareView } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const publishedField = defineView("published_field", {
+export const publishedField = declareView("published_field", {
   formId: t.uuid.columnName("form_id"),
   label: t.text,
 })
@@ -21,10 +21,10 @@ const fields = await db.publishedField.where({ label: "Email" }).select("formId"
 // fields: { formId: string; label: string }[]
 ```
 
-To apply the same [column naming convention](./tables#naming-conventions) to your tables and views, import both definition functions from your table factory module.
+To apply the same [column naming convention](./tables#naming-conventions) to your tables and views, import both declaration functions from your table factory module.
 Declare `nullable()` for a column whose result can be null.
 Create and change the SQL definition in a [migration](../migrations/helpers).
 
-A view declared with `defineView` is read-only and its columns cannot declare keys or defaults.
+A view declared with `declareView` is read-only and its columns cannot declare keys or defaults.
 Use `where` to look up its rows: `find`, `findBy`, and relations `one` targeting the view require a key.
-If you need to declare a key guaranteed by the view's query or write through an updatable view, describe it with [`defineTable`](./tables).
+If you need to declare a key guaranteed by the view's query or write through an updatable view, describe it with [`declareTable`](./tables).

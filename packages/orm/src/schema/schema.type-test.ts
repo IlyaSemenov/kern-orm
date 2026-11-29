@@ -7,17 +7,17 @@ import { bindSchema } from "../execution/db"
 import type { SelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { EmptyRecord, InitialQueryState } from "../query/state"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { Relation, SchemaContext } from "./relation"
 import { many, one } from "./relation"
 import { defineSchema, schemaRelations } from "./schema"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
 })
-const user = defineTable("user", {
+const user = declareTable("user", {
   id: t.uuid.primaryKey(),
 })
 const posts = defineSchema({ post })
@@ -59,7 +59,7 @@ describe("defineSchema", () => {
 })
 
 describe("$relations", () => {
-  const comment = defineTable("comment", {
+  const comment = declareTable("comment", {
     id: t.uuid,
     postId: t.uuid,
     authorId: t.uuid,
@@ -288,7 +288,7 @@ describe("$relations", () => {
   })
 
   test("rejects a target or a table key outside the schema", () => {
-    const tag = defineTable("tag", {
+    const tag = declareTable("tag", {
       id: t.uuid,
     })
 

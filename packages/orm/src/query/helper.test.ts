@@ -9,14 +9,14 @@ import { sql } from "../expression/sql"
 import { lower } from "../lowering/testing"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { defineHelper } from "./helper"
 import { desc } from "./order"
 import type { AnySelectQuery } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid,
   name: t.text,
   ownerId: t.uuid,
@@ -173,7 +173,7 @@ it("replaces a field only in the branch of the helper that selects it", () => {
 })
 
 it("selects the relations of the query it is applied to", () => {
-  const field = defineTable("field", {
+  const field = declareTable("field", {
     formId: t.uuid,
   })
   const forms = defineSchema({ form, field }).$relations({
@@ -187,7 +187,7 @@ it("selects the relations of the query it is applied to", () => {
     })),
   )
   const db = bindSchema(
-    defineSchema(forms, { owner: defineTable("owner", { id: t.uuid }) }),
+    defineSchema(forms, { owner: declareTable("owner", { id: t.uuid }) }),
     createDatabase({ driver: createRecordingDriver().driver }),
   )
 

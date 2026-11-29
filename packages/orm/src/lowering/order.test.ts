@@ -7,13 +7,13 @@ import { toNode } from "../expression/expression"
 import { sql } from "../expression/sql"
 import { from } from "../query/select"
 import { createColumnRefs } from "../query/testing"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { deriveOrderedSource } from "./order"
 import { lower } from "./testing"
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer,
   label: t.text.nullable(),
   position: t.integer,

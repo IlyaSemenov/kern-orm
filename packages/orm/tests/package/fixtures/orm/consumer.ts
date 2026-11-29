@@ -3,8 +3,8 @@ import type { ResultOf } from "kern-orm"
 import {
   bindSchema,
   createDatabase,
+  declareTable,
   defineSchema,
-  defineTable,
   defineType,
   equalityOperators,
   FALSE,
@@ -20,7 +20,7 @@ import { createTestHelpers, findTableMismatches } from "kern-orm/testing"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: defineType(dbTypes.uuid).withOperators(orderingOperators),
   name: t.text,
   path: defineType(defineDbType({ sqlType: "ltree" })).withOperators(equalityOperators),

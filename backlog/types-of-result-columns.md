@@ -1,6 +1,6 @@
 # Types of result columns
 
-Checking once per result column, rather than once per value, that the PostgreSQL type of a column, its OID in `columns` of the result of a driver, is one that the type of its field decodes, so that a field whose declared type no longer matches its column fails with `ResultDecodeError`, such as a column changed from `boolean` to `text` without a change of its table definition, whose `true` and `1` the decoder of another type may read as a value.
+Checking once per result column, rather than once per value, that the PostgreSQL type of a column, its OID in `columns` of the result of a driver, is one that the type of its field decodes, so that a field whose declared type no longer matches its column fails with `ResultDecodeError`, such as a column changed from `boolean` to `text` without a change of its table declaration, whose `true` and `1` the decoder of another type may read as a value.
 
 - Preliminary decision: a check in the decoding of flat results, against the OIDs that a type accepts, which a type declares beside its cast type; a type that declares none is not checked, such as a custom type of an extension.
 - Decide how a type tells the OIDs of the types that it reads in place of its own, which PostgreSQL returns for valid queries:

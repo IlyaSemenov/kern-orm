@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { EmptyRecord, NoOperators, ResultOf, TableKeys, Type } from "kern-orm"
-import { bindSchema, createDatabase, defineSchema, defineTable, defineView } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, declareView, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import {
@@ -121,7 +121,7 @@ describe("emitted declarations of a converted query", () => {
 
 describe("emitted schema declarations", () => {
   test("let a Db of a schema that includes the schema serve its shared code", () => {
-    const user = defineTable("user", {
+    const user = declareTable("user", {
       id: t.uuid,
     })
     const database = createDatabase({
@@ -208,12 +208,12 @@ describe("emitted declarations of a type defined from another type", () => {
 })
 
 describe("emitted declarations of a table factory", () => {
-  test("keep the types of defineTable and defineView", () => {
-    expectTypeOf(defineSnakeCaseTable).toEqualTypeOf<typeof defineTable>()
-    expectTypeOf(defineSnakeCaseView).toEqualTypeOf<typeof defineView>()
+  test("keep the types of declareTable and declareView", () => {
+    expectTypeOf(defineSnakeCaseTable).toEqualTypeOf<typeof declareTable>()
+    expectTypeOf(defineSnakeCaseView).toEqualTypeOf<typeof declareView>()
   })
 
-  test("define tables with and without options, keeping their keys", () => {
+  test("declare tables with and without options, keeping their keys", () => {
     const answer = defineSnakeCaseTable(
       "form_answer",
       {

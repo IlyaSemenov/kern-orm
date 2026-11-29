@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import type { Expression } from "../expression"
 import { param, sql } from "../sql"
@@ -12,7 +12,7 @@ const value = param(t.integer, 1)
 const nullable = param(t.integer.nullable(), null)
 
 test("comparisons take non-null values of the column type", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     email: t.text,
     nickname: t.text.nullable(),
   })
@@ -48,7 +48,7 @@ test("comparisons of JSON values without a shape are nullable, as the values inc
 })
 
 test("comparisons take a query of one value, nullable as its value or without its row", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     rank: t.integer,
     score: t.integer.nullable(),
     email: t.text,

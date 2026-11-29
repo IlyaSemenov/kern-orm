@@ -113,6 +113,7 @@ The SQL that loads nested queries and relations.
 
 ## Tables and schemas
 
+- [Declarations of PostgreSQL objects](schemas/declarations-of-database-objects.md): `declareTable`, `declareView`, and `declareSequence` state what queries rely on, apart from the definitions that the migrator creates objects of, rather than `define` for both, `declare` in the migrator, or qualified names.
 - [Column naming conventions of the table factory](schemas/column-naming-conventions.md).
 - [Read-only view descriptors](schemas/read-only-views.md): how the descriptor restricts writes and checks the database object.
 - [Singleton tables](schemas/singleton-tables.md): an option of a table whose queries start as queries of its row.

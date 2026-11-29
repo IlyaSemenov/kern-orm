@@ -11,18 +11,18 @@ import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { defineHelper } from "./helper"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.integer.primaryKey(),
   formId: t.integer.columnName("form_id"),
   label: t.text,

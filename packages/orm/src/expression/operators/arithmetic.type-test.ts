@@ -2,14 +2,14 @@ import { expectTypeOf, test } from "bun:test"
 
 import type { ResultOf } from "../../query/select"
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import { param } from "../sql"
 
 import { arithmeticOperators } from "./arithmetic"
 
-const account = defineTable("account", {
+const account = declareTable("account", {
   visits: t.integer,
   bonus: t.integer.nullable(),
   level: t.smallint.of<1 | 2 | 3>(),

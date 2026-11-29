@@ -4,7 +4,7 @@ import { describePostgres } from "../../../testing/postgres"
 import { bindSchema } from "../../execution/db"
 import { from } from "../../query/select"
 import { defineSchema } from "../../schema/schema"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import { getType } from "../expression"
@@ -12,7 +12,7 @@ import { param, sql } from "../sql"
 
 import { arithmeticOperators } from "./arithmetic"
 
-const item = defineTable("item", {
+const item = declareTable("item", {
   price: t.integer,
   quantity: t.integer,
   discount: t.integer,
@@ -120,7 +120,7 @@ describe("parentheses", () => {
 })
 
 describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     id: t.integer.primaryKey(),
     visits: t.integer.nullable(),
     total: t.bigint,

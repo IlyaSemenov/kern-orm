@@ -14,13 +14,13 @@ import { jsonb } from "kern-db/types"
 import { bindSchema } from "../execution/db"
 import { from } from "../query/select"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { getType, toNode } from "./expression"
 import { identifier, joinSql, param, sql } from "./sql"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
 })
 
@@ -40,7 +40,7 @@ it("rejects a type of kern-db passed to sql, naming defineType", () => {
 
 it("interpolates a query of a table without clauses, also of a singleton table, as the name of the table of its Db", () => {
   const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
-  const license = defineTable(
+  const license = declareTable(
     "license",
     {
       token: t.text,

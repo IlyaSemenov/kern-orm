@@ -5,14 +5,14 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { many, one } from "./relation"
 import { defineSchema, schemaRelations } from "./schema"
-import { defineSequence } from "./sequence"
+import { declareSequence } from "./sequence"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
   title: t.text,
 })
@@ -21,13 +21,13 @@ it("rejects table and sequence keys reserved for schema members", () => {
   expect(getThrownError(() => defineSchema({ $post: post }))).toEqual(
     new Error('Table key "$post" must not start with "$"'),
   )
-  expect(getThrownError(() => defineSchema({ $seq: defineSequence("seq") }))).toEqual(
+  expect(getThrownError(() => defineSchema({ $seq: declareSequence("seq") }))).toEqual(
     new Error('Sequence key "$seq" must not start with "$"'),
   )
 })
 
 it("keeps the sequences of a part apart from its tables", () => {
-  const postSeq = defineSequence("post_seq")
+  const postSeq = declareSequence("post_seq")
   const schema = defineSchema({ post, postSeq })
 
   expect(schema.$tables).toEqual({ post })
@@ -38,7 +38,7 @@ it("keeps the sequences of a part apart from its tables", () => {
 it("keeps the tables it was defined with", () => {
   const tables = { post }
   const snapshot = defineSchema(tables)
-  tables.post = defineTable("post", {
+  tables.post = declareTable("post", {
     id: t.uuid.primaryKey(),
     title: t.text,
   })
@@ -52,7 +52,7 @@ it("accepts table keys that name properties of the object prototype", () => {
 })
 
 it("accepts a sequence key that names a property of the object prototype", () => {
-  const postSeq = defineSequence("post_seq")
+  const postSeq = declareSequence("post_seq")
   const schema = defineSchema({ ["__proto__"]: postSeq })
   const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
@@ -63,14 +63,14 @@ it("accepts a sequence key that names a property of the object prototype", () =>
 })
 
 describe("composition", () => {
-  const comment = defineTable("comment", {
+  const comment = declareTable("comment", {
     id: t.uuid,
     postId: t.uuid,
   })
-  const tag = defineTable("tag", {
+  const tag = declareTable("tag", {
     id: t.uuid,
   })
-  const user = defineTable("user", {
+  const user = declareTable("user", {
     id: t.uuid,
   })
   const posts = defineSchema({ post, comment })
@@ -90,7 +90,7 @@ describe("composition", () => {
   })
 
   it("accepts two tables of the same name under different keys", () => {
-    const draft = defineTable("post", {
+    const draft = declareTable("post", {
       id: t.uuid,
     })
     const schema = defineSchema(posts, { draft })
@@ -100,7 +100,7 @@ describe("composition", () => {
   })
 
   it("rejects a key of two different tables", () => {
-    const otherPost = defineTable("post", {
+    const otherPost = declareTable("post", {
       id: t.uuid,
     })
 
@@ -117,7 +117,7 @@ describe("composition", () => {
   })
 
   describe("sequences", () => {
-    const postSeq = defineSequence("post_seq")
+    const postSeq = declareSequence("post_seq")
     const sequenced = defineSchema(posts, { postSeq })
 
     it("includes the sequences of other schemas as they are", () => {
@@ -144,7 +144,7 @@ describe("composition", () => {
 
     it("rejects a key of two different sequences", () => {
       expect(
-        getThrownError(() => defineSchema(sequenced, { postSeq: defineSequence("post_seq") })),
+        getThrownError(() => defineSchema(sequenced, { postSeq: declareSequence("post_seq") })),
       ).toEqual(new Error('Sequence key "postSeq" refers to two different sequences'))
     })
 
@@ -158,11 +158,11 @@ describe("composition", () => {
 })
 
 describe("relations", () => {
-  const comment = defineTable("comment", {
+  const comment = declareTable("comment", {
     id: t.uuid,
     postId: t.uuid,
   })
-  const user = defineTable("user", {
+  const user = declareTable("user", {
     id: t.uuid,
     postId: t.uuid,
   })

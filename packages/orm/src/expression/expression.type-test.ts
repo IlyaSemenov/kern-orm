@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import { from } from "../query/select"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -20,7 +20,7 @@ test("sql<T> is not assignable to Expression<T>", () => {
 })
 
 test("toExpression without a type gives an expression that cannot be selected", () => {
-  const account = defineTable("account", {
+  const account = declareTable("account", {
     name: t.text,
   })
   const length = toExpression<number>(toNode(sql`length(name)`))
@@ -38,7 +38,7 @@ describe("custom operators", () => {
       isWithin: (self, other: number[], distance: number) =>
         sql<boolean>`${self} <-> ${param(self, other)} < ${distance}`,
     })
-  const doc = defineTable("doc", {
+  const doc = declareTable("doc", {
     embedding: vector.nullable(),
   })
 
@@ -56,7 +56,7 @@ describe("custom operators", () => {
     const jsonWithEq = t.json.withOperators({
       eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: caseless,
       settings: jsonWithEq.nullable(),
     })
@@ -78,7 +78,7 @@ describe("custom operators", () => {
     const blank = t.text.withOperators({
       eq: (_self, value: string) => value === "",
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: joined.nullable(),
       name: blank,
     })
@@ -95,7 +95,7 @@ describe("custom operators", () => {
     const text = t.text.withOperators({
       eq: (self, value: string, other: string) => sql<boolean>`${self} IN (${value}, ${other})`,
     })
-    const account = defineTable("account", {
+    const account = declareTable("account", {
       email: text.nullable(),
     })
 

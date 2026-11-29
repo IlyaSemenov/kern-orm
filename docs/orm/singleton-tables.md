@@ -3,10 +3,10 @@
 To keep a record that an application has at most one of, such as its license or its settings, in a table of one row, declare the table with `singleton: true`:
 
 ```ts
-import { defineTable } from "kern-orm"
+import { declareTable } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const license = defineTable(
+export const license = declareTable(
   "license",
   {
     id: t.uuid.primaryKey().hasDefault(),

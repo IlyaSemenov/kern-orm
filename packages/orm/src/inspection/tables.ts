@@ -366,12 +366,12 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
       continue
     }
     if (column.type.isNullable && actual.rejectsNull) {
-      problems.push(`${subject} is NOT NULL, but the table defines it as nullable`)
+      problems.push(`${subject} is NOT NULL, but the table declares it as nullable`)
     } else if (!column.type.isNullable && !actual.notNullValidated) {
       problems.push(
         actual.rejectsNull
-          ? `${subject} has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table defines it as not nullable`
-          : `${subject} is nullable, but the table defines it as not nullable`,
+          ? `${subject} has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable`
+          : `${subject} is nullable, but the table declares it as not nullable`,
       )
     }
     // A default of a column without `hasDefault()` is not a mismatch, since it breaks no insert or query of the table.
@@ -385,7 +385,7 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
   for (const [name, actual] of relation.columns) {
     if (!definedNames.has(name) && actual.rejectsNull && !actual.hasDefault) {
       problems.push(
-        `Column "${name}" is NOT NULL without a default, so every insert of the table, which does not define it, fails`,
+        `Column "${name}" is NOT NULL without a default, so every insert of the table, which does not declare it, fails`,
       )
     }
   }

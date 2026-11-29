@@ -10,7 +10,7 @@ import * as t from "kern-orm/types"
 
 type Payload = { url?: string }
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.uuid.primaryKey().hasDefault(),
   payload: t.jsonbWithJsonNull.of<Payload | JsonNull>().nullable(), // Payload | JsonNull | null
 })

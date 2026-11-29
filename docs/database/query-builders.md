@@ -2,7 +2,7 @@
 
 ::: info For library authors
 This page is for authors of libraries that compile SQL on top of kern-db, such as a query builder or an ORM.
-To run SQL statements in an application, use [`database.query`](./sql), and to query tables with results typed from their definitions, use the [ORM](../orm/getting-started).
+To run SQL statements in an application, use [`database.query`](./sql), and to query tables with results typed from their declarations, use the [ORM](../orm/getting-started).
 :::
 
 To build a query builder of your own on kern-db, as kern-orm is built on it, compile its statements with `kern-db/builder` and run them as queries of SQL text.

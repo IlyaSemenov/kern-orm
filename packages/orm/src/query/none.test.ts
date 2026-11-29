@@ -6,19 +6,19 @@ import { count, sum } from "../expression/aggregates"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { AnyMutationQuery } from "./mutation"
 import { isNoneStatement } from "./none"
 import type { AnySelectQuery } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer.primaryKey(),
   formId: t.integer.columnName("form_id"),
   position: t.integer,

@@ -7,7 +7,7 @@ import { bindSchema } from "../execution/db"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { defineHelper } from "./helper"
@@ -17,7 +17,7 @@ import { from } from "./select"
 import type { EmptyRecord, FoundKey, QueryStateOf } from "./state"
 import type { InsertValues, UpdateSet, UpdateValues } from "./values"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey().hasDefault(),
   title: t.text,
   subtitle: t.text.nullable(),
@@ -27,7 +27,7 @@ const post = defineTable("post", {
   hasComments: t.boolean.nullable(),
 })
 
-const comment = defineTable("comment", {
+const comment = declareTable("comment", {
   id: t.uuid.primaryKey(),
   postId: t.uuid,
 })
@@ -43,7 +43,7 @@ const blog = defineSchema({ post, comment }).$relations({
 
 const db = bindSchema(blog, createDatabase({ driver: createRecordingDriver().driver }))
 
-const vote = defineTable(
+const vote = declareTable(
   "vote",
   {
     id: t.uuid.primaryKey().hasDefault(),
@@ -94,7 +94,7 @@ describe("values", () => {
   })
 
   test("take literals of the values of their columns in a callback", () => {
-    const article = defineTable("article", {
+    const article = declareTable("article", {
       id: t.uuid.primaryKey(),
       status: t.enum("article_status", ["draft", "live"]),
       history: t.array(t.enum("article_status", ["draft", "live"])),
@@ -217,7 +217,7 @@ describe("results", () => {
 
   test("include a previously selected field in an open key lookup", () => {
     const columns: Record<string, typeof t.text> = { title: t.text }
-    const changed = from(defineTable("post", columns)).all().delete()
+    const changed = from(declareTable("post", columns)).all().delete()
     const returning = (key: string) =>
       changed
         .select(() => ({
@@ -474,7 +474,7 @@ describe("upsert", () => {
   })
 
   test("takes the values by the key of the query, which a query of another key does not stand for", () => {
-    const item = defineTable(
+    const item = declareTable(
       "item",
       {
         id: t.uuid.primaryKey(),
@@ -526,7 +526,7 @@ describe("upsert", () => {
 })
 
 describe("singleton tables", () => {
-  const license = defineTable(
+  const license = declareTable(
     "license",
     {
       id: t.uuid.primaryKey().hasDefault(),

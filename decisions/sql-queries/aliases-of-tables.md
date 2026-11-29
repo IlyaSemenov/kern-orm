@@ -19,7 +19,7 @@ await db.$query`
 ## A function rather than a method of a table
 
 `db.job.as("j")` needs no import and is found by completion on the table.
-A method of a query takes a name that a query of joins would also want for an alias of its source, with another result, and a definition of a table, which code without a `Db` passes, has no methods.
+A method of a query takes a name that a query of joins would also want for an alias of its source, with another result, and a declaration of a table, which code without a `Db` passes, has no methods.
 `aliasOf` takes both, as `columnsOf` does.
 
 ## References as the properties of the alias

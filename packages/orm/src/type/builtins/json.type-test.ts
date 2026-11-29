@@ -11,7 +11,7 @@ import type { AnySelectQuery } from "../../query/select"
 import { from } from "../../query/select"
 import type { InsertValues } from "../../query/values"
 import type { Selectable } from "../../table/table"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import type { Type, TypeInput, TypeOutput } from "../type"
 
@@ -20,7 +20,7 @@ type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
 
 describe("jsonWithJsonNull and jsonbWithJsonNull", () => {
   const payloadType = t.jsonbWithJsonNull.of<Payload | JsonNull>()
-  const job = defineTable("job", {
+  const job = declareTable("job", {
     id: t.integer.primaryKey(),
     payload: payloadType,
     extra: payloadType.nullable(),

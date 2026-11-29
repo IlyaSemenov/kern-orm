@@ -5,7 +5,7 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { SelectQueryKind } from "./kind"
@@ -14,7 +14,7 @@ import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
 import type { InitialQueryState } from "./state"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
 })

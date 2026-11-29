@@ -4,21 +4,21 @@
 // - A schema of a singleton table of settings.
 
 import type { Driver } from "kern-orm"
-import { bindSchema, createDatabase, defineSchema, defineTable, many, one } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, many, one } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
 })
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   position: t.integer,
   label: t.text,
 })
-const answer = defineTable("answer", {
+const answer = declareTable("answer", {
   id: t.uuid.primaryKey(),
   fieldId: t.uuid,
   value: t.text,
@@ -32,21 +32,21 @@ const tenantSchema = defineSchema(formsSchema, { answer }).$relations({
   field: { answers: many(answer, { from: "id", to: "fieldId" }) },
 })
 
-const brand = defineTable("brand", {
+const brand = declareTable("brand", {
   id: t.uuid.primaryKey(),
   name: t.text,
 })
-const category = defineTable("category", {
+const category = declareTable("category", {
   id: t.uuid.primaryKey(),
   parentId: t.uuid.nullable(),
   name: t.text,
 })
-const supplier = defineTable("supplier", {
+const supplier = declareTable("supplier", {
   id: t.uuid.primaryKey(),
   name: t.text,
   email: t.text,
 })
-const product = defineTable("product", {
+const product = declareTable("product", {
   id: t.uuid.primaryKey(),
   brandId: t.uuid,
   categoryId: t.uuid,
@@ -54,53 +54,53 @@ const product = defineTable("product", {
   name: t.text,
   description: t.text.nullable(),
 })
-const variant = defineTable("variant", {
+const variant = declareTable("variant", {
   id: t.uuid.primaryKey(),
   productId: t.uuid,
   sku: t.text.unique(),
   weight: t.integer,
 })
-const price = defineTable("price", {
+const price = declareTable("price", {
   id: t.uuid.primaryKey(),
   variantId: t.uuid,
   currency: t.text,
   amount: t.integer,
 })
-const warehouse = defineTable("warehouse", {
+const warehouse = declareTable("warehouse", {
   id: t.uuid.primaryKey(),
   name: t.text,
   city: t.text,
 })
-const stock = defineTable("stock", {
+const stock = declareTable("stock", {
   id: t.uuid.primaryKey(),
   variantId: t.uuid,
   warehouseId: t.uuid,
   quantity: t.integer,
 })
-const customer = defineTable("customer", {
+const customer = declareTable("customer", {
   id: t.uuid.primaryKey(),
   name: t.text,
   email: t.text.unique(),
 })
-const address = defineTable("address", {
+const address = declareTable("address", {
   id: t.uuid.primaryKey(),
   customerId: t.uuid,
   city: t.text,
   street: t.text,
 })
-const order = defineTable("order", {
+const order = declareTable("order", {
   id: t.uuid.primaryKey(),
   customerId: t.uuid,
   addressId: t.uuid,
   placed: t.boolean,
 })
-const orderLine = defineTable("orderLine", {
+const orderLine = declareTable("orderLine", {
   id: t.uuid.primaryKey(),
   orderId: t.uuid,
   variantId: t.uuid,
   quantity: t.integer,
 })
-const review = defineTable("review", {
+const review = declareTable("review", {
   id: t.uuid.primaryKey(),
   productId: t.uuid,
   rating: t.integer,
@@ -164,7 +164,7 @@ const storeSchema = defineSchema(catalogSchema, { review }).$relations({
   review: { product: one(product, { from: "productId", to: "id", required: true }) },
 })
 
-const settings = defineTable(
+const settings = declareTable(
   "settings",
   {
     id: t.uuid.primaryKey().hasDefault(),

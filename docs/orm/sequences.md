@@ -1,12 +1,12 @@
 # Sequences
 
-To number records apart from their keys with a PostgreSQL sequence, such as the forms as they are published, define the sequence with `defineSequence` and include it in the [schema](./schemas) beside the tables:
+To number records apart from their keys with a PostgreSQL sequence, such as the forms as they are published, declare the sequence with `declareSequence` and include it in the [schema](./schemas) beside the tables:
 
 ```ts
-import { bindSchema, defineSchema, defineSequence, defineTable } from "kern-orm"
+import { bindSchema, declareSequence, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
-export const form = defineTable("form", {
+export const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
@@ -15,7 +15,7 @@ export const form = defineTable("form", {
 
 export const schema = defineSchema({
   form,
-  formNumberSeq: defineSequence("form_number_seq"),
+  formNumberSeq: declareSequence("form_number_seq"),
 })
 
 export const db = bindSchema(schema, database, { schemaName: "app" })

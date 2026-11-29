@@ -3,7 +3,7 @@ import { expect, it } from "bun:test"
 import type { ExpressionNode } from "../../ast/nodes"
 import { createNode } from "../../ast/nodes"
 import { createParameter, createRef } from "../../ast/testing"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { integer } from "../../type/builtins/numeric"
 
 import { getBinaryPositions, needsParentheses } from "./parentheses"
@@ -60,7 +60,7 @@ it("puts a binary operator in parentheses in a cast and in an interpolation, but
 
 it("puts the value of a read expression in parentheses unless it is a name, a parameter, a call, or a subquery", () => {
   const parameter = createParameter(1)
-  const form = defineTable("form", {
+  const form = declareTable("form", {
     id: integer,
   })
   const column = createRef({ kind: "table", table: form }, "id")

@@ -1,18 +1,18 @@
 import { describe, expect, it } from "bun:test"
 
 import type { AnyRowSource } from "../table/table"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { RelationMap } from "./relation"
 import { addRelation, defineRelation, freezeRelations, many, one } from "./relation"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid,
   ownerId: t.uuid,
   data: t.json,
 })
-const field = defineTable(
+const field = declareTable(
   "form_field",
   {
     id: t.uuid,
@@ -22,7 +22,7 @@ const field = defineTable(
   },
   { unique: [["formId", "ownerId"]] },
 )
-const other = defineTable("other", {
+const other = declareTable("other", {
   id: t.uuid,
 })
 
@@ -136,11 +136,11 @@ describe("defineRelation", () => {
   })
 
   describe("required", () => {
-    const user = defineTable("user", {
+    const user = declareTable("user", {
       id: t.uuid.primaryKey(),
       groupId: t.uuid,
     })
-    const post = defineTable("post", {
+    const post = declareTable("post", {
       id: t.uuid.primaryKey(),
       authorId: t.uuid,
       editorId: t.uuid.nullable(),

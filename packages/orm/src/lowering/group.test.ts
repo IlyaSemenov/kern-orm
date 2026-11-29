@@ -6,10 +6,10 @@ import { coalesce } from "../expression/functions"
 import { param, sql } from "../expression/sql"
 import { defineHelper } from "../query/helper"
 import { from } from "../query/select"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
-const item = defineTable("item", {
+const item = declareTable("item", {
   bucket: t.integer,
   value: t.integer,
   label: t.text,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import type { Database, Driver } from "kern-db"
-import { bindSchema, defineSchema, defineTable } from "kern-orm"
+import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
@@ -15,7 +15,7 @@ import { defineMigrations } from "./history"
 import { getMigrationStatus, migrate, redo, rollback } from "./migrate"
 import type { MigrationDatabase } from "./migration"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
 })
 

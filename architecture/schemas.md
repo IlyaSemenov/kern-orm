@@ -1,5 +1,7 @@
 # Tables, schemas, and Db
 
+`declareTable`, `declareView`, and `declareSequence` declare what queries rely on of a named PostgreSQL object, such as its columns and keys, rather than how the object is created, so the object need not exist when they are called ([decision](../decisions/schemas/declarations-of-database-objects.md)).
+
 - **Column** (`table/column.ts`): a type with column attributes: its physical name, the key that it forms alone, the primary key or a unique key, whether the database gives it a value when an insert omits it, as `hasDefault` marks it, and its default of kern-orm, as `default` gives it.
   A column is not a type: SQL fragments and parameters accept only types, and type changes such as `nullable` and `transform` precede column attributes.
   Its type tells the kind of that key: `"primaryKey"` after `primaryKey`, `"unique"` after `unique`, `undefined` for a type without attributes or after `columnName` of a type, and a union where the type does not tell, such as `Column<T>`.
@@ -10,34 +12,34 @@
   - `default` rejects `undefined`, in types and at runtime, since it would give no default; a later `default` replaces an earlier one.
   - A column may have both kinds; an insert then gives the default of kern-orm.
 - **Table** (`table/`): immutable descriptor of a physical table name, its columns, and its keys, with no relations, PostgreSQL schema, or database connection.
-  `defineTable` accepts types and columns and turns each type into a column without attributes.
+  `declareTable` accepts types and columns and turns each type into a column without attributes.
   A column is found only under an own key of the columns: a lookup ignores properties inherited from the object prototype, such as `toString`.
-  - A key of one column is marked on its column, and a key of several columns is listed in the options of `defineTable`, so that each key has one place.
-    `defineTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
+  - A key of one column is marked on its column, and a key of several columns is listed in the options of `declareTable`, so that each key has one place.
+    `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
   - Keys state what the database guarantees, by a constraint, a unique index, or the query of a view; kern-orm creates no constraints from them.
-  - A table declared with `singleton: true` in the options of `defineTable` holds at most one row, which a unique index of `(true)` must guarantee, which [the table check](#table-check) verifies, and queries of the table start as queries of that row ([queries](queries.md#queries-of-a-singleton-table)).
+  - A table declared with `singleton: true` in the options of `declareTable` holds at most one row, which a unique index of `(true)` must guarantee, which [the table check](#table-check) verifies, and queries of the table start as queries of that row ([queries](queries.md#queries-of-a-singleton-table)).
     - It is an option rather than a key without columns, such as `unique: [[]]`, which would read as a key that matches every row ([decision](../decisions/schemas/singleton-tables.md)).
-    - `singleton` of a table tells it, and `defineTable` rejects an option that is not a boolean.
+    - `singleton` of a table tells it, and `declareTable` rejects an option that is not a boolean.
     - The type of a table tells it by its parameter `Singleton`: `true` or `false` of a literal option, `false` without it, and `boolean` where the types do not tell it: for an option that is not a literal, such as of a variable of type `TableOptions`, for a union of options of different values, which may include `undefined`, and for a table typed as `Table<Name, Columns>`.
   - The type of a table tells its keys by `TableKeys`, from the types of its columns and its options, and gives `AnyTableKeys`, which tells none, where the types do not tell them: for a column whose type does not tell its key, for several columns marked with `primaryKey`, for options whose keys are not tuples of single column keys, such as with a union in a key or in the list of unique keys, and for a table typed as `Table<Name, Columns>`.
-    A union of options gives the union of their keys; the options of `defineTable` are a required parameter of its second overload, so that options that may be `undefined` give the keys of the columns as one of them.
+    A union of options gives the union of their keys; the options of `declareTable` are a required parameter of its second overload, so that options that may be `undefined` give the keys of the columns as one of them.
   - `TableKeys` holds the keys only in a member that takes and returns them, so that it is invariant in them, and that is required and named by an unexported symbol, so that no assignment gives a table more or fewer keys, and a type that drops the member, such as `Pick` of `primaryKey` and `unique`, tells no keys.
     Its members `primaryKey` and `unique` have the types of `AnyTableKeys`, so that intersecting it with `AnyTableKeys`, as the `this` types of query methods do, compares no tuples.
-  - `defineTable` computes the keys of a table before writing them as the arguments of `TableKeys`, since a deferred type reference, or a type parameter that `infer` leaves for `never`, makes the type of a table generic, which TypeScript instantiates with the query states over it again on each call, such as of `$execute` ([benchmark](../benchmarks/types/queries.bench.ts)).
-  - `createTableFactory` returns `{ defineTable, defineView }` with the signatures of the standalone functions and one naming convention for both.
+  - `declareTable` computes the keys of a table before writing them as the arguments of `TableKeys`, since a deferred type reference, or a type parameter that `infer` leaves for `never`, makes the type of a table generic, which TypeScript instantiates with the query states over it again on each call, such as of `$execute` ([benchmark](../benchmarks/types/queries.bench.ts)).
+  - `createTableFactory` returns `{ declareTable, declareView }` with the signatures of the standalone functions and one naming convention for both.
     Its `columnName` callback maps a column key to its physical name.
     It applies only to columns without an explicit `columnName()`, creating copies so that shared columns remain unchanged.
     Applications can use `toSnakeCase` or supply another conversion, such as for a legacy database.
     - The callback is called once for each such column and must return a non-empty string, which the table checks, since PostgreSQL rejects an empty name only when a query runs.
-    - The option belongs to the definition of tables rather than to a database, since a table knows no database and has one set of physical names in every schema ([decision](../decisions/schemas/column-naming-conventions.md)).
+    - The option belongs to the declarations of tables rather than to a database, since a table knows no database and has one set of physical names in every schema ([decision](../decisions/schemas/column-naming-conventions.md)).
     - `toSnakeCase` (`table/snake-case.ts`) starts a word at a capital letter after a lowercase letter or a digit, so that digits stay in their word.
       A run of capital letters is one word, such as `user_id` for `userID`, and its last letter starts the next word before a lowercase letter, such as `json_data` for `JSONData`, unless that letter is an `s` that ends the key, a plural, such as `user_ids` for `userIDs`.
       Case does not tell a plural before another word from a word such as `Is`, as in `url_is_valid` for `URLIsValid`, so a key such as `IDsList`, which gives `i_ds_list`, requires `columnName`, and so does one that mixes cases in a word, such as `serverIPv4`, which gives `server_i_pv4`.
-    - Only column names are derived, since both definition functions take the physical name of the table or view.
+    - Only column names are derived, since both declaration functions take the physical name of the table or view.
     - A derived physical name must differ from the physical name of every other column of the table, such as with keys `formId` and `form_id`, since two keys would silently read one column.
-      Duplicate names set with `columnName` are allowed, as in `defineTable`.
-- **View** (`table/table.ts`): `defineView` describes an ordinary or materialized PostgreSQL view with named, typed columns and no keys, defaults, or singleton guarantee.
+      Duplicate names set with `columnName` are allowed, as in `declareTable`.
+- **View** (`table/table.ts`): `declareView` describes an ordinary or materialized PostgreSQL view with named, typed columns and no keys, defaults, or singleton guarantee.
   A view participates in schemas and reads like a table, including correlated queries.
   Mutation entry points require a table in types and reject a view at runtime ([decision](../decisions/schemas/read-only-views.md)).
 - **Schema** (`schema/`): immutable collection of tables, their relations, and sequences with query entry points.
@@ -45,7 +47,7 @@
   A key has one table or one sequence, and a table has one key in a schema, whereas a sequence may have several, since it has no relations: composition rejects a key of two different objects and a table under two keys, and includes an object that several parts include under the same key once.
   Relations are declared per schema, not per table, so schemas sharing a table have different relations; the relations of a table in a schema are those declared under its key.
   - The type of an object part without sequences gives its tables as the part itself, rather than splitting its keys by the kind of their objects ([decision](../decisions/schemas/sequences-in-object-parts.md)).
-- **Sequence** (`schema/sequence.ts`): immutable descriptor of the name of a PostgreSQL sequence, with no PostgreSQL schema, which `defineSequence` creates and a schema includes beside its tables, in `$sequences`.
+- **Sequence** (`schema/sequence.ts`): immutable descriptor of the name of a PostgreSQL sequence, with no PostgreSQL schema, which `declareSequence` creates and a schema includes beside its tables, in `$sequences`.
   A schema and a `Db` give a reference of each sequence under its key, created once, unbound for a schema and bound to the `Db` for a `Db`, as the queries of their tables are.
   - Interpolated into SQL text, a reference is the name of the sequence, which the compiler qualifies with the PostgreSQL schema of the statement and checks against the sequences of a `Db`, as the name of an interpolated table.
   - `nextval`, `currval`, and `setval` of a reference are expressions of the type `bigint`, which decodes a `bigint`, as of a column of that type.
@@ -95,12 +97,12 @@ Column keys must not start with `$` either, which keeps such names free for memb
   It reads the columns of PostgreSQL 18, `conenforced` and `conperiod`, from the row of `pg_constraint` as JSON, so that the statement runs on PostgreSQL 17, which lacks them.
 - Each table exists as a table, ordinary, partitioned, or foreign, or as a view, ordinary or materialized, with each column under its physical name; columns of one physical name are each checked.
 - Each column is of its `sqlType`: `to_regtype` and `to_regtypemod` resolve it in the search path of the connection, as the casts of queries resolve a type, and `format_type` of the result is compared with that of the column, so that aliases, such as `int4` and `integer`, match, and type modifiers, such as of `varchar(255)`, must match.
-- A definition made with `defineView` requires an ordinary or materialized view.
+- A declaration made with `declareView` requires an ordinary or materialized view.
 - Only the columns and their types of a view are checked, since the catalog tells neither the nullability of its columns nor what its query guarantees; a required relation of a view is not checked.
 - A column of a table whose type is nullable has no not-null constraint, and one whose type is not nullable has a valid one: on PostgreSQL 18, `attnotnull` is also true for a `NOT VALID` not-null constraint, which rejects `NULL` of new rows but not of existing ones.
 - A column marked with `hasDefault` has a default, an identity, or a generated value; a default of a column without it is not a mismatch, since it breaks no insert or query of the table.
   A default of kern-orm requires no default of the database, since an insert gives its value.
-- A column of a table that the table does not define is a mismatch only when it has a not-null constraint, valid or not, and no such value, since every insert of the table fails on it.
+- A column of a table that the table does not declare is a mismatch only when it has a not-null constraint, valid or not, and no such value, since every insert of the table fails on it.
 - Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions or a predicate, and valid ([decision](../decisions/schemas/backing-of-keys.md)).
   One of them must exist, and none may be deferrable, since PostgreSQL rejects an insert with a deferrable arbiter even beside one that is not.
   A singleton table is backed by such an index of the single expression `(true)`.
@@ -113,4 +115,4 @@ Column keys must not start with `$` either, which keeps such names free for memb
   This covers tables shared between schemas that differ only in PostgreSQL schema and relations; variants would need a separate table binding concept.
 - Type schemas: an unqualified type name in a cast resolves through `search_path` rather than the PostgreSQL schema of a `Db`, so `param` with such a type, such as an enum in the schema of each tenant, fails outside `search_path`.
   A type can name a fixed schema, but cannot follow the PostgreSQL schema of a `Db`.
-- Long names: PostgreSQL truncates a table or column name of more than 63 bytes, with a notice on every statement, so two names that share their first 63 bytes name one table or column; whether `defineTable` rejects such a name, whose length in bytes depends on the server encoding.
+- Long names: PostgreSQL truncates a table or column name of more than 63 bytes, with a notice on every statement, so two names that share their first 63 bytes name one table or column; whether `declareTable` rejects such a name, whose length in bytes depends on the server encoding.

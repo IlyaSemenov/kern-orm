@@ -12,7 +12,7 @@ import { and } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
 import type { Table } from "../table/table"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
@@ -35,7 +35,7 @@ import type { InsertValues, UpsertValues } from "./values"
 
 declare const flag: boolean
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid,
   title: t.text,
   hint: t.text.nullable(),
@@ -153,7 +153,7 @@ describe("select", () => {
 
   test("requires selected columns whose keys name Object methods", () => {
     const entries = from(
-      defineTable("entry", {
+      declareTable("entry", {
         id: t.integer,
         toString: t.integer,
         valueOf: t.text,
@@ -305,7 +305,7 @@ describe("select", () => {
 
 describe("select with open column keys", () => {
   const definitions: Record<string, typeof t.text> = { title: t.text, name: t.text }
-  const posts = from(defineTable("post", definitions))
+  const posts = from(declareTable("post", definitions))
   const key: string = "title"
   const length = { title: sql(t.integer)`1` }
 
@@ -370,7 +370,7 @@ describe("select with open column keys", () => {
   test("widens an indexed read only with fields whose keys it can name", () => {
     type Key = `col_${number}`
     const definitions: Record<Key, typeof t.text> = { col_1: t.text }
-    const columns = from(defineTable("entry", definitions))
+    const columns = from(declareTable("entry", definitions))
     const select = (key: Key) =>
       columns
         .select(() => ({
@@ -430,12 +430,12 @@ describe("take", () => {
 })
 
 describe("find and findBy", () => {
-  const user = defineTable("user", {
+  const user = declareTable("user", {
     id: t.uuid.primaryKey(),
     email: t.text.nullable().unique(),
     name: t.text,
   })
-  const membership = defineTable(
+  const membership = declareTable(
     "membership",
     {
       userId: t.uuid,
@@ -444,7 +444,7 @@ describe("find and findBy", () => {
     },
     { primaryKey: ["userId", "groupId"] },
   )
-  const session = defineTable("session", {
+  const session = declareTable("session", {
     token: t.text.unique(),
     userId: t.uuid,
   })
@@ -553,7 +553,7 @@ describe("find and findBy", () => {
       eq: (self, value: string | null | undefined) =>
         sql(t.boolean)`${self} IS NOT DISTINCT FROM ${value ?? null}`,
     })
-    const tag = defineTable("tag", {
+    const tag = declareTable("tag", {
       name: tagName.primaryKey(),
     })
     from(tag).where({ name: undefined })
@@ -567,7 +567,7 @@ describe("find and findBy", () => {
 })
 
 describe("queries of a singleton table", () => {
-  const license = defineTable(
+  const license = declareTable(
     "license",
     {
       id: t.uuid.primaryKey(),
@@ -802,7 +802,7 @@ describe("count", () => {
 })
 
 describe("aggregates", () => {
-  const stat = defineTable("stat", {
+  const stat = declareTable("stat", {
     page: t.text,
     views: t.integer,
     bytes: t.bigint,
@@ -943,7 +943,7 @@ describe("exists", () => {
 })
 
 describe("coalesce", () => {
-  const stat = defineTable("stat", {
+  const stat = declareTable("stat", {
     page: t.text,
     bytes: t.bigint,
     exact: t.numeric.nullable(),
@@ -990,7 +990,7 @@ describe("coalesce", () => {
   })
 
   test("removes only null, keeping undefined that a decoder returns and JSON values", () => {
-    const item = defineTable("item", {
+    const item = declareTable("item", {
       label: t.text.transform({ decode: text => (text === "" ? undefined : text) }).nullable(),
       data: t.jsonb.nullable(),
     })
@@ -1013,7 +1013,7 @@ describe("coalesce", () => {
 })
 
 describe("expr", () => {
-  const stat = defineTable("stat", {
+  const stat = declareTable("stat", {
     page: t.text,
     hits: t.integer,
     opened: t.timestamptz,

@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "bun:test"
 
 import { from } from "../../query/select"
-import { defineTable } from "../../table/table"
+import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 import type { AnyExpression, Expression } from "../expression"
@@ -12,7 +12,7 @@ import { orderingOperators } from "./ordering"
 import type { PatternSignature } from "./text"
 import { textOperators } from "./text"
 
-const account = defineTable("account", {
+const account = declareTable("account", {
   id: t.uuid,
   verified: t.boolean,
   nickname: t.text.nullable(),

@@ -10,7 +10,7 @@ import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -26,30 +26,30 @@ const rating = defineType({ sqlType: "integer" }).transform({
   encode: (value: { stars: number }) => String(value.stars),
 })
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.integer.primaryKey(),
   name: t.text,
 })
 
-const field = defineTable("form_field", {
+const field = declareTable("form_field", {
   id: t.integer.primaryKey(),
   formId: t.integer.columnName("form_id"),
   label: t.text.nullable(),
   weight: rating,
 })
 
-const option = defineTable("field_option", {
+const option = declareTable("field_option", {
   id: t.integer,
   fieldId: t.integer.columnName("field_id"),
   value: t.text,
 })
 
-const author = defineTable("author", {
+const author = declareTable("author", {
   id: t.integer.primaryKey(),
   email: t.text.unique(),
 })
 
-const biography = defineTable("biography", {
+const biography = declareTable("biography", {
   id: t.integer.primaryKey(),
   authorId: t.integer.columnName("author_id").unique(),
   authorEmail: t.text.columnName("author_email"),
@@ -112,7 +112,7 @@ describe("relation queries", () => {
   })
 
   it("keep the rows mode of a relation to a singleton table, whose query upsert rejects", () => {
-    const license = defineTable(
+    const license = declareTable(
       "license",
       {
         id: t.integer.primaryKey(),
@@ -120,7 +120,7 @@ describe("relation queries", () => {
       },
       { singleton: true },
     )
-    const owner = defineTable("owner", {
+    const owner = declareTable("owner", {
       id: t.integer.primaryKey(),
       licenseId: t.integer.columnName("license_id"),
     })
@@ -146,11 +146,11 @@ describe("relation queries", () => {
   })
 
   it("compare the columns of a composite key in order, combined with AND", () => {
-    const owned = defineTable("owned", {
+    const owned = declareTable("owned", {
       id: t.integer,
       ownerId: t.integer,
     })
-    const item = defineTable("item", {
+    const item = declareTable("item", {
       ownedId: t.integer,
       ownerId: t.integer,
     })
@@ -170,7 +170,7 @@ describe("relation queries", () => {
   })
 
   it("correlate a relation of a table to itself with the row of the parent, each through its own occurrence of the table", () => {
-    const category = defineTable("category", {
+    const category = declareTable("category", {
       id: t.integer.primaryKey(),
       parentId: t.integer.nullable().columnName("parent_id"),
     })
@@ -207,10 +207,10 @@ describe("relation queries", () => {
         throw new Error("The relation filter called eq")
       },
     })
-    const owner = defineTable("owner", {
+    const owner = declareTable("owner", {
       code,
     })
-    const pet = defineTable("pet", {
+    const pet = declareTable("pet", {
       ownerCode: code,
     })
     const pets = defineSchema({ owner, pet }).$relations({
@@ -1137,7 +1137,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
     it("selects the records of a relation of a table to itself into fields whose keys differ only after 63 bytes, sorted and paginated at any depth", async () => {
       const queries = tableNames.map(name => {
-        const category = defineTable(name, {
+        const category = declareTable(name, {
           id: t.integer.primaryKey(),
           parentId: t.integer.nullable().columnName("parent_id"),
         })

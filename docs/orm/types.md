@@ -8,7 +8,7 @@ import * as t from "kern-orm/types"
 import { text, uuid } from "kern-orm/types"
 ```
 
-In a table definition, a type becomes a column; see [Columns](./tables#columns) for the attributes of columns, such as keys and defaults.
+In a table declaration, a type becomes a column; see [Columns](./tables#columns) for the attributes of columns, such as keys and defaults.
 
 ## Built-in types
 
@@ -102,7 +102,7 @@ It returns and accepts the strings of `timestamptz`, which queries read by an ex
 Pass a string that one query returns to another, under any `DateStyle`, and it binds the same instant, with microseconds.
 
 ```ts
-export const job = defineTable("job", {
+export const job = declareTable("job", {
   id: t.integer.primaryKey(),
   runAt: t.timestamptzPortable.columnName("run_at"),
 })
@@ -141,7 +141,7 @@ To type a column whose values are a union, such as the type of a form field that
 ```ts
 type FieldType = "text" | "email" | "choice"
 
-export const field = defineTable("form_field", {
+export const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
   type: t.text.of<FieldType>(),
 })
@@ -175,7 +175,7 @@ const decimal = t.numeric.transform({
   encode: (value: Decimal) => value.toString(),
 })
 
-export const product = defineTable("product", {
+export const product = declareTable("product", {
   price: decimal.with(10, 2),
   weight: decimal.with(12, 3).nullable(),
   // a legacy column of comma-separated tags
@@ -199,7 +199,7 @@ import * as t from "kern-orm/types"
 
 type Payload = { url?: string | null }
 
-export const job = defineTable("job", {
+export const job = declareTable("job", {
   id: t.uuid.primaryKey().hasDefault(),
   payload: t.jsonbWithJsonNull.of<Payload | JsonNull>().nullable(),
   source: t.jsonWithJsonNull.of<Payload | JsonNull>().nullable(),
@@ -262,7 +262,7 @@ Define it with `nullableAs` instead of `nullable`:
 ```ts
 import * as t from "kern-orm/types"
 
-export const job = defineTable("job", {
+export const job = declareTable("job", {
   id: t.uuid.primaryKey().hasDefault(),
   payload: t.jsonb.nullableAs(() => undefined),
 })
@@ -325,11 +325,11 @@ export const timestamps = {
 Tables then use built-in types and presets through one namespace:
 
 ```ts
-import { defineTable } from "kern-orm"
+import { declareTable } from "kern-orm"
 
 import * as t from "./db/types"
 
-export const user = defineTable("user", {
+export const user = declareTable("user", {
   id: t.id,
   email: t.email,
   name: t.text,

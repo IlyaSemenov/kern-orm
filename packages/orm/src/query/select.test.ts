@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { compileStatement } from "../compiler/postgres/compile"
 import { sql } from "../expression/sql"
 import { lowerStatement } from "../lowering/lower"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { countType } from "./aggregate"
@@ -12,7 +12,7 @@ import { desc } from "./order"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
 
-const post = defineTable("post", {
+const post = declareTable("post", {
   id: t.uuid.primaryKey(),
   title: t.text,
   createdAt: t.timestamptz.columnName("created_at"),
@@ -180,7 +180,7 @@ describe("take", () => {
 })
 
 describe("find and findBy", () => {
-  const membership = defineTable(
+  const membership = declareTable(
     "membership",
     {
       userId: t.uuid,
@@ -217,7 +217,7 @@ describe("find and findBy", () => {
   })
 
   it("take an expression, such as a column of the row of a parent query", () => {
-    const group = defineTable("group", {
+    const group = declareTable("group", {
       id: t.uuid.primaryKey(),
       name: t.text,
     })
@@ -256,7 +256,7 @@ describe("find and findBy", () => {
 })
 
 describe("queries of a singleton table", () => {
-  const license = defineTable(
+  const license = declareTable(
     "license",
     {
       id: t.uuid.primaryKey(),
@@ -457,7 +457,7 @@ describe("count", () => {
 })
 
 describe("aggregates", () => {
-  const visit = defineTable("visit", {
+  const visit = declareTable("visit", {
     page: t.text,
     seconds: t.integer,
     bounced: t.boolean,

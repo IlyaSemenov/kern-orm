@@ -5,14 +5,14 @@ import { and, not, or } from "../expression/predicates"
 import { param } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { defineTable } from "../table/table"
+import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { matches } from "./matches"
 import { desc } from "./order"
 import { from } from "./select"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text,
   published: t.boolean,
@@ -20,7 +20,7 @@ const form = defineTable("form", {
   settings: t.json.nullable(),
 })
 
-const field = defineTable("field", {
+const field = declareTable("field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
   name: t.text,
@@ -111,7 +111,7 @@ describe("conditions", () => {
   })
 
   test("call a custom eq, as an object of where does", () => {
-    const custom = defineTable("custom", {
+    const custom = declareTable("custom", {
       value: t.text.withOperators({
         eq: () => param(t.boolean, true),
       }),

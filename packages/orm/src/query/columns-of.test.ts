@@ -10,16 +10,16 @@ import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
-import { createTableFactory, defineTable, defineView } from "../table/table"
+import { createTableFactory, declareTable, declareView } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
 
-const { defineTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
+const { declareTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   name: t.text.primaryKey(),
 })
 
@@ -30,7 +30,7 @@ const job = defineSnakeCaseTable("job", {
   lockedBy: t.text.nullable(),
 })
 
-const membership = defineTable(
+const membership = declareTable(
   "membership",
   {
     userId: t.integer,
@@ -40,7 +40,7 @@ const membership = defineTable(
   { primaryKey: ["userId", "teamId"] },
 )
 
-const pendingJob = defineView("pending_job", {
+const pendingJob = declareView("pending_job", {
   id: t.integer,
   note: t.text.nullable(),
 })
@@ -54,7 +54,7 @@ const epoch = defineType({
   encode: (value: Date) => value.toISOString(),
 })
 
-const event = defineTable("event", {
+const event = declareTable("event", {
   id: t.integer.primaryKey(),
   at: epoch,
 })
@@ -64,7 +64,7 @@ const schema = defineSchema({ queue, job, membership, event })
 describe("columns", () => {
   const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
-  it('of "*" are all the columns of a table of a Db or of its definition, by their physical names, under their keys', () => {
+  it('of "*" are all the columns of a table of a Db or of its declaration, by their physical names, under their keys', () => {
     const text =
       '"id" AS "id", "queue_name" AS "queueName", "run_at" AS "runAt", "locked_by" AS "lockedBy"'
 
@@ -102,7 +102,7 @@ describe("columns", () => {
       ),
     )
     expect(getThrownError(() => columnsOf("job" as never, "*"))).toEqual(
-      new TypeError("columnsOf takes a table or view, such as db.form or its definition"),
+      new TypeError("columnsOf takes a table or view, such as db.form or its declaration"),
     )
     expect(getThrownError(() => columnsOf(db.job, "id" as never))).toEqual(
       new TypeError('columnsOf takes "*" or an array of column keys as its second argument'),

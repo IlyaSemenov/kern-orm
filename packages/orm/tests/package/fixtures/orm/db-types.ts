@@ -1,7 +1,7 @@
 // Types of kern-db of every entry point that creates or takes them, also of `kern-db`, which npm installs as the dependency of `kern-orm`; prints whether each entry point recognizes the types of the others, without PostgreSQL.
 import { createDatabase, defineType as defineDbType, isType as isDbType, param } from "kern-db"
 import * as dbTypes from "kern-db/types"
-import { bindSchema, defineSchema, defineTable, defineType, equalityOperators } from "kern-orm"
+import { bindSchema, declareTable, defineSchema, defineType, equalityOperators } from "kern-orm"
 import { defineType as defineOrmDbType, isType as isOrmDbType } from "kern-orm/db"
 import * as ormDbTypes from "kern-orm/db/types"
 import * as t from "kern-orm/types"
@@ -16,7 +16,7 @@ const { driver, statements } = createRecordingDriver(text =>
 )
 // A database of kern-db, which the ORM binds a schema to.
 const database = createDatabase({ driver })
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: defineType(dbTypes.uuid).withOperators(equalityOperators).primaryKey(),
   path: defineType(defineDbType({ sqlType: "ltree" })),
 })

@@ -315,7 +315,7 @@ Both reject when nothing waits within 2 seconds; pass `timeout` to wait longer o
 
 ## Tables that match the database
 
-To check that your migrations create the tables that your `Db` defines, such as each column under the name that its naming convention gives, call `findTableMismatches` in a test after the migrations and expect no mismatches:
+To check that your migrations create the tables that your `Db` declares, such as each column under the name that its naming convention gives, call `findTableMismatches` in a test after the migrations and expect no mismatches:
 
 ```ts
 import assert from "node:assert/strict"
@@ -333,8 +333,8 @@ test("the tables match the database", async () => {
 It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in the test transaction, and reports each mismatch with the key of its table in the schema and what does not match:
 
 - each table and view has its declared columns under their physical names and with their declared types;
-- the object described by `defineTable` is a table or a view, and the object described by `defineView` is an ordinary or materialized view;
-- each column of a table is nullable or `NOT NULL` as you define it, and has a default, an identity, or a generated value when you mark it with `hasDefault()`;
+- the object described by `declareTable` is a table or a view, and the object described by `declareView` is an ordinary or materialized view;
+- each column of a table is nullable or `NOT NULL` as you declare it, and has a default, an identity, or a generated value when you mark it with `hasDefault()`;
 - a table has no other `NOT NULL` column without a default, which every insert would have to give;
 - each key of a table has a unique index or constraint of its columns that is not partial, and none of them is deferrable;
 - a [table of one row](./singleton-tables#the-table-in-a-migration) has a unique index of `(true)`;

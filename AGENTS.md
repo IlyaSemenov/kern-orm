@@ -70,7 +70,7 @@ Do not catalog files or restate information evident from their names and locatio
 
 ## Code style
 
-- Write every column of a `defineTable` call on its own line, even a single column, in documentation, examples, and tests.
+- Write every column of a `declareTable` call on its own line, even a single column, in documentation, examples, and tests.
 - Write every field returned from the callback of `select`, such as an expression or a relation, on its own line, even a single field, in documentation, examples, and tests.
 
 ## Documentation
@@ -99,7 +99,7 @@ Do not catalog files or restate information evident from their names and locatio
 ## Checks
 
 - Run the `types` and `types:ts6` scripts when public types or TypeScript configuration change.
-- When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table and type definitions, run the `bench:types` script of `benchmarks`, report the change of every count in percent, and write the new counts with `-u` in the same change.
+- When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table declarations and type definitions, run the `bench:types` script of `benchmarks`, report the change of every count in percent, and write the new counts with `-u` in the same change.
   Warn when the growth is substantial, such as when existing queries become more expensive to type-check.
 - Run the `test` and `test:node` scripts when behavior changes.
 - Run the `test:package` script when package exports, declarations, build configuration, `engines`, or module-level code change, or when transactions or test helpers change; it builds the packages first.

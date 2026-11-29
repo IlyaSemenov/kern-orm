@@ -68,7 +68,7 @@ export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnRefs<T>
  * Its property of each column, by the key of the column, is an expression of the type of the column that names the column by its physical name qualified by the alias, such as `"r"."run_at"` for `r.runAt`, and has the operators of the type.
  * Pass it to `columnsOf` for the columns of its rows that a statement selects.
  *
- * `source` is a table of a `Db`, such as `db.job`, or the definition of a table or view.
+ * `source` is a table of a `Db`, such as `db.job`, or the declaration of a table or view.
  * The statement must name the table by the alias, and a reference to a column, such as in a condition, must be where the alias is visible.
  */
 export function aliasOf<T extends AnyRowSource>(
@@ -115,5 +115,5 @@ export function toTableSource(
   ) {
     return { table: source as AnyRowSource, db: undefined }
   }
-  throw new TypeError(`${caller} takes a table or view, such as db.form or its definition`)
+  throw new TypeError(`${caller} takes a table or view, such as db.form or its declaration`)
 }

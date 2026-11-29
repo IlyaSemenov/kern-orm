@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test"
 
-import { bindSchema, defineSchema, defineTable, many, param, sql } from "kern-orm"
+import { bindSchema, declareTable, defineSchema, many, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { describePostgres } from "../testing/postgres"
 
-const queue = defineTable("queue", {
+const queue = declareTable("queue", {
   id: t.integer.primaryKey(),
 })
 
-const job = defineTable("job", {
+const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueId: t.integer.columnName("queue_id"),
   lockedAt: t.timestamptzPortable.nullable().columnName("locked_at"),

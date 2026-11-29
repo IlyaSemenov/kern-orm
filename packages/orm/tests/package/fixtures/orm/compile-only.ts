@@ -1,8 +1,8 @@
 // Compiles a query without executing it, using one built-in type.
-import { defineTable, from } from "kern-orm"
+import { declareTable, from } from "kern-orm"
 import { text } from "kern-orm/types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   name: text,
 })
 

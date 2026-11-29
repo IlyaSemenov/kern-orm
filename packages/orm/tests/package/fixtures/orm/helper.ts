@@ -6,10 +6,10 @@ import {
   caseWhen,
   coalesce,
   createTableFactory,
+  declareTable,
   defineExpression,
   defineHelper,
   defineSchema,
-  defineTable,
   defineType,
   from,
   greatest,
@@ -26,12 +26,12 @@ import { defineType as defineDbType } from "kern-orm/db"
 import * as dbTypes from "kern-orm/db/types"
 import * as t from "kern-orm/types"
 
-const form = defineTable("form", {
+const form = declareTable("form", {
   id: t.uuid.primaryKey(),
   name: t.text.unique(),
 })
 
-const field = defineTable(
+const field = declareTable(
   "form_field",
   {
     id: t.uuid,
@@ -50,17 +50,17 @@ export const schema = defineSchema({ form, field }).$relations({
   },
 })
 
-/** Table and view definition functions exported by an application; see the file header. */
-export const { defineTable: defineSnakeCaseTable, defineView: defineSnakeCaseView } =
+/** Table and view declaration functions exported by an application; see the file header. */
+export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
   createTableFactory({ columnName: toSnakeCase })
 
-/** Table defined through the exported factory result; see the file header. */
+/** Table declared through the exported factory result; see the file header. */
 export const snakeCaseField = defineSnakeCaseTable("form_field", {
   id: t.uuid.primaryKey(),
   formId: t.uuid,
 })
 
-/** View defined through the exported factory result; see the file header. */
+/** View declared through the exported factory result; see the file header. */
 export const publishedField = defineSnakeCaseView("published_field", {
   formId: t.uuid,
   label: t.text,
@@ -108,7 +108,7 @@ export const dbPath = defineDbType({ sqlType: "ltree" }).nullable()
 export const orderedUuid = defineType(dbTypes.uuid).withOperators(orderingOperators)
 
 /** Table with columns of the shared `integer` and `text` types; see the file header. */
-export const counter = defineTable("counter", {
+export const counter = declareTable("counter", {
   label: t.text,
   value: t.integer,
 })
@@ -204,7 +204,7 @@ export function renameFromField(id: string) {
   }))
 }
 
-const survey = defineTable("survey", {
+const survey = declareTable("survey", {
   id: t.uuid.primaryKey(),
   status: t.enum("survey_status", ["draft", "live"]),
 })
@@ -293,7 +293,7 @@ export function findFormByName(name: string) {
   return schema.form.findBy({ name })
 }
 
-const license = defineTable(
+const license = declareTable(
   "license",
   {
     id: t.uuid.primaryKey().hasDefault(),
