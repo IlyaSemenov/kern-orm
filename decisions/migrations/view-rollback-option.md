@@ -4,9 +4,11 @@
 PostgreSQL rejects that rollback when `to` appended columns, which replacing cannot drop, so such a step passes `rollback: "recreate"`, and its rollback drops the view and creates it again from `from`:
 
 ```ts
-replaceView("public_form", "SELECT id FROM form", "SELECT id, name FROM form", {
-  rollback: "recreate",
-})
+replaceView(
+  defineView("public_form", "SELECT id FROM form"),
+  defineView("public_form", "SELECT id, name FROM form"),
+  { rollback: "recreate" },
+)
 ```
 
 ```sql

@@ -35,8 +35,8 @@ export { changeSequence, createSequence, dropSequence, renameSequence } from "./
 export { combineSteps, invertStep } from "./helpers/step"
 export type { TableChanges, TableOptions } from "./helpers/tables"
 export { alterTable, createTable, dropTable, renameTable } from "./helpers/tables"
-export type { ReplaceViewOptions, ViewOptions } from "./helpers/views"
-export { createView, dropView, replaceView } from "./helpers/views"
+export type { ReplaceViewOptions, ViewDefinition, ViewOptions } from "./helpers/views"
+export { createView, defineView, dropView, replaceView } from "./helpers/views"
 export type {
   MigrationBaseline,
   MigrationBaselineOptions,

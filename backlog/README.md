@@ -59,6 +59,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Recurrent SQL of migrations](recurrent-sql-of-migrations.md): functions and views run again after every migration.
 - [Async context of the databases of external transactions](async-context-of-external-transaction-databases.md): why each call of `runInExternalTransaction` grows the async context of the caller on Node.js, and how to bound it.
 - [Migration helpers of enums](migration-helpers-of-enums.md): changing enum types.
+- [Recreating a view with its privileges](recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Changes outside a transaction in verification](changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.
 - [Queries that may be `NULL` as values of columns that are not nullable](queries-that-may-be-null-as-values-of-columns-that-are-not-nullable.md): rejecting them unless marked as having their row.
 - [Narrowing returned and accepted values apart](narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.

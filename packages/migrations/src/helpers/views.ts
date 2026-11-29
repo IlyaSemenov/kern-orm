@@ -3,80 +3,111 @@ import { quoteIdentifier, quoteLiteral } from "../sql"
 
 import { invertStep } from "./step"
 
-/** Options of `createView`, `dropView`, and `replaceView`. */
+/** Options of a view. */
 export interface ViewOptions {
   /** Rejects a row that an insert or an update through the view writes unless the condition of the view selects it: `"local"` checks the condition of this view, and `"cascaded"` also those of the views it selects from. */
-  checkOption?: "local" | "cascaded"
+  readonly checkOption?: "local" | "cascaded"
   /** Keeps the functions and operators of a query on the view that are not `LEAKPROOF` from seeing the rows that the conditions of the view hide, by applying those conditions first. */
-  securityBarrier?: boolean
+  readonly securityBarrier?: boolean
   /** Checks the privileges and row-level security policies of the tables of the view against the user of the query rather than the owner of the view. */
-  securityInvoker?: boolean
+  readonly securityInvoker?: boolean
+}
+
+/** Definition of a view that the view helpers create, drop, and replace: its name, its SQL query, and its options. */
+export interface ViewDefinition {
+  readonly name: string
+  /** SQL query of the view, such as `"SELECT id, name FROM form WHERE published"`. */
+  readonly query: string
+  readonly options: ViewOptions
 }
 
 /** Options of `replaceView`. */
-export interface ReplaceViewOptions extends ViewOptions {
+export interface ReplaceViewOptions {
   /**
-   * How rollback restores the query of the view: `"replace"`, by default, restores the previous query as `up` replaces it, which keeps the view; `"recreate"` drops the view and creates it again, for a change that PostgreSQL cannot replace back, such as when `to` appends columns.
+   * How rollback restores the view of `from`: `"replace"`, by default, replaces the query and the options as `up` replaces them, which keeps the view; `"recreate"` drops the view and creates it again, for a change that PostgreSQL cannot replace back, such as when `to` appends columns.
    *
-   * Recreating the view loses what the query and the options do not describe, such as its grants, comment, and triggers, and fails when other views depend on it.
+   * Recreating the view loses what the definition does not describe, such as its grants, comment, and triggers, and fails when other views depend on it.
    */
-  rollback?: "replace" | "recreate"
+  readonly rollback?: "replace" | "recreate"
 }
 
 /**
- * Builds a step that creates a view of a SQL query, such as `"SELECT id, name FROM form WHERE published"`, and drops it on rollback.
+ * Defines a view for the view helpers, such as `createView`.
+ *
+ * `query` is the SQL query of the view, such as `"SELECT id, name FROM form WHERE published"`.
+ *
+ * Export the definition from the module of the migration that creates or replaces the view, so that a later migration that replaces or drops the view imports its last definition.
+ * It throws for an empty name and for an invalid value of an option.
+ */
+export function defineView(name: string, query: string, options: ViewOptions = {}): ViewDefinition {
+  quoteIdentifier(name)
+  formatViewParameters(name, options)
+  return { name, query, options }
+}
+
+/**
+ * Builds a step that creates a view, and drops it on rollback.
  *
  * Rollback fails when other views depend on the view.
- * It throws for an invalid value of an option.
+ * It throws for an empty name and for an invalid value of an option.
  */
-export function createView(name: string, query: string, options: ViewOptions = {}): MigrationStep {
+export function createView(definition: ViewDefinition): MigrationStep {
   return {
-    up: `CREATE VIEW ${defineView(name, query, options)}`,
-    down: `DROP VIEW ${quoteIdentifier(name)}`,
+    up: `CREATE VIEW ${formatView(definition)}`,
+    down: `DROP VIEW ${quoteIdentifier(definition.name)}`,
   }
 }
 
 /**
- * Builds a step that drops a view, and creates it again on rollback as `createView` of the same arguments does.
+ * Builds a step that drops a view, and creates it again on rollback as `createView` of the same definition does.
  *
- * `query` must give the columns that the view has.
- * When the view was created of `*` and the table has gained columns since, list the columns of the view in `query`.
- * Rollback restores neither the grants on the view nor anything else that the query and the options do not describe, such as its comment and triggers.
+ * The query of `definition` must give the columns that the view has.
+ * When the view was created of `*` and the table has gained columns since, pass a definition whose query lists the columns of the view.
+ * Rollback restores neither the grants on the view nor anything else that the definition does not describe, such as its comment and triggers.
  */
-export function dropView(name: string, query: string, options: ViewOptions = {}): MigrationStep {
-  return invertStep(createView(name, query, options))
+export function dropView(definition: ViewDefinition): MigrationStep {
+  return invertStep(createView(definition))
 }
 
 /**
- * Builds a step that replaces the query of a view from `from` to `to` with `CREATE OR REPLACE VIEW`, and restores `from` on rollback as `rollback` chooses.
+ * Builds a step that replaces a view of definition `from` with definition `to` by `CREATE OR REPLACE VIEW`, and restores `from` on rollback as `rollback` chooses.
  *
- * Replacing keeps the grants on the view, its comment, and its triggers, and requires `to` to give the columns of the view with the same names, types, and collations in the same order, followed by any new columns.
+ * Replacing keeps the grants on the view, its comment, and its triggers, and requires the query of `to` to give the columns of the view with the same names, types, and collations in the same order, followed by any new columns.
  * To change the columns otherwise, drop the view with `dropView` and create it with `createView`.
- * `from` must give the columns that the view has.
- * When the view was created of `*` and the table has gained columns since, list the columns of the view in `from`.
+ * `from` and `to` must give the same name, and the query of `from` must give the columns that the view has.
+ * When the view was created of `*` and the table has gained columns since, pass as `from` a definition whose query lists the columns of the view.
  *
- * Both directions set the options of the view to those of the step, since `CREATE OR REPLACE VIEW` replaces the options that the view has.
- * It throws for an unknown `rollback` and for an invalid value of an option.
+ * Each direction sets the options of the view to those of its definition, since `CREATE OR REPLACE VIEW` replaces the options that the view has, so `from` must give every option that the view has.
+ * It throws for an unknown `rollback`, for definitions of different names, and for an invalid value of an option.
  */
 export function replaceView(
-  name: string,
-  from: string,
-  to: string,
+  from: ViewDefinition,
+  to: ViewDefinition,
   options: ReplaceViewOptions = {},
 ): MigrationStep {
   const { rollback = "replace" } = options
   if (rollback !== "replace" && rollback !== "recreate") {
-    throw new Error(`Cannot replace view ${name}: unknown rollback ${String(rollback)}`)
+    throw new Error(`Cannot replace view ${from.name}: unknown rollback ${String(rollback)}`)
+  }
+  if (from.name !== to.name) {
+    throw new Error(
+      `Cannot replace view ${from.name}: the definition that replaces it names view ${to.name}, and must name the same view`,
+    )
   }
   // `CREATE OR REPLACE VIEW` creates a missing view, such as of a name with a typo, rather than failing as `DROP VIEW` does, so the cast first fails for a relation missing from the target schema.
-  const check = `SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), ${quoteLiteral(name)})::pg_catalog.regclass\n;\n`
+  const check = `SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), ${quoteLiteral(from.name)})::pg_catalog.regclass\n;\n`
   return {
-    up: `${check}CREATE OR REPLACE VIEW ${defineView(name, to, options)}`,
+    up: `${check}CREATE OR REPLACE VIEW ${formatView(to)}`,
     down:
       rollback === "replace"
-        ? `${check}CREATE OR REPLACE VIEW ${defineView(name, from, options)}`
-        : `DROP VIEW ${quoteIdentifier(name)}\n;\nCREATE VIEW ${defineView(name, from, options)}`,
+        ? `${check}CREATE OR REPLACE VIEW ${formatView(from)}`
+        : `DROP VIEW ${quoteIdentifier(from.name)}\n;\nCREATE VIEW ${formatView(from)}`,
   }
+}
+
+/** Builds the SQL of a view that follows `CREATE VIEW` or `CREATE OR REPLACE VIEW`: its name, its options, and its query. */
+function formatView(definition: ViewDefinition): string {
+  return `${quoteIdentifier(definition.name)}${formatViewParameters(definition.name, definition.options)} AS ${definition.query}`
 }
 
 // Options of a view that take a Boolean, with the parameters of PostgreSQL that set them.
@@ -86,11 +117,11 @@ const booleanParameters = [
 ] as const
 
 /**
- * Builds the definition of a view that follows `CREATE VIEW` or `CREATE OR REPLACE VIEW`: its name, the options that `options` gives, and its query.
+ * Builds the `WITH` list of the options of view `name`, with the space before it, or an empty string when it gives none.
  *
  * It throws for an invalid value of an option, such as from JavaScript, which would otherwise fail only when the step runs, such as on rollback of `dropView`.
  */
-function defineView(name: string, query: string, options: ViewOptions): string {
+function formatViewParameters(name: string, options: ViewOptions): string {
   const parameters: string[] = []
   const { checkOption } = options
   if (checkOption !== undefined) {
@@ -109,6 +140,5 @@ function defineView(name: string, query: string, options: ViewOptions): string {
     }
   }
   // The options go in `WITH` before the query rather than in `WITH CHECK OPTION` after it, which a query that ends with a line comment would comment out.
-  const parameterList = parameters.length === 0 ? "" : ` WITH (${parameters.join(", ")})`
-  return `${quoteIdentifier(name)}${parameterList} AS ${query}`
+  return parameters.length === 0 ? "" : ` WITH (${parameters.join(", ")})`
 }

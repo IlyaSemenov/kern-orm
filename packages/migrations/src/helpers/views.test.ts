@@ -9,15 +9,52 @@ import { verifyMigrations } from "../verification/verify"
 import { invertStep } from "./step"
 import { createTable } from "./tables"
 import { applyStep } from "./testing"
-import { createView, dropView, replaceView } from "./views"
+import { createView, defineView, dropView, replaceView } from "./views"
 
 const createForm = "CREATE TABLE form (id integer, name text, published boolean)"
 
 const checkPublicForm = `SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), 'public_form')::pg_catalog.regclass`
 
+const publicForm = defineView("public_form", "SELECT id FROM form")
+
+// The view `public_form` with a column that `CREATE OR REPLACE VIEW` appends, and cannot drop back.
+const publicFormWithName = defineView("public_form", "SELECT id, name FROM form")
+
+describe("defineView", () => {
+  it("gives the name, the query, and the options of a view", () => {
+    expect(defineView("public_form", "SELECT id FROM form", { securityInvoker: true })).toEqual({
+      name: "public_form",
+      query: "SELECT id FROM form",
+      options: { securityInvoker: true },
+    })
+    expect(publicForm).toEqual({ name: "public_form", query: "SELECT id FROM form", options: {} })
+  })
+
+  it("throws for an empty name", () => {
+    expect(getThrownError(() => defineView("", "SELECT id FROM form"))).toEqual(
+      new Error("Cannot quote an empty name"),
+    )
+  })
+
+  it("throws for an invalid value of an option", () => {
+    expect(
+      getThrownError(() =>
+        defineView("public_form", "SELECT id FROM form", { checkOption: "none" as never }),
+      ),
+    ).toEqual(
+      new Error("Invalid options of view public_form: checkOption must be local or cascaded"),
+    )
+    expect(
+      getThrownError(() =>
+        defineView("public_form", "SELECT id FROM form", { securityInvoker: "true" as never }),
+      ),
+    ).toEqual(new Error("Invalid options of view public_form: securityInvoker must be a Boolean"))
+  })
+})
+
 describe("createView", () => {
   it("creates a view of a quoted name of a query, and drops it", () => {
-    expect(createView("public_form", "SELECT id FROM form WHERE published")).toEqual({
+    expect(createView(defineView("public_form", "SELECT id FROM form WHERE published"))).toEqual({
       up: 'CREATE VIEW "public_form" AS SELECT id FROM form WHERE published',
       down: 'DROP VIEW "public_form"',
     })
@@ -25,36 +62,42 @@ describe("createView", () => {
 
   it("creates a view with the options that it gives", () => {
     expect(
-      createView("public_form", "SELECT id FROM form WHERE published", {
-        checkOption: "local",
-        securityBarrier: true,
-        securityInvoker: false,
-      }).up,
+      createView(
+        defineView("public_form", "SELECT id FROM form WHERE published", {
+          checkOption: "local",
+          securityBarrier: true,
+          securityInvoker: false,
+        }),
+      ).up,
     ).toBe(
       `CREATE VIEW "public_form" WITH (check_option = 'local', security_barrier = true, security_invoker = false) AS SELECT id FROM form WHERE published`,
     )
   })
 
-  it("throws for an invalid value of an option", () => {
+  it("throws for an empty name or an invalid value of an option of a definition written as an object", () => {
+    expect(
+      getThrownError(() => createView({ name: "", query: "SELECT id FROM form", options: {} })),
+    ).toEqual(new Error("Cannot quote an empty name"))
     expect(
       getThrownError(() =>
-        createView("public_form", "SELECT id FROM form", { checkOption: "none" as never }),
+        createView({
+          name: "public_form",
+          query: "SELECT id FROM form",
+          options: { checkOption: "none" as never },
+        }),
       ),
     ).toEqual(
       new Error("Invalid options of view public_form: checkOption must be local or cascaded"),
     )
-    expect(
-      getThrownError(() =>
-        createView("public_form", "SELECT id FROM form", { securityInvoker: "true" as never }),
-      ),
-    ).toEqual(new Error("Invalid options of view public_form: securityInvoker must be a Boolean"))
   })
 })
 
 describe("dropView", () => {
   it("drops a view, and creates it again as createView does", () => {
     expect(
-      dropView("public_form", "SELECT id FROM form WHERE published", { securityInvoker: true }),
+      dropView(
+        defineView("public_form", "SELECT id FROM form WHERE published", { securityInvoker: true }),
+      ),
     ).toEqual({
       up: 'DROP VIEW "public_form"',
       down: 'CREATE VIEW "public_form" WITH (security_invoker = true) AS SELECT id FROM form WHERE published',
@@ -65,7 +108,7 @@ describe("dropView", () => {
 describe("replaceView", () => {
   it("checks that the target schema has the view, replaces its query, and restores the previous query", () => {
     expect(
-      replaceView("public_form", "SELECT id FROM form", "SELECT id FROM form WHERE published"),
+      replaceView(publicForm, defineView("public_form", "SELECT id FROM form WHERE published")),
     ).toEqual({
       up: `${checkPublicForm}\n;\nCREATE OR REPLACE VIEW "public_form" AS SELECT id FROM form WHERE published`,
       down: `${checkPublicForm}\n;\nCREATE OR REPLACE VIEW "public_form" AS SELECT id FROM form`,
@@ -73,18 +116,17 @@ describe("replaceView", () => {
   })
 
   it("with rollback recreate, drops the view and creates it again on rollback", () => {
-    expect(
-      replaceView("public_form", "SELECT id FROM form", "SELECT id, name FROM form", {
-        rollback: "recreate",
-      }).down,
-    ).toBe('DROP VIEW "public_form"\n;\nCREATE VIEW "public_form" AS SELECT id FROM form')
+    expect(replaceView(publicForm, publicFormWithName, { rollback: "recreate" }).down).toBe(
+      'DROP VIEW "public_form"\n;\nCREATE VIEW "public_form" AS SELECT id FROM form',
+    )
   })
 
   it("sets the options of the view in both directions", () => {
-    const step = replaceView("public_form", "SELECT id FROM form", "SELECT id, name FROM form", {
-      securityInvoker: true,
-      rollback: "recreate",
-    })
+    const step = replaceView(
+      defineView("public_form", "SELECT id FROM form", { securityInvoker: true }),
+      defineView("public_form", "SELECT id, name FROM form", { securityInvoker: true }),
+      { rollback: "recreate" },
+    )
 
     expect(step.up).toEndWith(
       'CREATE OR REPLACE VIEW "public_form" WITH (security_invoker = true) AS SELECT id, name FROM form',
@@ -94,13 +136,48 @@ describe("replaceView", () => {
     )
   })
 
-  it("throws for an unknown rollback", () => {
+  it("writes the options of to when applying and those of from on rollback", () => {
+    const from = defineView("public_form", "SELECT id FROM form", { securityInvoker: true })
+    const to = defineView("public_form", "SELECT id, name FROM form", { securityBarrier: true })
+
+    expect(replaceView(from, to)).toEqual({
+      up: `${checkPublicForm}\n;\nCREATE OR REPLACE VIEW "public_form" WITH (security_barrier = true) AS SELECT id, name FROM form`,
+      down: `${checkPublicForm}\n;\nCREATE OR REPLACE VIEW "public_form" WITH (security_invoker = true) AS SELECT id FROM form`,
+    })
+    expect(replaceView(from, to, { rollback: "recreate" }).down).toBe(
+      'DROP VIEW "public_form"\n;\nCREATE VIEW "public_form" WITH (security_invoker = true) AS SELECT id FROM form',
+    )
+  })
+
+  it("throws for definitions of different names", () => {
     expect(
       getThrownError(() =>
-        replaceView("public_form", "SELECT id FROM form", "SELECT id FROM form", {
-          rollback: "drop" as never,
-        }),
+        replaceView(publicForm, defineView("published_form", "SELECT id FROM form")),
       ),
+    ).toEqual(
+      new Error(
+        "Cannot replace view public_form: the definition that replaces it names view published_form, and must name the same view",
+      ),
+    )
+  })
+
+  it("throws for an invalid value of an option of either definition", () => {
+    const invalid = {
+      name: "public_form",
+      query: "SELECT id FROM form",
+      options: { securityBarrier: "true" as never },
+    }
+    const error = new Error(
+      "Invalid options of view public_form: securityBarrier must be a Boolean",
+    )
+
+    expect(getThrownError(() => replaceView(publicForm, invalid))).toEqual(error)
+    expect(getThrownError(() => replaceView(invalid, publicForm))).toEqual(error)
+  })
+
+  it("throws for an unknown rollback", () => {
+    expect(
+      getThrownError(() => replaceView(publicForm, publicForm, { rollback: "drop" as never })),
     ).toEqual(new Error("Cannot replace view public_form: unknown rollback drop"))
   })
 })
@@ -110,9 +187,11 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
     const result = await testTransaction(() =>
       applyStep(
         database,
-        createView("public_form", "SELECT id FROM form WHERE published", {
-          securityInvoker: true,
-        }),
+        createView(
+          defineView("public_form", "SELECT id FROM form WHERE published", {
+            securityInvoker: true,
+          }),
+        ),
         createForm,
       ),
     )
@@ -132,7 +211,7 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
     const result = await testTransaction(() =>
       applyStep(
         database,
-        dropView("public_form", "SELECT id FROM form WHERE published"),
+        dropView(defineView("public_form", "SELECT id FROM form WHERE published")),
         `${createForm}; CREATE VIEW public_form AS SELECT id FROM form WHERE published`,
       ),
     )
@@ -146,10 +225,10 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
       applyStep(
         database,
         replaceView(
-          "public_form",
-          "SELECT id, name FROM form",
-          "SELECT id, name FROM form WHERE published",
-          { securityInvoker: true },
+          defineView("public_form", "SELECT id, name FROM form", { securityInvoker: true }),
+          defineView("public_form", "SELECT id, name FROM form WHERE published", {
+            securityInvoker: true,
+          }),
         ),
         `${createForm}; CREATE VIEW public_form WITH (security_invoker = true) AS SELECT id, name FROM form; GRANT SELECT ON public_form TO PUBLIC`,
       ),
@@ -163,13 +242,37 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
     expect(result.down).toEqual(result.before)
   })
 
+  it("replaceView sets the options of each definition in its direction, removing an option that the other definition gives, and its rollback restores them keeping the grants", async () => {
+    const result = await testTransaction(() =>
+      applyStep(
+        database,
+        replaceView(
+          defineView("public_form", "SELECT id, name FROM form", { securityInvoker: true }),
+          defineView("public_form", "SELECT id, name FROM form", { securityBarrier: true }),
+        ),
+        `${createForm}; CREATE VIEW public_form WITH (security_invoker = true) AS SELECT id, name FROM form; GRANT SELECT ON public_form TO PUBLIC`,
+      ),
+    )
+
+    expect(result.up.filter(line => line.startsWith("view "))).toEqual([
+      expect.stringMatching(
+        /^view public_form SELECT id,\s+name\s+FROM form; WITH \(security_barrier=true\) GRANT \{=r\//,
+      ),
+    ])
+    expect(result.down).toEqual(result.before)
+  })
+
   it("replaceView with rollback recreate appends columns, and its rollback, which cannot drop them by replacing, creates the view again", async () => {
     const result = await testTransaction(() =>
       applyStep(
         database,
-        replaceView("public_form", "SELECT id FROM form -- id only", "SELECT id, name FROM form", {
-          rollback: "recreate",
-        }),
+        replaceView(
+          defineView("public_form", "SELECT id FROM form -- id only"),
+          publicFormWithName,
+          {
+            rollback: "recreate",
+          },
+        ),
         `${createForm}; CREATE VIEW public_form AS SELECT id FROM form`,
       ),
     )
@@ -180,7 +283,7 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
 
   it("replaceView fails for a view missing from the target schema rather than creating it", async () => {
     await testTransaction(async () => {
-      const step = replaceView("public_form", "SELECT id FROM form", "SELECT id FROM form")
+      const step = replaceView(publicForm, publicForm)
 
       await expect(applyStep(database, step, createForm)).rejects.toMatchObject({
         code: "42P01",
@@ -190,7 +293,7 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
 
   it("replaceView fails rollback for a view missing from the target schema rather than creating it", async () => {
     await testTransaction(async () => {
-      const step = replaceView("public_form", "SELECT id FROM form", "SELECT id FROM form")
+      const step = replaceView(publicForm, publicForm)
 
       await expect(applyStep(database, invertStep(step), createForm)).rejects.toMatchObject({
         code: "42P01",
@@ -204,14 +307,11 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
         id: "integer",
         name: "text",
       }),
-      "0002_create_public_form": createView("public_form", "SELECT id FROM form"),
-      "0003_add_public_form_name": replaceView(
-        "public_form",
-        "SELECT id FROM form",
-        "SELECT id, name FROM form",
-        { rollback: "recreate" },
-      ),
-      "0004_drop_public_form": dropView("public_form", "SELECT id, name FROM form"),
+      "0002_create_public_form": createView(publicForm),
+      "0003_add_public_form_name": replaceView(publicForm, publicFormWithName, {
+        rollback: "recreate",
+      }),
+      "0004_drop_public_form": dropView(publicFormWithName),
     })
 
     await testTransaction(() => verifyMigrations(database, history))
@@ -224,18 +324,15 @@ describePostgres("view helpers in PostgreSQL", ({ database, testTransaction }) =
         name: "text",
       }),
       "0002_create_public_form": [
-        createView("public_form", "SELECT id FROM form"),
+        createView(publicForm),
         {
           up: "GRANT SELECT ON public_form TO PUBLIC",
           down: "REVOKE SELECT ON public_form FROM PUBLIC",
         },
       ],
-      "0003_add_public_form_name": replaceView(
-        "public_form",
-        "SELECT id FROM form",
-        "SELECT id, name FROM form",
-        { rollback: "recreate" },
-      ),
+      "0003_add_public_form_name": replaceView(publicForm, publicFormWithName, {
+        rollback: "recreate",
+      }),
     })
 
     const error = await testTransaction(() => verifyMigrations(database, history)).catch(

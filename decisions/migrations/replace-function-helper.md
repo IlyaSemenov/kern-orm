@@ -1,6 +1,6 @@
 # `replaceFunction` as a helper of its own
 
-`replaceFunction` takes the definition of a function before and after the change, as `replaceView` takes the queries, and its rollback restores the previous definition:
+`replaceFunction` takes the definition of a function before and after the change, as `replaceView` takes those of a view, and its rollback restores the previous definition:
 
 ```ts
 const add = defineFunction(

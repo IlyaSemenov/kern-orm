@@ -13,8 +13,8 @@ export default defineMigration([
 
 Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, and parameters without quotes: helpers quote them.
 Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, quoting a name in them where SQL needs it, such as `'"order"'`.
-The old query of `replaceView` and the query of `dropView` must give the columns that the view has.
-When the view was created of `SELECT *` and the table has gained columns since, list the columns of the view in them.
+The query of the definition `from` of `replaceView` and that of the definition of `dropView` must give the columns that the view has.
+When the view was created of `SELECT *` and the table has gained columns since, pass instead a definition whose query lists the columns of the view.
 When you build SQL text from values of your code, quote names with `quoteIdentifier` and strings with `quoteLiteral`, both from `kern-migrations`.
 
 - Tables:
@@ -38,8 +38,9 @@ When you build SQL text from values of your code, quote names with `quoteIdentif
   - `renameSequence(from, to)`.
   - `changeSequence(name, from, to)`.
 - Views:
-  - `createView(name, query, options)` and `dropView` with the same arguments; the options are `checkOption`, `securityBarrier`, and `securityInvoker`.
-  - [`replaceView(name, from, to, options)`](#replace-the-query-of-a-view), whose options are those of `createView` and [`rollback`](#replace-the-query-of-a-view).
+  - [`defineView(name, query, options)`](#create-a-view), which builds no step but the definition that the other view helpers take; the options are `checkOption`, `securityBarrier`, and `securityInvoker`.
+  - [`createView(definition)`](#create-a-view) and `dropView` with the same definition.
+  - [`replaceView(from, to, options)`](#replace-the-query-of-a-view), whose only option is [`rollback`](#replace-the-query-of-a-view).
 - Functions:
   - [`defineFunction(name, parameters, definition)`](#create-a-function), which builds no step but the definition that the other function helpers take.
   - [`createFunction(definition)`](#create-a-function) and `dropFunction` with the same definition.
@@ -150,21 +151,42 @@ changeColumns("form", {
 
 The `using` of a column reads the values of the other columns before the change.
 
+## Create a view
+
+Define the view with `defineView`: its name, its query, and its options, if it has any.
+Export the definition from the module of the migration and pass it to `createView`; a later migration that replaces or drops the view imports the definition rather than copying it:
+
+```ts [src/migrations/0005_create_public_form.ts]
+import { createView, defineMigration, defineView } from "kern-migrations"
+
+export const publicForm = defineView("public_form", "SELECT id, name FROM form", {
+  securityInvoker: true,
+})
+
+export default defineMigration(createView(publicForm))
+```
+
 ## Replace the query of a view
 
-Pass `replaceView` the query of the view before and after the change, and the options of the view, if it has any:
+Import the definition of the view from the migration that defined it last, define the view again, and pass both definitions to `replaceView`:
 
-```ts
-replaceView(
-  "public_form",
-  "SELECT id, name FROM form",
+```ts [src/migrations/0006_publish_public_form.ts]
+import { defineMigration, defineView, replaceView } from "kern-migrations"
+
+import { publicForm as previousPublicForm } from "./0005_create_public_form.ts"
+
+export const publicForm = defineView(
+  previousPublicForm.name,
   "SELECT id, name FROM form WHERE published",
-  { securityInvoker: true },
+  previousPublicForm.options,
 )
+
+export default defineMigration(replaceView(previousPublicForm, publicForm))
 ```
 
 Applying replaces the query with `CREATE OR REPLACE VIEW`, which keeps the grants, comment, and triggers of the view, and fails when the target schema has no such view.
-It also replaces the options of the view with those of the step, so give every option that the view has.
+Both definitions must give the name of the view.
+Each direction also replaces the options of the view with those of its definition, so a replacement may change the options, and the previous definition must give every option that the view has.
 The new query must give the columns of the view with the same names, types, and collations in the same order, and may add columns after them.
 To change the columns otherwise, drop the view with `dropView` and create it again with `createView`.
 
@@ -172,12 +194,18 @@ Rolling back restores the previous query, which fails when the new query adds co
 For such a change, pass `rollback: "recreate"`:
 
 ```ts
-replaceView("public_form", "SELECT id FROM form", "SELECT id, name FROM form", {
-  rollback: "recreate",
-})
+export const publicForm = defineView(
+  previousPublicForm.name,
+  "SELECT id, name, published FROM form",
+  previousPublicForm.options,
+)
+
+export default defineMigration(
+  replaceView(previousPublicForm, publicForm, { rollback: "recreate" }),
+)
 ```
 
-Rolling back then drops the view and creates it again from the old query.
+Rolling back then drops the view and creates it again from the previous definition.
 The view loses its grants, comment, and triggers, and rolling back fails when other views depend on it.
 
 ## Create a function
