@@ -1,14 +1,18 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import { compileStatement } from "../compiler/postgres/compile"
 import { sql } from "../expression/sql"
 import { lowerStatement } from "../lowering/lower"
-import { declareTable } from "../table/table"
+import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import { countType } from "./aggregate"
+import { aliasOf } from "./alias-of"
 import { literal } from "./literal"
 import { desc } from "./order"
+import { rowsOf } from "./rows-of"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
 
@@ -46,6 +50,23 @@ it("leaves the query it derives from unchanged", () => {
     value: false,
   })
   expect(compile(base).fields.map(field => field.key)).toEqual(["id"])
+})
+
+it("rejects anything other than a table or view, such as rows of declareRows, as the table of from", () => {
+  const rows = declareRows({
+    id: t.uuid,
+  })
+
+  expect(getThrownError(() => from(rows as never))).toEqual(
+    new TypeError(
+      "from takes a table or view, not rows of declareRows: SQL text names them with rowsOf",
+    ),
+  )
+  for (const value of [rowsOf(rows, "r"), aliasOf(post, "p"), from(post), "post", null]) {
+    expect(getThrownError(() => from(value as never))).toEqual(
+      new TypeError("from takes the declaration of a table or view"),
+    )
+  }
 })
 
 describe("none", () => {

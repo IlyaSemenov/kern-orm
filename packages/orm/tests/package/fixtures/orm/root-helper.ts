@@ -1,14 +1,16 @@
-// Exports custom types, queries of SQL text, the alias and the columns of a table, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
+// Exports custom types, queries of SQL text, the alias and the columns of a table, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
 import type { AnyDb, Database, RecordOf } from "kern-orm"
 import {
   aliasOf,
   columnsOf,
+  declareRows,
   declareSequence,
   declareTable,
   defineSchema,
   defineType,
   orderingOperators,
+  rowsOf,
   textOperators,
 } from "kern-orm"
 import * as t from "kern-orm/types"
@@ -49,6 +51,14 @@ const job = declareTable("job", {
 
 /** Alias of a table for a statement of SQL text, whose declaration names the references to its columns; see the file header. */
 export const jobAlias = aliasOf(job, "j")
+
+const claimedJob = declareRows({
+  ...job.columns,
+  claimId: t.bigint,
+})
+
+/** Named rows for a statement of SQL text, whose declaration names the references to their columns; see the file header. */
+export const claimedJobRows = rowsOf(claimedJob, "c")
 
 /** Columns of a table for a statement of SQL text, whose declaration names the columns of kern-db; see the file header. */
 export const jobColumns = columnsOf(jobAlias, "*", { prefix: "job" })

@@ -16,6 +16,11 @@ export type ColumnShape = Record<string, AnyColumn>
 /** Columns of column definitions, with a column of every type that has no key and no default. */
 export type ToColumns<D extends ColumnDefinitions> = { [K in keyof D]: ToColumn<D[K]> }
 
+/** Columns of the column definitions of declared rows: a column of every type, and every column without its key and default, which rows of SQL text do not have. */
+export type ToRowColumns<D extends ColumnDefinitions> = {
+  [K in keyof D]: Column<ToColumn<D[K]>["type"], undefined, false>
+}
+
 /** Column keys of a key of a table, in its order. */
 export type KeyColumns = readonly [string, ...string[]]
 
@@ -89,6 +94,16 @@ export type AnyTable = Table<string, ColumnShape>
 export type AnyRowSource = RowSource<string, ColumnShape>
 
 /**
+ * Immutable descriptor of the rows that a statement of SQL text names, such as those of a common table expression or a derived table, which `declareRows` returns: columns by their keys, without a name and without primary or unique keys.
+ *
+ * It is not a table or view: `rowsOf` gives it the name that the statement gives the rows, and a schema and `from` reject it.
+ */
+export interface DeclaredRows<Columns extends ColumnShape = ColumnShape> {
+  readonly kind: "rows"
+  readonly columns: Columns
+}
+
+/**
  * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, and whether the table holds at most one row.
  *
  * The columns of the primary key are of `PrimaryKeyColumn`.
@@ -111,7 +126,7 @@ export interface TableOptions<
 
 /** Options of `createTableFactory`. */
 export interface TableFactoryOptions {
-  /** Returns the physical name of a column from its key, such as `toSnakeCase` does, for each column that `columnName()` does not name in the declaration. */
+  /** Returns the physical name of a column from its key, such as `toSnakeCase` does, for each column of a table or view that `columnName()` does not name in the declaration, and for each column of declared rows that has no name. */
   readonly columnName: (key: string) => string
 }
 
@@ -355,10 +370,44 @@ export function declareTable(
   return createRowSource("table", name, definitions, options, undefined)
 }
 
-/** Creates table and view declaration functions that share the column naming convention in `factoryOptions`. */
+/**
+ * Declares the rows that a statement of SQL text names, such as those of a common table expression or a derived table, for `rowsOf`, which gives them their name in the statement and references to their columns.
+ *
+ * A type becomes a column, and a column loses its key and default, which such rows do not have.
+ * A column that has a physical name keeps it, such as a column of a declared table, `job.columns.runAt`, or of other declared rows, and one of `columnName()`; any other column is named by its key, or by the naming convention of `createTableFactory`.
+ * The declaration states the columns that the statement is expected to give the rows: nothing checks it against the SQL text.
+ */
+export function declareRows<Definitions extends ColumnDefinitions>(
+  definitions: Definitions,
+): DeclaredRows<ToRowColumns<Definitions>>
+export function declareRows(definitions: ColumnDefinitions): DeclaredRows {
+  return createDeclaredRows(definitions, undefined)
+}
+
+/**
+ * Tells whether `value` is a table or a view, by its kind, which no declared rows, sequence, schema, query, or source of SQL text has.
+ *
+ * It tells a value of code without types from those, not a well-formed declaration: it reads nothing else of the value.
+ */
+export function isRowSource(value: unknown): value is AnyRowSource {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "table" || value.kind === "view")
+  )
+}
+
+/** Tells whether `value` is rows of `declareRows`, by their kind, which no table, view, schema, or query has. */
+export function isDeclaredRows(value: unknown): value is DeclaredRows {
+  return typeof value === "object" && value !== null && "kind" in value && value.kind === "rows"
+}
+
+/** Creates declaration functions of tables, views, and rows that share the column naming convention in `factoryOptions`. */
 export function createTableFactory(factoryOptions: TableFactoryOptions): {
   declareTable: typeof declareTable
   declareView: typeof declareView
+  declareRows: typeof declareRows
 } {
   const deriveColumnName = factoryOptions.columnName
   if (typeof deriveColumnName !== "function") {
@@ -381,6 +430,8 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
         undefined,
         deriveColumnName,
       )) as typeof declareView,
+    declareRows: ((definitions: ColumnDefinitions) =>
+      createDeclaredRows(definitions, deriveColumnName)) as typeof declareRows,
   }
 }
 
@@ -392,32 +443,7 @@ function createRowSource(
   options: TableOptions | undefined,
   deriveColumnName: ((key: string) => string) | undefined,
 ): AnyRowSource {
-  const columns: ColumnShape = {}
-  for (const [key, definition] of Object.entries(definitions)) {
-    if (key.startsWith("$")) {
-      throw new Error(`Column key "${key}" of ${kind} "${name}" must not start with "$"`)
-    }
-    if (!isRecordKey(key)) {
-      throw new Error(
-        `Column key "__proto__" of ${kind} "${name}" is not allowed; use columnName("__proto__")`,
-      )
-    }
-    const column = toColumn(definition)
-    if (!column) {
-      const rejected = describeRejectedDbType(definition)
-      throw new TypeError(
-        `Column "${key}" of ${kind} "${name}" must be a type of kern-orm or a column${rejected ? `, not ${rejected}` : ""}`,
-      )
-    }
-    if (kind === "view") {
-      const { keyKind, hasDefault, default: defaultValue } = column.attributes
-      if (keyKind !== undefined || hasDefault || defaultValue !== undefined) {
-        throw new Error(`Column "${key}" of view "${name}" cannot declare a key or a default`)
-      }
-    }
-    columns[key] = column
-  }
-  nameColumns(kind, name, columns, deriveColumnName)
+  const columns = createColumns(kind, `${kind} "${name}"`, definitions, deriveColumnName)
   const singleton = options?.singleton
   if (singleton !== undefined && typeof singleton !== "boolean") {
     throw new TypeError(`The singleton option of table "${name}" must be a boolean`)
@@ -431,16 +457,67 @@ function createRowSource(
   })
 }
 
+/** Creates the descriptor of declared rows, whose columns keep the physical names they have and take the others from their keys or from `deriveColumnName`. */
+function createDeclaredRows(
+  definitions: ColumnDefinitions,
+  deriveColumnName: ((key: string) => string) | undefined,
+): DeclaredRows {
+  const columns = createColumns("rows", "declared rows", definitions, deriveColumnName)
+  return Object.freeze({ kind: "rows", columns: Object.freeze(columns) })
+}
+
 /**
- * Gives each column of a table or view its physical name, recorded as a name of a declaration, without changing a column definition that it takes.
+ * Creates the columns of a declaration of `kind` from its column definitions, named as `nameColumns` names them; `subject` names the declaration in errors, such as `table "form"`.
  *
- * A column keeps a name that `columnName` gives it for this declaration, and takes any other name from its key, also a column of another table or view, whatever its physical name there: the key itself without `deriveColumnName`, and otherwise what `deriveColumnName`, which an application gives, returns for the key; it is called once for each such column.
+ * It rejects a key that starts with `$` or is `__proto__`, a definition that is neither a type nor a column, and a key or a default on a column of a view.
+ */
+function createColumns(
+  kind: DeclarationKind,
+  subject: string,
+  definitions: ColumnDefinitions,
+  deriveColumnName: ((key: string) => string) | undefined,
+): ColumnShape {
+  const columns: ColumnShape = {}
+  for (const [key, definition] of Object.entries(definitions)) {
+    if (key.startsWith("$")) {
+      throw new Error(`Column key "${key}" of ${subject} must not start with "$"`)
+    }
+    if (!isRecordKey(key)) {
+      throw new Error(
+        `Column key "__proto__" of ${subject} is not allowed; use columnName("__proto__")`,
+      )
+    }
+    const column = toColumn(definition)
+    if (!column) {
+      const rejected = describeRejectedDbType(definition)
+      throw new TypeError(
+        `Column "${key}" of ${subject} must be a type of kern-orm or a column${rejected ? `, not ${rejected}` : ""}`,
+      )
+    }
+    if (kind === "view") {
+      const { keyKind, hasDefault, default: defaultValue } = column.attributes
+      if (keyKind !== undefined || hasDefault || defaultValue !== undefined) {
+        throw new Error(`Column "${key}" of ${subject} cannot declare a key or a default`)
+      }
+    }
+    columns[key] = column
+  }
+  nameColumns(kind, subject, columns, deriveColumnName)
+  return columns
+}
+
+/**
+ * Gives each column of a declaration of `kind` its physical name, recorded as a name of a declaration, without changing a column definition that it takes; `subject` names the declaration in errors.
+ *
+ * A column of a table or view keeps a name that `columnName` gives it for this declaration, and takes any other name from its key, also a column of another declaration, whatever its physical name there.
+ * A column of declared rows keeps any name that it has, also one of another declaration, takes a name from its key only without one, and loses its key and default.
+ * A name from a key is the key itself without `deriveColumnName`, and otherwise what `deriveColumnName`, which an application gives, returns for the key; it is called once for each such column.
  * It rejects a result of `deriveColumnName` that is not a non-empty string, and one that another column has as its name, since two keys would silently read one column.
- * Duplicate names set with `columnName` are allowed, and so is a name of `columnName` that is the key of another column of a declaration without `deriveColumnName`.
+ * Two columns may have one name that `deriveColumnName` returned for neither: names that the columns keep, and such a name that is the key of another column of a declaration without `deriveColumnName`.
  */
 function nameColumns(
-  kind: AnyRowSource["kind"],
-  name: string,
+  kind: DeclarationKind,
+  subject: string,
   columns: ColumnShape,
   deriveColumnName: ((key: string) => string) | undefined,
 ): void {
@@ -450,19 +527,27 @@ function nameColumns(
     const column = columns[key]!
     const { attributes } = column
     let columnName = key
-    if (attributes.name !== undefined && !attributes.nameDeclared) {
+    if (attributes.name !== undefined && (kind === "rows" || !attributes.nameDeclared)) {
       columnName = attributes.name
     } else if (deriveColumnName !== undefined) {
       columnName = deriveColumnName(key)
       if (typeof columnName !== "string" || columnName === "") {
         throw new TypeError(
-          `The name derived for column "${key}" of ${kind} "${name}" must be a non-empty string`,
+          `The name derived for column "${key}" of ${subject} must be a non-empty string`,
         )
       }
       derivedKeys.push(key)
     }
-    // A name of `columnName` is also recorded as a name of the declaration, though the name itself stays, so that a declaration that reuses the column replaces it.
-    if (attributes.name !== columnName || !attributes.nameDeclared) {
+    if (kind === "rows") {
+      columns[key] = new Column(column.type, {
+        name: columnName,
+        nameDeclared: true,
+        keyKind: undefined,
+        hasDefault: false,
+        default: undefined,
+      })
+    } else if (attributes.name !== columnName || !attributes.nameDeclared) {
+      // A name of `columnName` is also recorded as a name of the declaration, though the name itself stays, so that a table or view that reuses the column replaces it.
       columns[key] = new Column(column.type, {
         ...attributes,
         name: columnName,
@@ -475,12 +560,15 @@ function nameColumns(
     for (const other of keys) {
       if (other !== key && columns[other]!.attributes.name === columnName) {
         throw new Error(
-          `Columns "${key}" and "${other}" of ${kind} "${name}" have one physical name "${columnName}"; set another name with columnName()`,
+          `Columns "${key}" and "${other}" of ${subject} have one physical name "${columnName}"; set another name with columnName()`,
         )
       }
     }
   }
 }
+
+/** Kind of a declaration of columns: a table, a view, or rows of SQL text. */
+type DeclarationKind = AnyRowSource["kind"] | DeclaredRows["kind"]
 
 /**
  * Defines the keys of table `name` of `columns` from the keys marked on the columns and those of `options`.

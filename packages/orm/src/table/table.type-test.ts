@@ -5,15 +5,17 @@ import * as t from "../types"
 import type { Column } from "./column"
 import { toSnakeCase } from "./snake-case"
 import type {
+  AnyRowSource,
   AnyTableKeys,
   ColumnDefinitions,
   ContainsKey,
+  DeclaredRows,
   IsKey,
   Table,
   TableKeys,
   TableOptions,
 } from "./table"
-import { createTableFactory, declareTable, declareView } from "./table"
+import { createTableFactory, declareRows, declareTable, declareView } from "./table"
 
 declare const flag: boolean
 
@@ -203,10 +205,11 @@ describe("declareTable", () => {
 })
 
 describe("createTableFactory", () => {
-  test("preserves the signatures of declareTable and declareView", () => {
+  test("preserves the signatures of declareTable, declareView, and declareRows", () => {
     const factory = createTableFactory({ columnName: toSnakeCase })
     expectTypeOf(factory.declareTable).toEqualTypeOf<typeof declareTable>()
     expectTypeOf(factory.declareView).toEqualTypeOf<typeof declareView>()
+    expectTypeOf(factory.declareRows).toEqualTypeOf<typeof declareRows>()
   })
 
   test("types the keys of a table as declareTable does", () => {
@@ -232,6 +235,45 @@ describe("createTableFactory", () => {
     // @ts-expect-error The function returns a name.
     createTableFactory({ columnName: () => 1 })
     createTableFactory({ columnName: key => key.toUpperCase() })
+  })
+})
+
+describe("declareRows", () => {
+  test("types a column of each definition, without the key and the default of a column", () => {
+    const job = declareTable("job", {
+      id: t.integer.primaryKey().hasDefault(),
+      lockedBy: t.text.nullable().unique(),
+    })
+    const rows = declareRows({
+      ...job.columns,
+      failedClaimId: t.bigint,
+    })
+
+    expectTypeOf(rows).toEqualTypeOf<
+      DeclaredRows<{
+        id: Column<typeof t.integer, undefined, false>
+        lockedBy: Column<(typeof job)["columns"]["lockedBy"]["type"], undefined, false>
+        failedClaimId: Column<typeof t.bigint, undefined, false>
+      }>
+    >()
+  })
+
+  test("types a column of a definition that is either a type or a column of it", () => {
+    const rows = declareRows({
+      id: flag ? t.integer : t.integer.primaryKey(),
+    })
+
+    expectTypeOf(rows.columns.id).toEqualTypeOf<Column<typeof t.integer, undefined, false>>()
+  })
+
+  test("declares no table or view", () => {
+    const rows = declareRows({
+      id: t.integer,
+    })
+
+    expectTypeOf(rows).not.toMatchTypeOf<AnyRowSource>()
+    // @ts-expect-error A column definition is a type or a column.
+    declareRows({ id: "integer" })
   })
 })
 

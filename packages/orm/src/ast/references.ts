@@ -88,6 +88,7 @@ export function visitNodes(
   switch (node.kind) {
     case "column":
     case "aliasColumn":
+    case "alias":
     case "param":
     case "boolean":
     case "fragment":

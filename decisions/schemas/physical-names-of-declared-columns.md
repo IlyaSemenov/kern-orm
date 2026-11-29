@@ -45,4 +45,4 @@ It gives up the name of such a column outside its declaration.
 - A declaration copies each column that it takes from outside a declaration, so `job.columns.startedAt` is not `startedAt`.
 - A column of a table or view that another declaration reuses takes its name there, rather than keeping a name of `columnName`, or the name that a factory derived for its first key; `columnName` of the reused column, such as `job.columns.label.columnName("title")`, names it for that declaration.
 - A factory checks the name that it derives for a reused column against the other columns of the declaration, so a factory of `toSnakeCase` rejects `{ id: source.columns.id, note: t.text.columnName("id") }`, which a factory that keeps the name of the reused column accepts.
-- A column has one more attribute, `nameDeclared`, which tells whether its name comes from a declaration of a table or view; calling `columnName()` sets it to `false` on the returned column.
+- A column has one more attribute, `nameDeclared`, which tells whether its name comes from a declaration; calling `columnName()` sets it to `false` on the returned column.

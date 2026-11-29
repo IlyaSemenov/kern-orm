@@ -153,6 +153,7 @@ function refersToSource(node: ExpressionNode, source: SourceNode): boolean {
     case "column":
       return node.source === source
     case "aliasColumn":
+    case "alias":
     case "param":
     case "boolean":
     case "values":

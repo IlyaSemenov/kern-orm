@@ -10,12 +10,13 @@ import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
-import { createTableFactory, declareTable, declareView } from "../table/table"
+import { createTableFactory, declareRows, declareTable, declareView } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
+import { rowsOf } from "./rows-of"
 
 const { declareTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
 
@@ -127,6 +128,19 @@ describe("columns", () => {
     )
     expect(getThrownError(() => columnsOf(db.job, []))).toEqual(
       new Error("Columns of a record must include at least one column"),
+    )
+  })
+
+  it("reject rows of declareRows, also under their name of rowsOf", () => {
+    const jobId = declareRows({
+      id: t.integer,
+    })
+
+    expect(getThrownError(() => columnsOf(jobId as never, "*"))).toEqual(
+      new TypeError("columnsOf takes a table, such as db.form, not rows of declareRows"),
+    )
+    expect(getThrownError(() => columnsOf(rowsOf(jobId, "s") as never, "*"))).toEqual(
+      new TypeError("columnsOf takes a table, such as db.form, not rows of rowsOf"),
     )
   })
 

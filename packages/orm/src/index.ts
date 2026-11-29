@@ -242,9 +242,11 @@ export type {
   TransformedQueryState,
 } from "./query/conversion"
 export type { FilteredRows, QueryResult } from "./query/rows"
-export type { ColumnRefs, QueryContext, RelationRefs } from "./query/column-refs"
+export type { ColumnRefs, ColumnShapeRefs, QueryContext, RelationRefs } from "./query/column-refs"
 export type { AliasedTable, TableAlias } from "./query/alias-of"
 export { aliasOf } from "./query/alias-of"
+export type { NamedRows, RowsName } from "./query/rows-of"
+export { rowsOf } from "./query/rows-of"
 export type { ColumnsOfOptions, ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"
 export { columnsOf } from "./query/columns-of"
 export type {
@@ -356,6 +358,7 @@ export type {
   ColumnOperators,
   ColumnShape,
   ColumnValues,
+  DeclaredRows,
   KeyColumns,
   RowSource,
   Selectable,
@@ -364,7 +367,8 @@ export type {
   TableKeys,
   TableOptions,
   ToColumns,
+  ToRowColumns,
   View,
 } from "./table/table"
-export { createTableFactory, declareTable, declareView } from "./table/table"
+export { createTableFactory, declareRows, declareTable, declareView } from "./table/table"
 export { toSnakeCase } from "./table/snake-case"

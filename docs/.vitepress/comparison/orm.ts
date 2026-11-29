@@ -1060,6 +1060,18 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "columns-of-common-table-expressions-in-sql",
+          title: "Typed columns of CTEs in SQL statements",
+          description:
+            "Write the columns of a common table expression or a derived table of a SQL statement by references typed by a declaration of its rows, which a function can require by type.",
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/orm/queries/sql#columns-of-common-table-expressions-and-derived-tables",
+            },
+          },
+        },
+        {
           id: "names-known-at-runtime",
           title: "Names known at runtime",
           description:

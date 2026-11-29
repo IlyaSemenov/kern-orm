@@ -12,7 +12,7 @@ import { and } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
 import type { Table } from "../table/table"
-import { declareTable } from "../table/table"
+import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
@@ -54,6 +54,15 @@ interface AnyResultState extends InitialQueryState<typeof post> {
 
 /** Result of executing query `Q`. */
 type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+
+test("from takes no rows of declareRows", () => {
+  const rows = declareRows({
+    id: t.uuid,
+  })
+
+  // @ts-expect-error Declared rows are not a table.
+  from(rows)
+})
 
 describe("none", () => {
   test("keeps the state of a query, also of a union of queries", () => {

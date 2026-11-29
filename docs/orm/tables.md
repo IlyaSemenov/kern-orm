@@ -111,7 +111,7 @@ Declare the keys that the database guarantees, such as by a constraint, a unique
 A column is named after its key.
 To name it differently, set the name with `columnName`, as `formId` of `field` above does.
 
-A column that you reuse from another table or view, such as `field.columns.label`, is named after its key in each declaration, whatever its name in the other one.
+A column that you reuse from another table or view, such as `field.columns.label`, is named after its key in each table or view that reuses it, whatever its name in the other one.
 To keep the name of the source column, call `columnName` on the reused column:
 
 ```ts
@@ -148,10 +148,12 @@ export const field = declareTable("form_field", {
 The factory's `declareView` applies the same conversion, so `formId: t.uuid` reads `form_id` in a view as well.
 It names a column that you reuse from another table or view too, such as `archived_at` for `archivedAt: field.columns.createdAt`.
 
+The factory also returns `declareRows`, which declares the rows of a [common table expression](./queries/sql#columns-of-common-table-expressions-and-derived-tables) of a SQL statement: it applies the conversion to the columns that have no name, and a column that you reuse from a table or view keeps its name.
+
 A run of capital letters is one word, such as `user_id` for `userID` and `json_data` for `JSONData`, and digits stay in their word, such as `line2`.
 `columnName` overrides the derived name of a column, such as `t.text.columnName("line_2")`.
 
-For another convention, pass your own function, which gets the key of each column and returns its name:
+For another convention, pass your own function, which gets the key of a column that the factory names and returns its name:
 
 ```ts
 export const { declareTable, declareView } = createTableFactory({

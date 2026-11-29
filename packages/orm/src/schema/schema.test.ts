@@ -5,7 +5,10 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
-import { declareTable } from "../table/table"
+import { aliasOf } from "../query/alias-of"
+import { rowsOf } from "../query/rows-of"
+import { from } from "../query/select"
+import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import { many, one } from "./relation"
@@ -24,6 +27,46 @@ it("rejects table and sequence keys reserved for schema members", () => {
   expect(getThrownError(() => defineSchema({ $seq: declareSequence("seq") }))).toEqual(
     new Error('Sequence key "$seq" must not start with "$"'),
   )
+})
+
+it("rejects a part that is neither a schema nor an object of tables and sequences, such as rows of declareRows", () => {
+  const rows = declareRows({
+    id: t.uuid,
+  })
+
+  expect(getThrownError(() => defineSchema(rows as never))).toEqual(
+    new TypeError(
+      "defineSchema takes tables and sequences by their keys or another schema, not rows of declareRows",
+    ),
+  )
+  for (const part of [post, declareSequence("post_seq"), null, "post"]) {
+    expect(getThrownError(() => defineSchema(part as never))).toEqual(
+      new TypeError("defineSchema takes tables and sequences by their keys or another schema"),
+    )
+  }
+})
+
+it("rejects a key of anything other than a table, a view, or a sequence, such as rows of declareRows", () => {
+  const rows = declareRows({
+    id: t.uuid,
+  })
+
+  expect(getThrownError(() => defineSchema({ source: rows as never }))).toEqual(
+    new TypeError(
+      'Key "source" refers to rows of declareRows, which a schema does not take: SQL text names them with rowsOf',
+    ),
+  )
+  for (const value of [
+    rowsOf(rows, "r"),
+    aliasOf(post, "p"),
+    from(post),
+    defineSchema({ post }),
+    undefined,
+  ]) {
+    expect(getThrownError(() => defineSchema({ source: value as never }))).toEqual(
+      new TypeError('Key "source" refers to neither a table or view nor a sequence'),
+    )
+  }
 })
 
 it("keeps the sequences of a part apart from its tables", () => {

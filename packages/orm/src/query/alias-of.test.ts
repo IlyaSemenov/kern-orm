@@ -11,11 +11,12 @@ import type { SqlPart } from "../expression/sql"
 import { joinSql, param, sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
-import { createTableFactory } from "../table/table"
+import { createTableFactory, declareRows } from "../table/table"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
+import { rowsOf } from "./rows-of"
 
 const { declareTable } = createTableFactory({ columnName: toSnakeCase })
 
@@ -33,8 +34,7 @@ const job = declareTable("job", {
 
 /** Table whose columns take the keys by which a table declaration is told, which an alias must not read as its own. */
 const definitionLike = declareTable("definition_like", {
-  columns: t.text.primaryKey(),
-  keys: t.text,
+  kind: t.text.primaryKey(),
   name: t.text,
 })
 
@@ -147,7 +147,7 @@ describe("alias", () => {
           lockedBy: sql(t.text)`${lockedBy(excluded)}`,
         }))
     const shadowing = new Error(
-      'An alias "excluded" of SQL text would shadow the row proposed for insertion in ON CONFLICT DO UPDATE; give the table another alias',
+      'An alias "excluded" of SQL text is reserved for the row proposed for insertion in ON CONFLICT DO UPDATE; give its source another alias',
     )
 
     expect(
@@ -238,15 +238,19 @@ describe("alias", () => {
 
     const d = aliasOf(definitionLike, "d")
 
-    expect(Object.keys(d)).toEqual(["columns", "keys", "name"])
+    expect(Object.keys(d)).toEqual(["kind", "name"])
     expect(db.$query`SELECT ${d.name} FROM ${d}`.toSQL().text).toBe(
       'SELECT "d"."name" FROM "app"."definition_like" AS "d"',
     )
-    expect(columnsOf(d, ["keys"]).text).toBe('"d"."keys" AS "d__keys"')
+    expect(columnsOf(d, ["kind"]).text).toBe('"d"."kind" AS "d__kind"')
     expect(Object.isFrozen(d)).toBe(true)
   })
 
-  it("rejects a query of the records of a table, another value, a table of aliasOf, and an alias that is not a non-empty string", () => {
+  it("rejects a query of the records of a table, another value, a table of aliasOf, declared rows, rows of rowsOf, and an alias that is not a non-empty string", () => {
+    const jobId = declareRows({
+      id: t.integer,
+    })
+
     expect(getThrownError(() => aliasOf(db.job.where({ id: 1 }), "j"))).toEqual(
       new TypeError(
         "aliasOf takes a table, such as db.form, not a query of its records; pass the table and keep the conditions of the query in the statement",
@@ -257,6 +261,14 @@ describe("alias", () => {
     )
     expect(getThrownError(() => aliasOf(aliasOf(definitionLike, "d") as never, "e"))).toEqual(
       new TypeError("aliasOf takes a table, such as db.form, not a table of aliasOf"),
+    )
+    expect(getThrownError(() => aliasOf(jobId as never, "j"))).toEqual(
+      new TypeError(
+        "aliasOf takes a table, such as db.form, not rows of declareRows; rowsOf gives them their name",
+      ),
+    )
+    expect(getThrownError(() => aliasOf(rowsOf(jobId, "j") as never, "e"))).toEqual(
+      new TypeError("aliasOf takes a table, such as db.form, not rows of rowsOf"),
     )
     expect(getThrownError(() => aliasOf(job, ""))).toEqual(
       new TypeError("aliasOf takes an alias as a non-empty string"),

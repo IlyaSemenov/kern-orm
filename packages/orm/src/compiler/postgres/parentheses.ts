@@ -67,6 +67,7 @@ export function needsParentheses(node: ExpressionNode, position: OperandPosition
   switch (kind) {
     case "column":
     case "aliasColumn":
+    case "alias":
     case "param":
     case "boolean":
     case "values":

@@ -66,6 +66,16 @@ export interface AliasColumnNode {
   readonly name: string
 }
 
+/**
+ * Name that SQL text gives rows, such as those of a common table expression or a derived table, which rows of `rowsOf` interpolate: the name alone, without a schema.
+ *
+ * It refers to no source, so the statement does not check that the text defines the name.
+ */
+export interface AliasNode {
+  readonly kind: "alias"
+  readonly alias: string
+}
+
 /** Value bound as a query parameter and numbered only when the complete statement is compiled. */
 export interface ParamNode {
   readonly kind: "param"
@@ -228,6 +238,7 @@ export interface AggregateNode {
 export type ExpressionNode =
   | ColumnRefNode
   | AliasColumnNode
+  | AliasNode
   | ParamNode
   | CastNode
   | ReadNode

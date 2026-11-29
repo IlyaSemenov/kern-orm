@@ -3,7 +3,7 @@ import { assertUntypedValue, SqlFragment, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode, RawSqlNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
-import { AliasedTable } from "../query/alias-of"
+import { AliasedSource } from "../query/aliased-source"
 import { TransformedQuery } from "../query/conversion"
 import { MutationQuery } from "../query/mutation"
 import { isTableQuery } from "../query/node"
@@ -44,7 +44,7 @@ export type SqlTemplate<T, O extends OperatorDefinitions, I = T> = (
  *
  * Interpolated expressions such as column references stay structured, a SQL fragment of `kern-orm/db` stays SQL, and other values become query parameters.
  * A query of a table without clauses, such as `db.form`, becomes the name of the table, and a sequence of a schema, such as `db.formNumberSeq`, the name of the sequence.
- * A table of `aliasOf` becomes the name of the table followed by `AS` and the alias.
+ * A table of `aliasOf` becomes the name of the table followed by `AS` and the alias, and rows of `rowsOf` become their name alone.
  * Another query of a table becomes a subquery in parentheses, and a query of one value, such as of an aggregate or of `exists`, its value, as in a condition.
  * A parameter takes a string, a number, a bigint, a Boolean, `null` for `NULL`, a `Date`, or a `Uint8Array`: pass any other value, such as JSON or an array, with `param` and its type.
  * The type argument declares the TypeScript type of the fragment and does not convert values at runtime, so the fragment cannot be selected; the fragment has `isNull` and the operators of `equalityOperators` only.
@@ -216,7 +216,7 @@ function createFragment(
  * Creates the node of the SQL of a template, whose interpolations stay structured nodes.
  *
  * An interpolated expression keeps its node, and a query of a table without clauses and a sequence of a schema become the name of the table or the sequence, qualified by the PostgreSQL schema of the statement.
- * A table of `aliasOf` becomes the name of its table with its alias.
+ * A table of `aliasOf` becomes the name of its table with its alias, and rows of `rowsOf` their name alone.
  * Another query of a table becomes a query in an expression, which lowering replaces with its SQL.
  * A SQL fragment of the database layer becomes a node that the layer renders.
  * Other values become query parameters.
@@ -258,8 +258,8 @@ function toInterpolatedNode(value: unknown): ExpressionNode {
       "sql takes a query of a table, such as db.form or a query of its records, not a query of $select, a mutation, a query of SQL text, or a query of map or transform",
     )
   }
-  if (value instanceof AliasedTable) {
-    return AliasedTable.getNode(value)
+  if (value instanceof AliasedSource) {
+    return AliasedSource.getNode(value)
   }
   if (value instanceof SequenceReference) {
     return createNode({ kind: "name", object: value.sequence, db: value.db, regclass: false })

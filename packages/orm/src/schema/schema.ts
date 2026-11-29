@@ -7,6 +7,7 @@ import { startQuery } from "../query/select"
 import type { Selection } from "../query/selection"
 import type { EmptyRecord, TableQueryState } from "../query/state"
 import type { AnyRowSource } from "../table/table"
+import { isDeclaredRows, isRowSource } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
 import type {
@@ -160,6 +161,7 @@ type ReadObjects<P> = [Extract<P[keyof P], AnySequence>] extends [never]
  *
  * A part is an object of tables and sequences by their keys or another schema, whose tables, relations, and sequences the new schema includes as they are, so queries built from that schema run on the new one.
  * A key of two different tables or sequences, a table under two keys, and two different definitions of a relation of a table are rejected; the same table or sequence under the same key or the same relation in several parts is one.
+ * A part that is neither a schema nor an object of tables and sequences, such as a table itself, and a key of anything other than a table, a view, or a sequence, such as rows of `declareRows`, are rejected.
  */
 export function defineSchema<P extends SchemaPart[]>(
   ...parts: P
@@ -167,8 +169,15 @@ export function defineSchema<P extends SchemaPart[]>(
   const objects = new Map<string, SchemaObject>()
   const keys = new Map<AnyRowSource, string>()
   const relations: RelationMap = new Map()
-  /** Adds `object` under `key`, rejecting a key of another object and a table under another key. */
-  function addObject(key: string, object: SchemaObject) {
+  /** Adds `object` under `key`, rejecting anything other than a table, a view, or a sequence, a key of another object, and a table under another key. */
+  function addObject(key: string, object: unknown) {
+    if (!isRowSource(object) && !isSequence(object)) {
+      throw new TypeError(
+        isDeclaredRows(object)
+          ? `Key "${key}" refers to rows of declareRows, which a schema does not take: SQL text names them with rowsOf`
+          : `Key "${key}" refers to neither a table or view nor a sequence`,
+      )
+    }
     const noun = isSequence(object) ? "sequence" : "table"
     if (key.startsWith("$")) {
       throw new Error(`${capitalize(noun)} key "${key}" must not start with "$"`)
@@ -195,6 +204,20 @@ export function defineSchema<P extends SchemaPart[]>(
     keys.set(object, key)
   }
   for (const part of parts) {
+    // A declaration as a part, such as `defineSchema(form)`, would otherwise add its own properties, such as `kind`, under their keys.
+    if (
+      typeof part !== "object" ||
+      part === null ||
+      isRowSource(part) ||
+      isSequence(part) ||
+      isDeclaredRows(part)
+    ) {
+      throw new TypeError(
+        isDeclaredRows(part)
+          ? "defineSchema takes tables and sequences by their keys or another schema, not rows of declareRows"
+          : "defineSchema takes tables and sequences by their keys or another schema",
+      )
+    }
     if (isSchema(part)) {
       for (const key of Object.keys(part.$tables)) {
         addObject(key, part.$tables[key]!)

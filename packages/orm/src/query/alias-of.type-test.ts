@@ -5,12 +5,13 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
-import { declareTable, declareView } from "../table/table"
+import { declareRows, declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import type { ColumnRefs } from "./column-refs"
 import { columnsOf } from "./columns-of"
+import { rowsOf } from "./rows-of"
 
 const job = declareTable("job", {
   id: t.integer.primaryKey(),
@@ -61,5 +62,16 @@ describe("alias", () => {
     columnsOf(aliasOf(job, "j"), ["task"])
     // @ts-expect-error A spread of the references is not an alias.
     columnsOf({ ...aliasOf(job, "j") }, "*")
+  })
+
+  test("takes no declared rows, which rowsOf names", () => {
+    const jobId = declareRows({
+      id: t.integer,
+    })
+
+    // @ts-expect-error Declared rows are not a table.
+    aliasOf(jobId, "j")
+    // @ts-expect-error Rows of rowsOf are not a table.
+    aliasOf(rowsOf(jobId, "j"), "e")
   })
 })

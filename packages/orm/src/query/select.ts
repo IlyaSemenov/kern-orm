@@ -28,6 +28,7 @@ import type {
   RowSource,
   Selectable,
 } from "../table/table"
+import { isDeclaredRows, isRowSource } from "../table/table"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
 import { countProjection, isAggregateQuery, projectAggregate } from "./aggregate"
@@ -1505,6 +1506,13 @@ export function from<T extends AnyRowSource>(
   table: T,
 ): SelectQuery<InitialQueryState<T> | SingletonQueryState<T>>
 export function from(table: AnyRowSource): AnySelectQuery {
+  if (!isRowSource(table)) {
+    throw new TypeError(
+      isDeclaredRows(table)
+        ? "from takes a table or view, not rows of declareRows: SQL text names them with rowsOf"
+        : "from takes the declaration of a table or view",
+    )
+  }
   return startQuery(table, noContext)
 }
 

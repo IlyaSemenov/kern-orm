@@ -154,6 +154,54 @@ const repeated = await db.$query`
 
 A query interpolated into the statement can compare its own columns with the columns of an alias, such as `${db.field.where(field => field.formId.eq(f.id)).exists()}`.
 
+## Columns of common table expressions and derived tables
+
+To write the columns of a common table expression or a derived table by their keys, declare its rows with `declareRows`, give them their name in the statement with `rowsOf`, and interpolate the result wherever the statement writes the name, also where it defines it, so that every place writes the same name:
+
+```ts
+import { aliasOf, declareRows, rowsOf } from "kern-orm"
+
+import { form } from "./schema"
+
+/** Rows of a form with the number of its fields. */
+const countedForm = declareRows({
+  ...form.columns,
+  fields: t.integer,
+})
+
+const f = aliasOf(db.form, "f")
+const d = aliasOf(db.field, "d")
+const published = rowsOf(countedForm, "published")
+const p = rowsOf(countedForm, "p")
+
+const names = await db.$query`
+  WITH ${published} AS (
+    UPDATE ${f} SET published = true
+    WHERE NOT ${f.published}
+    RETURNING *, (SELECT count(*) FROM ${d} WHERE ${d.formId} = ${f.id})::integer AS fields
+  )
+  SELECT ${p.name} FROM ${published} AS ${p}
+  WHERE ${p.fields.gt(0)}
+`.pluck(t.text)
+// SQL: WITH "published" AS (UPDATE "form" AS "f" ... RETURNING *, (...)::integer AS fields)
+//      SELECT "p"."name" FROM "published" AS "p" WHERE ("p"."fields" > $1)
+```
+
+`declareRows` takes the columns as [`declareTable`](../tables#columns) does, without a name and without primary or unique keys: here, the columns of the declaration of the table `form` and one more.
+It declares the columns that you expect the statement to give the rows, and kern-orm checks nothing of it against the SQL.
+
+The rows become their name alone, such as `"published"`, without a PostgreSQL schema, and each column its database name after the name, as a column of a [table under an alias](#columns-of-tables-under-an-alias) does.
+For another name of rows of the same columns, such as the alias of the common table expression in `FROM ${published} AS ${p}`, call `rowsOf` with the declaration again.
+
+A column that the declaration takes from a table, a view, or other declared rows keeps its database name, such as `form_id` for `formId` of `field`, under any key.
+A column of a type is named after its key unless `columnName` names it, or by the convention of your [table factory](../tables#naming-conventions) when you take `declareRows` from it.
+
+In `FROM` and `JOIN`, PostgreSQL reads a name without a schema as the common table expression of that name where one is visible: to read a table of the same name there, give the common table expression another name or qualify the table by its schema.
+
+`columnsOf` takes no declared rows.
+To get such rows from the statement, pass the types of their columns to [`select`](#rows), and where the database name of a column is not the name of its field, rename the column in the SQL, such as `${p.id} AS "formId"`.
+Select a column of a type with a [read expression](../custom-types#reading-values-by-an-expression) by that expression, which `columnsOf` applies for a table.
+
 ## Comments
 
 To find the statement in PostgreSQL, label it with `comment`, as you [label a query](./#comments):
@@ -257,6 +305,40 @@ Type a part of SQL that a function takes as `SqlPart`: an expression, such as a 
 To pass something else that a statement interpolates, such as a table of `db` or a table under an alias for the source that a function reads in `FROM`, pass a fragment of `sql` that interpolates it, such as ``sql`${db.submission}` ``.
 
 The function returns the expression that `sql` or `param` gives it, such as an `UntypedExpression<boolean>` of `sql<boolean>`, which is also a condition of [`where`](./filtering#sql-fragments), as in `db.submission.where(submission => isOlderThan(submission.createdAt, 90))`.
+
+To take the rows of a [common table expression](#columns-of-common-table-expressions-and-derived-tables) that a function reads, with their columns, type the parameter as `NamedRows` of a declaration of the columns that the function needs:
+
+```ts
+import { declareRows, rowsOf, sql } from "kern-orm"
+import type { NamedRows } from "kern-orm"
+
+import { submission } from "./schema"
+
+/** Rows of a form each, such as submissions. */
+const formRows = declareRows({
+  formId: submission.columns.formId,
+})
+
+/** Query of the number of `rows` of each form. */
+function countByFormSql(rows: NamedRows<typeof formRows>) {
+  return sql`SELECT ${rows.formId} AS "formId", count(*)::integer AS total FROM ${rows} GROUP BY ${rows.formId}`
+}
+
+const deleted = rowsOf(formRows, "deleted")
+
+const totals = await db.$query`
+  WITH ${deleted} AS (
+    DELETE FROM ${s} WHERE ${isOlderThan(s.createdAt, 90)}
+    RETURNING *
+  )
+  ${countByFormSql(deleted)}
+`.select({
+  formId: t.uuid,
+  total: t.integer,
+})
+```
+
+The parameter takes the rows of every declaration that has these columns, also among others, under any name, and no table under an alias: for a function that reads either, such as in `FROM`, type the parameter as a union with `TableAlias` of the table.
 
 Build the fragments of an application with `sql`, `joinSql`, `identifier`, `unsafeSql`, and `param` of `kern-orm`, each of which returns an expression.
 

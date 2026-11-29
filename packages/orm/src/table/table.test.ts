@@ -11,6 +11,7 @@ import type { TableOptions } from "./table"
 import {
   containsKey,
   createTableFactory,
+  declareRows,
   declareTable,
   declareView,
   findColumn,
@@ -377,8 +378,11 @@ describe("declareTable", () => {
 })
 
 describe("createTableFactory", () => {
-  const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
-    createTableFactory({ columnName: toSnakeCase })
+  const {
+    declareTable: defineSnakeCaseTable,
+    declareView: defineSnakeCaseView,
+    declareRows: defineSnakeCaseRows,
+  } = createTableFactory({ columnName: toSnakeCase })
 
   it("names a type and a column by the function, keeping the other attributes", () => {
     const field = defineSnakeCaseTable("form_field", {
@@ -420,6 +424,44 @@ describe("createTableFactory", () => {
     expect(view.kind).toBe("view")
     expect(view.columns.formId.attributes.name).toBe("form_id")
     expect(view.columns.fieldLabel.attributes.name).toBe("label")
+  })
+
+  it("names the columns of declared rows that have no name by the function", () => {
+    const field = declareTable("form_field", {
+      formId: t.uuid.columnName("FormID"),
+      position: t.integer,
+    })
+    const rows = defineSnakeCaseRows({
+      ...field.columns,
+      fieldLabel: t.text,
+      movedFrom: field.columns.position,
+      sortKey: t.text.columnName("sortKey"),
+    })
+
+    expect(rows.columns.formId.attributes.name).toBe("FormID")
+    expect(rows.columns.position.attributes.name).toBe("position")
+    expect(rows.columns.fieldLabel.attributes.name).toBe("field_label")
+    expect(rows.columns.movedFrom.attributes.name).toBe("position")
+    expect(rows.columns.sortKey.attributes.name).toBe("sortKey")
+  })
+
+  it("rejects a name derived for a column of declared rows that another column keeps", () => {
+    const field = defineSnakeCaseTable("form_field", {
+      formId: t.uuid,
+    })
+
+    expect(
+      getThrownError(() =>
+        defineSnakeCaseRows({
+          form_id: t.uuid,
+          formId: field.columns.formId,
+        }),
+      ),
+    ).toEqual(
+      new Error(
+        'Columns "form_id" and "formId" of declared rows have one physical name "form_id"; set another name with columnName()',
+      ),
+    )
   })
 
   it("names columns by any function", () => {
@@ -692,6 +734,104 @@ describe("declareView", () => {
         "cannot declare a key or a default",
       )
     }
+  })
+})
+
+describe("declareRows", () => {
+  it("names a column by its key unless the column has a name, of a declaration or of columnName", () => {
+    const { declareTable: defineSnakeCaseTable } = createTableFactory({ columnName: toSnakeCase })
+    const job = defineSnakeCaseTable("job", {
+      id: t.integer,
+      runAt: t.timestamptz,
+    })
+    const rows = declareRows({
+      ...job.columns,
+      failedClaimId: t.bigint,
+      reason: t.text.columnName("failure_reason"),
+    })
+
+    expect(Object.keys(rows)).toEqual(["kind", "columns"])
+    expect(rows.kind).toBe("rows")
+    expect(Object.keys(rows.columns)).toEqual(["id", "runAt", "failedClaimId", "reason"])
+    expect(rows.columns.id.attributes.name).toBe("id")
+    expect(rows.columns.runAt.attributes.name).toBe("run_at")
+    expect(rows.columns.failedClaimId.attributes.name).toBe("failedClaimId")
+    expect(rows.columns.reason.attributes.name).toBe("failure_reason")
+    expect(Object.isFrozen(rows)).toBe(true)
+    expect(Object.isFrozen(rows.columns)).toBe(true)
+  })
+
+  it("drops the key and the default of a column, leaving the column that it takes unchanged", () => {
+    const id = t.integer.primaryKey().hasDefault()
+    const rows = declareRows({
+      id,
+      code: t.text.unique().default("none"),
+    })
+
+    expect(rows.columns.id.type).toBe(t.integer)
+    expect(rows.columns.id.attributes).toEqual({
+      name: "id",
+      nameDeclared: true,
+      keyKind: undefined,
+      hasDefault: false,
+      default: undefined,
+    })
+    expect(rows.columns.code.attributes).toEqual({
+      name: "code",
+      nameDeclared: true,
+      keyKind: undefined,
+      hasDefault: false,
+      default: undefined,
+    })
+    expect(id.attributes.keyKind).toBe("primaryKey")
+  })
+
+  it("gives its columns names that other declared rows keep and a table replaces", () => {
+    const claimed = declareRows({
+      claimId: t.bigint.columnName("claim_id"),
+      lockedBy: t.text,
+    })
+    const failed = declareRows({
+      ...claimed.columns,
+      failedClaimId: claimed.columns.claimId,
+    })
+    const claim = declareTable("claim", {
+      claimId: claimed.columns.claimId,
+    })
+
+    expect(failed.columns.claimId.attributes.name).toBe("claim_id")
+    expect(failed.columns.lockedBy.attributes.name).toBe("lockedBy")
+    expect(failed.columns.failedClaimId.attributes.name).toBe("claim_id")
+    expect(claim.columns.claimId.attributes.name).toBe("claimId")
+  })
+
+  it("keeps the checks of the column keys and definitions of declareTable", () => {
+    expect(
+      getThrownError(() =>
+        declareRows({
+          $name: t.text,
+        }),
+      ),
+    ).toEqual(new Error('Column key "$name" of declared rows must not start with "$"'))
+    expect(
+      getThrownError(() =>
+        declareRows({
+          ["__proto__"]: t.text,
+        }),
+      ),
+    ).toEqual(
+      new Error(
+        'Column key "__proto__" of declared rows is not allowed; use columnName("__proto__")',
+      ),
+    )
+    expect(
+      getThrownError(() =>
+        declareRows({
+          // @ts-expect-error A column definition is a type or a column.
+          id: "uuid",
+        }),
+      ),
+    ).toEqual(new TypeError('Column "id" of declared rows must be a type of kern-orm or a column'))
   })
 })
 

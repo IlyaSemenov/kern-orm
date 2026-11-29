@@ -7,7 +7,7 @@ import { bindSchema } from "../execution/db"
 import type { SelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { EmptyRecord, InitialQueryState } from "../query/state"
-import { declareTable } from "../table/table"
+import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { Relation, SchemaContext } from "./relation"
@@ -55,6 +55,17 @@ describe("defineSchema", () => {
     defineSchema(posts.post)
     // @ts-expect-error A Db is not a part of a schema.
     defineSchema(db)
+  })
+
+  test("rejects rows of declareRows, as a part and under a key", () => {
+    const rows = declareRows({
+      id: t.uuid,
+    })
+
+    // @ts-expect-error Declared rows are not a part of a schema.
+    defineSchema(rows)
+    // @ts-expect-error Declared rows are not a table.
+    defineSchema({ source: rows })
   })
 })
 

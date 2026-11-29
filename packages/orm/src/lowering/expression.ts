@@ -31,6 +31,7 @@ function addTextAlias(context: LoweringContext, alias: string): void {
 export function lowerExpression(node: ExpressionNode, context: LoweringContext): ExpressionNode {
   switch (node.kind) {
     case "aliasColumn":
+    case "alias":
       addTextAlias(context, node.alias)
       return node
     case "name":

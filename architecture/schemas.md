@@ -2,7 +2,7 @@
 
 `declareTable`, `declareView`, and `declareSequence` declare what queries rely on of a named PostgreSQL object, such as its columns and keys, rather than how the object is created, so the object need not exist when they are called ([decision](../decisions/schemas/declarations-of-database-objects.md)).
 
-- **Column** (`table/column.ts`): a type with column attributes: its physical name, whether the name comes from a declaration of a table or view, `nameDeclared`, which calling `columnName()` sets to `false` on the returned column, the key that it forms alone, the primary key or a unique key, whether the database gives it a value when an insert omits it, as `hasDefault` marks it, and its default of kern-orm, as `default` gives it.
+- **Column** (`table/column.ts`): a type with column attributes: its physical name, whether the name comes from a declaration, `nameDeclared`, which calling `columnName()` sets to `false` on the returned column, the key that it forms alone, the primary key or a unique key, whether the database gives it a value when an insert omits it, as `hasDefault` marks it, and its default of kern-orm, as `default` gives it.
   A column is not a type: SQL fragments and parameters accept only types, and type changes such as `nullable` and `transform` precede column attributes.
   Its type tells the kind of that key: `"primaryKey"` after `primaryKey`, `"unique"` after `unique`, `undefined` for a type without attributes or after `columnName` of a type, and a union where the type does not tell, such as `Column<T>`.
   A column forms one key at most: `primaryKey` and `unique` reject a column that forms a key, in types and at runtime, and in types also a column whose type does not tell its key.
@@ -14,6 +14,7 @@
 - **Table** (`table/`): immutable descriptor of a physical table name, its columns, and its keys, with no relations, PostgreSQL schema, or database connection.
   `declareTable` accepts types and columns and turns each type into a column without a key or a default.
   A column is found only under an own key of the columns: a lookup ignores properties inherited from the object prototype, such as `toString`.
+  - The functions that take a table or view, `from`, `aliasOf`, `columnsOf`, and `defineSchema` under a key, tell it at runtime by `isRowSource`, by its kind `"table"` or `"view"`, and reject any other value, such as declared rows, a table of `aliasOf`, or a query, since types alone do not keep those out of code without types; they check nothing else of its shape.
   - A column of a declared table or view has its physical name: `declareTable` and `declareView` name a column by its key, or by the convention of `createTableFactory`, unless `columnName` names it, and record the name as a name of the declaration, without changing a column definition that they take, so that each declaration that shares a definition names it.
     A declaration of a table or view replaces a name so recorded, so a column of another table or view, such as `form.columns.userId`, takes the name of its key and of the convention where it is reused, whatever its physical name in its source, also one of `columnName`; `columnName` of the reused column names it for the declaration that reuses it ([decision](../decisions/schemas/physical-names-of-declared-columns.md)).
     The type of a column does not tell that it has a name, and a `RowSource` built without these functions may have a column without one, so the code that reads the physical name of a column of a `RowSource` falls back to its key.
@@ -30,23 +31,31 @@
   - `TableKeys` holds the keys only in a member that takes and returns them, so that it is invariant in them, and that is required and named by an unexported symbol, so that no assignment gives a table more or fewer keys, and a type that drops the member, such as `Pick` of `primaryKey` and `unique`, tells no keys.
     Its members `primaryKey` and `unique` have the types of `AnyTableKeys`, so that intersecting it with `AnyTableKeys`, as the `this` types of query methods do, compares no tuples.
   - `declareTable` computes the keys of a table before writing them as the arguments of `TableKeys`, since a deferred type reference, or a type parameter that `infer` leaves for `never`, makes the type of a table generic, which TypeScript instantiates with the query states over it again on each call, such as of `$execute` ([benchmark](../benchmarks/types/queries.bench.ts)).
-  - `createTableFactory` returns `{ declareTable, declareView }` with the signatures of the standalone functions and one naming convention for both.
+  - `createTableFactory` returns `{ declareTable, declareView, declareRows }` with the signatures of the standalone functions and one naming convention for them.
     Its `columnName` callback maps a column key to its physical name.
-    It applies only to columns that `columnName()` does not name in the declaration, and shared columns remain unchanged.
+    It applies only to columns that `columnName()` does not name in the declaration, and in declared rows only to columns without a name, and shared columns remain unchanged.
     Applications can use `toSnakeCase` or supply another conversion, such as for a legacy database.
     - The callback is called once for each such column and must return a non-empty string, which the table checks, since PostgreSQL rejects an empty name only when a query runs.
     - The option belongs to the declarations of tables rather than to a database, since a table knows no database and has one set of physical names in every schema ([decision](../decisions/schemas/column-naming-conventions.md)).
     - `toSnakeCase` (`table/snake-case.ts`) starts a word at a capital letter after a lowercase letter or a digit, so that digits stay in their word.
       A run of capital letters is one word, such as `user_id` for `userID`, and its last letter starts the next word before a lowercase letter, such as `json_data` for `JSONData`, unless that letter is an `s` that ends the key, a plural, such as `user_ids` for `userIDs`.
       Case does not tell a plural before another word from a word such as `Is`, as in `url_is_valid` for `URLIsValid`, so a key such as `IDsList`, which gives `i_ds_list`, requires `columnName`, and so does one that mixes cases in a word, such as `serverIPv4`, which gives `server_i_pv4`.
-    - Only column names are derived, since both declaration functions take the physical name of the table or view.
+    - Only column names are derived, since `declareTable` and `declareView` take the physical name of the table or view, and declared rows have none.
     - A derived physical name must differ from the physical name of every other column of the table, such as with keys `formId` and `form_id`, since two keys would silently read one column.
       Duplicate names set with `columnName` are allowed, as in `declareTable`, which without a factory also allows a name of `columnName` that is the key of another column.
+- **Declared rows** (`table/table.ts`): immutable descriptor of the columns of rows that a statement of SQL text names, such as those of a common table expression or of a derived table, which `declareRows` creates of types and columns, with `kind` `"rows"` and no name, keys, or singleton flag.
+  It is not a `RowSource`: only [`rowsOf`](types.md#parameters-and-sql-fragments) takes it, for the name that the text gives the rows, and the functions that take a table or view, and `defineSchema` as a part, reject it at runtime with a message that names `rowsOf`, by `isDeclaredRows`, which tells it by its kind.
+  - A column keeps the physical name that it has, of a declaration or of `columnName`, since rows of SQL text most often carry the columns of a table under their names, such as those of `RETURNING *`; a column without a name is named by its key, or by the convention of `createTableFactory`, whose function is called only for such a column, and a name that the function returns and another column has is rejected, as in a table.
+    Every column records its name as a name of a declaration, so other declared rows keep it and a table or view that reuses the column replaces it.
+  - A column loses its key and default, in its attributes and in its type, `Column<T, undefined, false>`, since such rows have none.
+  - Column keys are checked as those of a table.
+  - Nothing checks the columns against the SQL text that gives the rows.
 - **View** (`table/table.ts`): `declareView` describes an ordinary or materialized PostgreSQL view with named, typed columns and no keys, defaults, or singleton guarantee.
   A view participates in schemas and reads like a table, including correlated queries.
   Mutation entry points require a table in types and reject a view at runtime ([decision](../decisions/schemas/read-only-views.md)).
 - **Schema** (`schema/`): immutable collection of tables, their relations, and sequences with query entry points.
   `defineSchema` composes it of tables and sequences by their keys and of other schemas, whose table objects, relation definitions, and sequences it includes as they are, so the same table belongs to several schemas and a query of an included schema runs on a `Db` of the composed one.
+  A part must be a schema or an object of tables and sequences by their keys: `defineSchema` rejects a declaration as a part, such as `defineSchema(form)`, and a key of any value other than a table, a view, or a sequence, also of code without types.
   A key has one table or one sequence, and a table has one key in a schema, whereas a sequence may have several, since it has no relations: composition rejects a key of two different objects and a table under two keys, and includes an object that several parts include under the same key once.
   Relations are declared per schema, not per table, so schemas sharing a table have different relations; the relations of a table in a schema are those declared under its key.
   - The type of an object part without sequences gives its tables as the part itself, rather than splitting its keys by the kind of their objects ([decision](../decisions/schemas/sequences-in-object-parts.md)).

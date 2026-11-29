@@ -49,7 +49,7 @@ Describe each table with `declareTable` and put the tables in a schema:
 import { declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const form = declareTable("form", {
+export const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
   name: t.text,
   published: t.boolean,

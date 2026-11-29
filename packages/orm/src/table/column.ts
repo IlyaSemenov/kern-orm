@@ -29,7 +29,7 @@ interface StrictNullChecksRequired {
 export interface ColumnAttributes<Key extends KeyKind | undefined = KeyKind | undefined> {
   /** Physical column name, or `undefined` when no name has been assigned. */
   readonly name: string | undefined
-  /** Whether `name` comes from a declaration of a table or view, which another such declaration that reuses the column replaces with a name of its own; calling `columnName()` sets `nameDeclared` to `false` on the returned column. */
+  /** Whether `name` comes from a declaration, of a table, a view, or rows, which a declaration of a table or view that reuses the column replaces with a name of its own; calling `columnName()` sets `nameDeclared` to `false` on the returned column. */
   readonly nameDeclared: boolean
   readonly keyKind: Key
   /** Whether the database gives the column a value when an insert omits it, such as by `DEFAULT` or an identity, as `hasDefault` marks it. */
@@ -73,9 +73,9 @@ export class Column<
   }
 
   /**
-   * Sets the physical name of the column in the declaration that takes it, which names the column by its key otherwise.
+   * Sets the physical name of the column.
    *
-   * To keep the physical name of a column of another table or view, call it on the reused column, such as `form.columns.id.columnName("id")`.
+   * To keep the physical name of a column of another declaration in a table or view, call it on the reused column, such as `form.columns.id.columnName("id")`; rows of `declareRows` keep the name of a reused column without it.
    */
   columnName(name: string): Column<T, Key, Default> {
     return new Column(this.type, { ...this.attributes, name, nameDeclared: false })

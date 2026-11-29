@@ -9,8 +9,6 @@ import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { bigint } from "../type/builtins/numeric"
 import type { TypeInput, TypeOperators, TypeOutput } from "../type/type"
 
-import type { SchemaObject } from "./schema"
-
 /**
  * Descriptor of a PostgreSQL sequence by its name, which a schema includes beside its tables.
  *
@@ -39,9 +37,9 @@ export function declareSequence<Name extends string>(name: Name): Sequence<Name>
   return Object.freeze({ kind: "sequence", name })
 }
 
-/** Tells whether an object of a schema is a sequence rather than a table or a view. */
-export function isSequence(object: SchemaObject): object is AnySequence {
-  return object.kind === "sequence"
+/** Tells whether `value` is a sequence, by its kind, which no table, view, or other value of a schema part has. */
+export function isSequence(value: unknown): value is AnySequence {
+  return typeof value === "object" && value !== null && "kind" in value && value.kind === "sequence"
 }
 
 /**

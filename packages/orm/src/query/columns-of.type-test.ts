@@ -7,11 +7,12 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
 import type { AnyTable, Selectable } from "../table/table"
-import { declareTable, declareView } from "../table/table"
+import { declareRows, declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
+import { rowsOf } from "./rows-of"
 
 const job = declareTable("job", {
   id: t.integer.primaryKey(),
@@ -66,6 +67,17 @@ describe("columns", () => {
   test("reject an object that is neither a table nor a query of one", () => {
     // @ts-expect-error An object of a table is not a query of it.
     columnsOf({ table: job }, "*")
+  })
+
+  test("reject rows of declareRows, also under their name of rowsOf", () => {
+    const jobId = declareRows({
+      id: t.integer,
+    })
+
+    // @ts-expect-error Declared rows are not a table.
+    columnsOf(jobId, "*")
+    // @ts-expect-error Named rows are not a table of aliasOf.
+    columnsOf(rowsOf(jobId, "s"), "*")
   })
 
   test("of a list of keys are of the record of those columns, and reject another key", () => {
