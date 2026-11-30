@@ -38,9 +38,13 @@ export function isMigrationTarget(value: unknown): value is MigrationTarget {
   )
 }
 
-/** Checks whether `target` is a `Db` rather than a `Database` or a `Driver`. */
+/**
+ * Checks whether a target that `checkMigrationTarget` accepted is a `Db` rather than a `Database` or a `Driver`; it does not check that a value is a target.
+ *
+ * A database or a driver may also have the members of a `Db`, such as `$database`, so both take precedence wherever a call resolves the database and the PostgreSQL schema of a target.
+ */
 export function isMigrationTargetDb(target: MigrationTarget): target is MigrationTargetDb {
-  return "$database" in target
+  return !isDatabase(target) && !isDriver(target)
 }
 
 /** Throws `TypeError` for a value that is not a target of migrations. */
@@ -65,7 +69,8 @@ export function getTargetDatabase(target: MigrationTarget): Database {
   if (isMigrationTargetDb(target)) {
     return target.$database
   }
-  return isDriver(target) ? createDatabase({ driver: target }) : target
+  // A database first, as in isMigrationTargetDb, since a database may have methods of a driver.
+  return isDatabase(target) ? target : createDatabase({ driver: target })
 }
 
 /** Options of a call on a target. */

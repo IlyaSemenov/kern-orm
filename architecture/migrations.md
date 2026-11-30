@@ -12,7 +12,7 @@
 
 ## Compatibility
 
-The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase` and `isDriver` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
+The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, and `isDriver` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
 
 ## Migrations
 
@@ -78,6 +78,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - After the target, before any statement, `migrate`, `rollback`, `redo`, and `getMigrationStatus` reject with `TypeError` a `schemaName` that is not a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it.
   `migrate`, `rollback`, and `redo` reject the same way a `count` that is not a positive integer, except `"all"` for `rollback`.
 - `isMigrationTarget` recognizes a target using `isDatabase` and `isDriver` of `kern-db`, and a `Db` by a `$database` that `isDatabase` accepts and the presence of `$schemaName`, which it does not read.
+  A call takes a target that `isDatabase` or `isDriver` accepts for a database or a driver before it looks for a `Db`, since the contracts of a database and a driver do not reserve the members of a `Db`.
 - The `schemaName` option of a call overrides the PostgreSQL schema of the target, such as the schema of a tenant that is being created, which no context names yet.
 - A call resolves the PostgreSQL schema once, at its start, calling the function of `schemaName` of a `Db` at most once; without one, the target is `current_schema()`, and a call rejects when it is `NULL`.
 

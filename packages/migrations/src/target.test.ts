@@ -7,7 +7,12 @@ import { createDatabase } from "kern-db"
 import { bindSchema, defineSchema } from "kern-orm"
 import postgres from "postgres"
 
-import { checkTargetArguments, getTargetDatabase, isMigrationTarget } from "./target"
+import {
+  checkTargetArguments,
+  getTargetDatabase,
+  isMigrationTarget,
+  isMigrationTargetDb,
+} from "./target"
 
 /** Driver that rejects every statement, which the tests below never run. */
 const driver: Driver = {
@@ -51,6 +56,21 @@ describe("isMigrationTarget", () => {
   })
 })
 
+describe("isMigrationTargetDb", () => {
+  it("recognizes a Db", () => {
+    expect(isMigrationTargetDb(bindSchema(defineSchema({}), database))).toBe(true)
+  })
+
+  it("returns false for a Database or a Driver, even with the members of a Db", () => {
+    const members = { $database: database, $schemaName: "app" }
+
+    expect(isMigrationTargetDb(database)).toBe(false)
+    expect(isMigrationTargetDb(driver)).toBe(false)
+    expect(isMigrationTargetDb(Object.assign(createDatabase({ driver }), members))).toBe(false)
+    expect(isMigrationTargetDb({ ...driver, ...members })).toBe(false)
+  })
+})
+
 describe("getTargetDatabase", () => {
   it("returns the database of a Db, a Database itself, and a new database over a Driver on each call", () => {
     const fromDriver = getTargetDatabase(driver)
@@ -66,6 +86,15 @@ describe("getTargetDatabase", () => {
     const { driver: recordingDriver, statements } = createRecordingDriver()
 
     await getTargetDatabase(recordingDriver).execute({ text: "SELECT 1", parameters: [] })
+
+    expect(statements).toEqual([{ connection: "pool", text: "SELECT 1", parameters: [] }])
+  })
+
+  it("runs the statements of a Driver that has the members of a Db on that driver rather than on its $database", async () => {
+    const { driver: recordingDriver, statements } = createRecordingDriver()
+    const target = Object.assign(recordingDriver, { $database: database, $schemaName: "app" })
+
+    await getTargetDatabase(target).execute({ text: "SELECT 1", parameters: [] })
 
     expect(statements).toEqual([{ connection: "pool", text: "SELECT 1", parameters: [] }])
   })
