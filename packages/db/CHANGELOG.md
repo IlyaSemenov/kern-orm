@@ -1,5 +1,11 @@
 # kern-db
 
+## 0.20.0
+
+### Minor Changes
+
+- 36c6dac: Add `isUniqueViolation(error, constraint?)`, which checks whether an error is a violation of a unique constraint or index, optionally matching its name.
+
 ## 0.19.0
 
 ### Minor Changes

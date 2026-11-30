@@ -1,5 +1,17 @@
 # kern-orm
 
+## 0.36.0
+
+### Minor Changes
+
+- 5946156: Rename `literal` of `kern-orm`, which fills a selected field with a value from code, to `fixed`, its type `Literal` to `Fixed`, and the property `literal` of that type to `value`; `literal` of `kern-orm/db` and `kern-db`, which writes a value into SQL text, keeps its name.
+- e9fc841: Add `recover(check, callback)` to queries to handle a matching statement error and continue the transaction.
+- 36c6dac: Add `isUniqueViolation(error, constraint?)`, which checks whether an error is a violation of a unique constraint or index, optionally matching its name.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.20.0
+
 ## 0.35.0
 
 ### Minor Changes
