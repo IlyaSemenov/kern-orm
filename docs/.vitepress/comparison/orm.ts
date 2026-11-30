@@ -138,7 +138,7 @@ export const ormMatrix = defineMatrix({
             "Label the statement of a query with a comment, such as to find it in `pg_stat_activity`.",
           research: research("queries.md#comments-of-statements"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sql-statements#comments" },
+            kern: { status: "supported", href: "/orm/query-comments" },
             drizzle: {
               status: "unsupported",
               note: "Its statements have no place for a comment.",

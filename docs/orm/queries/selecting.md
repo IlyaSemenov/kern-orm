@@ -349,7 +349,7 @@ const page = await db.form
 ```
 
 Call `transform` after the methods that choose the rows and the fields of a query, since they would change what it receives.
-After it, the query can only be executed, nested in a selection, converted with `transform` again, or given a [comment](./#comments).
+After it, the query can only be executed, nested in a selection, converted with `transform` again, or given a [comment](../query-comments).
 
 Both also convert the field of a nested query, such as of [related records](./relations):
 

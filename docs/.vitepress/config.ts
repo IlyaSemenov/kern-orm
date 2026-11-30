@@ -80,6 +80,7 @@ export default defineConfig({
             { text: "Transactions", link: "/orm/transactions" },
             { text: "Locks", link: "/orm/locks" },
             { text: "Sessions", link: "/orm/sessions" },
+            { text: "Query Comments", link: "/orm/query-comments" },
             { text: "Testing", link: "/orm/testing" },
             { text: "Errors", link: "/orm/errors" },
           ],

@@ -259,7 +259,7 @@ The parameter takes the rows of every declaration that has these columns, also a
 
 ## Comments
 
-To find the statement in PostgreSQL, label it with `comment`, as you [label a query](./#comments):
+To find the statement in PostgreSQL, label it with `comment`, as you [label a query](../query-comments):
 
 ```ts
 const total = await db.$query`SELECT count(*) FROM ${db.form}`.comment("forms:count").get(t.integer)
