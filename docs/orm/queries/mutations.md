@@ -44,69 +44,6 @@ await db.field.insert({
 
 Without its row, such a query gives `NULL`, so PostgreSQL rejects the statement for a column that is not nullable.
 
-## Records that already exist
-
-To save a record whether it exists or not, such as the answer of a submission to a field, choose it by its key with `find` or `findBy`, and pass the values of its other columns to `upsert`:
-
-```ts
-await db.answer.findBy({ submissionId, fieldId }).upsert({ value })
-```
-
-`upsert` inserts the record of the key with the values, or sets the values of the existing record, in one statement, so that a concurrent request that inserts the same record does not make it fail on a duplicate key.
-Pass the values that [`insert`](#inserting) takes, apart from the columns of the key, since a missing record is inserted.
-A column that you omit, or give as `undefined`, gets its default in a new record and keeps its value in an existing one.
-`upsert` takes at least one value other than `undefined`.
-
-Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
-
-To save the row of a [singleton table](../singleton-tables), call `upsert` on the query of the table itself, such as `db.settings.upsert({ locale })`.
-
-To insert a record unless a record with the same key exists, such as to add a user to a group they may already belong to, call `onConflict` with the columns of the key right after `insert`, and then `doNothing`:
-
-```ts
-await db.membership
-  .insert({ userId, groupId, position })
-  .onConflict("userId", "groupId")
-  .doNothing()
-```
-
-Pass the columns of a [primary or unique key](../tables#keys) of the table, in any order.
-A record that conflicts only on another key, such as on `groupId` and `position`, still rejects; call `onConflict()` without columns to skip a record that conflicts on any key.
-
-A skipped record is not returned: `insert` resolves to `0`, and the fields that you select after `doNothing` to `undefined`.
-After `insertMany`, select the fields of the inserted records, such as to notify only the users who were added:
-
-```ts
-const addedUserIds = await db.membership
-  .insertMany(members)
-  .onConflict("userId", "groupId")
-  .doNothing()
-  .pluck("userId")
-```
-
-To update the existing record instead, call `merge` with the columns to take from the inserted record, such as to save the fields of a form editor, inserting the new fields and updating the others by their IDs:
-
-```ts
-await db.field.insertMany(fields).onConflict("id").merge("label", "position")
-```
-
-Give each column that `merge` sets in every record, since a record that omits it would set its default.
-Without columns, `merge` sets every column that the records give, apart from the key.
-
-To set other values on the existing record than on a new one, pass them to `update`, as to an [update](#updating) of records; its callback also receives the columns of the inserted record, such as to add a count to the existing one:
-
-```ts
-await db.formView
-  .insert({ formId, day, count: 1 })
-  .onConflict("formId", "day")
-  .update((view, excluded) => ({
-    count: view.count.add(excluded.count),
-  }))
-```
-
-After `merge` and `update`, the number of the changed rows counts both the inserted and the updated records, and the fields that you select are returned for both.
-PostgreSQL rejects a statement that updates one existing record twice, so pass `insertMany` at most one record of each key.
-
 ## Updating
 
 To update records, choose them with `where`, `find`, or `findBy`, and pass the new values to `update`:
@@ -239,6 +176,69 @@ Query such records in a separate query after the change instead.
 
 A query that rejects while reading what it returns, such as with `NotFoundError` of a query of `find` in the callback of `select`, or by a callback of `map` or `transform` that throws, has already made its change.
 To undo the change with the error, run the query in a [transaction](../transactions).
+
+## Records that already exist
+
+To save a record whether it exists or not, such as the answer of a submission to a field, choose it by its key with `find` or `findBy`, and pass the values of its other columns to `upsert`:
+
+```ts
+await db.answer.findBy({ submissionId, fieldId }).upsert({ value })
+```
+
+`upsert` inserts the record of the key with the values, or sets the values of the existing record, in one statement, so that a concurrent request that inserts the same record does not make it fail on a duplicate key.
+Pass the values that [`insert`](#inserting) takes, apart from the columns of the key, since a missing record is inserted.
+A column that you omit, or give as `undefined`, gets its default in a new record and keeps its value in an existing one.
+`upsert` takes at least one value other than `undefined`.
+
+Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
+
+To save the row of a [singleton table](../singleton-tables), call `upsert` on the query of the table itself, such as `db.settings.upsert({ locale })`.
+
+To insert a record unless a record with the same key exists, such as to add a user to a group they may already belong to, call `onConflict` with the columns of the key right after `insert`, and then `doNothing`:
+
+```ts
+await db.membership
+  .insert({ userId, groupId, position })
+  .onConflict("userId", "groupId")
+  .doNothing()
+```
+
+Pass the columns of a [primary or unique key](../tables#keys) of the table, in any order.
+A record that conflicts only on another key, such as on `groupId` and `position`, still rejects; call `onConflict()` without columns to skip a record that conflicts on any key.
+
+A skipped record is not returned: `insert` resolves to `0`, and the fields that you select after `doNothing` to `undefined`.
+After `insertMany`, select the fields of the inserted records, such as to notify only the users who were added:
+
+```ts
+const addedUserIds = await db.membership
+  .insertMany(members)
+  .onConflict("userId", "groupId")
+  .doNothing()
+  .pluck("userId")
+```
+
+To update the existing record instead, call `merge` with the columns to take from the inserted record, such as to save the fields of a form editor, inserting the new fields and updating the others by their IDs:
+
+```ts
+await db.field.insertMany(fields).onConflict("id").merge("label", "position")
+```
+
+Give each column that `merge` sets in every record, since a record that omits it would set its default.
+Without columns, `merge` sets every column that the records give, apart from the key.
+
+To set other values on the existing record than on a new one, pass them to `update`, as to an [update](#updating) of records; its callback also receives the columns of the inserted record, such as to add a count to the existing one:
+
+```ts
+await db.formView
+  .insert({ formId, day, count: 1 })
+  .onConflict("formId", "day")
+  .update((view, excluded) => ({
+    count: view.count.add(excluded.count),
+  }))
+```
+
+After `merge` and `update`, the number of the changed rows counts both the inserted and the updated records, and the fields that you select are returned for both.
+PostgreSQL rejects a statement that updates one existing record twice, so pass `insertMany` at most one record of each key.
 
 ## Many records
 

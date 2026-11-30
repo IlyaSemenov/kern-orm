@@ -24,6 +24,36 @@ The column and the direction can come from variables, such as the sort of a list
 const forms = await db.form.orderBy({ [sort.column]: sort.direction }, "id").select("id", "name")
 ```
 
+## Pagination
+
+To get one page of rows, call `limit` and `offset` after sorting:
+
+```ts
+const page = await db.form.orderBy("name", "id").limit(20).offset(40).select("id", "name")
+```
+
+Sort by columns that tell every row apart, such as `id` last, so that rows with equal values of the other columns come in the same order on every request.
+
+To get a page together with the number of rows of all pages, select both in [`$select`](./selecting#several-queries-at-once), and call [`count`](./aggregates#aggregates) on the query without `limit` and `offset`:
+
+```ts
+const published = db.form.where({ published: true })
+
+const page = await db.$select({
+  forms: published.orderBy("name", "id").limit(20).offset(40).select("id", "name"),
+  total: published.count(),
+})
+// page: { forms: { id: string; name: string }[]; total: number }
+```
+
+To get the first row in order, call [`take`](./selecting#one-row) after sorting; with `offset` before it, `take` gets the row at that position:
+
+```ts
+const second = await db.form.orderBy("name", "id").offset(1).select("id", "name").take()
+```
+
+To sort and paginate the related records of each row, see [Related Records](./relations#sorting-and-pagination).
+
 ## Expressions
 
 To sort by expressions, such as the length of a name, pass a callback that returns one or an array of them:
@@ -95,33 +125,3 @@ const forms = await db.form
   .orderBy((form, selected) => desc(selected.fieldCount))
 // forms: { id: string; name: string; fieldCount: number }[]
 ```
-
-## Pagination
-
-To get one page of rows, call `limit` and `offset` after sorting:
-
-```ts
-const page = await db.form.orderBy("name", "id").limit(20).offset(40).select("id", "name")
-```
-
-Sort by columns that tell every row apart, such as `id` last, so that rows with equal values of the other columns come in the same order on every request.
-
-To get a page together with the number of rows of all pages, select both in [`$select`](./selecting#several-queries-at-once), and call [`count`](./aggregates#aggregates) on the query without `limit` and `offset`:
-
-```ts
-const published = db.form.where({ published: true })
-
-const page = await db.$select({
-  forms: published.orderBy("name", "id").limit(20).offset(40).select("id", "name"),
-  total: published.count(),
-})
-// page: { forms: { id: string; name: string }[]; total: number }
-```
-
-To get the first row in order, call [`take`](./selecting#one-row) after sorting; with `offset` before it, `take` gets the row at that position:
-
-```ts
-const second = await db.form.orderBy("name", "id").offset(1).select("id", "name").take()
-```
-
-To sort and paginate the related records of each row, see [Related Records](./relations#sorting-and-pagination).

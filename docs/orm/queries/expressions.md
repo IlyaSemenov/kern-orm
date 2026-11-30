@@ -128,7 +128,7 @@ const forms = await db.form.select(form => ({
 // forms: { id: string; tags: string[] }[]
 ```
 
-For a constant condition, use [`TRUE` and `FALSE`](./filtering#combining-conditions).
+For a constant condition, use [`TRUE` and `FALSE`](./filtering#true-and-false).
 
 ## Values of other queries
 

@@ -144,65 +144,6 @@ For an expression such as `sum(field.position).gt(0)`, use `coalesce` too if you
 
 To aggregate an enclosing query from inside a grouped query, write an explicitly nullable SQL expression, such as ``sql(t.integer.nullable())`sum(${outer.position})` ``.
 
-### Keys of expressions
-
-To group by an expression, such as the day of a submission, select it and take it from the second parameter of the callback of `groupBy`:
-
-```ts
-import { count, sql } from "kern-orm"
-import * as t from "kern-orm/types"
-
-const days = await db.submission
-  .select(submission => ({
-    day: sql(t.date)`(${submission.createdAt} at time zone ${timeZone})::date`,
-    submissions: count(),
-  }))
-  .groupBy((submission, selected) => selected.day)
-// days: { day: string; submissions: number }[]
-```
-
-The callback returns a key or an array of them, each an expression or a [query of one value](./expressions#values-of-other-queries).
-The first parameter of the callback holds the columns and the relations of the table; after `pluck` or `get`, the second parameter is the expression of the value.
-
-Use a [SQL query](./sql-statements) for `ROLLUP`, `CUBE`, or `GROUPING SETS`; `groupBy` groups rows by columns or expressions.
-
-A string always names a column of the table, even when a selected field has the same key.
-
-To group by a value of a related record, select its expression, since a field of [related records](./relations) cannot be grouped by:
-
-```ts
-const forms = await db.submission
-  .select(submission => ({
-    formName: submission.form.get("name").expr(),
-    submissions: count(),
-  }))
-  .groupBy((submission, selected) => selected.formName)
-// forms: { formName: string; submissions: number }[]
-```
-
-Group and sort by a key with values interpolated into it, such as `timeZone` above, or with a query, through its selected field.
-PostgreSQL takes another copy of such a key for another expression and rejects the query.
-For a condition of such a key alone, call `where` instead, which chooses the rows of the groups.
-
-To read a key with parameters in `having`, create its parameters with [`param`](../types#types-in-queries) and take the key from the second parameter of the callback of `having`:
-
-```ts
-import { count, or, param, sql } from "kern-orm"
-import * as t from "kern-orm/types"
-
-const days = await db.submission
-  .select(submission => ({
-    day: sql(t.date)`(${submission.createdAt} at time zone ${param(t.text, timeZone)})::date`,
-    submissions: count(),
-  }))
-  .groupBy((submission, selected) => selected.day)
-  .having((submission, selected) => or(selected.day.eq(today), selected.submissions.gt(10)))
-```
-
-To sort by such a key without selecting it, create each of its parameters once with `param` and build every copy of the key from them.
-
-A key with a query cannot be read in `having`.
-
 ### Filtering groups
 
 To keep only some groups, such as the forms with several submissions, pass a condition of their aggregates to `having`:
@@ -270,6 +211,65 @@ const totals = await db.submission.groupBy("formId").select(submission => ({
 ```
 
 The nested query reads the key `formId`, so PostgreSQL takes it; a relation of another column needs that column among the keys.
+
+### Keys of expressions
+
+To group by an expression, such as the day of a submission, select it and take it from the second parameter of the callback of `groupBy`:
+
+```ts
+import { count, sql } from "kern-orm"
+import * as t from "kern-orm/types"
+
+const days = await db.submission
+  .select(submission => ({
+    day: sql(t.date)`(${submission.createdAt} at time zone ${timeZone})::date`,
+    submissions: count(),
+  }))
+  .groupBy((submission, selected) => selected.day)
+// days: { day: string; submissions: number }[]
+```
+
+The callback returns a key or an array of them, each an expression or a [query of one value](./expressions#values-of-other-queries).
+The first parameter of the callback holds the columns and the relations of the table; after `pluck` or `get`, the second parameter is the expression of the value.
+
+Use a [SQL query](./sql-statements) for `ROLLUP`, `CUBE`, or `GROUPING SETS`; `groupBy` groups rows by columns or expressions.
+
+A string always names a column of the table, even when a selected field has the same key.
+
+To group by a value of a related record, select its expression, since a field of [related records](./relations) cannot be grouped by:
+
+```ts
+const forms = await db.submission
+  .select(submission => ({
+    formName: submission.form.get("name").expr(),
+    submissions: count(),
+  }))
+  .groupBy((submission, selected) => selected.formName)
+// forms: { formName: string; submissions: number }[]
+```
+
+Group and sort by a key with values interpolated into it, such as `timeZone` above, or with a query, through its selected field.
+PostgreSQL takes another copy of such a key for another expression and rejects the query.
+For a condition of such a key alone, call `where` instead, which chooses the rows of the groups.
+
+To read a key with parameters in `having`, create its parameters with [`param`](../types#types-in-queries) and take the key from the second parameter of the callback of `having`:
+
+```ts
+import { count, or, param, sql } from "kern-orm"
+import * as t from "kern-orm/types"
+
+const days = await db.submission
+  .select(submission => ({
+    day: sql(t.date)`(${submission.createdAt} at time zone ${param(t.text, timeZone)})::date`,
+    submissions: count(),
+  }))
+  .groupBy((submission, selected) => selected.day)
+  .having((submission, selected) => or(selected.day.eq(today), selected.submissions.gt(10)))
+```
+
+To sort by such a key without selecting it, create each of its parameters once with `param` and build every copy of the key from them.
+
+A key with a query cannot be read in `having`.
 
 ### Aggregates of groups
 

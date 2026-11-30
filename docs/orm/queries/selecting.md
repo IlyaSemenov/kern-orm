@@ -129,6 +129,61 @@ const draftFlags = await db.form.pluck(form => form.name.ilike("draft%"))
 
 The callback also receives the [relations](./relations#values-of-related-records) of the table, as do those of `get` and of aggregates.
 
+## One value
+
+To get one value, such as the ID of a form, call `get` with a column or an expression:
+
+```ts
+const id = await db.form.where({ name: "Survey" }).get("id")
+// id: string
+
+const isDraft = await db.form.where({ name: "Survey" }).get(form => form.published.eq(false))
+// isDraft: boolean
+```
+
+`get("id")` is a shorthand for `pluck("id").take()`.
+
+Without a row, `get` rejects with `NotFoundError`; when the row may be missing, add `optional` to get `undefined` instead:
+
+```ts
+const id = await db.form.where({ name: "Survey" }).get("id").optional()
+// id: string | undefined
+```
+
+`optional` gives `undefined` without the row, and a `NULL` value of the row is `null`, or the value that the column [reads `NULL` as](../types#null-read-as-undefined).
+When that value is `undefined` too, select the column in a record to tell a missing row, as that section shows.
+
+To get another value instead of `NULL`, pass it to `coalesce`:
+
+```ts
+const hint = await db.field.find(fieldId).get("hint").coalesce("")
+// hint: string
+```
+
+`coalesce` replaces only `NULL`: without a row, the query still rejects or gives `undefined`.
+After `pluck`, it replaces each `NULL` value.
+To replace a missing row too, or `NULL` of a column of each record, use the [function `coalesce`](./expressions#replacing-null).
+
+## Whether rows exist
+
+To check whether a query has rows, such as whether any form is published, call `exists`:
+
+```ts
+const hasPublished = await db.form.where({ published: true }).exists()
+// hasPublished: boolean
+```
+
+`exists` keeps the filters of the query and ignores its selected fields, apart from those that [`distinct`](#distinct-rows) compares; with [`limit` and `offset`](./sorting#pagination), it checks the rows of the page.
+
+To check whether a record exists by its key, call `exists` after [`find` or `findBy`](#record-by-key), which resolves to `false` without the record rather than rejecting with `NotFoundError`:
+
+```ts
+const formExists = await db.form.find(formId).exists()
+// formExists: boolean
+```
+
+To filter records by whether related records exist, see [Filtering](./filtering#related-records).
+
 ## Distinct rows
 
 To remove duplicate rows, such as to list the labels of the fields once each, call `distinct`:
@@ -208,61 +263,6 @@ const users = await latest.count()
 ```
 
 The other [aggregates](./aggregates#aggregates) and `exists` read the first rows too, in the order of the query, such as `latest.min("createdAt")` for the latest submission of the user who submitted least recently.
-
-## One value
-
-To get one value, such as the ID of a form, call `get` with a column or an expression:
-
-```ts
-const id = await db.form.where({ name: "Survey" }).get("id")
-// id: string
-
-const isDraft = await db.form.where({ name: "Survey" }).get(form => form.published.eq(false))
-// isDraft: boolean
-```
-
-`get("id")` is a shorthand for `pluck("id").take()`.
-
-Without a row, `get` rejects with `NotFoundError`; when the row may be missing, add `optional` to get `undefined` instead:
-
-```ts
-const id = await db.form.where({ name: "Survey" }).get("id").optional()
-// id: string | undefined
-```
-
-`optional` gives `undefined` without the row, and a `NULL` value of the row is `null`, or the value that the column [reads `NULL` as](../types#null-read-as-undefined).
-When that value is `undefined` too, select the column in a record to tell a missing row, as that section shows.
-
-To get another value instead of `NULL`, pass it to `coalesce`:
-
-```ts
-const hint = await db.field.find(fieldId).get("hint").coalesce("")
-// hint: string
-```
-
-`coalesce` replaces only `NULL`: without a row, the query still rejects or gives `undefined`.
-After `pluck`, it replaces each `NULL` value.
-To replace a missing row too, or `NULL` of a column of each record, use the [function `coalesce`](./expressions#replacing-null).
-
-## Whether rows exist
-
-To check whether a query has rows, such as whether any form is published, call `exists`:
-
-```ts
-const hasPublished = await db.form.where({ published: true }).exists()
-// hasPublished: boolean
-```
-
-`exists` keeps the filters of the query and ignores its selected fields, apart from those that [`distinct`](#distinct-rows) compares; with [`limit` and `offset`](./sorting#pagination), it checks the rows of the page.
-
-To check whether a record exists by its key, call `exists` after [`find` or `findBy`](#record-by-key), which resolves to `false` without the record rather than rejecting with `NotFoundError`:
-
-```ts
-const formExists = await db.form.find(formId).exists()
-// formExists: boolean
-```
-
-To filter records by whether related records exist, see [Filtering](./filtering#related-records).
 
 ## Several queries at once
 
