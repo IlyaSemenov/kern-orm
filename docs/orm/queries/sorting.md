@@ -39,7 +39,7 @@ const forms = await db.form
 An expression sorts in ascending order.
 Wrap it in `desc` to sort in descending order, or in `orderBy` with a direction, such as `orderBy(form.name, "desc nulls last")`.
 
-For an order that operators do not cover, such as by the bytes of text rather than by the rules of the locale, return a [`sql` fragment](./filtering#sql-fragments):
+For an order that operators do not cover, such as by the bytes of text rather than by the rules of the locale, return a [`sql` fragment](./sql-fragments):
 
 ```ts
 import { sql } from "kern-orm"
@@ -93,7 +93,7 @@ const forms = await db.form.orderBy(form => desc(form.fields.count())).select("i
 ```
 
 The callback receives the relations of the table beside its columns.
-Sort the same way by whether related records exist, such as `desc(form.fields.exists())`, by a value of a related record, such as `field.form.get("name")`, or by the value of any other [query of one value](./filtering#values-of-other-queries).
+Sort the same way by whether related records exist, such as `desc(form.fields.exists())`, by a value of a related record, such as `field.form.get("name")`, or by the value of any other [query of one value](./expressions#values-of-other-queries).
 
 To also get the number, select it and sort by the selected field, so that the statement counts the fields once:
 

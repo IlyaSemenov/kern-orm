@@ -23,7 +23,7 @@ Key capabilities:
 - [Transactions shared across function calls](./transactions) without passing a transaction object.
 - [One `db` for a schema per tenant](./multiple-schemas), with the same table declarations and queries.
 - [Tests in transactions that roll back](./testing), including the transactions of the tested code.
-- [Records of tables from SQL statements](./queries/sql#rows-of-tables), decoded by the declared types of your columns.
+- [Records of tables from SQL statements](./queries/sql-statements#rows-of-tables), decoded by the declared types of your columns.
 
 ## When kern-orm does not fit
 

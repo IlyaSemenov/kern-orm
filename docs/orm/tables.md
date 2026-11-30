@@ -56,7 +56,7 @@ Column keys cannot start with `$`, which kern-orm reserves for its own members.
 
 ### Defaults in code
 
-To fill in a column in your application rather than in the database, pass its default to `.default()`: a value, a [`sql` fragment](./queries/filtering#sql-fragments), or a function that returns one.
+To fill in a column in your application rather than in the database, pass its default to `.default()`: a value, a [`sql` fragment](./queries/sql-fragments), or a function that returns one.
 
 ```ts
 import { randomUUID } from "node:crypto"
@@ -148,7 +148,7 @@ export const field = declareTable("form_field", {
 The factory's `declareView` applies the same conversion, so `formId: t.uuid` reads `form_id` in a view as well.
 It names a column that you reuse from another table or view too, such as `archived_at` for `archivedAt: field.columns.createdAt`.
 
-The factory also returns `declareRows`, which declares the rows of a [common table expression](./queries/sql#columns-of-common-table-expressions-and-derived-tables) of a SQL statement: it applies the conversion to the columns that have no name, and a column that you reuse from a table or view keeps its name.
+The factory also returns `declareRows`, which declares the rows of a [common table expression](./queries/sql-statements#columns-of-common-table-expressions-and-derived-tables) of a SQL statement: it applies the conversion to the columns that have no name, and a column that you reuse from a table or view keeps its name.
 
 A run of capital letters is one word, such as `user_id` for `userID` and `json_data` for `JSONData`, and digits stay in their word, such as `line2`.
 `columnName` overrides the derived name of a column, such as `t.text.columnName("line_2")`.

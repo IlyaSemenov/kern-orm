@@ -112,7 +112,7 @@ const runAt = await db.job.find(jobId).get("runAt")
 // runAt: string, such as "2026-01-15T07:00:00.123456Z"
 ```
 
-Queries select every value of the type that they return by the expression, also in related records, in the fields that a mutation returns, in [`columnsOf`](./queries/sql#rows-of-tables), and in a `sql` fragment of the type, such as `` sql(t.timestamptzPortable)`transaction_timestamp()` `` for the clock of the transaction.
+Queries select every value of the type that they return by the expression, also in related records, in the fields that a mutation returns, in [`columnsOf`](./queries/sql-statements#rows-of-tables), and in a `sql` fragment of the type, such as `` sql(t.timestamptzPortable)`transaction_timestamp()` `` for the clock of the transaction.
 They filter and sort by the value itself, which keeps the comparison of instants and the indexes of the column.
 
 A statement of SQL text that lists such a field itself must select the expression, since `get(t.timestamptzPortable)` decodes the field that the statement selects; pass the value back with `param`:
@@ -221,14 +221,14 @@ if (payload === jsonNull) {
 ```
 
 Include `JsonNull` in the shape that `of` declares, beside the other values of the column.
-Queries return `jsonNull` wherever they return the column, also in related records and in the records of [`columnsOf`](./queries/sql#rows-of-tables), and take it wherever they take a value of the column, such as in `eq`, in `in`, and as a fallback of `coalesce`.
+Queries return `jsonNull` wherever they return the column, also in related records and in the records of [`columnsOf`](./queries/sql-statements#rows-of-tables), and take it wherever they take a value of the column, such as in `eq`, in `in`, and as a fallback of `coalesce`.
 
 - Only a JSON `null` value that is the whole value of the column is `jsonNull`: a `null` inside a value, such as `{ url: null }`, stays `null`.
   Write `null` inside a value too: `jsonNull` there is lost, as `{ url: jsonNull }` is written as `{}`.
 - Only `jsonNull` writes a JSON `null` value: these types reject another value that JSON writes as `null`, such as `NaN`.
 
 PostgreSQL has no `=` for `json`, so a `json` column has no `eq`, `ne`, or `in`, and no object condition of a value, such as `where({ source: jsonNull })`.
-Find its JSON `null` values with `json_typeof` in a [SQL fragment](./queries/filtering#sql-fragments):
+Find its JSON `null` values with `json_typeof` in a [SQL fragment](./queries/sql-fragments):
 
 ```ts
 import { sql } from "kern-orm"
@@ -271,7 +271,7 @@ const payloads = await db.job.pluck("payload")
 // undefined for NULL, and null for a JSON null value
 ```
 
-Queries return the value that the function of `nullableAs` returns for each `NULL` of the column, also in related records and in the records of [`columnsOf`](./queries/sql#rows-of-tables); the function must return it synchronously, since decoding does not wait for a Promise.
+Queries return the value that the function of `nullableAs` returns for each `NULL` of the column, also in related records and in the records of [`columnsOf`](./queries/sql-statements#rows-of-tables); the function must return it synchronously, since decoding does not wait for a Promise.
 They pass `null` as `NULL`, as for every nullable column, and `undefined` keeps its meaning: an insert that omits the column gives it its default, and an update keeps it.
 Pass a JSON `null` value as SQL:
 

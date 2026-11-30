@@ -24,7 +24,7 @@ await db.field.insertMany([
 A column that a record omits gets its default, also when other records give it a value.
 `insertMany` takes at least one record.
 
-A value is what the type of its column takes, `null` for `NULL`, or a [`sql` fragment](./filtering#sql-fragments):
+A value is what the type of its column takes, `null` for `NULL`, or a [`sql` fragment](./sql-fragments):
 
 ```ts
 import { sql } from "kern-orm"
@@ -32,7 +32,7 @@ import { sql } from "kern-orm"
 await db.form.insert({ name: sql<string>`initcap(${name})`, published: false })
 ```
 
-A value can also be a [query of one value](./filtering#values-of-other-queries), which reads it in the same statement:
+A value can also be a [query of one value](./expressions#values-of-other-queries), which reads it in the same statement:
 
 ```ts
 await db.field.insert({
@@ -130,7 +130,7 @@ await db.field.where({ formId }).update(field => ({
 }))
 ```
 
-The callback can use any [operator](./operators) or [`sql` fragment](./filtering#sql-fragments).
+The callback can use any [operator](./operators) or [`sql` fragment](./sql-fragments).
 
 To compute a value from [related records](./relations), such as the number of fields of each form, return a query of one value from the callback:
 

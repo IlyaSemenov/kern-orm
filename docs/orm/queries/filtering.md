@@ -129,13 +129,11 @@ await db.field
   .select("id")
 ```
 
-To apply an operator to the value of a query, such as to find the forms with more than 3 fields, call `expr` on the query and the operator on its result:
+To apply an operator to the value of a query, such as to find the forms with more than 3 fields, call [`expr`](./expressions#values-of-other-queries) on the query and the operator on its result:
 
 ```ts
 await db.form.where(form => form.fields.count().expr().gt(3)).select("id")
 ```
-
-You can use any operator of the type of the value, such as `ilike` for text.
 
 To find records whose column equals any of the values of another query, such as the forms that a user submitted, pass a query of `pluck` to `in`:
 
@@ -157,45 +155,12 @@ await db.form
 
 ## SQL fragments
 
-For a condition that operators do not cover, write it with the `sql` template; interpolated values become query parameters:
+For a condition that operators do not cover, write it with the [`sql` template](./sql-fragments):
 
 ```ts
 import { sql } from "kern-orm"
 
 await db.form.where(form => sql`${form.name} ~ ${"^draft [0-9]+$"}`).select("id")
-```
-
-A fragment built outside `where`, such as in a variable, needs `sql<boolean>` to be a condition:
-
-```ts
-const numberedDraft = sql<boolean>`name ~ '^draft [0-9]+$'`
-```
-
-A type argument exists only in TypeScript, so such a fragment has only `eq`, `ne`, `in`, and `isNull`.
-
-A query interpolated into a fragment becomes a subquery in parentheses, or its value for a query of one value, such as of an [aggregate](./aggregates#aggregates), as in [SQL statements](./sql#queries-in-statements).
-
-To write SQL that reads a table directly, such as to pick a random sample of about 1% of the submissions, interpolate its table of `db`, which becomes its name:
-
-```ts
-await db.submission
-  .where(
-    submission =>
-      sql`${submission.id} IN (SELECT id FROM ${db.submission} TABLESAMPLE BERNOULLI (1))`,
-  )
-  .select("id")
-```
-
-For the operators of a type, build the fragment with a type from `kern-orm/types`.
-The fragment then also encodes compared values with that type.
-The type adds no SQL cast:
-
-```ts
-import * as t from "kern-orm/types"
-
-await db.field
-  .where(field => sql(t.text)`concat_ws(' ', ${field.label}, ${field.hint})`.ilike("%email%"))
-  .select("id")
 ```
 
 ## Reusable conditions

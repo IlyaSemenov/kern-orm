@@ -92,7 +92,7 @@ Besides `QueryError` and the errors of [lost connections](#lost-connections), qu
 
 - `NotFoundError` when a query requires one row and finds none; see [One row](./queries/selecting#one-row).
 - `RequiredRelationError` when a nested query expects a record that a [required relation](./queries/relations) guarantees and finds none.
-- `ResultDecodeError` when a value of the result fails to decode, a [SQL statement](./queries/sql#rows) omits a selected column, or a callback of [`map` or `transform`](./queries/selecting#results-converted-in-code) throws; the error of the decoder or the callback is its `cause`.
+- `ResultDecodeError` when a value of the result fails to decode, a [SQL statement](./queries/sql-statements#rows) omits a selected column, or a callback of [`map` or `transform`](./queries/selecting#results-converted-in-code) throws; the error of the decoder or the callback is its `cause`.
 - `SuppressedError` from `$transaction` when its rollback fails after an error, keeping the original error in its `suppressed` chain; when the outermost transaction loses its connection during that rollback, its [`TransactionConnectionError`](#lost-connections) has the `SuppressedError` as its `cause`.
 
 ## Failures to release a connection

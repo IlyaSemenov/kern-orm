@@ -7,7 +7,7 @@ To use one expression in several queries, [define it once](#reusable-expressions
 To compute a value over the rows of a query, such as `count()` or `max(field.position)`, call an [aggregate function](./aggregates#several-aggregates-at-once) instead.
 
 To change the case of text or get its length, call an [operator](./operators) of the column instead.
-To combine conditions, call [`and`, `or`, and `not`](./filtering#combining-conditions), and to write what no function or operator covers, use a [`sql` fragment](./filtering#sql-fragments).
+To combine conditions, call [`and`, `or`, and `not`](./filtering#combining-conditions), and to write what no function or operator covers, use a [`sql` fragment](./sql-fragments).
 
 ## Replacing NULL
 
@@ -24,7 +24,7 @@ const fields = await db.field.select(field => ({
 ```
 
 It gives the first of its values other than `NULL`, so it takes several fallbacks.
-Each of them is a plain value, an expression, or a [query of one value](./filtering#values-of-other-queries).
+Each of them is a plain value, an expression, or a [query of one value](#values-of-other-queries).
 
 A query can come first too, such as an [aggregate of related records](./relations#aggregates-of-related-records):
 
@@ -63,7 +63,7 @@ Pass an expression or a query first: its type reads the result and gives it its 
 await db.form.where(form => coalesce(form.fields.max("position"), 0).gt(3)).select("id")
 ```
 
-A [`sql` fragment](./filtering#sql-fragments) needs a type to come first, such as ``coalesce(sql(t.integer)`array_length(${form.tags}, 1)`, 0)``.
+A [`sql` fragment](./sql-fragments#types-of-fragments) needs a type to come first, such as ``coalesce(sql(t.integer)`array_length(${form.tags}, 1)`, 0)``.
 
 PostgreSQL computes the result in the wider of the types of the values, so pass the wider one first when they have different formats, such as a `timestamptz` before a `timestamp`.
 
@@ -129,6 +129,23 @@ const forms = await db.form.select(form => ({
 ```
 
 For a constant condition, use [`TRUE` and `FALSE`](./filtering#combining-conditions).
+
+## Values of other queries
+
+A query of a table that returns one value, such as a call of `get`, `exists`, or an [aggregate](./aggregates#aggregates), goes where an expression does: in a function, as the operand of an operator, as a [condition](./filtering#related-records) when its value is Boolean, as a key of [sorting](./sorting#related-records) or [grouping](./aggregates#keys-of-expressions), and as a value of an [insert](./mutations#inserting) or an [update](./mutations#updating).
+The statement reads the value together with the query that uses it, and a query without a row gives `NULL`.
+
+To call an operator on the value of such a query, such as to tell whether the form of each field is a survey, call `expr` on the query and the operator on its result:
+
+```ts
+const fields = await db.field.select(field => ({
+  id: field.id,
+  inSurvey: field.form.get("name").expr().ilike("%survey%"),
+}))
+// fields: { id: string; inSurvey: boolean }[]
+```
+
+`expr` gives an expression with the operators of the type of the value.
 
 ## Reusable expressions
 

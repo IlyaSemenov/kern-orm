@@ -36,7 +36,7 @@ await db.form
 // SQL: UPDATE "app"."form" AS "form" SET "published" = $1, "number" = nextval('"app"."form_number_seq"'::regclass) WHERE "form"."id" = $2 AND "form"."published" = $3
 ```
 
-Interpolate it the same way into a [SQL statement](./queries/sql):
+Interpolate it the same way into a [SQL statement](./queries/sql-statements):
 
 ```ts
 const publishedIds = await db.$query`

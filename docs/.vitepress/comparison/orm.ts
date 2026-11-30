@@ -138,7 +138,7 @@ export const ormMatrix = defineMatrix({
             "Label the statement of a query with a comment, such as to find it in `pg_stat_activity`.",
           research: research("queries.md#comments-of-statements"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sql#comments" },
+            kern: { status: "supported", href: "/orm/queries/sql-statements#comments" },
             drizzle: {
               status: "unsupported",
               note: "Its statements have no place for a comment.",
@@ -230,7 +230,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`, whose `select` decodes its rows.",
-              href: "/orm/queries/sql#rows",
+              href: "/orm/queries/sql-statements#rows",
               plan: backlog("unions-and-common-table-expressions.md"),
             },
           },
@@ -244,7 +244,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`, whose `select` decodes its rows.",
-              href: "/orm/queries/sql#rows",
+              href: "/orm/queries/sql-statements#rows",
               plan: backlog("unions-and-common-table-expressions.md"),
             },
           },
@@ -258,7 +258,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`, whose `select` decodes its rows.",
-              href: "/orm/queries/sql#rows",
+              href: "/orm/queries/sql-statements#rows",
               plan: backlog("records-of-a-relation-at-any-depth.md"),
             },
           },
@@ -376,7 +376,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the expression in a fragment of `sql(type)`, which decodes its result by the type.",
-              href: "/orm/queries/selecting",
+              href: "/orm/queries/sql-fragments#types-of-fragments",
               plan: backlog("json-operators.md"),
             },
             orchid: {
@@ -395,7 +395,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the expression in a fragment of `sql(type)`, which decodes its result by the type.",
-              href: "/orm/queries/selecting",
+              href: "/orm/queries/sql-fragments#types-of-fragments",
               plan: backlog("arithmetic-of-dates-and-intervals.md"),
             },
           },
@@ -408,7 +408,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the expression in a fragment of `sql(type)`, which decodes its result by the type.",
-              href: "/orm/queries/selecting",
+              href: "/orm/queries/sql-fragments#types-of-fragments",
               plan: backlog("concatenation-of-text.md"),
             },
           },
@@ -422,7 +422,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the expression in a fragment of `sql(type)`, which decodes its result by the type.",
-              href: "/orm/queries/selecting",
+              href: "/orm/queries/sql-fragments#types-of-fragments",
               plan: backlog("other-options-of-aggregate-functions.md"),
             },
             orchid: {
@@ -565,7 +565,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`.",
-              href: "/orm/queries/sql",
+              href: "/orm/queries/sql-statements",
               plan: backlog("updating-records-with-values-of-each.md"),
             },
             orchid: {
@@ -583,7 +583,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`.",
-              href: "/orm/queries/sql",
+              href: "/orm/queries/sql-statements",
               plan: backlog("inserting-the-records-of-a-query.md"),
             },
             orchid: {
@@ -622,7 +622,7 @@ export const ormMatrix = defineMatrix({
             kern: {
               status: "unsupported",
               note: "Write the statement as SQL with `db.$query`, whose `select` decodes its rows.",
-              href: "/orm/queries/sql#rows",
+              href: "/orm/queries/sql-statements#rows",
               plan: backlog("values-before-an-update.md"),
             },
           },
@@ -1013,7 +1013,7 @@ export const ormMatrix = defineMatrix({
             "Decode the rows of a SQL statement by declared types, and reject a result without a declared column.",
           research: research("sql-queries.md#rows-of-sql-text"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sql#rows" },
+            kern: { status: "supported", href: "/orm/queries/sql-statements#rows" },
             drizzle: {
               status: "unsupported",
               note: "`execute` types the rows by a type argument that nothing checks.",
@@ -1045,7 +1045,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/orm/queries/sql#columns-of-tables-under-an-alias",
+              href: "/orm/queries/sql-statements#columns-of-tables-under-an-alias",
             },
             drizzle: {
               status: "supported",
@@ -1067,7 +1067,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/orm/queries/sql#columns-of-common-table-expressions-and-derived-tables",
+              href: "/orm/queries/sql-statements#columns-of-common-table-expressions-and-derived-tables",
             },
           },
         },
@@ -1077,7 +1077,10 @@ export const ormMatrix = defineMatrix({
           description:
             "Write the physical name of a column alone into a SQL statement by the key of the column, such as in the column list of an insert or a target of an update.",
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sql#column-names-without-the-alias" },
+            kern: {
+              status: "supported",
+              href: "/orm/queries/sql-statements#column-names-without-the-alias",
+            },
           },
         },
         {
@@ -1087,7 +1090,10 @@ export const ormMatrix = defineMatrix({
             "Write the name of a table or a column that code chooses at runtime into a SQL statement, quoted as an identifier.",
           research: research("expressions.md#identifiers-in-sql-fragments"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sql#names-known-at-runtime" },
+            kern: {
+              status: "supported",
+              href: "/orm/queries/sql-statements#names-known-at-runtime",
+            },
             drizzle: {
               status: "supported",
               note: "`sql.identifier`.",

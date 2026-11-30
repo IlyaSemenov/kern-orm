@@ -81,7 +81,7 @@ const forms = await db.form.select("id").select(form => ({
 
 To get a value instead of `null` for a row without related records, pass it to [`coalesce`](./aggregates#aggregates), such as `form.fields.max("position").coalesce(0)`; it also takes an expression, such as a column of the row.
 
-To select the result of an operator on such a value, such as whether each form has more than 3 fields, call [`expr`](./filtering#values-of-other-queries) on the query and the operator on its result:
+To select the result of an operator on such a value, such as whether each form has more than 3 fields, call [`expr`](./expressions#values-of-other-queries) on the query and the operator on its result:
 
 ```ts
 const forms = await db.form.select("id").select(form => ({

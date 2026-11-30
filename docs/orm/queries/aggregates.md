@@ -161,10 +161,10 @@ const days = await db.submission
 // days: { day: string; submissions: number }[]
 ```
 
-The callback returns a key or an array of them, each an expression or a [query of one value](./filtering#values-of-other-queries).
+The callback returns a key or an array of them, each an expression or a [query of one value](./expressions#values-of-other-queries).
 The first parameter of the callback holds the columns and the relations of the table; after `pluck` or `get`, the second parameter is the expression of the value.
 
-Use a [SQL query](./sql) for `ROLLUP`, `CUBE`, or `GROUPING SETS`; `groupBy` groups rows by columns or expressions.
+Use a [SQL query](./sql-statements) for `ROLLUP`, `CUBE`, or `GROUPING SETS`; `groupBy` groups rows by columns or expressions.
 
 A string always names a column of the table, even when a selected field has the same key.
 
