@@ -16,8 +16,8 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { noContext } from "./column-refs"
+import { fixed } from "./fixed"
 import { addGroupKeys } from "./group"
-import { literal } from "./literal"
 import { desc } from "./order"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
@@ -103,17 +103,17 @@ describe("groupBy", () => {
     )
   })
 
-  it("rejects reading a selected field of nested rows or of a literal, which it cannot group by", () => {
+  it("rejects reading a selected field of nested rows or a fixed field, which it cannot group by", () => {
     const query = schema.form.select(form => ({
       fields: form.fields.select("id"),
-      note: literal("note"),
+      note: fixed("note"),
     }))
 
     expect(() => query.groupBy((_form, selected) => selected.fields as never)).toThrow(
       'Field "fields" holds nested rows and cannot be grouped by',
     )
     expect(() => query.groupBy((_form, selected) => selected.note as never)).toThrow(
-      'Field "note" holds a literal and cannot be grouped by',
+      'Field "note" is fixed and cannot be grouped by',
     )
   })
 
@@ -227,17 +227,17 @@ describe("having", () => {
     expect(query.toSQL().text).toEndWith('GROUP BY "form_field"."formId" HAVING count(*) > $1')
   })
 
-  it("rejects reading a selected field of nested rows or of a literal", () => {
+  it("rejects reading a selected field of nested rows or a fixed field", () => {
     const query = schema.form.groupBy("id").select(form => ({
       fields: form.fields.select("id"),
-      note: literal("note"),
+      note: fixed("note"),
     }))
 
     expect(() => query.having((_form, selected) => selected.fields as never)).toThrow(
       'Field "fields" holds nested rows and cannot be read in having',
     )
     expect(() => query.having((_form, selected) => selected.note as never)).toThrow(
-      'Field "note" holds a literal and cannot be read in having',
+      'Field "note" is fixed and cannot be read in having',
     )
   })
 

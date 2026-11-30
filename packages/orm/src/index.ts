@@ -65,8 +65,8 @@ export type {
 export { and, not, or } from "./expression/predicates"
 export { FALSE, TRUE } from "./expression/constants"
 export type { RowLockOptions } from "./query/lock"
-export type { Literal } from "./query/literal"
-export { literal } from "./query/literal"
+export type { Fixed } from "./query/fixed"
+export { fixed } from "./query/fixed"
 export type {
   CaseBranch,
   CaseCondition,

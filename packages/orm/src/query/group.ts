@@ -78,7 +78,7 @@ export function addGroupKeys(
 /**
  * What the callback of `having` of a query of state `S` receives as its second parameter: the references to the selected fields of a query of records, with the operators and the values of the types of their fields, the expression of the value of a query made by `get` or `pluck`, and `undefined` for an aggregate query, a query of `exists`, and a query that `map` converts.
  *
- * A field of nested rows or of a literal is among the references, but reading it throws; a field of the rows of a query of one value, such as of `get`, has the operators of its value in types.
+ * A field of nested rows or a fixed field is among the references, but reading it throws; a field of the rows of a query of one value, such as of `get`, has the operators of its value in types.
  */
 export type HavingFields<S extends SelectQueryState> = S["value"] extends false
   ? HavingRefs<S["result"], SelectedFieldTypesOf<S["fieldTypes"]>>

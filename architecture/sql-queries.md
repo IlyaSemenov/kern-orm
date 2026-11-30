@@ -30,7 +30,7 @@
   - `take` adds no limit, since kern-db does not change the text of a statement, so a query of one row rejects several rows.
   - Types cannot check what the statement returns: the type of a field declares the values of its column, including whether it is nullable, as `sql(type)` does, and decoding keeps `NULL` as `null`, or as the value that the type [decodes `NULL` to](types.md), whether or not the type is nullable.
     A field of a type with a [read expression](types.md) decodes the result of the expression, so the statement must select the field by it.
-- The database layer decodes the result by a flat plan (`decodeFlatResult` of `result.ts`), which has no nested rows, literals, or conversions; its only nested records are those of the [columns of records](#columns-of-records), read from result columns of their own.
+- The database layer decodes the result by a flat plan (`decodeFlatResult` of `result.ts`), which has no nested rows, fixed fields, or conversions; its only nested records are those of the [columns of records](#columns-of-records), read from result columns of their own.
 - Records are read by matching the name of each field to `name` of each result column, rather than by position: the statement chooses the order of its columns, and two columns of one type in another order would decode silently.
   The name of a field of a type is its key, and the fields of the [columns of a record](#columns-of-records) have the names that their fragment gives its result columns.
   - The positions are resolved once per result, before its rows are decoded.

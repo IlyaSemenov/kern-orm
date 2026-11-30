@@ -90,7 +90,7 @@ interface SchemaMembers<
     MergeRelations<Self[typeof schemaRelations] & DeclaredRelations<Self["$tables"], D>>
   >
   /**
-   * Starts an unbound query of one record whose fields are the values of the expressions and of the literals and the results of the queries of `selection`, selected in one statement.
+   * Starts an unbound query of one record whose fields are the values of the expressions and of the fixed fields and the results of the queries of `selection`, selected in one statement.
    *
    * The value of the field of a query is the result it gives when executed, such as an array of records or one value.
    */

@@ -283,25 +283,25 @@ When a query of one row, such as one of `find`, finds no row, `$select` rejects 
 
 ## Values from code
 
-To fill a field with a value from code instead of reading it from the database, such as a constant that tells the records of several queries apart, pass the value to `literal`:
+To fill a field with a value from code instead of reading it from the database, such as a constant that tells the records of several queries apart, pass the value to `fixed`:
 
 ```ts
-import { literal } from "kern-orm"
+import { fixed } from "kern-orm"
 
 const forms = await db.form.select(form => ({
-  kind: literal("form"),
+  kind: fixed("form"),
   id: form.id,
   name: form.name,
 }))
 // forms: { kind: "form"; id: string; name: string }[]
 ```
 
-The field has the type of the value, such as `"form"` rather than `string`, so the records of a query that selects `kind: literal("field")` make a union with these that TypeScript tells apart by `kind`.
+The field has the type of the value, such as `"form"` rather than `string`, so the records of a query that selects `kind: fixed("field")` make a union with these that TypeScript tells apart by `kind`.
 
 The value stays out of the SQL statement, and every record gets that value itself rather than a copy, whatever it is, such as an object or a `Date`.
-To skip a column or a nested query that a call does not need, fill its field with `literal` in that case, as [Conditional fields](./composing#conditional-fields) shows.
+To skip a column or a nested query that a call does not need, fill its field with `fixed` in that case, as [Conditional fields](./composing#conditional-fields) shows.
 
-`literal` works as a field in the callback of `select`, including of nested rows and mutations, and in `$select`.
+`fixed` works as a field in the callback of `select`, including of nested rows and mutations, and in `$select`.
 To use a value in a condition or another expression, pass it directly or through [`param`](./expressions#constant-values).
 
 ## Results converted in code

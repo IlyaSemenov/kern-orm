@@ -13,7 +13,7 @@ import { toNode } from "../expression/expression"
 import { not, or } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
 import { aliasOf } from "../query/alias-of"
-import { literal } from "../query/literal"
+import { fixed } from "../query/fixed"
 import { desc } from "../query/order"
 import type { AnySelectQuery } from "../query/select"
 import { collectDefinitions, many, one } from "../schema/relation"
@@ -383,7 +383,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       })
     })
 
-    it("groups by the position of the sort key of a parameterized bucket that a literal replaces, in a nested query and in an executed page of a derived source, and rejects it in another executed query, which has no such projection", async () => {
+    it("groups by the position of the sort key of a parameterized bucket that a fixed field replaces, in a nested query and in an executed page of a derived source, and rejects it in another executed query, which has no such projection", async () => {
       const buckets = db.form
         .select(form => ({
           bucket: residue(form),
@@ -392,7 +392,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         .groupBy((_form, selected) => selected.bucket)
         .orderBy((_form, selected) => selected.bucket)
         .select(() => ({
-          bucket: literal("replaced"),
+          bucket: fixed("replaced"),
         }))
       const derived = buckets.offset(1).select(() => ({
         first: db.form.where({ id: 1 }).pluck("id"),
@@ -461,7 +461,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       expect(rows).toStrictEqual([{ number: 1, text: "01" }])
     })
 
-    it("groups by a selected correlated query by its position, and rejects one that a literal replaces, whose key and sort key are lowered apart", async () => {
+    it("groups by a selected correlated query by its position, and rejects one that a fixed field replaces, whose key and sort key are lowered apart", async () => {
       const buckets = db.form
         .select(form => ({
           bucket: db.form
@@ -481,7 +481,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         { bucket: 2, total: 7 },
       ])
       const replaced = buckets.select(() => ({
-        bucket: literal("replaced"),
+        bucket: fixed("replaced"),
       }))
       await expect(
         testTransaction(async () => await db.$select({ rows: replaced })),
@@ -504,7 +504,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         records: await db.form
           .select(form => ({
             residue: residue(form),
-            kind: literal("residue"),
+            kind: fixed("residue"),
           }))
           .distinct()
           .orderBy((_form, selected) => selected.residue),

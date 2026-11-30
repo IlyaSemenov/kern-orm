@@ -21,7 +21,7 @@ import { deriveOrderedSource } from "./order"
 
 /**
  * Lowers `query`, the statement of a query on its table that sorts by its sort expressions, to a statement that evaluates its nested queries, apart from those that it sorts by, groups by, or compares, over the rows of a derived page, or returns `undefined` for a query that keeps its page on its table.
- * `queryFields` are the fields of the query without literals, whose lowered projections the statement has in the same order.
+ * `queryFields` are the fields of the query without fixed fields, whose lowered projections the statement has in the same order.
  * The derived source applies `DISTINCT ON`, the filters, the keys and the condition of the groups, the order, the limit, and the offset, and replaces the occurrence of the table.
  * It selects each key of `distinctOn` that it does not select otherwise, so that it has a select list, which PostgreSQL requires with `DISTINCT ON`, and evaluates each key once; a key of `groupBy` needs no projection of its own, since it compiles as the position of a projection that has its value or as its expression.
  *

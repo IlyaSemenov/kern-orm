@@ -5,7 +5,7 @@ import { createNode } from "../ast/nodes"
 import { isSelectedAsValue } from "../query/aggregate"
 import { isExistsQuery } from "../query/exists"
 import type { QueryNode, SelectedNode, SqlSelectedNode } from "../query/node"
-import { isLiteralSelection, isNestedSelection } from "../query/node"
+import { isFixedSelection, isNestedSelection } from "../query/node"
 import type { RecordTemplateField } from "../result/result"
 
 import type { LoweringContext } from "./context"
@@ -80,25 +80,25 @@ function projectAggregateValue(key: string, query: SelectNode): ProjectionNode {
   })
 }
 
-/** Returns the fields of `selected` that a statement selects, or `selected` itself without literals. */
-export function dropLiterals(selected: readonly SelectedNode[]): readonly SqlSelectedNode[] {
-  if (!selected.some(isLiteralSelection)) {
+/** Returns the fields of `selected` that a statement selects, or `selected` itself without fixed fields. */
+export function dropFixedFields(selected: readonly SelectedNode[]): readonly SqlSelectedNode[] {
+  if (!selected.some(isFixedSelection)) {
     return selected as readonly SqlSelectedNode[]
   }
   const fields: SqlSelectedNode[] = []
   for (const field of selected) {
-    if (!isLiteralSelection(field)) {
+    if (!isFixedSelection(field)) {
       fields.push(field)
     }
   }
   return fields
 }
 
-/** Creates the template of the records of `selected`: every field in its order with the value of a literal, or `undefined` without literals. */
+/** Creates the template of the records of `selected`: every field in its order with the value of a fixed field, or `undefined` without fixed fields. */
 export function createRecordTemplate(
   selected: readonly SelectedNode[],
 ): readonly RecordTemplateField[] | undefined {
-  if (!selected.some(isLiteralSelection)) {
+  if (!selected.some(isFixedSelection)) {
     return undefined
   }
   const template: RecordTemplateField[] = []
@@ -106,7 +106,7 @@ export function createRecordTemplate(
     template.push(
       Object.freeze({
         key: field.key,
-        value: isLiteralSelection(field) ? field.literal : undefined,
+        value: isFixedSelection(field) ? field.fixed : undefined,
       }),
     )
   }

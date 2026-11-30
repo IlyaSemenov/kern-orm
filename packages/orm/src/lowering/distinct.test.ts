@@ -6,7 +6,7 @@ import { bindSchema } from "../execution/db"
 import { count } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"
 import { sql } from "../expression/sql"
-import { literal } from "../query/literal"
+import { fixed } from "../query/fixed"
 import { desc } from "../query/order"
 import type { AnySelectQuery } from "../query/select"
 import { many, one } from "../schema/relation"
@@ -48,14 +48,14 @@ const schema = defineSchema(forms, { option }).$relations({
 describe("query of distinct", () => {
   it("rejects a query without fields that SQL selects, which PostgreSQL has no syntax for", () => {
     const message =
-      "distinct requires at least one selected column or SQL expression; literal fields are not compared"
+      "distinct requires at least one selected column or SQL expression; fixed fields are not compared"
 
     for (const { node } of [
       schema.form.distinct(),
       schema.form.select("id").distinct().clearSelect(),
       schema.form
         .select(() => ({
-          kind: literal("form"),
+          kind: fixed("form"),
         }))
         .distinct(),
     ]) {
@@ -205,7 +205,7 @@ describe("query of distinct", () => {
 
     it("check the query of the fields that they replace as the query is checked", () => {
       expect(() => lowerStatement(schema.form.distinct().count().node)).toThrow(
-        "distinct requires at least one selected column or SQL expression; literal fields are not compared",
+        "distinct requires at least one selected column or SQL expression; fixed fields are not compared",
       )
       expect(() =>
         lowerStatement(
@@ -304,13 +304,13 @@ describe("query of distinctOn", () => {
 
   it("rejects a query without fields that SQL selects, which PostgreSQL has no syntax for", () => {
     const expected =
-      "distinctOn requires at least one selected column or SQL expression; literal fields are not selected"
+      "distinctOn requires at least one selected column or SQL expression; fixed fields do not appear in the SQL select list"
 
     for (const { node } of [
       schema.field.distinctOn("formId"),
       schema.field
         .select(() => ({
-          kind: literal("field"),
+          kind: fixed("field"),
         }))
         .distinctOn("formId"),
     ]) {

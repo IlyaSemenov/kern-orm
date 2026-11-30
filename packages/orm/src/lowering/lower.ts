@@ -26,7 +26,12 @@ import { checkGroupAggregates } from "./group"
 import { lowerMutation } from "./mutation"
 import { sortByPositions } from "./order"
 import { lowerPage } from "./page"
-import { createRecordTemplate, dropLiterals, lowerProjections, projectExists } from "./projection"
+import {
+  createRecordTemplate,
+  dropFixedFields,
+  lowerProjections,
+  projectExists,
+} from "./projection"
 import { readFields, readRows } from "./read"
 
 /**
@@ -164,7 +169,7 @@ function lowerSelectStatement(
       : Object.freeze({ ...aggregate, projections: fields })
   }
   const recordTemplate = createRecordTemplate(node.projections)
-  const selected = dropLiterals(node.projections)
+  const selected = dropFixedFields(node.projections)
   const projections = lowerProjections(selected, context)
   if (node.groupBy.length > 0) {
     checkGroupAggregates(projections, node)
@@ -239,7 +244,7 @@ function lowerRecord(node: RecordQueryNode, context: LoweringContext): SelectNod
     kind: "select",
     from: undefined,
     joins: noJoins,
-    projections: readFields(lowerProjections(dropLiterals(node.projections), context)),
+    projections: readFields(lowerProjections(dropFixedFields(node.projections), context)),
     filters: noFilters,
     orderBy: noOrder,
     limit: undefined,

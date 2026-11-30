@@ -254,7 +254,7 @@
   - It reads the name from the `aliasColumn` node of the reference and rejects a value of any other node at runtime, such as a reference of the callbacks of queries or `j.id.add(1)`, since types do not tell such a reference from another expression.
     An expression that simplifies to the reference, such as `and(TRUE, j.active)`, keeps its node and gives its name, as it is the column.
 - `sql` interpolates another query of a table, of any rows and value, as a query in an expression, which keeps its `Db` ([queries](queries.md#queries-in-expressions)): a query of one value is its value, as an operand is, and another query its statement in parentheses, `(SELECT ...)`, which the text reads, such as with `EXISTS` or `IN` or in `FROM`.
-  - The text must name the columns of a subquery in `FROM` after its alias, in the order of the fields of the query other than literals, such as `AS form (field_count)`, rather than by the SQL names of its projections, which differ from the keys of long fields.
+  - The text must name the columns of a subquery in `FROM` after its alias, in the order of the fields of the query other than fixed fields, such as `AS form (field_count)`, rather than by the SQL names of its projections, which differ from the keys of long fields.
   - PostgreSQL 18 parses a subquery in further parentheses as a subquery, such as in `EXISTS ((SELECT 1))`, `1 IN ((SELECT 1 UNION SELECT 2))`, `1 = ANY ((SELECT 1 UNION SELECT 2))`, and `FROM ((SELECT 1))`, so the text may put the query in parentheses of its own.
   - A query of `exists` is `EXISTS` of its rows rather than its statement, `(SELECT EXISTS (...))`, which PostgreSQL evaluates as a subquery for each row of a condition instead of joining the rows as a semi-join.
   - It rejects a query of `$select`, a [query of `map` or `transform`](queries.md#converting-results), a mutation, and a query of SQL text.
@@ -314,4 +314,4 @@
   - `SqlPart` of the root of `kern-orm` is the type of an expression or a fragment of the layer, as the separator of `joinSql` is, so that a function of hand-written SQL that interpolates a part takes the fragments of both packages.
     It is not another value that a template interpolates as SQL, such as a table of a `Db`, a table of `aliasOf`, or a sequence: such a function takes a fragment of `sql` that interpolates the value.
   - Each function of fragments of the root, `sql`, `joinSql`, `identifier`, `unsafeSql`, and `param`, returns an expression; the import of these functions from the root is a convention of an application, and interpolation holds whichever package built a fragment.
-  - `literal` of the layer has no expression at the root, whose `literal` is the field of a selection, so a template of the ORM takes it as a fragment of the layer.
+  - `literal` of the layer has no expression at the root, so a template of the ORM takes it as a fragment of the layer.

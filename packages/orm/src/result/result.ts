@@ -53,7 +53,7 @@ export interface ResultPlan extends ResultMode {
   /** Required relation that guarantees the row of nested rows `one`, such as `field.form`, whose missing row is a `RequiredRelationError` rather than a `NotFoundError`. */
   readonly guaranteedBy?: string | undefined
   /**
-   * Every field of a record in its order, with the values of its literals, which a row does not hold; `undefined` for a query without literals.
+   * Every field of a record in its order, with the values of its fixed fields, which a row does not hold; `undefined` for a query without fixed fields.
    *
    * A record starts from it, so its keys keep their order whichever of them a row holds.
    */

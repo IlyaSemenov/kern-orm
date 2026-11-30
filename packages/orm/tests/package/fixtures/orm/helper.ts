@@ -11,9 +11,9 @@ import {
   defineHelper,
   defineSchema,
   defineType,
+  fixed,
   from,
   greatest,
-  literal,
   many,
   matches,
   one,
@@ -141,10 +141,10 @@ export const totalValues = schema.form.pluck(form => sum(form.name.length()))
 /** Helper whose declaration carries grouping to earlier and later selections. */
 export const groupNames = defineHelper(schema.form, query => query.groupBy("name"))
 
-/** Selects a column or a literal by a flag; see the file header. */
-export function selectNameOrLiteral(withName: boolean) {
+/** Selects a column or a fixed field by a flag; see the file header. */
+export function selectNameOrFixed(withName: boolean) {
   return schema.form.select(form => ({
-    name: withName ? form.name : literal(null),
+    name: withName ? form.name : fixed(null),
   }))
 }
 

@@ -10,7 +10,7 @@ import * as t from "../types"
 
 import { countType } from "./aggregate"
 import { aliasOf } from "./alias-of"
-import { literal } from "./literal"
+import { fixed } from "./fixed"
 import { desc } from "./order"
 import { rowsOf } from "./rows-of"
 import type { AnySelectQuery } from "./select"
@@ -931,10 +931,10 @@ describe("distinctOn", () => {
     )
   })
 
-  it("rejects a call without keys and a field of nested rows or of a literal as a key", () => {
+  it("rejects a call without keys and a field of nested rows or a fixed field as a key", () => {
     const query = from(post).select(() => ({
       titles: from(post).pluck("title"),
-      kind: literal("post"),
+      kind: fixed("post"),
     }))
 
     expect(() => from(post).distinctOn()).toThrow("distinctOn requires at least one key")
@@ -943,7 +943,7 @@ describe("distinctOn", () => {
       'Field "titles" holds nested rows and cannot be a key of distinctOn',
     )
     expect(() => query.distinctOn((_columns, selected) => selected.kind)).toThrow(
-      'Field "kind" holds a literal and cannot be a key of distinctOn',
+      'Field "kind" is fixed and cannot be a key of distinctOn',
     )
   })
 

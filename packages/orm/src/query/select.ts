@@ -749,7 +749,7 @@ export class SelectQuery<
    * Groups the rows by the keys returned by `callback`, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`.
    *
    * `callback` receives the columns with the queries of the relations of the table, and the fields selected so far, and returns an expression or a query of one value, or an array of them.
-   * A selected field groups by the value of the field; a field of nested rows or of a literal cannot be grouped by.
+   * A selected field groups by the value of the field; a field of nested rows or a fixed field cannot be grouped by.
    * Methods that choose rows and read values, such as `limit`, `take`, and `pluck`, apply to the groups, and an aggregate method aggregates them, such as `count` for the number of the groups.
    * The query cannot take a row lock, `update`, or `delete`.
    */
@@ -897,7 +897,7 @@ export class SelectQuery<
   /**
    * Keeps the first row of each group of the rows of a query of many rows with equal values of the keys returned by `callback`, after the keys of earlier calls, such as the latest submission of each user.
    *
-   * `callback` receives the columns with the queries of the relations of the table, and the fields selected so far, and returns an expression or a query of one value, or an array of them; a field of nested rows or of a literal cannot be a key.
+   * `callback` receives the columns with the queries of the relations of the table, and the fields selected so far, and returns an expression or a query of one value, or an array of them; a field of nested rows or a fixed field cannot be a key.
    * Sort the query by the keys first, then by the order that chooses the first row of each group; the rows keep that order.
    * To sort by a key of an expression, select it and take it from the second parameter of the callbacks of `distinctOn` and `orderBy`.
    * The aggregate methods and `exists` after it read the first rows, such as `count` for the number of the groups.

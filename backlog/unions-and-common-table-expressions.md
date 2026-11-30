@@ -9,7 +9,7 @@ A query that another query reads as its source, by `WITH` or in `FROM`:
 
 - The source takes its columns from the query, without a declaration: a column for each projection of the query, by the key of its field and of the type of its expression.
 - The columns are not the fields of the result of the query, so decide which queries a source takes and how types tell its columns from the result:
-  - a [literal](../architecture/queries.md#selection) has no projection;
+  - a [fixed field](../architecture/queries.md#selection) has no projection;
   - nested rows are JSON, which has no type;
   - a [conversion](../architecture/queries.md#converting-results) of `map` or `transform` runs on the decoded result;
   - a value of a type with a [read expression](../architecture/sql.md#read-expressions) keeps its PostgreSQL type in a projection of a derived source;

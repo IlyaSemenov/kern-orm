@@ -13,7 +13,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import { literal } from "./literal"
+import { fixed } from "./fixed"
 import { from } from "./select"
 
 const form = declareTable("form", {
@@ -43,10 +43,10 @@ function createDb(rows: readonly (readonly (string | null)[])[]) {
 }
 
 describe("selecting", () => {
-  it("leaves a literal out of the statement", () => {
+  it("leaves a fixed field out of the statement", () => {
     const query = from(form).select(columns => ({
       id: columns.id,
-      note: literal("none"),
+      note: fixed("none"),
     }))
 
     const { text, parameters } = query.toSQL()
@@ -60,9 +60,9 @@ describe("selecting", () => {
 
     const records = await db.form.select(columns => ({
       id: columns.id,
-      value: literal(value),
-      missing: literal(undefined),
-      fn: literal(createDb),
+      value: fixed(value),
+      missing: fixed(undefined),
+      fn: fixed(createDb),
     }))
 
     expect(records).toEqual([
@@ -78,11 +78,11 @@ describe("selecting", () => {
 
     const record = await db.form
       .select(columns => ({
-        first: literal(1),
+        first: fixed(1),
         id: columns.id,
-        second: literal(2),
+        second: fixed(2),
         name: columns.name,
-        third: literal(3),
+        third: fixed(3),
       }))
       .take()
 
@@ -95,12 +95,12 @@ describe("selecting", () => {
 
     const record = await db.form
       .select(() => ({
-        name: literal("none"),
-        note: literal("first"),
+        name: fixed("none"),
+        note: fixed("first"),
       }))
       .select(columns => ({
         name: columns.name,
-        note: literal("second"),
+        note: fixed("second"),
       }))
       .take()
 
@@ -109,16 +109,16 @@ describe("selecting", () => {
     const query = from(form)
       .select("id", "name")
       .select(() => ({
-        id: literal(0),
+        id: fixed(0),
       }))
     expect(query.toSQL().text).toBe('SELECT "form"."name" AS "name" FROM "form" AS "form"')
   })
 
-  it("gives records of literals for the rows of a statement without fields", async () => {
+  it("gives records of fixed fields for the rows of a statement without fields", async () => {
     const { db, statements } = createDb([[], []])
 
     const records = await db.form.select(() => ({
-      note: literal("none"),
+      note: fixed("none"),
     }))
 
     expect(records).toEqual([{ note: "none" }, { note: "none" }])
@@ -127,7 +127,7 @@ describe("selecting", () => {
 
   it("is dropped by clearSelect and by queries of values", () => {
     const query = from(form).select(() => ({
-      note: literal("none"),
+      note: fixed("none"),
     }))
 
     expect(query.clearSelect().select("id").toSQL().text).toBe(
@@ -136,10 +136,10 @@ describe("selecting", () => {
     expect(query.pluck("id").toSQL().text).toBe('SELECT "form"."id" AS "id" FROM "form" AS "form"')
   })
 
-  it("selects a literal instead of a nested query", () => {
+  it("selects a fixed field instead of a nested query", () => {
     const query = schema.form.select(columns => ({
       id: columns.id,
-      fields: literal([]),
+      fields: fixed([]),
     }))
 
     expect(query.toSQL().text).toBe('SELECT "form"."id" AS "id" FROM "form" AS "form"')
@@ -148,7 +148,7 @@ describe("selecting", () => {
   it("sorts by the position of a projection among the fields of the statement", () => {
     const query = schema.form
       .select(columns => ({
-        note: literal("none"),
+        note: fixed("none"),
         id: columns.id,
         name: columns.name,
       }))
@@ -159,12 +159,12 @@ describe("selecting", () => {
     )
   })
 
-  it("keeps a literal beside nested queries of a page after an offset", async () => {
+  it("keeps a fixed field beside nested queries of a page after an offset", async () => {
     const { db, statements } = createDb([["1", "[]"]])
 
     const records = await db.form
       .select(columns => ({
-        note: literal("none"),
+        note: fixed("none"),
         id: columns.id,
         fields: columns.fields.select("id"),
       }))
@@ -182,7 +182,7 @@ describe("selecting", () => {
       from(form)
         .select(columns => ({
           id: columns.id,
-          name: withName ? columns.name : literal(null),
+          name: withName ? columns.name : fixed(null),
         }))
         .orderBy((_columns, selected) => (withName ? selected.name : []))
 
@@ -192,22 +192,22 @@ describe("selecting", () => {
     expect(selectName(false).toSQL().text).toBe('SELECT "form"."id" AS "id" FROM "form" AS "form"')
   })
 
-  it("rejects sorting by a literal", () => {
+  it("rejects sorting by a fixed field", () => {
     expect(() =>
       from(form)
         .select(() => ({
-          note: literal("none"),
+          note: fixed("none"),
         }))
         .orderBy((_columns, selected) => selected.note),
-    ).toThrow('Field "note" holds a literal and cannot be sorted by')
+    ).toThrow('Field "note" is fixed and cannot be sorted by')
   })
 })
 
 describe("beyond a selection", () => {
-  const value = literal(1)
+  const value = fixed(1)
 
-  it("rejects a literal as an operand or a value", () => {
-    const message = "A literal is only a selected field"
+  it("rejects a fixed field as an operand or a value", () => {
+    const message = "fixed() creates only a selected field"
 
     expect(() => from(form).where({ id: value as never })).toThrow(message)
     expect(() => from(form).where(columns => columns.id.eq(value as never))).toThrow(message)
@@ -220,7 +220,7 @@ describe("beyond a selection", () => {
     expect(() => schema.form.insert({ id: 1, name: value as never })).toThrow(message)
   })
 
-  it("rejects a literal as the value of get and pluck", () => {
+  it("rejects a fixed field as the value of get and pluck", () => {
     expect(() => from(form).get(() => value as never)).toThrow(
       "The callback of get must return an expression",
     )
@@ -244,7 +244,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     })
   }
 
-  it("mixes literals with columns and nested rows at any depth", async () => {
+  it("mixes fixed fields with columns and nested rows at any depth", async () => {
     const value = { nested: [new Date(0)] }
 
     const records = await withForms(
@@ -252,11 +252,11 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
         await db.form
           .select(columns => ({
             id: columns.id,
-            note: literal(value),
+            note: fixed(value),
             fields: columns.fields.orderBy("id").select(fieldColumns => ({
-              before: literal("before"),
+              before: fixed("before"),
               id: fieldColumns.id,
-              after: literal("after"),
+              after: fixed("after"),
             })),
           }))
           .orderBy("id"),
@@ -276,10 +276,10 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     expect(records[0]!.note).toBe(value)
   })
 
-  it("gives a record of only literals for each row of the query", async () => {
+  it("gives a record of only fixed fields for each row of the query", async () => {
     const selectNote = () =>
       db.form.select(() => ({
-        note: literal("form"),
+        note: fixed("form"),
       }))
 
     const result = await withForms(async () => ({
@@ -299,13 +299,13 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     })
   })
 
-  it("gives records of only literals of nested rows", async () => {
+  it("gives records of only fixed fields of nested rows", async () => {
     const result = await withForms(
       async () =>
         await db.form.find(1).select(columns => ({
-          note: literal("form"),
+          note: fixed("form"),
           fields: columns.fields.select(() => ({
-            note: literal("field"),
+            note: fixed("field"),
           })),
         })),
     )
@@ -316,12 +316,12 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     })
   })
 
-  it("gives a literal in a page after an offset", async () => {
+  it("gives a fixed field in a page after an offset", async () => {
     const records = await withForms(
       async () =>
         await db.form
           .select(columns => ({
-            note: literal("none"),
+            note: fixed("none"),
             id: columns.id,
             fieldCount: columns.fields.count(),
             fields: columns.fields.select("id"),
@@ -333,11 +333,11 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     expect(records).toEqual([{ note: "none", id: 2, fieldCount: 0, fields: [] }])
   })
 
-  it("selects literals in $select without a statement field for them", async () => {
+  it("selects fixed fields in $select without a statement field for them", async () => {
     const page = await withForms(
       async () =>
         await db.$select({
-          note: literal("none"),
+          note: fixed("none"),
           formCount: db.form.count(),
         }),
     )
@@ -347,29 +347,29 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
       await testTransaction(
         async () =>
           await db.$select({
-            note: literal("none"),
+            note: fixed("none"),
           }),
       ),
     ).toEqual({ note: "none" })
   })
 
-  it("returns literals from a mutation, also without fields of RETURNING", async () => {
+  it("returns fixed fields from a mutation, also without fields of RETURNING", async () => {
     const result = await withForms(async () => ({
       inserted: await db.form.insert({ id: 3, name: "Poll" }).select(columns => ({
         id: columns.id,
-        note: literal("inserted"),
+        note: fixed("inserted"),
       })),
       updated: await db.form
         .where({ id: 1 })
         .update({ name: "Quiz" })
         .select(() => ({
-          note: literal("updated"),
+          note: fixed("updated"),
         })),
       deleted: await db.form
         .find(2)
         .delete()
         .select(() => ({
-          note: literal("deleted"),
+          note: fixed("deleted"),
         })),
     }))
 

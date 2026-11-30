@@ -12,7 +12,7 @@ import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
 import { TransformedQuery } from "./conversion"
 import { isExistsProjection } from "./exists"
-import { Literal } from "./literal"
+import { Fixed } from "./fixed"
 import { MutationQuery } from "./mutation"
 import type { SelectedNode } from "./node"
 import { RecordQuery } from "./record"
@@ -47,7 +47,7 @@ export function mergeProjections(
   return result
 }
 
-/** Adds the fields of `selection`, expressions, queries, and literals by key, to `projections`, replacing existing keys in place. */
+/** Adds the fields of `selection`, expressions, queries, and fixed fields by key, to `projections`, replacing existing keys in place. */
 export function addSelection(
   projections: SelectedNode[],
   selection: Readonly<Record<PropertyKey, unknown>>,
@@ -118,10 +118,10 @@ export function coalesceValue(field: ScalarProjection, fallback: unknown): Scala
   })
 }
 
-/** Creates the field of a value of a selection under `key`: an expression with a type, a query whose rows become its value, or a literal. */
+/** Creates the field of a value of a selection under `key`: an expression with a type, a query whose rows become its value, or a fixed field. */
 function selectValue(key: string, value: unknown): SelectedNode {
-  if (value instanceof Literal) {
-    return Object.freeze({ key, literal: value.literal })
+  if (value instanceof Fixed) {
+    return Object.freeze({ key, fixed: value.value })
   }
   if (value instanceof SelectQuery || value instanceof TransformedQuery) {
     return Object.freeze({ key, query: value.node, db: value.db })
@@ -140,7 +140,7 @@ function selectValue(key: string, value: unknown): SelectedNode {
     throw new TypeError(`Selected field "${key}" is a query of SQL text, which cannot be nested`)
   }
   if (!isExpression(value)) {
-    throw new TypeError(`Selected field "${key}" must be an expression, a query, or a literal`)
+    throw new TypeError(`Selected field "${key}" must be an expression, a query, or a fixed field`)
   }
   const type = getType(value)
   if (!type) {

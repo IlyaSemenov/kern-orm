@@ -32,15 +32,15 @@ const result = await db.form
 
 ## Conditional fields
 
-To select a field only when a condition is met, such as the hint of each field only for an editor, fill the field with [`literal`](./selecting#values-from-code) in the other case:
+To select a field only when a condition is met, such as the hint of each field only for an editor, fill the field with [`fixed`](./selecting#values-from-code) in the other case:
 
 ```ts
-import { literal } from "kern-orm"
+import { fixed } from "kern-orm"
 
 const fields = await db.field.select(field => ({
   id: field.id,
-  hint: withHints ? field.hint : literal(null),
-  form: withForms ? field.form.select("name") : literal(null),
+  hint: withHints ? field.hint : fixed(null),
+  form: withForms ? field.form.select("name") : fixed(null),
 }))
 // fields: { id: string; hint: string | null; form: { name: string } | null }[]
 ```
@@ -53,7 +53,7 @@ To sort by such a field, sort by it under the same condition:
 const fields = await db.field
   .select(field => ({
     id: field.id,
-    hint: withHints ? field.hint : literal(null),
+    hint: withHints ? field.hint : fixed(null),
   }))
   .orderBy((field, selected) => (withHints ? selected.hint : []))
 ```

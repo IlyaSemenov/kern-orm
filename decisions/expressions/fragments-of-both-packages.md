@@ -28,7 +28,7 @@ The convention of an application is apart from it: it builds its SQL with the fu
 The functions of `kern-db`, which `kern-orm/db` re-exports, are for statements that run without the ORM, such as of a migration or of `query` of a `Database`, and a fragment that such a statement shares with a statement of the ORM is a `SqlFragment`, which both take.
 
 The cost is two functions of each name in `kern-orm`, at its root and in `kern-orm/db`, as of `defineType` ([decision](../types/type-names-of-both-packages.md)): an editor offers both to import.
-`literal` of `kern-db` has no expression at the root, whose `literal` is the field of a selection, so it stays a fragment of `kern-db`, which a `SqlPart` takes.
+`literal` of `kern-db` has no expression at the root, so it stays a fragment of `kern-db`, which a `SqlPart` takes.
 
 The alternatives:
 
@@ -44,5 +44,3 @@ The alternatives:
   But a function that returns the text of `unsafeSql` would return a `SqlFragment`, so the functions of one module would return two types, or wrap it in `sql`.
 - `AnyExpression` as the type of every part, without `SqlPart`, would add no type.
   But a function that interpolates a part would reject what its template takes, such as a fragment of `literal`, the columns of `columnsOf`, and a fragment shared with a statement that runs without the ORM, and each caller would wrap it in `sql`.
-- `literal` of `kern-db` as an expression of the root under another name, such as `sqlLiteral`, would leave no function of fragments to `kern-orm/db`.
-  But one function would have two names, where every other function of fragments keeps its name in both packages.

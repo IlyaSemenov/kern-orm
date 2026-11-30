@@ -235,7 +235,7 @@ describe("mergeProjections", () => {
         ],
         noContext,
       ),
-    ).toThrow('Selected field "id" must be an expression, a query, or a literal')
+    ).toThrow('Selected field "id" must be an expression, a query, or a fixed field')
   })
 
   it("rejects an expression without a type", () => {

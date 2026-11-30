@@ -21,6 +21,7 @@ Query objects, their types, and the methods that choose rows.
 - [`ResultOf` of a helper](queries/result-of-a-helper.md): one type for the record of a query and of a helper, rather than a type of its own.
 - [Arrays of nodes not frozen](queries/unfrozen-node-arrays.md).
 - [Comments of nested queries left out](queries/comments-of-nested-queries.md): only the query that runs a statement writes its comment.
+- [`fixed` for a field of a value from code](queries/name-of-fixed.md): a function named by what the field is, rather than `literal`, which writes a value into SQL text in `kern-db`, `constant`, `jsValue`, or a plain value without a function.
 
 ## Filters and expressions
 

@@ -21,9 +21,9 @@ A field of a nested query under the key of a column replaces the column in the r
 
 - Orchid ORM, fails: it typed a key that a relation value and a column share as their intersection ([orchid-orm#790](https://github.com/romeerez/orchid-orm/issues/790)).
 
-## Literal fields
+## Fixed fields
 
-A literal field never reaches PostgreSQL: the result takes its value from code.
+A fixed field never reaches PostgreSQL: the result takes its value from code.
 
 - Orchid ORM, differs: `sql.val` of its query builder, pqb, sends the value as a parameter and reads back what the driver gives, so the value has to survive the round trip ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/expressions/val-expression.ts)).
 

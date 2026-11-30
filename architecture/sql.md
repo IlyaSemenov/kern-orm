@@ -3,7 +3,7 @@
 - **AST** (`ast/`): the SQL AST, structural expression and statement nodes, and their pure transformations, such as Boolean simplification.
   A select statement nests queries in scalar subqueries, `EXISTS`, and derived sources of `FROM`, plain or `LATERAL`; nodes store no lexical scopes, which the compiler derives from the position of a query in the tree.
 - **Lowering** (`lowering/`): turns the semantic node of a query into a SQL select statement of the AST, and a mutation into its `INSERT`, `UPDATE`, or `DELETE` statement, which the compiler compiles, and keeps the SQL text of a statement of `$query` as it is, except that it lowers the queries in its interpolated expressions; the compiler knows no relation definitions or semantic query nodes.
-  Each nested query becomes a scalar subquery in place of its field, of its packed rows or, for an aggregate query without a [conversion](queries.md#converting-results), of its statement, or `EXISTS` of its rows for such a query of `exists`, and a query other than an aggregate query or a query of `exists` without queries or literals in its fields keeps its fields as its projections, apart from the fields that the statement of an executed query reads by [read expressions](#read-expressions).
+  Each nested query becomes a scalar subquery in place of its field, of its packed rows or, for an aggregate query without a [conversion](queries.md#converting-results), of its statement, or `EXISTS` of its rows for such a query of `exists`, and a query other than an aggregate query or a query of `exists` without queries or fixed fields in its fields keeps its fields as its projections, apart from the fields that the statement of an executed query reads by [read expressions](#read-expressions).
   A statement keeps the [conversion of its query](queries.md#converting-results), which SQL does not see, for the result plan.
   A query of `$select` has no source and becomes a statement without `FROM` of rows `one`, which PostgreSQL returns as exactly one row.
   A query of `exists` becomes a statement without `FROM` of one row of `EXISTS` of its rows, whose query selects nothing, which PostgreSQL accepts, apart from the rows of `distinct` and `distinctOn` below, and has no order.
@@ -80,7 +80,7 @@
 - Every place of a source in a statement is its own occurrence: a query inserted twice declares its sources twice under different aliases.
   A source that appears where it is already visible, such as a query nested in itself or a source joined twice, is rejected, since its column references would be ambiguous; a nested query over the same table starts from its own `from`.
 - A scalar subquery selects exactly one field, and a subquery interpolated into SQL text any number of fields, which the text reads.
-- A literal has no projection: lowering drops it from the fields of a statement before anything else reads them, so the select list, the positions of `ORDER BY`, packing, and the fields of a subquery interpolated into SQL text know only the fields that SQL selects, and a query of only literals selects nothing, or has no `RETURNING`.
+- A fixed field has no projection: lowering drops it from the fields of a statement before anything else reads them, so the select list, the positions of `ORDER BY`, packing, and the fields of a subquery interpolated into SQL text know only the fields that SQL selects, and a query of only fixed fields selects nothing, or has no `RETURNING`.
 - An executed query sorts by the position of the projection that has the value of a sort expression, such as `ORDER BY 2`, and by other expressions as they are; a nested query sorts by its sort keys as packing describes, with the same rule of which projection has the value.
   Only a projection of the same column or of the same expression node is guaranteed to have the value of a sort expression.
   So sorting repeats neither a selected expression nor its parameters in `ORDER BY`, also in a generic plan.
@@ -106,7 +106,7 @@
 
 ## Result decoding
 
-- The result plan of a query with literals has a record template, which gives every field in its order and the value of each literal.
+- The result plan of a query with fixed fields has a record template, which gives every field in its order and the value of each fixed field.
   Decoding creates each record from the template, so its keys keep the order of the selection, and assigns the values of a row by position among the fields that SQL selects.
 - Result decoding rejects a driver row or a packed row that does not match the result fields instead of reading a missing value as `NULL`.
   A query of one row rejects more than one row, since it may have no limit; a `NULL` value of a query of values is `null`, or the value that its type [decodes `NULL` to](types.md#values-of-null), not a missing row.

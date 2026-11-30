@@ -28,16 +28,16 @@ export interface NestedSelectionNode {
 }
 
 /** Selection of a value from code as the field `key` of every record, which a statement does not select. */
-export interface LiteralSelectionNode {
+export interface FixedSelectionNode {
   readonly key: string
-  readonly literal: unknown
+  readonly fixed: unknown
 }
 
 /** Field that a statement selects: an expression, or the rows of a nested query. */
 export type SqlSelectedNode = ProjectionNode | NestedSelectionNode
 
-/** Field selected by a query: one that its statement selects, or a literal. */
-export type SelectedNode = SqlSelectedNode | LiteralSelectionNode
+/** Field selected by a query: one that its statement selects, or a fixed field. */
+export type SelectedNode = SqlSelectedNode | FixedSelectionNode
 
 /** Select query of a table; its result mode applies when it is executed or its rows are nested. */
 export interface QueryNode extends ResultMode {
@@ -93,7 +93,7 @@ export type MutationNode = MutationStatementNode<SelectedNode> & {
   readonly comment: string | undefined
 }
 
-/** Query of `$select` without a source: one record whose fields are the values of expressions, the rows of independent queries, and literals. */
+/** Query of `$select` without a source: one record whose fields are the values of expressions, the rows of independent queries, and fixed fields. */
 export interface RecordQueryNode {
   readonly kind: "record"
   /** Fields in the order of the record, with unique keys. */
@@ -167,7 +167,7 @@ export function isNestedSelection(node: SelectedNode): node is NestedSelectionNo
   return "query" in node
 }
 
-/** Tells whether a selected field is a literal. */
-export function isLiteralSelection(node: SelectedNode): node is LiteralSelectionNode {
-  return "literal" in node
+/** Tells whether a selected field is a fixed field. */
+export function isFixedSelection(node: SelectedNode): node is FixedSelectionNode {
+  return "fixed" in node
 }

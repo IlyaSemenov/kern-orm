@@ -5,7 +5,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import { literal } from "./literal"
+import { fixed } from "./fixed"
 import type { ResultOf } from "./select"
 import { from } from "./select"
 
@@ -29,28 +29,28 @@ const flag = Boolean(process.env.FLAG)
 
 describe("value", () => {
   test("keeps a literal type of a primitive and leaves objects and arrays mutable", () => {
-    expectTypeOf(literal("none").literal).toEqualTypeOf<"none">()
-    expectTypeOf(literal(1).literal).toEqualTypeOf<1>()
-    expectTypeOf(literal(null).literal).toEqualTypeOf<null>()
-    expectTypeOf(literal(undefined).literal).toEqualTypeOf<undefined>()
-    expectTypeOf(literal({ a: 1 }).literal).toEqualTypeOf<{ a: number }>()
-    expectTypeOf(literal([1, 2]).literal).toEqualTypeOf<number[]>()
+    expectTypeOf(fixed("none").value).toEqualTypeOf<"none">()
+    expectTypeOf(fixed(1).value).toEqualTypeOf<1>()
+    expectTypeOf(fixed(null).value).toEqualTypeOf<null>()
+    expectTypeOf(fixed(undefined).value).toEqualTypeOf<undefined>()
+    expectTypeOf(fixed({ a: 1 }).value).toEqualTypeOf<{ a: number }>()
+    expectTypeOf(fixed([1, 2]).value).toEqualTypeOf<number[]>()
   })
 
   test("takes a value of any type", () => {
     const value = {} as unknown
     const anything = {} as any
 
-    expectTypeOf(literal(value).literal).toEqualTypeOf<unknown>()
-    expectTypeOf(literal(anything).literal).toBeAny()
+    expectTypeOf(fixed(value).value).toEqualTypeOf<unknown>()
+    expectTypeOf(fixed(anything).value).toBeAny()
   })
 })
 
 describe("selection", () => {
   test("types a field by the value", () => {
     const query = from(form).select(() => ({
-      note: literal("none"),
-      map: literal(new Map<string, number>()),
+      note: fixed("none"),
+      map: fixed(new Map<string, number>()),
     }))
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
@@ -61,8 +61,8 @@ describe("selection", () => {
 
   test("types a field of a branch by the union of its values", () => {
     const query = from(form).select(columns => ({
-      status: flag ? columns.status : literal("unknown"),
-      id: flag ? columns.id : literal(null),
+      status: flag ? columns.status : fixed("unknown"),
+      id: flag ? columns.id : fixed(null),
     }))
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
@@ -73,7 +73,7 @@ describe("selection", () => {
 
   test("types a branch of a nested query", () => {
     const query = schema.form.select(columns => ({
-      fields: flag ? columns.fields.select("id") : literal([]),
+      fields: flag ? columns.fields.select("id") : fixed([]),
     }))
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ fields: { id: number }[] | never[] }>()
@@ -82,7 +82,7 @@ describe("selection", () => {
   test("keeps fields when a later selection replaces them", () => {
     const query = from(form)
       .select(() => ({
-        id: literal("none"),
+        id: fixed("none"),
       }))
       .select("id")
 
@@ -91,18 +91,18 @@ describe("selection", () => {
 })
 
 describe("beyond a selection", () => {
-  test("rejects a literal where an expression is taken", () => {
-    // @ts-expect-error A literal is not a value of a column.
-    from(form).where({ id: literal(1) })
-    // @ts-expect-error A literal is not an operand.
-    from(form).where(columns => columns.id.eq(literal(1)))
-    // @ts-expect-error A literal is not the value of a query.
-    from(form).get(() => literal(1))
-    // @ts-expect-error A literal is not the value of a query.
-    from(form).pluck(() => literal(1))
-    // @ts-expect-error A literal is not a condition.
-    from(form).where(() => literal(true))
-    // @ts-expect-error A literal is not a sort key.
-    from(form).orderBy(() => literal(1))
+  test("rejects a fixed field where an expression is taken", () => {
+    // @ts-expect-error A fixed field is not a value of a column.
+    from(form).where({ id: fixed(1) })
+    // @ts-expect-error A fixed field is not an operand.
+    from(form).where(columns => columns.id.eq(fixed(1)))
+    // @ts-expect-error A fixed field is not the value of a query.
+    from(form).get(() => fixed(1))
+    // @ts-expect-error A fixed field is not the value of a query.
+    from(form).pluck(() => fixed(1))
+    // @ts-expect-error A fixed field is not a condition.
+    from(form).where(() => fixed(true))
+    // @ts-expect-error A fixed field is not a sort key.
+    from(form).orderBy(() => fixed(1))
   })
 })

@@ -1,6 +1,6 @@
 # Queries
 
-- **Query** (`query/`): immutable query object wrapping a semantic query node (`query/node.ts`), whose fields are expressions, the rows of nested queries, or literals.
+- **Query** (`query/`): immutable query object wrapping a semantic query node (`query/node.ts`), whose fields are expressions, the rows of nested queries, or fixed fields.
   Its type carries one state object of its table, the schema context of its relations, the record or value of its rows and the type of its value, its result mode, and the relations whose records it and its nested queries select; a method replaces only its own parts, so new state is a new part rather than a new type parameter.
   The schema context is the relations of the schema the query starts from, by table key, and the key of its table there, so the same table queried from schemas of different relations gives different types.
   A query of `from(table)`, and of a table without relations in its schema, has the context without relations, and a query whose table has relations is also a query of the same table without them in types.
@@ -44,7 +44,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   Keys chosen from a union, an index signature, or an array of unknown length are optional in the result and in references to selected fields unless another selection or argument guarantees them ([decision](../decisions/queries/dynamic-column-keys.md)).
   A key must be typed as string literals, `string`, or a template: a key typed as a member of a string enum is not told as the column of its value, so that it loses or mistypes the field beside a key or a selected field of that value ([decision](../decisions/queries/string-literal-column-keys.md)).
   A record is a plain object, so reading an optional field whose key names a member of `Object.prototype`, such as `toString`, gives the inherited member when the query does not select it, which its type does not include ([open question](#open-questions)).
-- A selected field other than a literal is a projection: an expression, the key of the field, and the type of the expression, which decodes its values; the projections are the result fields of the compiled query.
+- A selected field other than a fixed field is a projection: an expression, the key of the field, and the type of the expression, which decodes its values; the projections are the result fields of the compiled query.
   A projection of nested rows has the result plan of their query instead of a type.
   An expression without a type, such as `sql<T>`, cannot be selected, since a TypeScript type does not determine how to decode its values; it is rejected at runtime by its missing type and in types by the mark of `TypedExpression`, which selection requires, `Expression` includes, and `AnyExpression`, such as an operand of a generic operator, lacks.
 - Each `select` appends fields under new keys and replaces fields under existing keys without moving them; the same expression can be selected under several keys.
@@ -56,7 +56,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   `clearSelect` removes all fields and keeps the other clauses.
   Outside helper callbacks, TypeScript can reduce a union to a query of fewer fields when the shared fields have compatible types and the other state parts match; selecting a key hidden by that reduction replaces its runtime field.
 - The key of a field names only the field of a record: `where`, `orderBy`, `groupBy`, and column references resolve against the columns of their source, never against selected keys.
-- A literal (`query/literal.ts`) is a field whose value comes from code and never reaches PostgreSQL, unlike `param`: it has no projection, and its value is in the result plan ([SQL generation](sql.md#result-decoding)).
+- A fixed field (`query/fixed.ts`), which `fixed` creates, is a field whose value comes from code and never reaches PostgreSQL, unlike `param` ([decision](../decisions/queries/name-of-fixed.md)): it has no projection, and its value is in the result plan ([SQL generation](sql.md#result-decoding)).
   - It is not an expression: types take it only in a selection, and at runtime it rejects as an operand, also as the value of a column of an unknown type, and `get`, `pluck`, and the aggregate methods reject it as their value.
   - Types keep the literal type of a primitive, such as `"none"`, so that a branch beside a column gives a union of its values, and leave objects and arrays mutable.
   - A selection holds it in place among its fields, so a later selection replaces it by key as any other field; reading it among the references of the callback of `orderBy` throws, as reading nested rows does, rather than dropping a sort key silently, and a query that selects a field conditionally must sort by it under the same condition.
@@ -193,11 +193,11 @@ Queries come in two kinds that share the query methods and differ only by execut
 
 - `distinct` makes a query remove the duplicates of its rows, as `SELECT DISTINCT`.
   It applies only to a query of many rows, in types and at runtime, since a query of one row must find a second row to reject it, which `distinct` could hide.
-  - It compares the fields that the query selects when it compiles, as PostgreSQL compares a select list, so `select` and `pluck` apply before and after it, `get` after it, and `get` and `pluck` replace what it compares; a literal has no projection, so it is not compared.
+  - It compares the fields that the query selects when it compiles, as PostgreSQL compares a select list, so `select` and `pluck` apply before and after it, `get` after it, and `get` and `pluck` replace what it compares; a fixed field has no projection, so it is not compared.
   - It keeps the state in types, as `limit` does, so that a conditional call assigns the query back to its variable and gives no union of states, which `select` and the other methods that change the state would reject.
   - A helper that calls it passes types when it is applied to a query of one row and fails at runtime, as a helper that paginates does, since its effect does not record it.
 - A query of `distinct` that SQL cannot give the rows of rejects at lowering, wherever it is, with an error that names the reason:
-  - A query without fields that SQL selects, such as without a selection or of only literals: PostgreSQL has no `SELECT DISTINCT` without a select list, and such a query has nothing to compare.
+  - A query without fields that SQL selects, such as without a selection or of only fixed fields: PostgreSQL has no `SELECT DISTINCT` without a select list, and such a query has nothing to compare.
   - A field of nested rows, also of an aggregate or of `exists` that [`map` or `transform` converts](#converting-results): nested rows are JSON, which PostgreSQL cannot compare.
     A field of an aggregate or of `exists` without a conversion is a scalar, compared by its value.
   - A sort key other than a selected field, as [SQL generation](sql.md#statements) tells them by the same column or the same expression node: duplicates can differ in its value, so PostgreSQL rejects it, and in packed rows, whose sort keys become projections of their derived source, it would be compared too and leave duplicates.
@@ -219,7 +219,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   - A sort key is a key when it is the same column, or the same expression node that a projection of the query has, as [SQL generation](sql.md#statements) tells them, so that both compile to the same column or position.
     Another expression may compile at each place with parameters and aliases of its own, so PostgreSQL may find the two unequal; lowering checks the order before packing, which would add the expression to the projections of its derived source and make both positions, so that the contract is the same wherever the query is: a key of an expression that the query sorts by requires the query to select it, and a field that `clearSelect` or a later selection removes is no longer selected.
   - Lowering does not add the keys to the start of the order, which would hide that the rows are sorted by the keys first; rows in another order, such as the latest submission of each user, newest first, need a derived source of the first rows ([backlog](../backlog/first-rows-in-another-order.md)).
-- The fields are not compared, so the query selects nested rows and literals; a query without a field that SQL selects rejects at lowering, since PostgreSQL requires a select list with `DISTINCT ON`.
+- The fields are not compared, so the query selects nested rows and fixed fields; a query without a field that SQL selects rejects at lowering, since PostgreSQL requires a select list with `DISTINCT ON`.
 - A query of `distinctOn` that selects nested queries reads its first rows from a derived source where [SQL generation](sql.md#nested-rows) tells, so that its nested queries run only for the first rows.
 - With [`groupBy`](#groups), it keeps the first group of each key, such as the most common value of each key.
 - The [aggregate methods](#aggregates) and [`exists`](#exists) read the first rows, such as the number of the groups, or the sum of a column of the first rows in the order of the query, from a derived source of them, as [SQL generation](sql.md) tells.
@@ -321,7 +321,7 @@ Queries come in two kinds that share the query methods and differ only by execut
 ## Groups
 
 - `groupBy` makes a query give one row of each group of its rows, as `GROUP BY`, whose fields read the [aggregate functions](#aggregate-functions), and `having` filters the groups, as `HAVING`.
-  - `groupBy` adds keys after those of earlier calls: column keys, or a callback that returns a key or an array of them, each an expression or a query of one value, with the second parameter as in [`orderBy`](#sorting-and-pagination), whose field of nested rows or of a literal throws when it is read.
+  - `groupBy` adds keys after those of earlier calls: column keys, or a callback that returns a key or an array of them, each an expression or a query of one value, with the second parameter as in [`orderBy`](#sorting-and-pagination), whose field of nested rows or fixed field throws when it is read.
     A string always names a column, never a selected field, since the key of a field names only the field of a record ([decision](../decisions/aggregates/group-keys-name-columns.md)).
     A call without keys rejects at runtime, since an empty list built in code would leave the rows ungrouped.
     Each key must be an ordinary expression; grouping sets, including `()`, `ROLLUP`, and `CUBE`, are outside the contract, also when written in a SQL fragment.
@@ -331,7 +331,7 @@ Queries come in two kinds that share the query methods and differ only by execut
     Like `where`, it ends the guarantee of a required relation, so it has the same two overloads.
   - The second parameter of its callback holds the references to the selected fields, as in [`orderBy`](#sorting-and-pagination), with the operators and the values of the types of their fields, such as `having((submission, selected) => selected.submissions.gt(1))`, or the expression of the value of a query of `get` or `pluck` with the operators of `valueType`.
     After an aggregate method, `exists`, or `map`, whose fields are not those of the groups, it is `undefined`, so that a condition cannot read the aggregate of an aggregate method, which in `HAVING` would aggregate the rows of a group.
-    A field of nested rows or of a literal throws when it is read.
+    A field of nested rows or a fixed field throws when it is read.
 - `groupBy` derives a state whose `aggregate` part is `false & Grouped`, retaining its rows, kind, and other parts while narrowing directly selected aggregate values.
   A conditional call can assign back to the original variable, but a union of different states rejects the call, as other state-changing methods do.
   It is constrained to a state of `aggregate: false`, so it rejects a query made by an aggregate method, `exists`, or `map`, also at runtime.
@@ -370,9 +370,9 @@ Queries come in two kinds that share the query methods and differ only by execut
   `result` holds only the decoded values, which do not tell the operators ([decision](../decisions/aggregates/field-types-part.md)).
   - `select`, `clearSelect`, and the effect of a [helper](#helpers) keep it by the rules by which `select` merges the result: a numeric key as a string, a replaced field, an absent optional replacement, and each branch of a union.
     A field of a union of expressions is a union of references, each taking only its own values.
-  - A literal and the rows of a nested query other than of one value have no type of a value, so their references have no operators; a query of one value, such as of `get`, has the type of its value, though reading its field throws.
+  - A fixed field and the rows of a nested query other than of one value have no type of a value, so their references have no operators; a query of one value, such as of `get`, has the type of its value, though reading its field throws.
   - `SelectedFieldTypes` defers the merge of each selection until the types are read: comparing states, such as with the constraint of a helper, relates its type arguments, while `having`, `groupBy` after a selection, or a structural comparison of them merges the types.
-    Its parameter of the earlier types is declared covariant: TypeScript measures it as bivariant through the merge, which reduced a union of queries whose field is an expression in one and a literal in the other to the query of the expression.
+    Its parameter of the earlier types is declared covariant: TypeScript measures it as bivariant through the merge, which reduced a union of queries whose field is an expression in one and a fixed field in the other to the query of the expression.
 - The second parameter of the callback of `having` makes a call cost more also when its callback reads no field, since TypeScript resolves the types of the parameters of both signatures to compare them ([decision](../decisions/aggregates/having-callback-parameters.md)).
 
 ## Exists
@@ -409,14 +409,14 @@ Queries come in two kinds that share the query methods and differ only by execut
   - The argument of an aggregate does not refer to the source of its query outside the nested query, so the aggregate reads it from a derived source ([SQL generation](sql.md)).
   - Types take the query as `TypedScalarQuery`, as the first operand of `coalesce`, and the signature of a callback in place of one of an expression adds no instantiations.
     The state adds the relations of such a query, as those of a nested query of a selection; a query of a column and `count()` pay nothing for them, since the state of an aggregate of a callback is an alias of its own ([decision](../decisions/aggregates/aggregate-state-of-callbacks.md)).
-- A selected field is an expression with a type, a query of either kind, also [converted in code](#converting-results), whose rows become the value of the field, or a literal.
+- A selected field is an expression with a type, a query of either kind, also [converted in code](#converting-results), whose rows become the value of the field, or a fixed field.
   A nested query bound to a `Db` runs only in a statement of the same `Db`, since the statement takes the options of its `Db`, such as the PostgreSQL schema; lowering checks the `Db` by identity at any depth, and types do not check it.
   So `toSQL` of an unbound query rejects a nested query bound to a `Db`, which `$compile` of that `Db` compiles.
   Nested rows are the result that their query would give when executed; the state of the nested query adds the relations it selects to the state of the parent.
 
 ## Queries of `$select`
 
-- `$select` of a `Db` and of a schema starts a bound or an unbound query of one record whose fields are the values of expressions, the results of independent queries, and literals, with the first two selected in one statement without a source.
+- `$select` of a `Db` and of a schema starts a bound or an unbound query of one record whose fields are the values of expressions, the results of independent queries, and fixed fields, with the first two selected in one statement without a source.
   It takes an object of the fields that the callback of `select` returns, under the same rules, and reads its keys and values when it is called.
   - The field of a query has the result that the query gives when it is executed: its rows are nested, so a query of one row without its row rejects with `NotFoundError` whose path is the field.
   - Its state has the record, rows `one`, and the relations that its queries select, as `SelectionState` gives them.

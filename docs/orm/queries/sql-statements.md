@@ -56,7 +56,7 @@ To get the rows of a table as records without listing its columns, see [Rows of 
 ## Queries in statements
 
 To compute what queries cannot, such as the median number of fields of published forms, interpolate a query into the statement.
-It becomes a subquery in parentheses; name its columns after its alias, in the order of the fields of the query, leaving out [literals](./selecting#values-from-code):
+It becomes a subquery in parentheses; name its columns after its alias, in the order of the fields of the query, leaving out the fields of [`fixed`](./selecting#values-from-code):
 
 ```ts
 const median = await db.$query`

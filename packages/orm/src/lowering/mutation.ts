@@ -11,7 +11,7 @@ import { addColumnDefaults } from "../query/values"
 
 import type { LoweringContext } from "./context"
 import { lowerEach, lowerExpression, lowerFilters, lowerValue } from "./expression"
-import { createRecordTemplate, dropLiterals, lowerProjections } from "./projection"
+import { createRecordTemplate, dropFixedFields, lowerProjections } from "./projection"
 import { readFields } from "./read"
 
 /**
@@ -25,14 +25,14 @@ export function lowerMutation(node: MutationNode, context: LoweringContext): Mut
   const lowered =
     returning === undefined
       ? undefined
-      : readFields(lowerProjections(dropLiterals(returning), context))
+      : readFields(lowerProjections(dropFixedFields(returning), context))
   switch (node.kind) {
     case "insert": {
       // Defaults of kern-orm are added when the insert runs, as the database adds its own, so that the mutation keeps the records as given, which `merge` reads.
       const inserted = addColumnDefaults(target.table, node)
       const values = lowerEach(inserted.values, context, lowerRow)
       const conflict = lowerConflict(node.conflict, context)
-      // Without defaults of kern-orm, queries, and literals, the fields are already projections and the node is the statement.
+      // Without defaults of kern-orm, queries, and fixed fields, the fields are already projections and the node is the statement.
       if (lowered === returning && values === node.values && conflict === node.conflict) {
         return node as MutationStatementNode
       }

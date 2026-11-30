@@ -7,7 +7,7 @@ import { visitNodes } from "../ast/references"
 import { isAggregateProjection, isAggregateQuery } from "./aggregate"
 import { isExistsQuery } from "./exists"
 import type { MutationNode, QueryNode, RecordQueryNode, SelectedNode } from "./node"
-import { isLiteralSelection, isNestedSelection } from "./node"
+import { isFixedSelection, isNestedSelection } from "./node"
 
 /** Creates query filters of `none`, which choose no row: `filters` with the user filter `FALSE` and the mark of `none`. */
 export function addNoneFilter(filters: QueryFilters): QueryFilters {
@@ -63,7 +63,7 @@ function mayAggregate(
 
 /** Tells whether `field` may aggregate the rows of `source`, as `holdsAggregate` tells of an expression, also of a fallback of `coalesce` of an aggregate; nested rows hold a query nested in the statement. */
 function fieldMayAggregate(field: SelectedNode, source: SourceNode, own: boolean): boolean {
-  if (isLiteralSelection(field)) {
+  if (isFixedSelection(field)) {
     return false
   }
   if (isNestedSelection(field)) {

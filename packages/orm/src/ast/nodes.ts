@@ -341,7 +341,7 @@ export interface SelectNode<
   readonly lock?: RowLockNode | undefined
   /** Required relation that guarantees the row of the query, such as `field.form`; see `ResultPlan`. */
   readonly guaranteedBy: string | undefined
-  /** Template of the records of a query with literals; see `ResultPlan`. */
+  /** Template of the records of a query with fixed fields; see `ResultPlan`. */
   readonly recordTemplate?: readonly RecordTemplateField[] | undefined
   /** How code converts the decoded result of the query; see `ResultPlan`. */
   readonly conversion?: ResultConversion | undefined
@@ -368,7 +368,7 @@ export interface AssignmentNode {
 interface MutationParts<Field> extends ResultMode {
   readonly target: TableSourceNode
   readonly returning: readonly Field[] | undefined
-  /** Template of the records of a mutation with literals; see `ResultPlan`. */
+  /** Template of the records of a mutation with fixed fields; see `ResultPlan`. */
   readonly recordTemplate?: readonly RecordTemplateField[] | undefined
   /** How code converts the decoded result of the mutation; see `ResultPlan`. */
   readonly conversion?: ResultConversion | undefined

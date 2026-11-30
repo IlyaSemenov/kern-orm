@@ -17,12 +17,12 @@ import { text } from "../type/builtins/text"
 
 import type { LoweringContext } from "./context"
 import { lowerFilters, lowerKeys, lowerOrder, lowerSelectedValue, lowerValue } from "./expression"
-import { dropLiterals, lowerProjections } from "./projection"
+import { dropFixedFields, lowerProjections } from "./projection"
 
 /**
  * Rejects a query of `distinct` of the lowered `projections` and `orderBy` that `SELECT DISTINCT` cannot give the rows of, with an error that does not depend on where the query is:
  *
- * - A query without projections, such as of only literals, has nothing to compare, and PostgreSQL has no syntax for it.
+ * - A query without projections, such as of only fixed fields, has nothing to compare, and PostgreSQL has no syntax for it.
  * - Nested rows are JSON, which PostgreSQL cannot compare.
  * - PostgreSQL rejects a sort key that is not a projection, since duplicates can differ in its value, whereas a packed query would add it to the projections of its derived source and compare it too.
  *   Only a projection of the same column or of the same expression node is sure to have its value, as in `findValueProjection`.
@@ -33,7 +33,7 @@ export function checkDistinct(
 ): void {
   if (projections.length === 0) {
     throw new Error(
-      "distinct requires at least one selected column or SQL expression; literal fields are not compared",
+      "distinct requires at least one selected column or SQL expression; fixed fields are not compared",
     )
   }
   for (const { key, nested } of projections) {
@@ -51,7 +51,7 @@ export function checkDistinct(
 }
 
 /**
- * Rejects a query of `distinctOn` of the lowered `projections`, `keys`, and `orderBy` that `SELECT DISTINCT ON` cannot give the rows of, with an error that does not depend on where the query is: a query without projections, such as of only literals, since PostgreSQL requires a select list with `DISTINCT ON`, and an order that `checkDistinctOnOrder` rejects.
+ * Rejects a query of `distinctOn` of the lowered `projections`, `keys`, and `orderBy` that `SELECT DISTINCT ON` cannot give the rows of, with an error that does not depend on where the query is: a query without projections, such as of only fixed fields, since PostgreSQL requires a select list with `DISTINCT ON`, and an order that `checkDistinctOnOrder` rejects.
  */
 export function checkDistinctOn(
   projections: readonly ProjectionNode[],
@@ -60,7 +60,7 @@ export function checkDistinctOn(
 ): void {
   if (projections.length === 0) {
     throw new Error(
-      "distinctOn requires at least one selected column or SQL expression; literal fields are not selected",
+      "distinctOn requires at least one selected column or SQL expression; fixed fields do not appear in the SQL select list",
     )
   }
   checkDistinctOnOrder(projections, keys, orderBy)
@@ -124,7 +124,7 @@ export function lowerDistinctRows(
   argument: ExpressionNode | undefined,
   sorted: boolean,
 ): DistinctRows {
-  const fields = dropLiterals(node.distinctFields!)
+  const fields = dropFixedFields(node.distinctFields!)
   let selected = fields
   if (!node.distinct) {
     // A field of an aggregate or of `exists` is a scalar, which a key or a sort key reads.

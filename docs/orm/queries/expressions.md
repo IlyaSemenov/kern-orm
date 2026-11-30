@@ -112,7 +112,7 @@ const forms = await db.form.select(form => ({
 
 ## Constant values
 
-To select a constant, such as a label identifying the source of each record, pass it to [`literal`](./selecting#values-from-code), which leaves it out of the SQL statement.
+To select a constant, such as a label identifying the source of each record, pass it to [`fixed`](./selecting#values-from-code), which leaves it out of the SQL statement.
 
 Operators and functions take plain values directly, such as `form.name.eq("Untitled")`, but a plain array leaves `null` in the type of the result.
 When the result must not be `null`, pass the type and the array to `param`:

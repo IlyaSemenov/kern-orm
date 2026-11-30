@@ -8,16 +8,16 @@ import type { AnyRowSource } from "../table/table"
 import type { IsAny, Simplify } from "../utils/type-helpers"
 
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
+import type { Fixed } from "./fixed"
 import type { SelectQueryKind } from "./kind"
-import type { Literal } from "./literal"
 import type { QueryResult } from "./rows"
 import type { QueryOf } from "./select"
 import type { ColumnValueType, OperandValueType } from "./select-method-state"
 import type { EmptyRecord, SelectQueryState } from "./state"
 
-/** Expressions, nested queries, and literals selected under the keys of the result fields; a record has no symbol keys. */
+/** Expressions, nested queries, and fixed fields selected under the keys of the result fields; a record has no symbol keys. */
 export interface Selection {
-  readonly [key: string]: TypedExpression | NestedQuery | Literal<unknown>
+  readonly [key: string]: TypedExpression | NestedQuery | Fixed<unknown>
   readonly [key: symbol]: never
 }
 
@@ -26,7 +26,7 @@ export type NestedQuery =
   | QueryOf<SelectQueryState>
   | TransformedQuery<TransformedQueryState, SelectQueryKind>
 
-/** Record of the values of the expressions, of the nested rows, and of the literals of a selection. */
+/** Record of the values of the expressions, of the nested rows, and of the fixed fields of a selection. */
 export type SelectionResult<S extends Selection> = {
   [K in keyof S]: FieldValue<S[K]>
 }
@@ -36,16 +36,16 @@ export type GroupSelectionResult<S extends Selection> = {
   [K in keyof S]: GroupFieldValue<S[K]>
 }
 
-/** Value of a field selected in a group, leaving nested queries and literals unchanged. */
+/** Value of a field selected in a group, leaving nested queries and fixed fields unchanged. */
 type GroupFieldValue<V> = V extends GroupValue<infer T> ? T : FieldValue<V>
 
 /** Value of an operand in a query of groups. */
 export type GroupOperandValue<E> = E extends GroupValue<infer T> ? T : OperandValue<E>
 
-/** Value of a selected field: of an expression, of the nested rows of a query as the result of executing it, or of a literal, for each member of a union of them. */
+/** Value of a selected field: of an expression, of the nested rows of a query as the result of executing it, or of a fixed field, for each member of a union of them. */
 type FieldValue<V> = V extends NestedQuery
   ? QueryResult<V["types"]>
-  : V extends Literal<infer T>
+  : V extends Fixed<infer T>
     ? T
     : ExpressionValue<V>
 
@@ -136,7 +136,7 @@ export type ColumnFieldTypes<T extends AnyRowSource, K extends keyof T["columns"
   [P in K]: ColumnValueType<T, P>
 }
 
-// A literal and the rows of a nested query other than of one value have no type of a value, so the callback of `having` gets them without operators; a query of one value, such as of `get`, has the type of its value, though reading its field throws there, as for any nested rows.
+// A fixed field and the rows of a nested query other than of one value have no type of a value, so the callback of `having` gets them without operators; a query of one value, such as of `get`, has the type of its value, though reading its field throws there, as for any nested rows.
 /** Types of the values of the expressions and the queries of one value of selection `Sel`, under the keys of the result records, as `MergeSelection` normalizes them. */
 export type SelectionFieldTypes<Sel> = {
   [K in keyof Sel as K extends number ? `${K}` : K]: FieldType<Exclude<Sel[K], undefined>>
@@ -180,7 +180,7 @@ export type MergeFieldTypes<P, N> = P extends unknown
   : never
 
 // An interface defers the merge until the types are read, such as by `having`: comparing states, such as with the constraint of a helper, relates its type arguments, and only a structural comparison of them merges the types.
-// `P` is declared covariant, since TypeScript measures it as bivariant through the conditional types of the merge, which would relate a field of a literal to one of an expression.
+// `P` is declared covariant, since TypeScript measures it as bivariant through the conditional types of the merge, which would relate a fixed field to a field of an expression.
 /** Types of the values of the selected fields of a query: those of `P`, the `fieldTypes` part of the state before a selection, with `N` added or replaced. */
 export interface SelectedFieldTypes<out P, N> {
   readonly types: MergeFieldTypes<SelectedFieldTypesOf<P>, N>

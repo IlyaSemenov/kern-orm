@@ -16,9 +16,9 @@ import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
+import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
 import type { SelectQueryKind } from "./kind"
-import { literal } from "./literal"
 import { desc, orderBy } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, BoundSelectQuery, ResultOf, SelectQuery } from "./select"
@@ -1249,19 +1249,19 @@ describe("groupBy", () => {
     expectTypeOf<Executed<typeof nullableFallback>>().toEqualTypeOf<(number | null)[]>()
   })
 
-  test("keeps null from a replacement, a union, an optional field, or a literal", () => {
+  test("keeps null from a replacement, a union, an optional field, or a fixed field", () => {
     const nullable: { total?: Expression<number | null> } = {}
     const query = from(post)
       .select(columns => ({
         total: sum(columns.title.length()),
-        literal: literal(null),
+        fixed: fixed(null),
         union: flag ? sum(columns.title.length()) : sql(t.integer.nullable())`NULL`,
       }))
       .select(() => nullable)
       .groupBy("title")
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
       total: number | null | undefined
-      literal: null
+      fixed: null
       union: number | null
     }>()
     const optional: { total?: ReturnType<typeof sum<ColumnRefs<typeof post>["title"]>> } = {}
@@ -1489,11 +1489,11 @@ describe("having", () => {
       .select("title")
     const code = from(post)
       .select(() => ({
-        value: literal(1 as number),
+        value: fixed(1 as number),
       }))
       .select("title")
     const either = (flag: boolean) => (flag ? expression : code)
-    // @ts-expect-error The field of a literal has no operators.
+    // @ts-expect-error A fixed field has no operators.
     either(true).having((_columns, selected) => selected.value.gt(1))
   })
 })
