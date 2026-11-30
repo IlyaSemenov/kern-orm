@@ -58,6 +58,7 @@
 
 `isUniqueViolation`, a shortcut of `unique_violation` ([decision](../decisions/drivers/error-conditions.md)), tells a `QueryError` of the code `23505`, and of the name of the violated constraint when it gets one, which is also the name of a unique index that is not a constraint:
 
+- Its overload without a name, which narrows to the exported type `UniqueViolation`, comes last, so that `recover` of a query takes `isUniqueViolation` itself as a type predicate: TypeScript infers from the last overload.
 - It compares the code rather than calls `isQueryError`, so that a bundle that calls only `isUniqueViolation` leaves out the table of the conditions.
 - It narrows `constraint` of the error to the type of its argument, so that a unique violation where a check of another constraint fails stays one rather than `never`.
   It requires a constraint of type `string`, without `undefined`, which a check would ignore while its type narrows `constraint`.

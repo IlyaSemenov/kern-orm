@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, NotFoundError } from "kern-db"
+import { createDatabase, isUniqueViolation, NotFoundError } from "kern-db"
 
 import {
   describePooledPostgres,
@@ -1328,6 +1328,60 @@ describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTes
           await db.tag.insert({ id: 2, name: "urgent" }).onConflict("id").doNothing()
         }),
       ).rejects.toThrow(/duplicate key value violates unique constraint/)
+    })
+  })
+
+  it("continues the transaction after a unique violation in recover, whether its check accepts it or not", async () => {
+    await testTransaction(() =>
+      db.$transaction(async () => {
+        const insert = db.tag.insert({ id: 2, name: "urgent" })
+        await expect(
+          insert.recover(
+            e => isUniqueViolation(e, "tag_pkey"),
+            () => null,
+          ),
+        ).rejects.toMatchObject({
+          code: "23505",
+          constraint: "tag_name_key",
+        })
+        expect(
+          await insert.recover(
+            e => isUniqueViolation(e, "tag_name_key"),
+            () => db.tag.pluck("name"),
+          ),
+        ).toEqual(["urgent"])
+      }),
+    )
+  })
+
+  it("keeps the inserted record when transform throws in recover", async () => {
+    const failure = new Error("invalid application result")
+    await testTransaction(async () => {
+      await db.$transaction(async () => {
+        await expect(
+          db.tag
+            .insert({ id: 2, name: "new" })
+            .transform(() => {
+              throw failure
+            })
+            .recover(
+              () => true,
+              () => null,
+            ),
+        ).rejects.toMatchObject({ name: "ResultDecodeError", cause: failure })
+      })
+      expect(await db.tag.orderBy("id").pluck("name")).toEqual(["urgent", "new"])
+    })
+  })
+
+  it("rejects a row lock in recover in a test transaction alone", async () => {
+    await testTransaction(async () => {
+      await expect(
+        db.tag.forUpdate().recover(
+          () => true,
+          () => null,
+        ),
+      ).rejects.toThrow("Cannot lock the rows")
     })
   })
 })

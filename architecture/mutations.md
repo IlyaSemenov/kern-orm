@@ -104,7 +104,7 @@
     So a nested query of the table of the mutation, such as of the form of a changed field after an update of forms, reads its records before the change.
     A nested query with a [row lock](queries.md#row-locks) reads a row that it waited for as it is after the wait.
 - A mutation checks its rows and decodes its result after the statement, so its rejection there, such as with `NotFoundError` of a nested `find`, with several rows of a mutation of one row, or with a value that fails to decode, comes after the change and does not undo it.
-  Undoing the change with the error requires a transaction around the mutation; kern-orm adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation.
+  Undoing the change with the error requires a transaction around the mutation; awaiting a mutation adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries.md#statement-recovery) ends before decoding.
 - A selection rejects a mutation as a field, in types and at runtime: PostgreSQL takes a data-modifying statement only in `WITH`.
 - `map` and `transform` [convert the result in code](queries.md#converting-results) after these checks, and return a mutation, which stays no field of a selection and no operand of an expression.
   - `map` converts what the mutation returns, so it applies only to a mutation of a selection: types require `returning: true`, and it rejects at runtime a mutation that resolves to the number of the rows, whose `0` would read as a row to convert.

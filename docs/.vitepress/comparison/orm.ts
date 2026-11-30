@@ -970,6 +970,21 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "unique-violations-of-a-query",
+          title: "Unique violations of a query",
+          description:
+            "Turn a unique violation of an insert or an update into a result, such as an error of the domain, and continue the transaction.",
+          research: research("errors.md#handling-a-unique-violation-of-a-query"),
+          cells: {
+            kern: { status: "supported", href: "/orm/errors#unique-violations" },
+            orchid: {
+              status: "supported",
+              note: "`catchUniqueError` of a query, which runs it in a savepoint in a transaction.",
+              href: `${orchid}/docs/src/guide/error-handling.md#catchuniqueerror`,
+            },
+          },
+        },
+        {
           id: "unique-constraint-columns",
           title: "Columns of a violated unique constraint",
           description:

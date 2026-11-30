@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, QueryError } from "kern-db"
+import { ConnectionError, createDatabase, isQueryError, QueryError } from "kern-db"
+import { createTestHelpers } from "kern-db/testing"
 
 import { bindSchema } from "../execution/db"
 import { sql } from "../expression/sql"
@@ -88,6 +89,186 @@ describe("catch of a bound query", () => {
   })
 })
 
+describe("recover", () => {
+  it("executes the query of each class once and resolves to the result of its callback on an error that its check accepts", async () => {
+    const { db, statements } = connectRecorded()
+    for (const query of Object.values(createFailingQueries(db))) {
+      const promise = query.recover(e => isQueryError(e, "division_by_zero"), returnError)
+      expect(await promise).toBe(failure)
+      expect(await promise).toBe(failure)
+    }
+    expect(statements.map(statement => statement.connection)).toEqual([
+      "pool",
+      "pool",
+      "pool",
+      "pool",
+    ])
+  })
+
+  it("calls the check and the callback after the nested transaction ends, and rejects with their errors", async () => {
+    const { db, statements } = connectRecorded()
+    await db.$transaction(async () => {
+      const { mutation } = createFailingQueries(db)
+      const recovered = await mutation.recover(
+        e => {
+          expect(statements.at(-1)?.text).toStartWith("RELEASE SAVEPOINT")
+          return e === failure
+        },
+        () => db.post.pluck("id"),
+      )
+      expect(recovered).toEqual(["post-id"])
+      const callbackError = new Error("application callback failed")
+      const reject = () => {
+        throw callbackError
+      }
+      await expect(mutation.recover(reject, returnError)).rejects.toBe(callbackError)
+      await expect(mutation.recover(() => true, reject)).rejects.toBe(callbackError)
+    })
+  })
+
+  it("rejects another query of the transaction until its nested transaction ends", async () => {
+    const { db, statements } = connectRecorded()
+    await db.$transaction(async () => {
+      const first = db.post.pluck("id").then()
+      const protectedQuery = createFailingQueries(db).select.recover(
+        () => true,
+        () => null,
+      )
+      await expect(db.post.pluck("id").then()).rejects.toThrow("a nested transaction is running")
+      expect(await first).toEqual(["post-id"])
+      expect(await protectedQuery).toBeNull()
+    })
+    expect(statements.map(s => s.text.split(" ")[0])).toEqual([
+      "BEGIN",
+      "SELECT",
+      "SAVEPOINT",
+      "SELECT",
+      "ROLLBACK",
+      "RELEASE",
+      "COMMIT",
+    ])
+  })
+
+  it("rejects with a lost connection, a serialization failure, or a deadlock without calling the check", async () => {
+    for (const error of [
+      new ConnectionError("lost"),
+      new QueryError("retry", { code: "40001" }),
+      new QueryError("deadlock", { code: "40P01" }),
+    ]) {
+      const { driver } = createRecordingDriver({
+        respond() {
+          throw error
+        },
+      })
+      const db = bindSchema(schema, createDatabase({ driver }))
+      await expect(
+        db.post.recover(
+          () => {
+            throw new Error("unexpected predicate")
+          },
+          () => null,
+        ),
+      ).rejects.toBe(error)
+    }
+  })
+
+  it("rejects with an error of its savepoint without calling the check", async () => {
+    for (const command of ["SAVEPOINT", "RELEASE", "ROLLBACK TO"]) {
+      const { driver } = createRecordingDriver({
+        respond(statement) {
+          if (statement.text.startsWith(command)) throw failure
+          if (command === "ROLLBACK TO" && statement.text.startsWith("SELECT"))
+            throw new QueryError("statement", { code: "22012" })
+          return {}
+        },
+      })
+      const db = bindSchema(schema, createDatabase({ driver }))
+      let checked = false
+      const running = db.$transaction(() =>
+        db.post.recover(
+          () => {
+            checked = true
+            return true
+          },
+          () => null,
+        ),
+      )
+      if (command === "ROLLBACK TO") {
+        await expect(running).rejects.toBeInstanceOf(SuppressedError)
+      } else {
+        await expect(running).rejects.toBe(failure)
+      }
+      expect(checked).toBe(false)
+    }
+  })
+
+  it("rejects with an error of its savepoint in a test transaction alone without calling the check", async () => {
+    const { driver } = createRecordingDriver({
+      respond(statement) {
+        if (statement.text.startsWith("SAVEPOINT")) throw failure
+        return {}
+      },
+    })
+    const database = createDatabase({ driver, test: true })
+    const db = bindSchema(schema, database)
+    const { testTransaction } = createTestHelpers(database, { before() {}, after() {} })
+    let checked = false
+
+    await testTransaction(async () => {
+      await expect(
+        db.post.recover(
+          () => {
+            checked = true
+            return true
+          },
+          () => null,
+        ),
+      ).rejects.toBe(failure)
+    })
+
+    expect(checked).toBe(false)
+  })
+
+  it("runs no statement for a query of none", async () => {
+    const { db, statements } = connectRecorded()
+
+    await db.$transaction(async () => {
+      expect(
+        await db.post
+          .none()
+          .pluck("id")
+          .recover(
+            () => true,
+            () => null,
+          ),
+      ).toEqual([])
+    })
+
+    expect(statements.map(statement => statement.text)).toEqual(["BEGIN", "COMMIT"])
+  })
+
+  it("resolves the database once for each call and rejects when resolving it throws", async () => {
+    const database = createDatabase({ driver: createRecordingDriver().driver })
+    let calls = 0
+    const db = bindSchema(schema, () => {
+      if (++calls > 1) throw failure
+      return database
+    })
+    expect(
+      await db.post.recover(
+        () => true,
+        () => null,
+      ),
+    ).toEqual([])
+    await expect(
+      db.post.recover(
+        () => true,
+        () => null,
+      ),
+    ).rejects.toBe(failure)
+  })
+})
+
 describe("finally of a bound query", () => {
   it("executes the query once, calls its callback, and passes on the result of the query", async () => {
     const { db, statements } = connectRecorded()
@@ -164,8 +345,10 @@ describe("catch and finally", () => {
 
     expect(statements.map(statement => statement.connection)).toEqual([1, 1, 1, 1])
   })
+})
 
-  it("are undefined for an unbound query of each class, as its then is", () => {
+describe("unbound query", () => {
+  it("has no then, catch, recover, or finally for each class", () => {
     const posts = schema.post.where({ id: "post-id" })
     const unbound = [
       posts.pluck("id"),
@@ -177,6 +360,7 @@ describe("catch and finally", () => {
     for (const query of unbound) {
       expect(query.then).toBeUndefined()
       expect(query.catch).toBeUndefined()
+      expect(query.recover).toBeUndefined()
       expect(query.finally).toBeUndefined()
     }
   })

@@ -520,11 +520,11 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([836, "instantiations"])
+}).types([876, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1004, "instantiations"])
+}).types([1038, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -535,15 +535,15 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1105, "instantiations"])
+}).types([1127, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1227, "instantiations"])
+}).types([1249, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1203, "instantiations"])
+}).types([1237, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(

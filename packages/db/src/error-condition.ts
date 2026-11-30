@@ -42,10 +42,9 @@ export function isQueryError<C extends QueryErrorCondition>(
   )
 }
 
-/** Tells whether `error` is a `QueryError` of the condition `unique_violation`, of any constraint or index, including a `QueryError` of another copy of kern-db. */
-export function isUniqueViolation(
-  error: unknown,
-): error is QueryError & { readonly code: QueryErrorCode<"unique_violation"> }
+/** `QueryError` of a violated unique constraint or index. */
+export type UniqueViolation = QueryError & { readonly code: QueryErrorCode<"unique_violation"> }
+
 /**
  * Tells whether `error` is a `QueryError` of a violated unique constraint `constraint`, such as `form_name_key`, including a `QueryError` of another copy of kern-db.
  *
@@ -55,10 +54,10 @@ export function isUniqueViolation<N extends string>(
   error: unknown,
   constraint: N,
   // Narrowing `constraint` keeps an error that a check of the condition narrowed by its code alone where the check of the name fails.
-): error is QueryError & {
-  readonly code: QueryErrorCode<"unique_violation">
-  readonly constraint: N
-}
+): error is UniqueViolation & { readonly constraint: N }
+// Keep the unary overload last so a generic consumer of the predicate infers the guard for any constraint.
+/** Tells whether `error` is a `QueryError` of the condition `unique_violation`, of any constraint or index, including a `QueryError` of another copy of kern-db. */
+export function isUniqueViolation(error: unknown): error is UniqueViolation
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {
   // The code rather than `isQueryError`, so that a bundle of an application that calls only this predicate leaves out the table of the conditions.
   return (

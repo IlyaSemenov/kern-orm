@@ -9,7 +9,7 @@
   - The methods that keep the state in types, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, `where` and `having` of a query whose row is not guaranteed, and `use`, which returns the query of its callback, take the whole query, so that they also apply to a union of queries; `where` and `having` of a guaranteed query change its state.
   - A method that changes the state takes the state and the kind of the query, which TypeScript cannot infer from a union of queries of different states, so such a union rejects it ([decision](../decisions/queries/state-changing-methods-on-unions.md)).
   - A parameter that takes queries of other states, such as of `$execute`, `$compile`, and `defineHelper`, and a nested query of a selection are typed by `SelectQuery` of either kind, those of `$execute` and `$compile` also by the `RecordQuery` of `$select`, and those of `$execute` and `$compile` and a nested query also by a [query of `transform`](#converting-results); a copy of a query made by spread or rest lacks its methods, so it is not a query.
-- The classes of queries, `SelectQuery`, `TransformedQuery`, `RecordQuery`, and `MutationQuery`, share no base class, so each declares `types`, `db`, `then`, `catch`, `finally`, `toSQL`, and [`comment`](#comments); only these declarations repeat, since `executeOnAwait`, `getQueryCatch`, `getQueryFinally`, and `compileToSQL` of `query/kind.ts` and `createComment` of `sql/comment.ts` of `kern-db` hold the logic ([decision](../decisions/queries/query-classes-without-base-class.md)).
+- The classes of queries, `SelectQuery`, `TransformedQuery`, `RecordQuery`, and `MutationQuery`, share no base class, so each declares `types`, `db`, `then`, `catch`, `recover`, `finally`, `toSQL`, and [`comment`](#comments); only these declarations repeat, since `executeOnAwait`, `getQueryCatch`, `getQueryRecover`, `getQueryFinally`, and `compileToSQL` of `query/kind.ts` and `createComment` of `sql/comment.ts` of `kern-db` hold the logic ([decision](../decisions/queries/query-classes-without-base-class.md)).
 
 Queries come in two kinds that share the query methods and differ only by execution context:
 
@@ -33,9 +33,24 @@ Queries come in two kinds that share the query methods and differ only by execut
   They are accessors of the classes, while the constructor assigns `then`, so that deriving a query does not assign them.
   TypeScript allows calls of them on a union of bound queries of different states or classes, as on a union of Promises.
   A bound query has no `Symbol.toStringTag`, so it fits `PromiseLike` and not `Promise`, which has started and settles once ([decision](../decisions/queries/queries-not-promises.md)).
-- One class serves both kinds of queries: the members that differ by kind, `then`, `catch`, `finally`, `db`, and the options of `toSQL`, are typed by the kind parameter rather than declared by a subclass, so a query of either kind is one type whose overloaded methods TypeScript can call, and a function generic over the kind keeps it.
-  `then`, `catch`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, and `BoundQueryFinally`, which the root of `kern-orm` exports for the declarations of consumers that name them ([decision](../decisions/queries/bound-members-as-interfaces.md)).
+- One class serves both kinds of queries: the members that differ by kind, `then`, `catch`, `recover`, `finally`, `db`, and the options of `toSQL`, are typed by the kind parameter rather than declared by a subclass, so a query of either kind is one type whose overloaded methods TypeScript can call, and a function generic over the kind keeps it.
+  `then`, `catch`, `recover`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, `BoundQueryRecover`, and `BoundQueryFinally`, which the root of `kern-orm` exports for the declarations of consumers that name them ([decision](../decisions/queries/bound-members-as-interfaces.md)).
   Methods take the kind from the query they are called on, so they apply to a union of a bound and an unbound query of one state, such as of a conditional expression, and a method that changes the state gives a query of either kind.
+
+## Statement recovery
+
+`recover(predicate, handler)` of a bound query executes it once, as awaiting it does, and resolves to the result of `handler` when its statement fails with a `QueryError` that `predicate` accepts ([decision](../decisions/queries/statement-recovery.md)).
+
+- It compiles the query, resolves the database, and rejects a row lock outside a transaction once, in the context of the caller, as `$execute` does, also for a query of `none`, which runs no statement.
+- In a transaction block, also of a test transaction alone, the statement runs alone in a nested level, so that the enclosing transaction continues after its error, by the rules of nested levels: in a transaction, the level rejects other statements of the enclosing one while it runs, so the caller must await `recover` before starting another query of the transaction; in a test transaction alone, they wait for their turns.
+  A test transaction alone needs the nested level too, since its level would otherwise wrap the statement in a savepoint whose errors `recover` could not tell from those of the statement.
+  Outside a transaction block, the statement runs directly.
+- `predicate` gets only the error of the statement, after the nested level ends, and `handler` runs in the enclosing transaction.
+  An error that `predicate` does not accept rejects as it is, with the enclosing transaction still usable.
+  A serialization failure, `40001`, and a deadlock, `40P01`, reject without `predicate`, so that the caller runs the transaction again; so do a `ConnectionError` and an error of the savepoint.
+- Decoding of the result runs after the nested level, so that its error, such as of `transform`, keeps the changes of the statement, as when the query is awaited.
+- The `Db` holds the implementation under the symbol `recoverKey`, so that a bundle that only compiles queries leaves out the classes of the errors that it checks.
+- `BoundQueryRecover` has one call signature, which TypeScript can call on a union of bound queries, and takes the type of the error of `handler` from the type predicate of `predicate`; `isUniqueViolation` declares its overload without a name last for it, as [drivers.md](drivers.md#errors) states.
 
 ## Selection
 

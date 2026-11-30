@@ -8,6 +8,12 @@
 
 ## Continuing a transaction after a rejected statement
 
-A statement that runs in a nested transaction rolls back to its savepoint when PostgreSQL rejects it, so that the enclosing transaction continues.
+A statement that runs in a nested transaction, of `$transaction` or of `recover` of a query, rolls back to its savepoint when PostgreSQL rejects it, so that the enclosing transaction continues; `catch` of a query runs none.
 
-- Orchid ORM, differs: `catch` of a query runs it in a savepoint, and `catchUniqueError` also handles only a unique violation ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/error-handling.md#catchuniqueerror)).
+- Orchid ORM, differs: `catch` of a query runs it in a savepoint in a transaction ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/error-handling.md#catchuniqueerror)).
+
+## Handling a unique violation of a query
+
+`recover` of a query, given a check with `isUniqueViolation`, resolves to the result of its callback on a unique violation of its statement, and in a transaction runs the statement in a savepoint.
+
+- Orchid ORM, same: `catchUniqueError` of a query, which runs it in a savepoint in a transaction, as its `catch` does ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/error-handling.md#catchuniqueerror)).

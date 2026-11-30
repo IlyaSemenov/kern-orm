@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase } from "kern-db"
+import { createDatabase, isQueryError, isUniqueViolation, type QueryError } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
@@ -68,6 +68,56 @@ describe("kinds", () => {
     expectTypeOf<Awaited<typeof bound>>().toEqualTypeOf<{ title: string }[]>()
     const unbound = withTitle(from(post))
     expectTypeOf<Awaited<typeof unbound>>().toEqualTypeOf<typeof unbound>()
+  })
+})
+
+describe("recover of a bound query", () => {
+  test("gives the callback the error that a type predicate narrows, and returns a Promise of the result of the query or of the callback", () => {
+    const query = db.post.insert({ id: "id", title: "First" }).get("id")
+    expectTypeOf(
+      query.recover(isUniqueViolation, error => {
+        expectTypeOf(error.code).toEqualTypeOf<"23505">()
+        return null
+      }),
+    ).toEqualTypeOf<Promise<string | null>>()
+    expectTypeOf(
+      query.recover(
+        e => isUniqueViolation(e, "post_pkey"),
+        async error => {
+          expectTypeOf(error.constraint).toEqualTypeOf<"post_pkey">()
+          return 0
+        },
+      ),
+    ).toEqualTypeOf<Promise<string | number>>()
+    expectTypeOf(
+      query.recover(
+        e => isQueryError(e, "lock_not_available"),
+        error => {
+          expectTypeOf(error.code).toEqualTypeOf<"55P03">()
+          throw error
+        },
+      ),
+    ).toEqualTypeOf<Promise<string>>()
+    expectTypeOf(
+      query.recover(
+        (e): boolean => e.constraint !== undefined,
+        error => {
+          expectTypeOf(error).toEqualTypeOf<QueryError>()
+          return db.post.pluck("title")
+        },
+      ),
+    ).toEqualTypeOf<Promise<string | string[]>>()
+    const asyncPredicate = async () => true
+    // @ts-expect-error The check returns a boolean, not a Promise.
+    void query.recover(asyncPredicate, () => null)
+  })
+
+  test("is a type error on a query that may be unbound", () => {
+    // @ts-expect-error An unbound query has no recover.
+    void from(post).recover(isUniqueViolation, () => null)
+    const either: SelectQuery<InitialQueryState<typeof post>, SelectQueryKind> = db.post
+    // @ts-expect-error A query of either kind may be unbound.
+    void either.recover(isUniqueViolation, () => null)
   })
 })
 

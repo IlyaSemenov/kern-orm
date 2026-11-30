@@ -10,7 +10,7 @@ import type {
   StatementExecutor,
   TransactionOptions,
 } from "kern-db"
-import { createStatement, isDatabase } from "kern-db"
+import { createStatement, isDatabase, QueryError } from "kern-db"
 import { SqlQuery, startSqlQuery } from "kern-db/builder"
 
 import type { RawSqlNode } from "../ast/nodes"
@@ -20,6 +20,7 @@ import { toRawSqlNode } from "../expression/sql"
 import { lowerStatement, lowerTextStatement } from "../lowering/lower"
 import type { TransformedQuery, TransformedQueryState } from "../query/conversion"
 import type { SelectQueryKind } from "../query/kind"
+import { recoverKey } from "../query/kind"
 import type { MutationQuery, MutationQueryState } from "../query/mutation"
 import { isNoneStatement } from "../query/none"
 import type { RecordQuery, RecordQueryState, SelectionState } from "../query/record"
@@ -283,7 +284,29 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     return startSqlQuery(() => compileText(node), target)
   }
 
-  const methods: DbMethods<T, R, Schema<T, S, R>> = {
+  /** Resolves the database that runs `compiled`, which rejects a row lock outside a transaction. */
+  function resolveStatementDatabase(compiled: CompiledQuery): Database {
+    const database = resolveDatabase()
+    if (compiled.locksRows && !database.isInTransaction()) {
+      throw new Error(
+        "Cannot lock the rows of a query outside a transaction, where the locks would end with its statement; a test transaction alone does not count",
+      )
+    }
+    return database
+  }
+
+  const methods = {
+    async [recoverKey](
+      this: DbQuery<T, R>,
+      predicate: (error: QueryError) => boolean,
+      handler: (error: QueryError) => unknown,
+    ) {
+      const compiled = compile(this)
+      const database = resolveStatementDatabase(compiled)
+      // A query of `none` runs no statement that could fail, as with `$execute`.
+      if (isNoneStatement(this.node)) return decodeStatement(compiled, noRows)
+      return recoverStatement(database, compiled, predicate, handler)
+    },
     $schema: schema,
     get $database() {
       return resolveDatabase()
@@ -297,12 +320,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     },
     async $execute<Q extends DbQuery<T, R>>(query: Q) {
       const compiled = compile(query)
-      const database = resolveDatabase()
-      if (compiled.locksRows && !database.isInTransaction()) {
-        throw new Error(
-          "Cannot lock the rows of a query outside a transaction, where the locks would end with its statement; a test transaction alone does not count",
-        )
-      }
+      const database = resolveStatementDatabase(compiled)
       // A query of `none` is compiled and checked as one that runs, so that it rejects what the same query without `none` rejects, such as a row lock outside a transaction.
       const result = isNoneStatement(query.node) ? noRows : await database.execute(compiled)
       return decodeStatement(compiled, result) as QueryResult<Q["types"]>
@@ -350,7 +368,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     $lock: async key => resolveDatabase().lock(key),
     $tryLock: async key => resolveDatabase().tryLock(key),
     $pollLock: async (key, options) => resolveDatabase().pollLock(key, options),
-  }
+  } satisfies DbMethods<T, R, Schema<T, S, R>> & { [recoverKey]: unknown }
   const contexts = createQueryContexts(Object.keys(schema.$tables), relations)
   const db: Db<T, S, R> = defineEntries(
     methods,
@@ -360,6 +378,52 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     true,
   )
   return db
+}
+
+/**
+ * Executes `compiled` on `database` and resolves to the result of `handler` when its statement fails with a `QueryError` that `predicate` accepts.
+ *
+ * The nested transaction holds only the statement, so that an error of decoding its result does not roll back its changes, as when the query is awaited.
+ */
+async function recoverStatement(
+  database: Database,
+  compiled: CompiledQuery,
+  predicate: (error: QueryError) => boolean,
+  handler: (error: QueryError) => unknown,
+): Promise<unknown> {
+  // Only an error of the statement reaches `predicate`, not one of the savepoint, such as of its rollback.
+  let statementError: QueryError | undefined
+  const run = async () => {
+    try {
+      return await database.execute(compiled)
+    } catch (error) {
+      if (error instanceof QueryError) {
+        statementError = error
+      }
+      throw error
+    }
+  }
+  let result: DriverResult
+  try {
+    // Also a test transaction alone gets a nested transaction: its level would wrap the statement in a savepoint of its own, whose errors `run` would take for those of the statement.
+    result = database.isInTransactionBlock() ? await database.transaction(run) : await run()
+  } catch (error) {
+    if (
+      statementError &&
+      error === statementError &&
+      isRecoverableStatementError(statementError) &&
+      predicate(statementError) === true
+    ) {
+      return handler(statementError)
+    }
+    throw error
+  }
+  return decodeStatement(compiled, result)
+}
+
+/** Tells whether `recover` may pass `error` to its check: a serialization failure and a deadlock reject, so that the caller runs the transaction again. */
+function isRecoverableStatementError(error: QueryError): boolean {
+  return error.code !== "40001" && error.code !== "40P01"
 }
 
 /** Empty driver result, which `$execute` decodes instead of running a statement that `isNoneStatement` takes. */

@@ -240,6 +240,8 @@ await db.formView
 After `merge` and `update`, the number of the changed rows counts both the inserted and the updated records, and the fields that you select are returned for both.
 PostgreSQL rejects a statement that updates one existing record twice, so pass `insertMany` at most one record of each key.
 
+To tell users that a record with the same key exists instead, such as that the name of a form is taken, handle the violation of its key with [`recover` and `isUniqueViolation`](../errors#unique-violations).
+
 ## Many records
 
 A statement takes at most 65535 parameters: each plain value takes one, and a `sql` fragment or a query takes those of the values in it.

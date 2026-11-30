@@ -50,11 +50,18 @@ import type {
   QueryCatch,
   QueryDb,
   QueryFinally,
+  QueryRecover,
   QueryThen,
   SelectQueryKind,
   ToSQLArgs,
 } from "./kind"
-import { compileToSQL, executeOnAwait, getQueryCatch, getQueryFinally } from "./kind"
+import {
+  compileToSQL,
+  executeOnAwait,
+  getQueryCatch,
+  getQueryFinally,
+  getQueryRecover,
+} from "./kind"
 import type { RowLockOptions } from "./lock"
 import { createRowLock } from "./lock"
 import type { AnyMutationQuery, InitialInsertState, InitialMutationState } from "./mutation"
@@ -1235,6 +1242,16 @@ export class SelectQuery<
   // An accessor of the class rather than a member that the constructor assigns, as it assigns `then`, so that deriving a query does not assign it.
   get catch(): QueryCatch<S, Kind> {
     return getQueryCatch(this)
+  }
+
+  /**
+   * Function that executes a bound query on its `Db`, as awaiting it does, and resolves to the result of its callback when the statement fails with a `QueryError` that its check accepts; `undefined` for an unbound query.
+   *
+   * In a transaction, the statement runs in a nested transaction, so that the transaction continues after its error, and the check and the callback run after its rollback.
+   * A lost connection, a serialization failure, a deadlock, and an error of the result reject without the check.
+   */
+  get recover(): QueryRecover<S, Kind> {
+    return getQueryRecover(this)
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and calls its callback once the query resolves or rejects, as `finally` of a Promise does; `undefined` for an unbound query. */

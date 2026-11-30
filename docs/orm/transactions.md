@@ -41,6 +41,8 @@ await db.$transaction(async () => {
 })
 ```
 
+To continue a transaction after an error of one query, call [`recover`](./errors#continuing-a-transaction-after-an-error) of the query, which runs it in a nested transaction.
+
 In a [transaction of another library](./interop#transactions-of-another-library), that library decides what it commits after a query failed.
 
 ## Joining the current transaction

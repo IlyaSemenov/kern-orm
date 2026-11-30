@@ -1,6 +1,6 @@
 // Kinds of select queries: an unbound query, or a query bound to a `Db` that executes it when awaited.
 
-import type { SqlStatement } from "kern-db"
+import type { QueryError, SqlStatement } from "kern-db"
 import { createStatement } from "kern-db"
 
 import type { CompileOptions } from "../compiler/postgres/compile"
@@ -34,6 +34,18 @@ export interface BoundQueryCatch<S extends QueryState> {
   ): Promise<QueryResult<S> | R>
 }
 
+/** `recover` of a bound query of state `S`, whose callback takes the error narrowed by the type predicate of the check, if it has one. */
+export interface BoundQueryRecover<S extends QueryState> {
+  <P extends (error: QueryError) => boolean, R>(
+    predicate: P,
+    handler: (
+      error: P extends ((error: QueryError) => error is infer E extends QueryError)
+        ? E
+        : QueryError,
+    ) => R,
+  ): Promise<QueryResult<S> | Awaited<R>>
+}
+
 /** `finally` of a bound query of state `S`, which fits `finally` of a Promise of its result. */
 export interface BoundQueryFinally<S extends QueryState> {
   (onFinally?: (() => void) | null): Promise<QueryResult<S>>
@@ -65,6 +77,19 @@ export type QueryCatch<S extends QueryState, Kind extends SelectQueryKind> = [Ki
   : [Kind] extends ["unbound"]
     ? undefined
     : ((onRejected: never) => unknown) | undefined
+
+/**
+ * `recover` of a query of kind `Kind`: a bound query executes as when awaited and resolves to the result of its callback on an error of its statement that its check accepts, and an unbound query has none.
+ *
+ * A query of either kind may have none, so calling it is a type error.
+ */
+export type QueryRecover<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends [
+  "bound",
+]
+  ? BoundQueryRecover<S>
+  : [Kind] extends ["unbound"]
+    ? undefined
+    : ((predicate: never, handler: never) => unknown) | undefined
 
 /**
  * `finally` of a query of kind `Kind`: a bound query executes as when awaited and calls its callback once it resolves or rejects, as `finally` of a Promise does, and an unbound query has none.
@@ -126,6 +151,19 @@ export function getQueryCatch<S extends QueryState, Kind extends SelectQueryKind
   readonly db: QueryDb<Kind>
 }): QueryCatch<S, Kind> {
   return (query.db === undefined ? undefined : executeOnCatch) as QueryCatch<S, Kind>
+}
+
+// The `Db` holds `recover` rather than this module, so that a bundle that only compiles queries leaves out the classes of the errors that `recover` checks.
+/** Key of the member of a `Db` that is `recover` of its queries. */
+export const recoverKey: unique symbol = /* @__PURE__ */ Symbol("recover")
+
+/** Returns `recover` of `query`, which only a bound query has, as it has `then`. */
+export function getQueryRecover<S extends QueryState, Kind extends SelectQueryKind>(query: {
+  readonly types: S
+  readonly db: QueryDb<Kind>
+}): QueryRecover<S, Kind> {
+  const db = query.db as (AnyDb & { readonly [recoverKey]: QueryRecover<S, Kind> }) | undefined
+  return db?.[recoverKey] as QueryRecover<S, Kind>
 }
 
 /** Returns `finally` of `query`, which only a bound query has, as it has `then`. */

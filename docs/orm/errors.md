@@ -24,17 +24,85 @@ Such an error is a `QueryError`.
 To check a [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html) of your own, such as of `RAISE ... USING ERRCODE` in a function, compare `code` of `QueryError`: `error instanceof QueryError && error.code === "U0001"`.
 The error of your PostgreSQL client is the `cause` of `QueryError`, with the other fields of the error, such as `detail`.
 
-A rejected statement aborts its transaction: to continue the transaction after it, run the statement in a [nested transaction](./transactions#nested-transactions).
+## Continuing a transaction after an error
+
+A statement that PostgreSQL rejects aborts its transaction: the queries after it fail too, even when your code catches its error.
+To handle an error of one query and continue the transaction, call `recover` of the query with a check of the error and a callback that gives the result instead, such as `null` when another transaction holds a lock of the row:
+
+```ts
+import { isQueryError } from "kern-orm"
+
+await db.$transaction(async () => {
+  const form = await db.form
+    .find(formId)
+    .select("id", "published")
+    .forUpdate({ noWait: true })
+    .recover(
+      error => isQueryError(error, "lock_not_available"),
+      () => null,
+    )
+  if (form !== null && !form.published) {
+    await db.form.find(formId).update({ published: true })
+  }
+})
+```
+
+In a transaction, `recover` runs the query in a [nested transaction](./transactions#nested-transactions), which rolls back its statement when it fails, and calls the check and the callback after that, so that their queries and the queries after `recover` run in the transaction.
+The transaction also continues after an error that the check does not accept, which `recover` rejects with, so that the code that catches it can go on.
+Outside a transaction, the query runs as when awaited.
+Wait for `recover` before starting another query of the transaction: the transaction rejects its queries while the nested transaction runs.
+A statement of [`db.$query`](./queries/sql-statements) has no `recover`: to continue the transaction after its error, run it in a nested `$transaction` and catch the rejection of that `$transaction`.
+
+The check returns a boolean and takes only a `QueryError` of the statement; a type predicate, such as `isUniqueViolation` or a function that returns `isQueryError` of the error, narrows the error that the callback takes.
+The callback can also throw, or return a Promise or a query of `db`, whose result `recover` resolves to.
+`recover` rejects without calling the check with:
+
+- a `ConnectionError`;
+- a serialization failure or a deadlock, `40001` or `40P01`, so that your code can run the transaction again from its start;
+- an error of its savepoint;
+- an error of the result, such as `NotFoundError` of `find` or an error of `transform`, which comes after the statement, so that its changes stay.
+
+In a transaction, PostgreSQL checks a deferred constraint at the commit, so `$transaction` rather than `recover` rejects with its violation.
+
+To roll back several queries together on an error, run them in a nested transaction and catch its error.
 
 ## Unique violations
 
-To handle an insert or an update that violates a unique constraint, such as an insert of a form whose name is taken, check its error with `isUniqueViolation`, which takes the name of the constraint:
+To handle an insert or an update that violates a unique constraint or index, pass `isUniqueViolation` to `recover` as the check:
 
 ```ts
 import { isUniqueViolation } from "kern-orm"
 
+const formId = await db.form
+  .insert({ name, published: false })
+  .get("id")
+  .recover(isUniqueViolation, () => {
+    throw new Error("The form conflicts with an existing one")
+  })
+```
+
+To handle a violation of one constraint or index, such as to report that the name of a form is taken, pass its name to `isUniqueViolation`:
+
+```ts
+const formId = await db.form
+  .insert({ name, published: false })
+  .get("id")
+  .recover(
+    error => isUniqueViolation(error, "form_name_key"),
+    () => {
+      throw new Error(`A form named ${name} already exists`)
+    },
+  )
+```
+
+To handle a unique violation of any query of a transaction, check the error of the transaction:
+
+```ts
 try {
-  await db.form.insert({ name, published: false })
+  await db.$transaction(async () => {
+    const formId = await db.form.insert({ name, published: false }).get("id")
+    await db.field.insert({ formId, position: 1, label: "Name" })
+  })
 } catch (error) {
   if (isUniqueViolation(error, "form_name_key")) {
     throw new Error(`A form named ${name} already exists`)
@@ -42,8 +110,6 @@ try {
   throw error
 }
 ```
-
-Pass the name of a unique index that is not a constraint the same way; without a name, `isUniqueViolation` matches a violation of any unique constraint or index.
 
 To insert a record only when it does not exist yet, or to update the existing one, use [`onConflict`](./queries/mutations#records-that-already-exist) instead.
 
