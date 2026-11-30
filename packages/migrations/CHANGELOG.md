@@ -1,5 +1,15 @@
 # kern-migrations
 
+## 0.12.0
+
+### Minor Changes
+
+- 2c6aef7: Add `getTargetDatabase`, which returns the database of a target of migrations, so that a package can run statements of its own on it.
+
+### Patch Changes
+
+- 920f2ef: Fix migrations misidentifying a driver with a `$database` member as a `Db`.
+
 ## 0.11.0
 
 ### Minor Changes
