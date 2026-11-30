@@ -2,3 +2,5 @@ node_modules/
 dist/
 /docs/.vitepress/cache/
 .attest/
+.attest-*
+/benchmarks/types/.profile-*
