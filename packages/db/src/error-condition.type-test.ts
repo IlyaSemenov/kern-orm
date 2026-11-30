@@ -1,10 +1,12 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { QueryError } from "./driver-error"
-import { isQueryError } from "./error-condition"
+import { isQueryError, isUniqueViolation } from "./error-condition"
 
 declare const error: unknown
 declare const queryError: QueryError
+declare const constraint: string
+declare const optionalConstraint: string | undefined
 
 describe("isQueryError", () => {
   test("narrows the code of the error to the codes of the condition", () => {
@@ -32,5 +34,44 @@ describe("isQueryError", () => {
   test("takes only the conditions of PostgreSQL", () => {
     // @ts-expect-error a misspelled condition
     isQueryError(error, "unique_violaton")
+  })
+})
+
+describe("isUniqueViolation", () => {
+  test("narrows the code of the error, and its constraint to the given one", () => {
+    if (isUniqueViolation(error)) {
+      expectTypeOf(error).toExtend<QueryError>()
+      expectTypeOf(error.code).toEqualTypeOf<"23505">()
+      expectTypeOf(error.constraint).toEqualTypeOf<string | undefined>()
+    }
+    if (isUniqueViolation(error, "form_name_key")) {
+      expectTypeOf(error.code).toEqualTypeOf<"23505">()
+      expectTypeOf(error.constraint).toEqualTypeOf<"form_name_key">()
+    }
+    if (isUniqueViolation(error, constraint)) {
+      expectTypeOf(error.constraint).toEqualTypeOf<string>()
+    }
+  })
+
+  test("keeps a unique violation where the check of another constraint fails", () => {
+    if (isUniqueViolation(error)) {
+      if (isUniqueViolation(error, "form_name_key")) {
+        // a check of another constraint follows
+      } else if (isUniqueViolation(error, constraint)) {
+        expectTypeOf(error.constraint).toEqualTypeOf<string>()
+      } else {
+        expectTypeOf(error.code).toEqualTypeOf<"23505">()
+      }
+    }
+    if (isUniqueViolation(error, "form_name_key")) {
+      if (!isUniqueViolation(error, "form_slug_key")) {
+        expectTypeOf(error.constraint).toEqualTypeOf<"form_name_key">()
+      }
+    }
+  })
+
+  test("takes only a constraint that is a string", () => {
+    // @ts-expect-error a constraint that may be undefined
+    isUniqueViolation(error, optionalConstraint)
   })
 })

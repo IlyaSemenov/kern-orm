@@ -1,4 +1,4 @@
-// Predicate that tells a `QueryError` by the name of its PostgreSQL condition, such as `unique_violation`, rather than by its SQLSTATE.
+// Predicates that tell a `QueryError` by the name of its PostgreSQL condition rather than by its SQLSTATE, including a shortcut for unique violations.
 
 import { QueryError } from "./driver-error"
 import { conditionsByCode } from "./error-condition-codes"
@@ -39,5 +39,31 @@ export function isQueryError<C extends QueryErrorCondition>(
   // A code that the table lacks, such as of a later version of PostgreSQL, matches only the condition of its class.
   return (
     conditions[error.code] === condition || conditions[`${error.code.slice(0, 2)}000`] === condition
+  )
+}
+
+/** Tells whether `error` is a `QueryError` of the condition `unique_violation`, of any constraint or index, including a `QueryError` of another copy of kern-db. */
+export function isUniqueViolation(
+  error: unknown,
+): error is QueryError & { readonly code: QueryErrorCode<"unique_violation"> }
+/**
+ * Tells whether `error` is a `QueryError` of a violated unique constraint `constraint`, such as `form_name_key`, including a `QueryError` of another copy of kern-db.
+ *
+ * The name of a unique index that is not a constraint matches too: PostgreSQL gives it as the name of the constraint.
+ */
+export function isUniqueViolation<N extends string>(
+  error: unknown,
+  constraint: N,
+  // Narrowing `constraint` keeps an error that a check of the condition narrowed by its code alone where the check of the name fails.
+): error is QueryError & {
+  readonly code: QueryErrorCode<"unique_violation">
+  readonly constraint: N
+}
+export function isUniqueViolation(error: unknown, constraint?: string): boolean {
+  // The code rather than `isQueryError`, so that a bundle of an application that calls only this predicate leaves out the table of the conditions.
+  return (
+    error instanceof QueryError &&
+    error.code === "23505" &&
+    (constraint === undefined || error.constraint === constraint)
   )
 }

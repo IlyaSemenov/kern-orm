@@ -56,6 +56,14 @@
 - It narrows `code` of the error to the codes of the condition rather than only the error to `QueryError`, so that a `QueryError` where the check fails stays one rather than `never`.
 - An error that ends the session, such as of `admin_shutdown`, is a `ConnectionError`, which matches no condition.
 
+`isUniqueViolation`, a shortcut of `unique_violation` ([decision](../decisions/drivers/error-conditions.md)), tells a `QueryError` of the code `23505`, and of the name of the violated constraint when it gets one, which is also the name of a unique index that is not a constraint:
+
+- It compares the code rather than calls `isQueryError`, so that a bundle that calls only `isUniqueViolation` leaves out the table of the conditions.
+- It narrows `constraint` of the error to the type of its argument, so that a unique violation where a check of another constraint fails stays one rather than `never`.
+  It requires a constraint of type `string`, without `undefined`, which a check would ignore while its type narrows `constraint`.
+  The failed check of a name that is not a single literal, of type `string` or a union of literals, narrows to `never` an error whose `constraint` an enclosing check narrowed to a type within that of the name.
+  For example, after a check of `"a"`, a check of a name of type `"a" | "b"` fails when the name is `"b"`, but its false branch is `never`.
+
 ## Compatibility
 
 A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `ConnectionError`, and `toDriverError` of `driver-error.ts`, which it imports from `kern-db` at runtime ([decision](../decisions/drivers/error-classes-of-kern-db.md)).

@@ -166,7 +166,7 @@ export { isOutcomeUnknown, TransactionConnectionError } from "kern-db"
 export { createStatement } from "kern-db"
 export type { DriverErrorFields } from "kern-db"
 export { ConnectionError, QueryError, toDriverError } from "kern-db"
-export { isQueryError } from "kern-db"
+export { isQueryError, isUniqueViolation } from "kern-db"
 export type { QueryErrorCode, QueryErrorCondition } from "kern-db"
 export type { OperandUses, ScalarQuery, TypedScalarQuery, ValuesQuery } from "./query/operand"
 export type {

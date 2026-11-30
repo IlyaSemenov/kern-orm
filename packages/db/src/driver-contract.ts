@@ -418,6 +418,25 @@ export function describeDriverContract(
       }
     })
 
+    it("gives the name of a violated unique index that is not a constraint as the constraint of QueryError", async () => {
+      // The rollback drops the temporary table.
+      await assert.rejects(
+        database.transaction(async () => {
+          await runStatement("CREATE TEMP TABLE pg_unique_index_test (id integer)")
+          await runStatement(
+            "CREATE UNIQUE INDEX pg_unique_index_test_id_index ON pg_unique_index_test (id)",
+          )
+          await runStatement("INSERT INTO pg_unique_index_test VALUES (1), (1)")
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof QueryError, `Expected QueryError, got ${String(error)}`)
+          assert.equal(error.code, "23505")
+          assert.equal(error.constraint, "pg_unique_index_test_id_index")
+          return true
+        },
+      )
+    })
+
     it("rejects a transaction whose failed statement the callback caught", async () => {
       const transaction = database.transaction(async () => {
         await runStatement("SELECT 1/0").catch(() => {})

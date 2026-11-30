@@ -1,15 +1,20 @@
 # Errors
 
-To handle a statement that PostgreSQL rejects, such as an insert of a form whose name is taken, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint:
+To handle a statement that PostgreSQL rejects, such as an insert of a field into a form that does not exist, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint, if any:
 
 ```ts
 import { isQueryError } from "kern-db"
 
 try {
-  await database.query`INSERT INTO form (name, published) VALUES (${name}, false)`
+  await database.query`
+    INSERT INTO form_field (form_id, position, label) VALUES (${formId}, 1, ${"Name"})
+  `
 } catch (error) {
-  if (isQueryError(error, "unique_violation") && error.constraint === "form_name_key") {
-    throw new Error(`A form named ${name} already exists`)
+  if (
+    isQueryError(error, "foreign_key_violation") &&
+    error.constraint === "form_field_form_id_fkey"
+  ) {
+    throw new Error("The form does not exist")
   }
   throw error
 }
@@ -21,9 +26,28 @@ Such an error is a `QueryError`.
 To check a [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html) of your own, such as of `RAISE ... USING ERRCODE` in a function, compare `code` of `QueryError`: `error instanceof QueryError && error.code === "U0001"`.
 The error of your PostgreSQL client is the `cause` of `QueryError`, with the other fields of the error, such as `detail`.
 
-To insert a record only when it does not exist yet, or to update the existing one, use `ON CONFLICT` in the statement instead.
-
 A rejected statement aborts its transaction: to continue the transaction after it, run the statement in a [nested transaction](./transactions#nested-transactions).
+
+## Unique violations
+
+To handle a statement that violates a unique constraint, such as an insert of a form whose name is taken, check its error with `isUniqueViolation`, which takes the name of the constraint:
+
+```ts
+import { isUniqueViolation } from "kern-db"
+
+try {
+  await database.query`INSERT INTO form (name, published) VALUES (${name}, false)`
+} catch (error) {
+  if (isUniqueViolation(error, "form_name_key")) {
+    throw new Error(`A form named ${name} already exists`)
+  }
+  throw error
+}
+```
+
+Pass the name of a unique index that is not a constraint the same way; without a name, `isUniqueViolation` matches a violation of any unique constraint or index.
+
+To insert a record only when it does not exist yet, or to update the existing one, use `ON CONFLICT` in the statement instead.
 
 ## Lost connections
 
