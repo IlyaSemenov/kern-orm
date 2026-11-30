@@ -1,3 +1,5 @@
+export type { Database } from "kern-db"
+
 export type { MigrationDirection } from "./error"
 export { MigrationError } from "./error"
 export type { ColumnChange, ColumnState } from "./helpers/column-changes"
@@ -51,4 +53,4 @@ export type { Migration, MigrationChange, MigrationDatabase, MigrationStep } fro
 export { defineMigration } from "./migration"
 export { quoteIdentifier, quoteLiteral } from "./sql"
 export type { MigrationTarget, MigrationTargetDb, MigrationTargetOptions } from "./target"
-export { isMigrationTarget } from "./target"
+export { getTargetDatabase, isMigrationTarget } from "./target"

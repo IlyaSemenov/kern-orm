@@ -53,10 +53,12 @@ export function checkMigrationTarget(target: unknown): asserts target is Migrati
 }
 
 /**
- * Returns the database of `target`: of a `Db`, a `Database` itself, or a new database over a `Driver`.
+ * Returns the database of a target of migrations: the database of a `Db`, a `Database` itself, or a new database over a `Driver` on each call.
  *
  * It throws `TypeError` for a value that is not a target.
- * The database over a driver is never closed, since closing it would close the driver, which belongs to the application.
+ * It gives the database alone: the PostgreSQL schema of a `Db` is its `$schemaName`.
+ * The database over a driver runs its statements outside the transactions of any database of the application, and must not be closed, since closing it would close the driver of the application.
+ * It belongs to the copy of `kern-db` that `kern-migrations` uses, so it rejects types and SQL fragments of another copy.
  */
 export function getTargetDatabase(target: MigrationTarget): Database {
   checkMigrationTarget(target)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import type { Driver } from "kern-db"
 import { createDatabase } from "kern-db"
 import { bindSchema, defineSchema } from "kern-orm"
@@ -51,13 +52,22 @@ describe("isMigrationTarget", () => {
 })
 
 describe("getTargetDatabase", () => {
-  it("returns the database of a Db, a Database itself, and a new database over a Driver", () => {
+  it("returns the database of a Db, a Database itself, and a new database over a Driver on each call", () => {
     const fromDriver = getTargetDatabase(driver)
 
     expect(getTargetDatabase(bindSchema(defineSchema({}), database))).toBe(database)
     expect(getTargetDatabase(database)).toBe(database)
     expect(fromDriver).not.toBe(database)
+    expect(getTargetDatabase(driver)).not.toBe(fromDriver)
     expect(typeof fromDriver.transaction).toBe("function")
+  })
+
+  it("runs the statements of the database over a Driver on that driver", async () => {
+    const { driver: recordingDriver, statements } = createRecordingDriver()
+
+    await getTargetDatabase(recordingDriver).execute({ text: "SELECT 1", parameters: [] })
+
+    expect(statements).toEqual([{ connection: "pool", text: "SELECT 1", parameters: [] }])
   })
 
   it("returns the database that the function of a Db bound to one returns", () => {

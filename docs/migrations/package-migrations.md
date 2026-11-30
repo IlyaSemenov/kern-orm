@@ -81,3 +81,26 @@ To check the driver or database that the application passes before your package 
 `migrate` checks `schemaName` itself before any query, so pass an option of your package as `schemaName` without checking it.
 
 With a [PostgreSQL schema per tenant](./applying#tenants), apply the migrations of the package to the schema of each tenant, beside the migrations of the tenant.
+
+## Run statements of your own
+
+When your package also runs statements of its own on the `Db`, database, or driver that the application passes for its migrations, get the database with `getTargetDatabase`:
+
+```ts [src/delete-form.ts]
+import type { MigrationTarget } from "kern-migrations"
+import { getTargetDatabase } from "kern-migrations"
+
+export async function deleteForm(target: MigrationTarget, formId: string) {
+  const database = getTargetDatabase(target)
+  await database.ensureTransaction(async () => {
+    await database.query`DELETE FROM form_builder.form_field WHERE form_id = ${formId}`
+    await database.query`DELETE FROM form_builder.form WHERE id = ${formId}`
+  })
+}
+```
+
+The example names schema `form_builder`, where `migrate` with `schemaName: "form_builder"` above creates the tables: `getTargetDatabase` gives the database alone and does not apply the schema of a `Db` to the statements.
+
+For a `Db` or a database, `getTargetDatabase` returns the database of the application, so the statements join its current transaction, if any.
+For a driver, it creates a new database over the driver, whose statements run outside the transactions of any database of the application.
+Do not close a database over a driver, since closing it closes the driver of the application.

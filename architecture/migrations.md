@@ -72,6 +72,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - A target may be a `Driver` of `kern-db` instead, such as of a package that takes the driver of the application, which has no `Database` of its own to pass.
   A call creates a database over the driver and never closes it, since closing a database closes its driver, which belongs to the application; its statements run outside the transactions of any database of the application.
   The database belongs to the copy of `kern-db` of the migrator, so a migration of such a target that uses types or SQL fragments in its queries requires the application to share that copy: a database rejects those of another copy.
+- `getTargetDatabase`, public for packages that run statements of their own on a target, returns the database of a `Db`, a `Database` itself, or a new database over a `Driver` on each call, which its caller must not close.
 - `migrate`, `rollback`, `redo`, `getMigrationStatus`, and `verifyMigrations` check their target before their other arguments, and reject a value that is not a target, such as a client of PostgreSQL, with `TypeError`.
   The command line parses its arguments first and checks the target only for the commands that use the database.
 - After the target, before any statement, `migrate`, `rollback`, `redo`, and `getMigrationStatus` reject with `TypeError` a `schemaName` that is not a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it.
