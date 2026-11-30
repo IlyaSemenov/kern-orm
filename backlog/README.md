@@ -30,6 +30,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [First rows in another order](first-rows-in-another-order.md): `distinctOn` in an order that does not start with its keys.
 - [Other options of aggregate functions](other-options-of-aggregate-functions.md): `distinct`, `WITHIN GROUP`, and `OVER`.
 - [After-commit hooks](after-commit-hooks.md): callbacks that run after the outermost commit.
+- [Serializing statement recovery](serializing-statement-recovery.md): independent helpers can use `recover` in `Promise.all` within one transaction.
 - [Columns of a violated unique constraint](columns-of-a-violated-unique-constraint.md): the keys of its columns on `QueryError`.
 - [Integer keys of advisory locks](integer-keys-of-advisory-locks.md): beside the string keys of `$lock` and `$tryLock`.
 - [Lock timeout of one statement](lock-timeout-of-one-statement.md): limit each lock wait of a parameterized statement from its first table lock, with one round trip on the pool where the driver supports it.
