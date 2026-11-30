@@ -74,10 +74,10 @@ await db.$query`DELETE FROM ${s} WHERE ${isOlderThan(s.createdAt, 90)}`
 await db.$query`DELETE FROM import_log WHERE ${isOlderThan(sql`finished_at`, 7)}`
 ```
 
-Type a part of SQL that a function takes as `SqlPart`: an expression, such as a column of a query, a fragment of `sql`, or a column of an [alias](./sql-statements#columns-of-tables-under-an-alias), or a fragment of `kern-orm/db`, such as of [`literal`](./sql-statements#values-in-statements-without-parameters) or `columnsOf`.
+Type a part of SQL that a function takes as `SqlPart`: an expression, such as a column of a query, a fragment of `sql`, or a column of an [alias](./sql-tables#columns-of-tables-under-an-alias), or a fragment of `kern-orm/db`, such as of [`literal`](./sql-statements#values-in-statements-without-parameters) or `columnsOf`.
 To pass something else that a statement interpolates, such as a table of `db` or a table under an alias for the source that a function reads in `FROM`, pass a fragment of `sql` that interpolates it, such as ``sql`${db.submission}` ``.
 
-To take the rows of a common table expression that a function reads, see [Rows passed to functions](./sql-statements#rows-passed-to-functions).
+To take the rows of a common table expression that a function reads, see [Rows passed to functions](./sql-tables#rows-passed-to-functions).
 
 Build the fragments of an application with `sql`, [`joinSql`](./sql-statements#lists), [`identifier`](./sql-statements#names-known-at-runtime), [`unsafeSql`](./sql-statements#values-in-statements-without-parameters), and `param` of `kern-orm`, each of which returns an expression.
 

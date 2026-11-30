@@ -1045,7 +1045,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/orm/queries/sql-statements#columns-of-tables-under-an-alias",
+              href: "/orm/queries/sql-tables#columns-of-tables-under-an-alias",
             },
             drizzle: {
               status: "supported",
@@ -1067,7 +1067,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/orm/queries/sql-statements#columns-of-common-table-expressions-and-derived-tables",
+              href: "/orm/queries/sql-tables#columns-of-common-table-expressions-and-derived-tables",
             },
           },
         },
@@ -1079,7 +1079,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              href: "/orm/queries/sql-statements#column-names-without-the-alias",
+              href: "/orm/queries/sql-tables#column-names-without-the-alias",
             },
           },
         },

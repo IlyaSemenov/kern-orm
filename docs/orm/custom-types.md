@@ -69,7 +69,7 @@ const times = await db.job.pluck("runAt").orderBy("runAt")
 
 Queries select every value of the type that they return by the expression, also in related records and in the fields that a mutation returns.
 They filter, sort, and group by the value itself, such as the column, so the expression changes only how a value is read.
-[`columnsOf`](./queries/sql-statements#rows-of-tables) selects such a column by the expression too, whereas a statement of SQL text that lists a field of such a type itself must select the expression, such as `extract(epoch from run_at) AS "runAt"`.
+[`columnsOf`](./queries/sql-tables#rows-of-tables) selects such a column by the expression too, whereas a statement of SQL text that lists a field of such a type itself must select the expression, such as `extract(epoch from run_at) AS "runAt"`.
 
 - The expression must be `NULL` for `NULL` and for no other value.
 - Include the SQL text of the value exactly once in the returned expression.

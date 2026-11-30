@@ -71,7 +71,11 @@ export default defineConfig({
             { text: "Operators", link: "/orm/queries/operators" },
             { text: "Expressions", link: "/orm/queries/expressions" },
             { text: "SQL Fragments", link: "/orm/queries/sql-fragments" },
-            { text: "SQL Statements", link: "/orm/queries/sql-statements" },
+            {
+              text: "SQL Statements",
+              link: "/orm/queries/sql-statements",
+              items: [{ text: "Tables in SQL Statements", link: "/orm/queries/sql-tables" }],
+            },
           ],
         },
         {
