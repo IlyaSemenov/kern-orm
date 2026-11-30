@@ -30,6 +30,34 @@ const result = await db.form
 // result: number | { id: string; name: string }
 ```
 
+## Conditional fields
+
+To select a field only when a condition is met, such as the hint of each field only for an editor, fill the field with [`literal`](./selecting#values-from-code) in the other case:
+
+```ts
+import { literal } from "kern-orm"
+
+const fields = await db.field.select(field => ({
+  id: field.id,
+  hint: withHints ? field.hint : literal(null),
+  form: withForms ? field.form.select("name") : literal(null),
+}))
+// fields: { id: string; hint: string | null; form: { name: string } | null }[]
+```
+
+The records keep one type, and without the condition the database does not read the column or run the nested query.
+
+To sort by such a field, sort by it under the same condition:
+
+```ts
+const fields = await db.field
+  .select(field => ({
+    id: field.id,
+    hint: withHints ? field.hint : literal(null),
+  }))
+  .orderBy((field, selected) => (withHints ? selected.hint : []))
+```
+
 ## Helpers
 
 To reuse clauses in queries of a table, define them once with `defineHelper` and apply them with `use`:

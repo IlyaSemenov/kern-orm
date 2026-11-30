@@ -17,7 +17,7 @@ A method never changes the query it is called on, so a query can be extended in 
 - [Related Records](./relations): load the related records of each row in the same query.
 - [Inserting, Updating, and Deleting](./mutations): change records and get the fields of the changed ones.
 - [Aggregates and Grouping](./aggregates): count rows and compute other aggregates, also of each group of rows, and filter and sort the groups by them.
-- [Composing and Reusing Queries](./composing): add clauses conditionally, share clauses across queries of a table, or reuse a query, also with a `Db` known only at runtime.
+- [Composing and Reusing Queries](./composing): add clauses and fields conditionally, share clauses across queries of a table, or reuse a query, also with a `Db` known only at runtime.
 
 Build values and write SQL:
 
