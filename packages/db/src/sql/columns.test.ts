@@ -5,7 +5,7 @@ import { text } from "../type/builtins/text"
 import { defineType } from "../type/type"
 
 import { createSqlColumns, SqlColumns } from "./columns"
-import { compileFragment, compileScript, sql, SqlFragment } from "./fragment"
+import { compileFragment, sql, SqlFragment, sqlText } from "./fragment"
 
 const columns = [
   { key: "id", name: "id", type: integer },
@@ -62,7 +62,7 @@ describe("createSqlColumns", () => {
     )
   })
 
-  it("is a fragment without parameters, frozen with its text and its fields, which a template and a script interpolate", () => {
+  it("is a fragment without parameters, frozen with its text and its fields, which sql interpolates and sqlText renders", () => {
     const job = createSqlColumns([columns[0]], { alias: "j", key: ["id"] })
 
     expect(job).toBeInstanceOf(SqlFragment)
@@ -77,9 +77,7 @@ describe("createSqlColumns", () => {
       text: 'SELECT "j"."id" AS "j__id" FROM job j WHERE id = $1',
       parameters: ["1"],
     })
-    expect(compileScript(sql`SELECT ${job} FROM job j`)).toBe(
-      'SELECT "j"."id" AS "j__id" FROM job j',
-    )
+    expect(sqlText(sql`SELECT ${job} FROM job j`)).toBe('SELECT "j"."id" AS "j__id" FROM job j')
   })
 
   it("rejects no columns, a column twice, a key that a record cannot have, and a value that is not a type", () => {

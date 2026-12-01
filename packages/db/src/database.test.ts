@@ -148,7 +148,7 @@ it("rejects a value in the template of a script, also in a fragment that it inte
   const { driver, scripts } = createRecordingDriver()
   const database = createDatabase({ driver })
   const message =
-    "A script has no parameters, so its template takes no values, also in the fragments that it interpolates"
+    "SQL text has no parameters, also in nested fragments: write a value without a type into it with literal()"
 
   await expect(database.script`SELECT ${1}`).rejects.toThrow(message)
   await expect(database.script`SELECT ${sql`upper(${"x"})`}`).rejects.toThrow(message)

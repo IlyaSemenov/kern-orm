@@ -1,4 +1,4 @@
-import { identifier, script, unsafeSql } from "kern-db"
+import { identifier, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 
@@ -54,8 +54,8 @@ export function createSequence(name: string, options: SequenceOptions = {}): Mig
     clauses += " CYCLE"
   }
   return {
-    up: script`CREATE SEQUENCE ${quotedName}${unsafeSql(clauses)}`,
-    down: script`DROP SEQUENCE ${quotedName}`,
+    up: sqlText`CREATE SEQUENCE ${quotedName}${unsafeSql(clauses)}`,
+    down: sqlText`DROP SEQUENCE ${quotedName}`,
   }
 }
 
@@ -71,8 +71,8 @@ export function dropSequence(name: string, options: SequenceOptions = {}): Migra
 /** Builds a step that renames a sequence, and renames it back on rollback. */
 export function renameSequence(from: string, to: string): MigrationStep {
   return {
-    up: script`ALTER SEQUENCE ${identifier(from)} RENAME TO ${identifier(to)}`,
-    down: script`ALTER SEQUENCE ${identifier(to)} RENAME TO ${identifier(from)}`,
+    up: sqlText`ALTER SEQUENCE ${identifier(from)} RENAME TO ${identifier(to)}`,
+    down: sqlText`ALTER SEQUENCE ${identifier(to)} RENAME TO ${identifier(from)}`,
   }
 }
 
@@ -139,8 +139,8 @@ export function changeSequence(
   }
   const quotedName = identifier(name)
   return {
-    up: script`ALTER SEQUENCE ${quotedName}${unsafeSql(upActions)}`,
-    down: script`ALTER SEQUENCE ${quotedName}${unsafeSql(getAlterActions(to, from, setsBounds, describe))}`,
+    up: sqlText`ALTER SEQUENCE ${quotedName}${unsafeSql(upActions)}`,
+    down: sqlText`ALTER SEQUENCE ${quotedName}${unsafeSql(getAlterActions(to, from, setsBounds, describe))}`,
   }
 }
 

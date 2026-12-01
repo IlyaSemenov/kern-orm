@@ -7,7 +7,7 @@ import { integer } from "../type/builtins/numeric"
 import type { Type } from "../type/type"
 
 import type { SqlFragment } from "./fragment"
-import { identifier, joinSql, literal, param, sql, unsafeSql } from "./fragment"
+import { identifier, joinSql, literal, param, sql, sqlText, unsafeSql } from "./fragment"
 
 describe("sql", () => {
   test("takes the values of parameters without a type and fragments", () => {
@@ -32,6 +32,26 @@ describe("sql", () => {
     void sql`SELECT ${[1, 2]}`
     // @ts-expect-error NULL is null.
     void sql`SELECT ${undefined}`
+  })
+})
+
+describe("sqlText", () => {
+  test("takes a fragment, or a template of fragments, and returns a string", () => {
+    sqlText(identifier("app", "form")) satisfies string
+    sqlText`COMMENT ON TABLE ${identifier("form")} IS ${literal("Forms")}` satisfies string
+  })
+
+  test("rejects a string, a second argument, and a value in its template", () => {
+    // @ts-expect-error A string is SQL text already.
+    void sqlText("SELECT 1")
+    // @ts-expect-error The function takes one fragment.
+    void sqlText(sql`SELECT 1`, sql`SELECT 2`)
+    // @ts-expect-error A name takes identifier.
+    void sqlText`ANALYZE ${"form"}`
+    // @ts-expect-error A value takes literal.
+    void sqlText`SELECT ${1}`
+    // @ts-expect-error A copy of a fragment is not a fragment.
+    void sqlText`SELECT ${{ ...sql`1` }}`
   })
 })
 

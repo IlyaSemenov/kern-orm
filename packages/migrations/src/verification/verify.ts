@@ -1,7 +1,7 @@
 // Verification of a history: each migration applies, rolls back to the structure before it, and applies again in a temporary schema, and its migration tests check how it changes data.
 
 import type { Database, TransactionOptions } from "kern-db"
-import { identifier, script } from "kern-db"
+import { identifier, sqlText } from "kern-db"
 
 import { getErrorMessage, MigrationError, nameMigration } from "../error"
 import type { MigrationHistory } from "../history"
@@ -82,7 +82,7 @@ export async function verifyMigrations(
     async () => {
       const schema = { name: schemaName, ownerName: await getCurrentUser(database) }
       // The target may belong to a different copy of `kern-db`, so pass it the script as text.
-      await database.script(script`CREATE SCHEMA ${identifier(schemaName)}`)
+      await database.script(sqlText`CREATE SCHEMA ${identifier(schemaName)}`)
       let before = await describeSchema(database, schema.name, schema.ownerName)
       for (const migration of migrations) {
         before = await verifyMigration(database, schema, migration, before)

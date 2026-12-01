@@ -2108,9 +2108,11 @@ describePooledPostgres(
         const [other] = others
 
         await runScenario(async ({ gate, openGate, start }) => {
-          const waiting = defineMigrations({
-            "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
-          })
+          // A dot and a quote in the name pin the quoting of the key, which migrators of different releases must share to contend on one lock.
+          const waiting = defineMigrations(
+            { "0001_create_form": { up: waitBefore(createForm.up, gate, runs) } },
+            { tableName: 'kern."migration' },
+          )
           const first = start(migrate(db, waiting, target))
           await waitFor(async () => runs.count === 1)
           const second = start(
@@ -2118,7 +2120,7 @@ describePooledPostgres(
           )
           await waitFor(
             async () =>
-              (await countLockWaiters(database, '"migrations_pool_1"."kern_migration"')) === 1,
+              (await countLockWaiters(database, '"migrations_pool_1"."kern.""migration"')) === 1,
           )
           openGate()
 

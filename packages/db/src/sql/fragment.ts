@@ -66,23 +66,76 @@ export type SqlValue = UntypedValue | SqlFragment
  * It rejects any other value, such as an object or an array: pass JSON or an array with `param` and its type.
  */
 export function sql(strings: TemplateStringsArray, ...values: SqlValue[]): SqlFragment {
+  // The strings are copied with a check of each, so that a fragment never renders the `undefined` of an invalid escape sequence.
+  const copied = [readTemplateString(strings[0])]
   for (let index = 0; index < values.length; index++) {
     const value = values[index]
     if (!(value instanceof SqlFragment)) {
       assertUntypedValue(value)
     }
+    copied.push(readTemplateString(strings[index + 1]))
   }
-  return new SqlFragment([...strings], values)
+  return new SqlFragment(copied, values)
+}
+
+/** Returns a string of a SQL template, rejecting the `undefined` that JavaScript gives a tag for a string with an invalid escape sequence. */
+function readTemplateString(text: string | undefined): string {
+  if (typeof text !== "string") {
+    throw new TypeError(
+      "A SQL template has an invalid escape sequence, such as \\x without hex digits; write a backslash as \\\\",
+    )
+  }
+  return text
 }
 
 /**
- * Builds the text of a PostgreSQL script without executing it.
+ * Renders `fragment` into SQL text without parameters, such as a qualified name of `identifier` to pass as the value of a parameter.
  *
- * Interpolate names with `identifier`, values with `literal`, and other SQL with parameter-free fragments.
- * A parameter anywhere in a fragment throws when the template is evaluated.
+ * It throws on a parameter at any depth of the fragment, such as of `param` or a value interpolated into `sql`.
  */
-export function script(strings: TemplateStringsArray, ...fragments: SqlFragment[]): string {
-  return compileScript(sql(strings, ...fragments))
+export function sqlText(fragment: SqlFragment): string
+/**
+ * Renders the template into SQL text without parameters, such as a statement of a migration to execute later.
+ *
+ * Its template takes only fragments: interpolate a name with `identifier`, a value with `literal`, and other SQL with fragments without parameters.
+ * It keeps `$1` in the text of the template, such as in the body of a function, rather than taking it for a parameter.
+ * It throws on a value interpolated into the template, and on a parameter at any depth of a fragment.
+ */
+export function sqlText(strings: TemplateStringsArray, ...fragments: SqlFragment[]): string
+export function sqlText(
+  input: SqlFragment | TemplateStringsArray,
+  ...fragments: SqlFragment[]
+): string {
+  if (input instanceof SqlFragment) {
+    if (fragments.length > 0) {
+      throw new TypeError(
+        "sqlText() takes one fragment; use it as a template tag to compose several",
+      )
+    }
+    return renderFragment(input, textBinder)
+  }
+  // A string or an array would otherwise pass for the strings of a template, which are told by their shape: an array with `raw` and one string more than the fragments.
+  if (
+    !Array.isArray(input) ||
+    !Array.isArray((input as TemplateStringsArray).raw) ||
+    input.length !== fragments.length + 1
+  ) {
+    throw new TypeError(
+      "sqlText() takes a SQL fragment, such as of identifier(), or is a template tag; a string is SQL text already",
+    )
+  }
+  // The template is rendered in place rather than as a fragment of its own, which would only be rendered once.
+  let text = readTemplateString(input[0])
+  for (let index = 0; index < fragments.length; index++) {
+    const fragment = fragments[index]
+    if (!(fragment instanceof SqlFragment)) {
+      throw new TypeError(
+        "The template of sqlText() takes only SQL fragments: interpolate a name with identifier() and a value with literal()",
+      )
+    }
+    text += renderFragment(fragment, textBinder) + readTemplateString(input[index + 1])
+  }
+  return text
 }
 
 const listSeparator = /* @__PURE__ */ new SqlFragment([", "], [])
@@ -141,7 +194,7 @@ function appendFragment(strings: string[], values: unknown[], fragment: SqlFragm
  * Creates a SQL fragment of a quoted name, such as of a table or a column known only at runtime.
  *
  * Several names make a qualified name, such as `identifier(schema, table)` for `"schema"."table"`.
- * The fragment has no parameters, so the template of a script takes it.
+ * The fragment has no parameters, so `sqlText` renders it.
  */
 export function identifier(...names: [string, ...string[]]): SqlFragment {
   let text = ""
@@ -159,7 +212,7 @@ export function identifier(...names: [string, ...string[]]): SqlFragment {
 }
 
 /**
- * Creates a SQL fragment of the literal of `value`, for the places of a statement where PostgreSQL takes no parameter, such as the values of `ALTER`, `COMMENT`, and `SET`, and the template of a script.
+ * Creates a SQL fragment of the literal of `value`, for the places of a statement where PostgreSQL takes no parameter, such as the values of `ALTER`, `COMMENT`, and `SET`, and SQL text of `sqlText`.
  *
  * It takes the values that a parameter takes without a type.
  * A string, a `Date`, and a `Uint8Array` become a quoted literal, which PostgreSQL types by its place as it types a parameter; a number and a bigint become their digits, a Boolean `TRUE` or `FALSE`, and `null` `NULL`.
@@ -327,19 +380,14 @@ export function compileFragment(fragment: SqlFragment): SqlStatement {
   return createStatement(text, parameters)
 }
 
-/** Compiles `fragment` into the text of a script, rejecting a parameter at any depth of the fragment, since PostgreSQL takes several statements only without parameters. */
-export function compileScript(fragment: SqlFragment): string {
-  return renderFragment(fragment, scriptBinder)
+/** Binder of SQL text, which rejects every parameter, since such text runs without them, such as a script of several statements. */
+const textBinder: ParameterBinder = {
+  bind: rejectTextParameter,
+  bindParam: rejectTextParameter,
 }
 
-/** Binder of a script, which takes no parameters. */
-const scriptBinder: ParameterBinder = {
-  bind: rejectScriptParameter,
-  bindParam: rejectScriptParameter,
-}
-
-function rejectScriptParameter(): never {
+function rejectTextParameter(): never {
   throw new Error(
-    "A script has no parameters, so its template takes no values, also in the fragments that it interpolates",
+    "SQL text has no parameters, also in nested fragments: write a value without a type into it with literal()",
   )
 }

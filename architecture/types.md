@@ -279,8 +279,11 @@
 
 - `sql`, `joinSql`, `identifier`, `literal`, `unsafeSql`, and `param` of the database layer (`sql/fragment.ts`) create a `SqlFragment`: text with parameters, quoted names, literals, and nested fragments, without expressions, operators, or a type of its value.
   `kern-db` exports them, and `kern-orm/db` re-exports them; both and the root of `kern-orm` export the types `SqlFragment` and `SqlValue`, which the templates of `query` and `script` of a `Database` and of `queryOn` name.
-- The standalone `script` tag renders SQL text immediately and accepts only fragments in its template.
-  Rendering rejects parameters at any depth.
+- `sqlText` of the database layer renders SQL text without parameters at once, as a function of one fragment or as a template tag that takes only fragments, keeping `$1` in the text of the template, such as in the body of a function, rather than taking it for a parameter ([decision](../decisions/migrations/sql-scripts.md)).
+  - It renders a fragment with a binder that rejects every parameter, at any depth, and renders the fragments of the tag in place, without a fragment of the template.
+  - It tells the strings of a template by their shape, an array with `raw` and one string more than the fragments, and rejects at runtime a string and an array of another shape, which would otherwise pass for them, a second argument of the function, and a value interpolated into the tag, which its types also reject.
+  - It and `sql` reject a template with an invalid escape sequence, whose string JavaScript gives a tag as `undefined`, so that no fragment renders it.
+  - `kern-db` exports it, and `kern-orm/db` re-exports it.
 - The template of `sql` takes a fragment, which stays SQL, and the value of a parameter without a type: a string, a number, a bigint, a Boolean, `null`, a `Date`, or a `Uint8Array`.
   - Its types reject any other value, such as an object, an array, or an expression of the ORM, and it rejects them when it is created, with an error that names no ORM: only a type tells how PostgreSQL reads an object or an array.
   - JSON and arrays take `param` with a type.
@@ -306,7 +309,7 @@
 - A fragment is immutable and holds the values of its parameters by reference: rendering encodes them with `encodeParameter` (`sql/parameter.ts`), which also encodes the parameters of the ORM, and rejects `undefined` and a value that a parameter does not take without a type, so a fragment created without these functions cannot pass one.
 - `renderFragment` renders a fragment into SQL text with a `ParameterBinder`, which takes each parameter in the order of the text and returns its placeholder, so that the code that compiles the statement numbers the parameters.
   - A binder takes the parameter of `param` with a key, the same object wherever a statement repeats the fragment, so that it can bind the parameter once.
-  - `compileFragment` compiles a fragment as a statement of its own, and `compileScript` as the text of a script, which rejects every parameter.
+  - `compileFragment` compiles a fragment as a statement of its own, and `sqlText` as SQL text, which rejects every parameter.
   - `compileFragment` binds the parameter of a `param` fragment once, under one placeholder wherever the statement repeats the fragment, since its cast types it the same at every place; it binds another value at each place, since PostgreSQL types it by its place.
     It looks the key up by the identity of the fragment, so two calls of `param` with the same value are two parameters, and it keeps the first `param` apart and creates a map of the others at the second, so that a statement of at most one `param` creates no map ([decision](../decisions/sql/parameters-of-casts.md)).
 - The ORM interpolates a fragment of the layer into `sql`, and so into `$query` and `$script`, as a `fragment` node, which the compiler renders with its compile context as the binder.

@@ -1,4 +1,4 @@
-import { identifier, script, sql, unsafeSql } from "kern-db"
+import { identifier, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
 import { endLineComment } from "../sql"
@@ -64,8 +64,8 @@ export function createIndex(
   }
   const definition = sql`${quotedName} ON ${identifier(table)}${unsafeSql(clauses)}`
   const index = options.unique ? sql`UNIQUE INDEX` : sql`INDEX`
-  const up = script`CREATE ${index} ${definition}`
-  const down = script`DROP INDEX ${quotedName}`
+  const up = sqlText`CREATE ${index} ${definition}`
+  const down = sqlText`DROP INDEX ${quotedName}`
   if (!options.concurrently) {
     return { up, down }
   }
@@ -73,7 +73,7 @@ export function createIndex(
     up,
     down,
     outsideTransaction: {
-      up: buildIndexConcurrently(table, name, script`CREATE ${index} CONCURRENTLY ${definition}`),
+      up: buildIndexConcurrently(table, name, sqlText`CREATE ${index} CONCURRENTLY ${definition}`),
       down: dropIndexConcurrently(table, name),
     },
   }
@@ -166,7 +166,7 @@ function dropIndexConcurrently(table: string, name: string): MigrationChange {
 
 /** Drops index `name` concurrently, sending the script as text because the target database may belong to another copy of `kern-db`. */
 function executeConcurrentIndexDrop(database: MigrationDatabase, name: string): Promise<void> {
-  return database.script(script`DROP INDEX CONCURRENTLY ${identifier(name)}`)
+  return database.script(sqlText`DROP INDEX CONCURRENTLY ${identifier(name)}`)
 }
 
 /**

@@ -1,4 +1,4 @@
-import { identifier, literal, script, sql } from "kern-db"
+import { identifier, literal, sql, sqlText } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 import { quoteDollar } from "../sql"
@@ -29,7 +29,7 @@ export function createExtension(name: string, options: ExtensionOptions = {}): M
       END IF;`
   // The lock lasts until the migration commits, and the second check sees an extension that another migration committed meanwhile.
   // One lock for all extensions keeps histories that create several extensions in different orders from deadlocking.
-  const body = script`
+  const body = sqlText`
 BEGIN
   IF NOT ${exists} THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('kern-migrations createExtension', 0));

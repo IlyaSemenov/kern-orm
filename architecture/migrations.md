@@ -8,14 +8,14 @@
 - The migrator requires `kern-db` by a peer dependency.
   It imports nothing of `kern-orm`, also in types, and takes a `Db` by its members `$database` and `$schemaName`; `packages/db/tests/boundaries.test.ts` checks the imports of its sources.
 - The migrator runs its transactions, sessions, scripts, and statements through the target database.
-  It renders its own script templates to strings and builds the statements that record and remove keys in the table of versions with `queryOn` from its own copy of `kern-db`, since the target may belong to a copy that rejects those fragments.
+  It renders its own SQL text with `sqlText` and builds the statements that record and remove keys in the table of versions with `queryOn` from its own copy of `kern-db`, since the target may belong to a copy that rejects those fragments.
   It also uses `execute` to create the schema and table of versions and to read catalog rows and applied keys as text, which it can decode even when the target database rejects types from its copy of `kern-db/types`.
 - The main entry point has no `node:*` imports, so that it bundles into an application: the migration format, histories, running, and helpers.
   The entry point `kern-migrations/cli` holds the [command line](#command-line), and `kern-migrations/testing` the [verification](#verification), which import `node:*` modules.
 
 ## Compatibility
 
-The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `script`, `sql`, and `unsafeSql` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
+The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `sql`, `sqlText`, and `unsafeSql` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
 
 ## Migrations
 
@@ -97,7 +97,8 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
   It rejects a target schema or a table of versions whose name is longer than `max_identifier_length` bytes before changing anything, since PostgreSQL truncates such a name, and the check would miss what the migrator created under it.
 - `migrate` applies the pending migrations of a target, or the first `count` of them, records their keys, and resolves to the keys that it recorded.
 - `migrate` returns after the first read when nothing is pending, so that migrating a tenant that is up to date at the first access of each process costs two statements outside a transaction.
-  Otherwise, it locks the target with the [advisory lock](transactions.md#locks) of the qualified name of its table of versions, reads the versions again, and applies those still pending, so that processes that migrate a target at once apply each migration once.
+  Otherwise, it locks the target with the [advisory lock](transactions.md#locks) of the quoted, qualified name of its table of versions, such as `"tenant"."kern_migration"`, which `sqlText` of `identifier` renders; the key must keep its bytes across releases, so that migrators of different releases contend on one lock of a target.
+  It then reads the versions again, and applies those still pending, so that processes that migrate a target at once apply each migration once.
 - The lock belongs to the table of versions, so that different targets, such as tenants, and histories of one target migrate at once.
 - In a transaction block, where `isInTransactionBlock` of the `Database` is `true`, such as inside a transaction that creates a tenant with its schema, a test transaction, the seed of a test fixture, or an [external transaction](transactions.md#external-transactions) of another library, a call runs as a nested level that takes the lock with `lock`, and every migration runs `up` and `down` of its steps, so that its changes commit or roll back with the enclosing transaction.
 - Outside one, a call runs in a [session](transactions.md#sessions), also without a migration that has changes outside a transaction, since it learns of them only from the migrations that it loads under the lock:
@@ -175,7 +176,7 @@ A call on a history with a [baseline](#histories) checks that the history has wh
 - Helpers (`src/helpers/`) build steps of typical changes, such as `createTable` and `changeColumn`, as plain steps of SQL text, so that they combine in the array of a migration with steps of its own.
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there and must be the only step of its migration.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
-  - the `script` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../decisions/migrations/sql-scripts.md));
+  - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../decisions/migrations/sql-scripts.md));
   - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down`;
   - `combineSteps`, which makes one step that runs the `up` of the steps in order and the `down` of those that have one in reverse order.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.

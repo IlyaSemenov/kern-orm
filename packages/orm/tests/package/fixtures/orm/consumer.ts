@@ -12,7 +12,7 @@ import {
   or,
   orderingOperators,
 } from "kern-orm"
-import { defineType as defineDbType, identifier, param } from "kern-orm/db"
+import { defineType as defineDbType, identifier, literal, param, sqlText } from "kern-orm/db"
 import { startSqlQuery } from "kern-orm/db/builder"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import * as dbTypes from "kern-orm/db/types"
@@ -69,6 +69,10 @@ console.log(
       .toSQL().text,
     statementText: statement.toSQL().text,
     compiledQueryText: compiledQuery.toSQL().text,
+    sqlTexts: [
+      sqlText(identifier("app", "form")),
+      sqlText`COMMENT ON TABLE ${identifier("form")} IS ${literal("it's ready")}`,
+    ],
   }),
 )
 await database.close()

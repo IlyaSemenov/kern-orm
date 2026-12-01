@@ -1,4 +1,4 @@
-import { identifier, script } from "kern-db"
+import { identifier, sqlText } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 
@@ -49,8 +49,8 @@ export function dropColumns(
 /** Builds a step that renames a column of a table, and renames it back on rollback. */
 export function renameColumn(table: string, from: string, to: string): MigrationStep {
   return {
-    up: script`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(from)} TO ${identifier(to)}`,
-    down: script`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(to)} TO ${identifier(from)}`,
+    up: sqlText`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(from)} TO ${identifier(to)}`,
+    down: sqlText`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(to)} TO ${identifier(from)}`,
   }
 }
 

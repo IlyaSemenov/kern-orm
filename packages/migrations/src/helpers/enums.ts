@@ -1,4 +1,4 @@
-import { identifier, joinSql, literal, script, sql } from "kern-db"
+import { identifier, joinSql, literal, sql, sqlText } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 
@@ -13,8 +13,8 @@ export function createEnum(name: string, values: readonly string[]): MigrationSt
   const type = identifier(name)
   const labels = values.length === 0 ? sql`` : joinSql(values.map(literal))
   return {
-    up: script`CREATE TYPE ${type} AS ENUM (${labels})`,
-    down: script`DROP TYPE ${type}`,
+    up: sqlText`CREATE TYPE ${type} AS ENUM (${labels})`,
+    down: sqlText`DROP TYPE ${type}`,
   }
 }
 

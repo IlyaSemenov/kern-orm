@@ -7,8 +7,8 @@ import {
   joinSql,
   literal,
   queryOn,
-  script,
   sql,
+  sqlText,
 } from "kern-db"
 
 import type { MigrationHistory } from "./history"
@@ -192,7 +192,7 @@ export async function createVersionsTable(
   if (!versions.tableExists) {
     await execute(
       target.database,
-      script`CREATE TABLE IF NOT EXISTS ${target.table} (key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
+      sqlText`CREATE TABLE IF NOT EXISTS ${target.table} (key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
     )
   }
 }
@@ -208,7 +208,7 @@ function buildCreateSchema(schemaName: string): string {
   const name = literal(schemaName)
   const lockKey = literal(`kern-migrations schema ${schemaName}`)
   return `DO ${quoteDollar(
-    script`BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)); IF NOT EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname = ${name}) THEN CREATE SCHEMA IF NOT EXISTS ${identifier(schemaName)}; END IF; END`,
+    sqlText`BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)); IF NOT EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname = ${name}) THEN CREATE SCHEMA IF NOT EXISTS ${identifier(schemaName)}; END IF; END`,
   )}`
 }
 
@@ -286,7 +286,7 @@ async function readApplied(target: ResolvedTarget, state: TargetState): Promise<
   if (!state.tableExists) {
     return { schemaExists: state.schemaExists, tableExists: false, applied: [] }
   }
-  const { rows } = await execute(target.database, script`SELECT key FROM ${target.table}`)
+  const { rows } = await execute(target.database, sqlText`SELECT key FROM ${target.table}`)
   const applied = rows.map(row => row[0]!)
   applied.sort(compareKeys)
   return { schemaExists: true, tableExists: true, applied }

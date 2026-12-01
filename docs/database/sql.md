@@ -305,11 +305,28 @@ await database.script`
 The script runs in the current transaction; outside one, PostgreSQL applies all its statements or none.
 Leave transactions to kern-db: do not write `BEGIN`, `COMMIT`, or `ROLLBACK` in a script.
 
-To build the text of a script for later use, such as a migration step, import the `script` tag from `kern-db`.
-It returns a string and rejects parameters, including those in nested fragments, when you build the script.
+## Building SQL text
+
+To build SQL text to run later, such as a step of a migration, write it with the `sqlText` tag, which returns the text as a string:
 
 ```ts
-import { identifier, literal, script } from "kern-db"
+import { identifier, literal, sqlText } from "kern-db"
 
-const up = script`COMMENT ON TABLE ${identifier(table)} IS ${literal(comment)}`
+const up = sqlText`COMMENT ON TABLE ${identifier(schemaName, tableName)} IS ${literal(comment)}`
+// COMMENT ON TABLE "app"."form" IS 'Forms of the team'
 ```
+
+Interpolate into its template only fragments without parameters, such as names from `identifier` and values from [`literal`](#values-in-statements-without-parameters): `sqlText` throws when it renders a parameter, also one nested in `sql` or `joinSql`.
+It keeps `$1` in the text of the template, such as in the body of a function, rather than taking it for a parameter.
+
+To render a fragment that you already have, pass it to `sqlText`, such as a qualified name that a function of PostgreSQL reads from text:
+
+```ts
+const table = identifier(schemaName, tableName)
+
+const exists = await database.query`SELECT to_regclass(${sqlText(table)}) IS NOT NULL`.get(
+  t.boolean,
+)
+```
+
+The name goes to `to_regclass` as a text parameter, quoted as in a statement, so that a name with a dot or a quote finds its table.

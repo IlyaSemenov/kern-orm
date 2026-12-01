@@ -62,6 +62,7 @@ const consumerOutput = {
   conditionText: 'SELECT "form"."id" AS "id" FROM "app"."form" AS "form" WHERE "form"."name" = $1',
   statementText: 'DELETE FROM "app"."form" WHERE id = ($1::uuid)',
   compiledQueryText: 'DELETE FROM "app"."form" WHERE id = ($1::uuid)',
+  sqlTexts: ['"app"."form"', `COMMENT ON TABLE "form" IS 'it''s ready'`],
 }
 
 /** Directory of the temporary files of the test: the packed and extracted packages, and the consumer projects. */
@@ -754,10 +755,11 @@ describe.each(["node", "bun"])("%s", runtime => {
   })
 
   describe("consumer of kern-db without kern-orm and pg", () => {
-    test("runs queries of SQL text in a transaction and on the driver, and creates the driver of postgres.js and the test helpers", () => {
+    test("runs queries of SQL text in a transaction and on the driver, renders SQL text, and creates the driver of postgres.js and the test helpers", () => {
       expect(JSON.parse(run([runtime, "db.ts"], dbConsumer))).toEqual({
         forms: [{ id: 1, tags: ["draft", "poll"] }],
         formCount: 1,
+        texts: ['"app.v2"."my ""form"""', `COMMENT ON TABLE "form" IS 'it''s ready'`],
         statements: [
           { connection: 1, text: "BEGIN", parameters: [] },
           {

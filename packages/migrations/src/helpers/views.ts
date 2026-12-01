@@ -1,5 +1,5 @@
 import type { SqlFragment } from "kern-db"
-import { identifier, literal, script, sql, unsafeSql } from "kern-db"
+import { identifier, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 
@@ -55,8 +55,8 @@ export function defineView(name: string, query: string, options: ViewOptions = {
  */
 export function createView(definition: ViewDefinition): MigrationStep {
   return {
-    up: script`CREATE VIEW ${formatView(definition)}`,
-    down: script`DROP VIEW ${identifier(definition.name)}`,
+    up: sqlText`CREATE VIEW ${formatView(definition)}`,
+    down: sqlText`DROP VIEW ${identifier(definition.name)}`,
   }
 }
 
@@ -99,11 +99,11 @@ export function replaceView(
   // `CREATE OR REPLACE VIEW` creates a missing view, such as of a name with a typo, rather than failing as `DROP VIEW` does, so the cast first fails for a relation missing from the target schema.
   const check = sql`SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), ${literal(from.name)})::pg_catalog.regclass\n;\n`
   return {
-    up: script`${check}CREATE OR REPLACE VIEW ${formatView(to)}`,
+    up: sqlText`${check}CREATE OR REPLACE VIEW ${formatView(to)}`,
     down:
       rollback === "replace"
-        ? script`${check}CREATE OR REPLACE VIEW ${formatView(from)}`
-        : script`DROP VIEW ${identifier(from.name)}\n;\nCREATE VIEW ${formatView(from)}`,
+        ? sqlText`${check}CREATE OR REPLACE VIEW ${formatView(from)}`
+        : sqlText`DROP VIEW ${identifier(from.name)}\n;\nCREATE VIEW ${formatView(from)}`,
   }
 }
 

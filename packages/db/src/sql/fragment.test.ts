@@ -16,15 +16,14 @@ import { defineType } from "../type/type"
 import type { ParameterBinder } from "./fragment"
 import {
   compileFragment,
-  compileScript,
   identifier,
   joinSql,
   literal,
   param,
   renderFragment,
-  script,
   sql,
   SqlFragment,
+  sqlText,
   unsafeSql,
 } from "./fragment"
 
@@ -85,6 +84,14 @@ describe("sql", () => {
     expect(() => sql`SELECT ${undefined}`).toThrow("Query parameter is undefined")
   })
 
+  it("rejects a template with an invalid escape sequence, whose string JavaScript gives as undefined, when it is created", () => {
+    const error = new TypeError(
+      "A SQL template has an invalid escape sequence, such as \\x without hex digits; write a backslash as \\\\",
+    )
+    expect(getThrownError(() => sql`SELECT \x`)).toEqual(error)
+    expect(getThrownError(() => sql`SELECT ${1} \x`)).toEqual(error)
+  })
+
   it("is frozen, also as an instance of another class of fragments", () => {
     class CustomFragment extends SqlFragment {}
 
@@ -93,21 +100,75 @@ describe("sql", () => {
   })
 })
 
-describe("script", () => {
-  it("renders a script from parameter-free fragments", () => {
-    const table = identifier('my "form"')
+describe("sqlText", () => {
+  it("renders a fragment, such as a qualified name with dots and quotes in its names", () => {
+    expect(sqlText(identifier("app.v2", 'my "form"'))).toBe('"app.v2"."my ""form"""')
+    expect(sqlText(sql`ANALYZE ${identifier("form")}`)).toBe('ANALYZE "form"')
+  })
+
+  it("renders a template of fragments, such as a name and a quoted literal", () => {
+    const table = identifier("app", "form")
     const comment = sql`COMMENT ON TABLE ${table} IS ${literal("it's ready")}`
-    expect(script`ANALYZE ${table}; ${comment}`).toBe(
-      `ANALYZE "my ""form"""; COMMENT ON TABLE "my ""form""" IS 'it''s ready'`,
+    expect(sqlText`ANALYZE ${table}; ${comment}`).toBe(
+      `ANALYZE "app"."form"; COMMENT ON TABLE "app"."form" IS 'it''s ready'`,
     )
   })
 
-  it("rejects parameters when building the script", () => {
-    const error = "A script has no parameters"
-    // @ts-expect-error A script takes fragments only.
-    expect(() => script`SELECT ${1}`).toThrow(error)
-    expect(() => script`SELECT ${sql`(${1})`}`).toThrow(error)
-    expect(() => script`SELECT ${param(integer, 1)}`).toThrow(error)
+  it("keeps $1 in the text of its template, such as in the body of a function", () => {
+    expect(
+      sqlText`CREATE FUNCTION ${identifier("next")}(integer) RETURNS integer LANGUAGE sql AS $$SELECT $1 + 1$$`,
+    ).toBe(`CREATE FUNCTION "next"(integer) RETURNS integer LANGUAGE sql AS $$SELECT $1 + 1$$`)
+    expect(sqlText(sql`SELECT $1`)).toBe("SELECT $1")
+  })
+
+  it("rejects a string, which is SQL text already, an array that is not a template, and more than one fragment without a template", () => {
+    const error = new TypeError(
+      "sqlText() takes a SQL fragment, such as of identifier(), or is a template tag; a string is SQL text already",
+    )
+    // @ts-expect-error A string is not a fragment.
+    expect(getThrownError(() => sqlText("SELECT 1"))).toEqual(error)
+    for (const array of [["SELECT 1"], ["SELECT 1", "SELECT 2"], [identifier("form")], []]) {
+      // @ts-expect-error An array is not the strings of a template.
+      expect(getThrownError(() => sqlText(array))).toEqual(error)
+    }
+    // @ts-expect-error The function takes one fragment.
+    expect(getThrownError(() => sqlText(sql`SELECT 1`, sql`SELECT 2`))).toEqual(
+      new TypeError("sqlText() takes one fragment; use it as a template tag to compose several"),
+    )
+  })
+
+  it("rejects a value interpolated into its template", () => {
+    const error = new TypeError(
+      "The template of sqlText() takes only SQL fragments: interpolate a name with identifier() and a value with literal()",
+    )
+    // @ts-expect-error The template takes fragments only.
+    expect(getThrownError(() => sqlText`SELECT ${"form"}`)).toEqual(error)
+    // @ts-expect-error The template takes fragments only.
+    expect(getThrownError(() => sqlText`SELECT ${identifier("id")}, ${1}`)).toEqual(error)
+  })
+
+  it("rejects a template with an invalid escape sequence, whose string JavaScript gives as undefined", () => {
+    const error = new TypeError(
+      "A SQL template has an invalid escape sequence, such as \\x without hex digits; write a backslash as \\\\",
+    )
+    expect(getThrownError(() => sqlText`SELECT ${identifier("t")} \x`)).toEqual(error)
+    expect(getThrownError(() => sqlText`\x ${identifier("t")}`)).toEqual(error)
+  })
+
+  it("rejects a parameter at any depth of a fragment", () => {
+    const error = new Error(
+      "SQL text has no parameters, also in nested fragments: write a value without a type into it with literal()",
+    )
+    const tagged = param(integer, 1)
+    for (const fragment of [
+      tagged,
+      sql`SELECT (${1})`,
+      sql`SELECT ${sql`upper(${"x"})`}`,
+      sql`SELECT ${joinSql([sql`1`, sql`(${tagged})`])}`,
+    ]) {
+      expect(getThrownError(() => sqlText(fragment))).toEqual(error)
+      expect(getThrownError(() => sqlText`SELECT 1; ${fragment}`)).toEqual(error)
+    }
   })
 })
 
@@ -202,7 +263,7 @@ describe("identifier", () => {
 })
 
 describe("literal", () => {
-  const render = (value: Parameters<typeof literal>[0]) => compileScript(literal(value))
+  const render = (value: Parameters<typeof literal>[0]) => sqlText(literal(value))
 
   it("quotes a string, doubling its quotes", () => {
     expect([
@@ -258,14 +319,14 @@ describe("literal", () => {
     ]).toEqual(["'2026-01-02T03:04:05.678Z'", "E'\\\\x00ff'"])
   })
 
-  it("adds no parameter, so the templates of a statement and of a script take it, also in a list", () => {
+  it("renders without adding a parameter, also in a list", () => {
     const values = joinSql([literal("Survey"), literal(3), literal(null)])
 
     expect(compileFragment(sql`INSERT INTO form VALUES (${1}, ${values})`)).toEqual({
       text: "INSERT INTO form VALUES ($1, 'Survey', 3, NULL)",
       parameters: ["1"],
     })
-    expect(compileScript(sql`SET search_path = ${literal("app")}; ANALYZE`)).toBe(
+    expect(sqlText(sql`SET search_path = ${literal("app")}; ANALYZE`)).toBe(
       "SET search_path = 'app'; ANALYZE",
     )
   })
@@ -275,7 +336,7 @@ describe("literal", () => {
     const fragment = literal(at)
 
     at.setUTCFullYear(2027)
-    expect(compileScript(fragment)).toBe("'2026-01-02T03:04:05.678Z'")
+    expect(sqlText(fragment)).toBe("'2026-01-02T03:04:05.678Z'")
   })
 
   it("rejects a number that is not finite and an integer number beyond the safe integers", () => {
@@ -400,7 +461,7 @@ describe("unsafeSql", () => {
       text: "SELECT $1::numeric(10, 2) /*hook:claim*/ ORDER BY 1 ",
       parameters: ["1"],
     })
-    expect(compileScript(joinSql([marker, marker], unsafeSql("; ")))).toBe(
+    expect(sqlText(joinSql([marker, marker], unsafeSql("; ")))).toBe(
       "/*hook:claim*/; /*hook:claim*/",
     )
   })

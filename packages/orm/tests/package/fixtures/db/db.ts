@@ -1,7 +1,7 @@
-// Uses the entry points of `kern-db` other than `kern-db/node-postgres`, without `kern-orm` and `pg`: queries of SQL text in a transaction on the recording driver of the fixtures and on the driver itself, and the driver of postgres.js and the test helpers, which it creates without connecting; prints the result and the recorded statements.
+// Uses the entry points of `kern-db` other than `kern-db/node-postgres`, without `kern-orm` and `pg`: queries of SQL text in a transaction on the recording driver of the fixtures and on the driver itself, SQL text of `sqlText`, and the driver of postgres.js and the test helpers, which it creates without connecting; prints the results, the SQL text, and the recorded statements.
 
 import type { SqlFragment, SqlQueryTemplate, StatementExecutor } from "kern-db"
-import { createDatabase, identifier, param, queryOn, sql } from "kern-db"
+import { createDatabase, identifier, literal, param, queryOn, sql, sqlText } from "kern-db"
 import { postgresJsDriver } from "kern-db/postgres-js"
 import type { TestFixture } from "kern-db/testing"
 import { createTestHelpers } from "kern-db/testing"
@@ -42,6 +42,11 @@ export function countFormsOn(executor: StatementExecutor, name: string) {
   return query`SELECT count(*) FROM form WHERE ${isNamed(name)}`.get(t.integer)
 }
 
+const texts = [
+  sqlText(identifier("app.v2", 'my "form"')),
+  sqlText`COMMENT ON TABLE ${identifier("form")} IS ${literal("it's ready")}`,
+]
+
 const forms = await database.transaction(async () => await selectForms("Survey", "poll"))
 const formCount = await countFormsOn(driver, "Survey")
 
@@ -55,4 +60,4 @@ useTestFixture(async () => ({ formId: 1 })) satisfies TestFixture<{ formId: numb
 await postgresDriver.close()
 await database.close()
 
-console.log(JSON.stringify({ forms, formCount, statements }))
+console.log(JSON.stringify({ forms, formCount, texts, statements }))

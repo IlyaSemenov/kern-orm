@@ -1,5 +1,5 @@
 import type { SqlFragment } from "kern-db"
-import { identifier, joinSql, script, sql, unsafeSql } from "kern-db"
+import { identifier, joinSql, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 
@@ -33,8 +33,8 @@ export function createTable(
     lines.push(sql`CONSTRAINT ${identifier(name)} ${unsafeSql(definition)}`)
   }
   const step: MigrationStep = {
-    up: script`CREATE TABLE ${identifier(table)} (\n  ${joinTableClauses(lines, sql`,\n  `)}\n)`,
-    down: script`DROP TABLE ${identifier(table)}`,
+    up: sqlText`CREATE TABLE ${identifier(table)} (\n  ${joinTableClauses(lines, sql`,\n  `)}\n)`,
+    down: sqlText`DROP TABLE ${identifier(table)}`,
   }
   return options.singleton ? combineSteps(step, createSingletonIndex(table)) : step
 }
@@ -55,8 +55,8 @@ export function dropTable(
 /** Builds a step that renames a table, and renames it back on rollback. */
 export function renameTable(from: string, to: string): MigrationStep {
   return {
-    up: script`ALTER TABLE ${identifier(from)} RENAME TO ${identifier(to)}`,
-    down: script`ALTER TABLE ${identifier(to)} RENAME TO ${identifier(from)}`,
+    up: sqlText`ALTER TABLE ${identifier(from)} RENAME TO ${identifier(to)}`,
+    down: sqlText`ALTER TABLE ${identifier(to)} RENAME TO ${identifier(from)}`,
   }
 }
 
@@ -168,7 +168,7 @@ function pushDrops(
 
 /** Builds one `ALTER TABLE` of a table with its actions in their order, such as `ADD COLUMN "slug" text`. */
 function buildAlterTable(table: string, actions: SqlFragment[]): string {
-  return script`ALTER TABLE ${identifier(table)} ${joinTableClauses(actions)}`
+  return sqlText`ALTER TABLE ${identifier(table)} ${joinTableClauses(actions)}`
 }
 
 /** Joins table clauses, placing the separator on a new line after any clause containing `--` so a trailing comment cannot hide the next clause. */
@@ -177,7 +177,7 @@ function joinTableClauses(clauses: readonly SqlFragment[], separator?: SqlFragme
     return sql``
   }
   const parts = clauses.map((clause, index) =>
-    index < clauses.length - 1 && script`${clause}`.includes("--") ? sql`${clause}\n` : clause,
+    index < clauses.length - 1 && sqlText(clause).includes("--") ? sql`${clause}\n` : clause,
   )
   return joinSql(parts, separator)
 }

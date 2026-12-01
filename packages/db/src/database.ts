@@ -1,7 +1,7 @@
 import type { Connection, Driver, DriverResult, SqlStatement } from "./driver"
 import { ListenNotSupportedError } from "./driver-error"
 import type { SqlValue } from "./sql/fragment"
-import { compileScript, sql } from "./sql/fragment"
+import { sql, sqlText } from "./sql/fragment"
 import type { SqlQueryTemplate } from "./sql/query"
 import { queryOn } from "./sql/query"
 import { TransactionCoordinator } from "./transaction/coordinator"
@@ -247,7 +247,7 @@ export function createDatabase({ driver, ...options }: DatabaseOptions): Databas
     // An async function, so that a template that it rejects rejects the promise.
     async script(script: string | TemplateStringsArray, ...values: SqlValue[]) {
       return coordinator.executeScript(
-        typeof script === "string" ? script : compileScript(sql(script, ...values)),
+        typeof script === "string" ? script : sqlText(sql(script, ...values)),
       )
     },
     // The query calls `execute` of the database when it runs, so that it also runs through an `execute` that the application has replaced, such as to record statements.

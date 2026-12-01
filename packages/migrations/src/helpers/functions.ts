@@ -1,5 +1,5 @@
 import type { SqlFragment } from "kern-db"
-import { identifier, joinSql, literal, script, sql, unsafeSql } from "kern-db"
+import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
 import { endLineComment, quoteDollar } from "../sql"
@@ -78,9 +78,9 @@ export function createFunction(definition: FunctionDefinition): MigrationStep {
   const parameters = checkParameters(definition.name, definition.parameters)
   const signature = parameters.map(parameter => parameter.declaration)
   return {
-    up: script`CREATE FUNCTION ${formatFunction(definition, parameters)}`,
+    up: sqlText`CREATE FUNCTION ${formatFunction(definition, parameters)}`,
     // `DROP FUNCTION` rejects defaults, and ignores the `OUT` parameters.
-    down: script`DROP FUNCTION ${identifier(definition.name)}(${signature.length === 0 ? sql`` : joinSql(signature)})`,
+    down: sqlText`DROP FUNCTION ${identifier(definition.name)}(${signature.length === 0 ? sql`` : joinSql(signature)})`,
   }
 }
 
@@ -108,8 +108,8 @@ export function replaceFunction(from: FunctionDefinition, to: FunctionDefinition
   // Both definitions give one name and the same types, so one check finds the function of both directions.
   const check = formatExistenceCheck(from.name, fromParameters)
   return {
-    up: script`${check}CREATE OR REPLACE FUNCTION ${formatFunction(to, toParameters)}`,
-    down: script`${check}CREATE OR REPLACE FUNCTION ${formatFunction(from, fromParameters)}`,
+    up: sqlText`${check}CREATE OR REPLACE FUNCTION ${formatFunction(to, toParameters)}`,
+    down: sqlText`${check}CREATE OR REPLACE FUNCTION ${formatFunction(from, fromParameters)}`,
   }
 }
 
@@ -194,7 +194,7 @@ function formatPrivileges(acl: SqlFragment, owner: SqlFragment): SqlFragment {
  * The steps of a pair are SQL scripts that share no state of the process, which several calls that migrate at once, such as of tenants, would share too, so the transaction carries it.
  */
 function saveOwnerAndPrivileges(key: SqlFragment, target: SqlFragment): string {
-  return script`SELECT pg_catalog.set_config(
+  return sqlText`SELECT pg_catalog.set_config(
   ${recreatedFunctionsSetting},
   (
     coalesce(nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), ''), '{}')::pg_catalog.jsonb
@@ -224,7 +224,7 @@ WHERE proc.oid = ${target}`
  */
 function restoreOwnerAndPrivileges(key: SqlFragment, name: string, target: SqlFragment): string {
   const quotedName = literal(name)
-  return `DO ${quoteDollar(script`
+  return `DO ${quoteDollar(sqlText`
 DECLARE
   target pg_catalog.regprocedure := ${target};
   saved_functions pg_catalog.jsonb := nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), '')::pg_catalog.jsonb;

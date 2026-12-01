@@ -3,7 +3,7 @@
 import type { Database } from "./database"
 import type { SqlStatement } from "./driver"
 import { createStatement } from "./driver"
-import { compileScript, literal } from "./sql/fragment"
+import { literal, sqlText } from "./sql/fragment"
 
 /** Options of `explainStatement`. */
 export interface ExplainStatementOptions {
@@ -88,7 +88,7 @@ export async function explainStatement(
   // A parameter of the type `unknown` takes its type from the text, as a parameter that a driver sends without a type does, and PostgreSQL rejects one that the text does not use, as it rejects it from a driver; without the list, `EXECUTE` of a statement without parameters would ignore the arguments.
   const types: string[] = []
   for (const parameter of statement.parameters) {
-    values.push(compileScript(literal(parameter)))
+    values.push(sqlText(literal(parameter)))
     types.push("pg_catalog.unknown")
   }
   // A random name does not collide with the prepared statements of a driver or of another call.
