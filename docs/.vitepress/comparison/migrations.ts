@@ -431,8 +431,34 @@ export const migrationsMatrix = defineMatrix({
           title: "Tables and other common objects",
           description:
             "Build typical changes, such as of tables, columns, indexes, constraints, sequences, views, functions, and enum types, with helpers that also build their rollback.",
+          research: research("migrations.md#helpers-of-common-objects"),
           cells: {
             kern: { status: "supported", href: "/migrations/helpers/" },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` writes the changes of declared tables, enum types, views, and sequences, but not of functions, into a migration without a rollback.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "limited",
+              note: "Its schema builder builds the changes of tables, columns, constraints, indexes, enum types, and views, but not of sequences and functions; write `down` by hand.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "limited",
+              note: "`prisma migrate dev` writes the changes of the models, their indexes, and enum types, but not of check constraints, views, and functions, into a migration without a rollback.",
+              href: `${prismaDocs}/reference/database-features.mdx#L20-L34`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "Methods of `db`, such as `createTable` and `dropTable`, roll back, but none changes a sequence or a function.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L117-L123`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "Some operations of `pgm` roll back, such as `createTable`, `addColumns`, and `renameColumn`, and others, such as `dropTable`, `alterColumn`, and `addTypeValue`, require a `down` written by hand.",
+              href: `${nodePgMigrate}/docs/src/migrations/index.md#L52-L58`,
+            },
           },
         },
         {
@@ -440,11 +466,37 @@ export const migrationsMatrix = defineMatrix({
           title: "Extensions",
           description:
             "Create PostgreSQL extensions with a helper, also in a schema of their own for migrations that apply to several schemas.",
+          research: research("migrations.md#extensions-created-by-migrations"),
           cells: {
             kern: {
               status: "supported",
               note: "Rolling back keeps the extension, since other schemas may use it.",
               href: "/migrations/helpers/extensions",
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "Write `CREATE EXTENSION` in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/generate-common.ts#L89-L94`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run `CREATE EXTENSION` with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "preview",
+              note: "With `postgresqlExtensions`, `prisma migrate dev` creates the extensions of the datasource, each in the schema of its argument `schema`, and removing an extension from the list leaves it installed; without the feature, add `CREATE EXTENSION` to a migration by hand.",
+              href: `${prismaDocs}/prisma-migrate/workflows/native-database-functions.mdx#L17-L32`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`createExtension` creates the extension in the schema that qualifies its name, such as `extensions.pg_trgm`, without creating the schema, and drops the extension on rollback.",
+              href: `${orchid}/packages/rake-db/src/migration/migration.ts#L1885-L1918`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "Pass an existing schema to `createExtension` with `schema`; rolling back drops the extension.",
+              href: `${nodePgMigrate}/docs/src/migrations/extensions.md#L3-L28`,
             },
           },
         },
@@ -459,6 +511,31 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#schemas"),
             },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` creates, renames, and drops the schemas that `pgSchema` declares, in a migration without a rollback.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L23-L33`,
+            },
+            kysely: {
+              status: "limited",
+              note: "`createSchema` and `dropSchema`, without a rename; write `down` by hand.",
+              href: `${kysely}/src/schema/schema-module.ts#L164-L200`,
+            },
+            prisma: {
+              status: "limited",
+              note: "`prisma migrate dev` creates the schemas listed in `schemas` of the datasource, but neither renames nor drops one.",
+              href: `${prismaDocs}/prisma-schema/data-model/multi-schema.mdx#L28-L40`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`createSchema`, `renameSchema`, and `dropSchema`.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L873-L901`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createSchema` and `renameSchema` roll back, and `dropSchema` has no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/schemas.md`,
+            },
           },
         },
         {
@@ -471,6 +548,31 @@ export const migrationsMatrix = defineMatrix({
               note: "Write SQL steps.",
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#triggers"),
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "Write SQL in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run SQL with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/prisma-migrate/workflows/unsupported-database-features.mdx#L9-L15`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "Run SQL with `db.query`, checking `up` for its rollback.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L55-L80`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createTrigger` and `renameTrigger` roll back, and `dropTrigger` has no rollback; given the definition of a function, `createTrigger` also creates or replaces the function, and rolling back drops it too.",
+              href: `${nodePgMigrate}/docs/src/migrations/triggers.md`,
             },
           },
         },
@@ -486,6 +588,31 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#materialized-views"),
             },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` creates, changes, and drops the materialized views that `pgMaterializedView` declares, in a migration without a rollback, but refreshes none.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L35-L113`,
+            },
+            kysely: {
+              status: "limited",
+              note: "`createView` and `dropView` with `materialized()`, and `refreshMaterializedView`; write `down` by hand.",
+              href: `${kysely}/src/schema/schema-module.ts#L243-L261`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/prisma-schema/data-model/views.mdx#L274-L280`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`createMaterializedView`, `dropMaterializedView`, and `refreshMaterializedView`, which refreshes the view again on rollback.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L1095-L1229`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createMaterializedView` rolls back, `refreshMaterializedView` refreshes the view again on rollback, and `dropMaterializedView` has no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/mViews.md`,
+            },
           },
         },
         {
@@ -498,6 +625,31 @@ export const migrationsMatrix = defineMatrix({
               note: "Write SQL steps.",
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#domains"),
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "Write SQL in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Create and change a domain with `sql`, and drop one with `dropType`.",
+              href: `${kysely}/src/schema/schema-module.ts#L325-L355`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/sql_migration.rs#L460-L516`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "`createDomain`, `dropDomain`, and `renameDomain`, but nothing changes a domain.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L919-L967`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createDomain` and `renameDomain` roll back, and `alterDomain` and `dropDomain` have no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/domains.md`,
             },
           },
         },
@@ -513,6 +665,31 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#composite-types"),
             },
+            drizzle: {
+              status: "unsupported",
+              note: "Write SQL in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "`createType` builds only enum types, and `dropType` drops a type of any kind; create and change a composite type with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts#L325-L355`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "The composite types of a Prisma schema are only for MongoDB; add SQL to a migration before it applies.",
+              href: `${prismaDocs}/prisma-client/special-fields-and-types/composite-types.mdx#L9-L11`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "`renameType` renames a type of any kind; create, change, and drop a composite type with `db.query`, checking `up` for its rollback.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L837-L860`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createType` and `addTypeAttribute` roll back, and `dropType`, `dropTypeAttribute`, and `setTypeAttribute` have no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/types.md#L3-L135`,
+            },
           },
         },
         {
@@ -525,6 +702,31 @@ export const migrationsMatrix = defineMatrix({
               note: "Write SQL steps.",
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#roles"),
+            },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` creates, changes, renames, and drops the roles that `pgRole` declares, with only the options `createDb`, `createRole`, and `inherit`, in a migration without a rollback.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L848-L951`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run SQL with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/reference/database-features.mdx#L86`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`createRole`, `changeRole`, `renameRole`, and `dropRole`; `createRole` creates a role only when none exists, and rolling it back drops the role even if it existed before.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L1231-L1264`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createRole` and `renameRole` roll back, and `alterRole` and `dropRole` have no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/roles.md`,
             },
           },
         },
@@ -540,6 +742,31 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#privileges"),
             },
+            drizzle: {
+              status: "unsupported",
+              note: "Write SQL in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run SQL with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/reference/database-features.mdx#L86`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`grant` and `revoke` on tables, sequences, routines, types, domains, schemas, and databases, and `changeDefaultPrivileges`.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L1410-L1607`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`grantOnTables`, `grantOnSchemas`, and `grantRoles` roll back, the revoking operations have no rollback, and nothing grants privileges on other objects.",
+              href: `${nodePgMigrate}/docs/src/migrations/grants.md`,
+            },
           },
         },
         {
@@ -553,6 +780,31 @@ export const migrationsMatrix = defineMatrix({
               note: "Write SQL steps.",
               href: "/migrations/writing#sql-steps",
               plan: backlog("migration-helpers-of-other-objects.md#row-level-security"),
+            },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` creates, changes, and drops the policies that `pgPolicy` declares, and enables row-level security on their declared tables and on those of `pgTable.withRLS`, in a migration without a rollback.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L979-L1056`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run SQL with `sql`.",
+              href: `${kysely}/src/schema/schema-module.ts`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/prisma-schema/introspection.mdx#L353-L380`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`enableRls`, `forceRls`, `createPolicy`, `changePolicy`, and `dropPolicy`.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L1266-L1367`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createPolicy` rolls back, and `alterTable` with `levelSecurity`, `alterPolicy`, and `dropPolicy` have no rollback.",
+              href: `${nodePgMigrate}/docs/src/migrations/policies.md`,
             },
           },
         },
