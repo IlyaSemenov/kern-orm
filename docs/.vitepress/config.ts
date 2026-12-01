@@ -191,6 +191,11 @@ export default defineConfig({
               docFooterText: "Function Helpers",
             },
             {
+              text: "Triggers",
+              link: "/migrations/helpers/triggers",
+              docFooterText: "Trigger Helpers",
+            },
+            {
               text: "Extensions",
               link: "/migrations/helpers/extensions",
               docFooterText: "Extension Helpers",

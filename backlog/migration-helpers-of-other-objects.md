@@ -18,14 +18,9 @@ Creating, renaming, and dropping PostgreSQL schemas.
 
 ## Triggers
 
-Creating, renaming, and dropping triggers.
+Renaming triggers, replacing a trigger with `CREATE OR REPLACE TRIGGER`, constraint triggers, and the transition tables of `REFERENCING`, which `createTrigger` and `dropTrigger` lack.
 
-- node-pg-migrate: `createTrigger` and `renameTrigger` roll back, and `dropTrigger` builds no rollback ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/triggers.md)).
-  Given only the name of a function, rolling back `createTrigger` drops only the trigger; given the definition of a function, `createTrigger` also creates the function, or replaces it with `replace`, and rolling back drops the function too ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/triggers/createTrigger.ts#L94-L117)).
-- rake-db: none; run SQL with `db.query` in `change`, checking `up` for its rollback ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md)).
-- Kysely: none; run SQL with `sql`.
-- Drizzle ORM: none; write SQL in a migration that `drizzle-kit generate --custom` creates.
-- Prisma ORM: none; add SQL to a migration before it applies ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/unsupported-database-features.mdx#L9-L15)).
+- node-pg-migrate: `renameTrigger` renames a trigger and renames it back on rollback ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/triggers.md)), and `createTrigger` with `constraint`, `deferrable`, and `deferred` creates a constraint trigger ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/triggers/createTrigger.ts#L79-L89)).
 
 ## Materialized views
 

@@ -185,6 +185,7 @@ A call on a history with a [baseline](#histories) checks that the history has wh
 - The SQL that a helper builds never changes, except to fix SQL that fails or does other than its arguments describe: applied migrations call the same helper on new targets, and a change of its SQL would change what they do there.
   A new behavior requires a new helper or option; the helpers of a project must follow the same rule.
 - Helpers quote the names they take as arguments or keys and never qualify them with a schema, which the search path of the migration gives.
+  `buildTriggerModesSql`, which builds SQL text for code outside a migration rather than a step, qualifies the table with its `schema` option.
   They quote enum labels with `literal`.
   They insert SQL text, such as definitions, conditions, defaults, and the elements of an index, as it is.
   They end SQL text that contains `--` with a line break when they write SQL after it on its line, such as a comma, `USING`, `DEFAULT`, or `)`, so that a line comment at its end does not comment that out; they leave other SQL on its line, which keeps the usual statements as they read.
@@ -266,6 +267,18 @@ A call on a history with a [baseline](#histories) checks that the history has wh
     It keeps nothing else that the definitions do not describe, such as the comment, and the drop fails when other objects depend on the function.
   - Restoring runs in a `DO` block, which requires PL/pgSQL, as `createExtension` does.
 - The function helpers check the parameters when they are called, as `defineFunction` does, including that an `OUT` parameter has no default, which PostgreSQL rejects only when the step runs, such as on rollback of `dropFunction`.
+- The trigger helpers take a trigger as a definition, a plain value of its table, its name, and its options, which `defineTrigger` checks, so that a migration exports the definition and a later migration that drops the trigger imports it, as the view and function helpers do ([decision](../decisions/migrations/definitions-as-values.md)).
+  - A migration must export the definition of each trigger that it creates, and a migration that drops a trigger must import the definition from the migration that created it.
+  - A definition names its trigger function without a schema, as the other names of helpers, and the rollback of `createTrigger` drops the trigger alone, keeping the function and the other triggers of the table.
+  - It requires `forEach`, since a missing one would create a trigger for each statement, the default of PostgreSQL.
+  - It gives the arguments of the function as strings, which the helpers write with `literal`.
+- The trigger helpers reject an unknown property of a definition, since a misspelled `when` would create a trigger that fires for every row, and check the options when they are called, including the combinations that PostgreSQL rejects only when the step runs, such as on rollback of `dropTrigger`: a repeated event, also `update` with and without columns, a repeated column of `update`, `truncate` for each row, and `instead of` for each statement, with `when`, or with columns of `update`.
+- A trigger definition has no mode: `createTrigger` creates the trigger enabled, and `changeTriggerModes` changes the modes of named triggers of one table in one `ALTER TABLE`, from the modes before the change, which its rollback restores ([decision](../decisions/migrations/trigger-modes.md)).
+  - It changes no other trigger of the table, and sets the modes that it names without checking the modes before the change, as `ALTER TABLE` does, so a migration must give the modes that the triggers have.
+  - It changes a table without `ONLY`, so on a partitioned table it also changes the clones of the triggers on the partitions, and its rollback gives them the modes before the change of their triggers; `ONLY` would leave a disabled trigger firing on the partitions.
+  - `buildTriggerModesSql` builds the SQL text of such an `ALTER TABLE` for code that runs outside a migration, such as a package that enables its triggers by a setting of the application, and `changeTriggerModes` builds both of its directions with it.
+    It returns SQL text rather than a fragment, which a database of another copy of `kern-db` rejects, so that the code runs it with `script` of its own database, in its transaction.
+  - The helpers reject empty modes and an unknown mode, and `changeTriggerModes` a change to the same mode.
 - `createExtension` has no `down`, since an extension belongs to the whole database, such as to every tenant.
   - It checks `pg_extension` in a `DO` block rather than running `CREATE EXTENSION IF NOT EXISTS`, which sends a notice of an existing extension that postgres.js logs, at every new tenant of a history that creates one.
   - When the extension is missing, it takes a transaction-level advisory lock and checks again, so that migrations of different targets that create one extension at once wait for each other instead of failing on the unique index of `pg_extension`.

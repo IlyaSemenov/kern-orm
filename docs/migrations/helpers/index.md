@@ -11,7 +11,7 @@ export default defineMigration([
 ])
 ```
 
-Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, and parameters without quotes: helpers quote them.
+Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, parameters, and triggers without quotes: helpers quote them.
 Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, quoting a name in them where SQL needs it, such as `'"order"'`.
 To build SQL text from values in your code, use the [`sqlText` tag](../../database/sql#building-sql-text) with `identifier` for names and `literal` for values.
 
@@ -25,6 +25,7 @@ For a change that no helper covers, write a [step of SQL](../writing#sql-steps),
 - [Enum Types](./enum-types): create and drop enum types.
 - [Views](./views): create, replace, and drop views.
 - [Functions](./functions): create, replace, and drop functions, and change their parameters.
+- [Triggers](./triggers): create and drop triggers, and enable and disable them, also from application code.
 - [Extensions](./extensions): create extensions, also in a schema of their own.
 
 ## Drop an object

@@ -542,11 +542,12 @@ export const migrationsMatrix = defineMatrix({
           id: "trigger-helpers",
           title: "Triggers",
           description: "Create, rename, and drop triggers with helpers that roll back.",
+          research: research("migrations.md#helpers-of-triggers"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
+              status: "limited",
+              note: "`createTrigger` and `dropTrigger` roll back, but no helper renames a trigger.",
+              href: "/migrations/helpers/triggers",
               plan: backlog("migration-helpers-of-other-objects.md#triggers"),
             },
             drizzle: {
@@ -573,6 +574,45 @@ export const migrationsMatrix = defineMatrix({
               status: "limited",
               note: "`createTrigger` and `renameTrigger` roll back, and `dropTrigger` has no rollback; given the definition of a function, `createTrigger` also creates or replaces the function, and rolling back drops it too.",
               href: `${nodePgMigrate}/docs/src/migrations/triggers.md`,
+            },
+          },
+        },
+        {
+          id: "trigger-mode-helpers",
+          title: "Enabling and disabling triggers",
+          description:
+            "Enable and disable triggers with a helper that restores their modes on rollback, and build the statement for application code.",
+          research: research("migrations.md#helpers-of-triggers"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`changeTriggerModes` in a migration, and `buildTriggerModesSql` for application code.",
+              href: "/migrations/helpers/triggers#change-the-mode-of-a-trigger",
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "Write SQL in a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Run SQL with `sql`.",
+              href: `${kysely}/src/schema/alter-table-builder.ts`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Add SQL to a migration before it applies.",
+              href: `${prismaDocs}/prisma-migrate/workflows/unsupported-database-features.mdx#L9-L15`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "Run SQL with `db.query`, checking `up` for its rollback.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L55-L80`,
+            },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "Run SQL with `pgm.sql`, and write its `down` by hand.",
+              href: `${nodePgMigrate}/docs/src/migrations/misc.md#L3-L16`,
             },
           },
         },

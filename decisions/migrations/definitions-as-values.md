@@ -42,6 +42,8 @@ import { publicForm } from "./0005_create_public_form.ts"
 export default defineMigration(dropView(publicForm))
 ```
 
+A trigger follows it too: a migration exports the definition that `defineTrigger` builds, and a later migration that drops the trigger imports it for the rollback of `dropTrigger`.
+
 A migration that changes a view or a function needs its previous definition: for `from` of `replaceView` and `replaceFunction`, and for the rollback of `dropView` and `dropFunction`.
 With the definition as a value of the module that created the view or the function, the later migration imports it, and the earlier module does not change.
 
