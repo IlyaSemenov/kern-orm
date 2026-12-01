@@ -4,7 +4,6 @@ import * as t from "kern-db/types"
 
 import { countLockWaiters, waitFor } from "../../testing/concurrency"
 import { describePooledPostgres, describePostgres } from "../../testing/postgres"
-import { quoteIdentifier } from "../sql"
 
 import { createExtension } from "./extensions"
 
@@ -61,14 +60,15 @@ describePostgres("createExtension in PostgreSQL", ({ database, testTransaction, 
       await database.script(createExtension("citext", { schema }).up as string)
       await database.script(createExtension("pg_trgm", { schema }).up as string)
       return await database.query`
-        SELECT extname::text AS name, extnamespace::regnamespace::text AS schema FROM pg_catalog.pg_extension
+        SELECT extname::text AS name, nspname::text AS schema FROM pg_catalog.pg_extension
+        JOIN pg_catalog.pg_namespace ON pg_namespace.oid = extnamespace
         WHERE extname IN ('citext', 'pg_trgm') ORDER BY extname
       `.select({ name: t.text, schema: t.text })
     })
 
     expect(result).toEqual([
-      { name: "citext", schema: quoteIdentifier(schema) },
-      { name: "pg_trgm", schema: quoteIdentifier(schema) },
+      { name: "citext", schema },
+      { name: "pg_trgm", schema },
     ])
     expect(notices).toEqual([])
   })

@@ -7,13 +7,15 @@
 - A need of the migrator that the public API of `kern-db` and `kern-orm` does not cover becomes a general capability of their package, never access to its internals, such as `$database` and `$schemaName` of a `Db` ([schemas](schemas.md)) and the search path of a transaction level ([transactions](transactions.md#settings)).
 - The migrator requires `kern-db` by a peer dependency.
   It imports nothing of `kern-orm`, also in types, and takes a `Db` by its members `$database` and `$schemaName`; `packages/db/tests/boundaries.test.ts` checks the imports of its sources.
-- The migrator runs everything through the `Database` of its target: transactions with `transaction`, sessions with `session`, scripts with `script`, and its own statements with `execute`, which returns text values, so that it decodes them without the types of `kern-db/types`, which a database of another copy of `kern-db` does not take.
+- The migrator runs its transactions, sessions, scripts, and statements through the target database.
+  It renders its own script templates to strings and builds the statements that record and remove keys in the table of versions with `queryOn` from its own copy of `kern-db`, since the target may belong to a copy that rejects those fragments.
+  It also uses `execute` to create the schema and table of versions and to read catalog rows and applied keys as text, which it can decode even when the target database rejects types from its copy of `kern-db/types`.
 - The main entry point has no `node:*` imports, so that it bundles into an application: the migration format, histories, running, and helpers.
   The entry point `kern-migrations/cli` holds the [command line](#command-line), and `kern-migrations/testing` the [verification](#verification), which import `node:*` modules.
 
 ## Compatibility
 
-The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, and `isDriver` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
+The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `script`, `sql`, and `unsafeSql` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
 
 ## Migrations
 
@@ -173,7 +175,7 @@ A call on a history with a [baseline](#histories) checks that the history has wh
 - Helpers (`src/helpers/`) build steps of typical changes, such as `createTable` and `changeColumn`, as plain steps of SQL text, so that they combine in the array of a migration with steps of its own.
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there and must be the only step of its migration.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
-  - `quoteIdentifier` and `quoteLiteral`; `quoteLiteral` matches `quote_literal` of PostgreSQL, doubling quotes and backslashes and prefixing `E` to a value with a backslash, so that a literal keeps its value whatever `standard_conforming_strings` is;
+  - the `script` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../decisions/migrations/sql-scripts.md));
   - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down`;
   - `combineSteps`, which makes one step that runs the `up` of the steps in order and the `down` of those that have one in reverse order.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.
@@ -182,14 +184,13 @@ A call on a history with a [baseline](#histories) checks that the history has wh
 - The SQL that a helper builds never changes, except to fix SQL that fails or does other than its arguments describe: applied migrations call the same helper on new targets, and a change of its SQL would change what they do there.
   A new behavior requires a new helper or option; the helpers of a project must follow the same rule.
 - Helpers quote the names they take as arguments or keys and never qualify them with a schema, which the search path of the migration gives.
-  They quote with `quoteIdentifier`, since a step is SQL text, which a fragment of `identifier` from `kern-db` is not.
-  They quote the values of an enum type with `quoteLiteral`.
+  They quote enum labels with `literal`.
   They insert SQL text, such as definitions, conditions, defaults, and the elements of an index, as it is.
   They end SQL text that contains `--` with a line break when they write SQL after it on its line, such as a comma, `USING`, `DEFAULT`, or `)`, so that a line comment at its end does not comment that out; they leave other SQL on its line, which keeps the usual statements as they read.
 - They add no `IF EXISTS`, `IF NOT EXISTS`, or `CASCADE`, except `createExtension`, so that a `down` that does not match its `up` fails instead of passing or dropping dependent objects.
   The changes outside a transaction of `concurrently` check the catalog instead, since they must be safe to run again, so the `up` and `down` that a transaction runs catch such a mismatch.
 - A helper checks its arguments when it is called, such as when the module of its migration loads, so that a mistake it finds fails the migration before anything runs; PostgreSQL checks the SQL text that it takes when the step runs.
-  `quoteIdentifier` rejects an empty name, so that a name left blank fails before the migration runs.
+  `identifier` rejects an empty name, so that a name left blank fails before the migration runs.
 - A helper that drops an object is `invertStep` of the helper that creates it, with the same arguments, which give the definition that its `down` creates again.
   Dropping a table or a column also drops its indexes and constraints, and the definition restores only what it describes, so a migration must drop standalone indexes and constraints with their own steps before, or a constraint in `dropConstraints` of the same `alterTable`, and describe each constraint once.
 - `alterTable` drops, changes, and adds the columns and constraints of records in one `ALTER TABLE`, so that PostgreSQL can validate several `CHECK` constraints in a single scan of the table.

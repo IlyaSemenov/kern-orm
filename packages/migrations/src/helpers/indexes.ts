@@ -1,5 +1,7 @@
+import { identifier, script, sql, unsafeSql } from "kern-db"
+
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
-import { endLineComment, quoteIdentifier } from "../sql"
+import { endLineComment } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -45,24 +47,25 @@ export function createIndex(
   }
   const include = options.include ?? []
   const name = options.name ?? getIndexName(table, columns, include)
-  const quotedName = quoteIdentifier(name)
-  let definition = `${quotedName} ON ${quoteIdentifier(table)}`
+  const quotedName = identifier(name)
+  let clauses = ""
   if (options.using !== undefined) {
-    definition += ` USING ${endLineComment(options.using)}`
+    clauses += ` USING ${endLineComment(options.using)}`
   }
-  definition += ` (${joinElements(columns)})`
+  clauses += ` (${joinElements(columns)})`
   if (include.length > 0) {
-    definition += ` INCLUDE (${joinElements(include)})`
+    clauses += ` INCLUDE (${joinElements(include)})`
   }
   if (options.nullsNotDistinct) {
-    definition += " NULLS NOT DISTINCT"
+    clauses += " NULLS NOT DISTINCT"
   }
   if (options.where !== undefined) {
-    definition += ` WHERE ${options.where}`
+    clauses += ` WHERE ${options.where}`
   }
-  const index = options.unique ? "UNIQUE INDEX" : "INDEX"
-  const up = `CREATE ${index} ${definition}`
-  const down = `DROP INDEX ${quotedName}`
+  const definition = sql`${quotedName} ON ${identifier(table)}${unsafeSql(clauses)}`
+  const index = options.unique ? sql`UNIQUE INDEX` : sql`INDEX`
+  const up = script`CREATE ${index} ${definition}`
+  const down = script`DROP INDEX ${quotedName}`
   if (!options.concurrently) {
     return { up, down }
   }
@@ -70,7 +73,7 @@ export function createIndex(
     up,
     down,
     outsideTransaction: {
-      up: buildIndexConcurrently(table, name, `CREATE ${index} CONCURRENTLY ${definition}`),
+      up: buildIndexConcurrently(table, name, script`CREATE ${index} CONCURRENTLY ${definition}`),
       down: dropIndexConcurrently(table, name),
     },
   }
@@ -146,7 +149,7 @@ function buildIndexConcurrently(table: string, name: string, create: string): Mi
       return
     }
     if (index === "invalid") {
-      await database.script(`DROP INDEX CONCURRENTLY ${quoteIdentifier(name)}`)
+      await executeConcurrentIndexDrop(database, name)
     }
     await database.script(create)
   }
@@ -156,9 +159,14 @@ function buildIndexConcurrently(table: string, name: string, create: string): Mi
 function dropIndexConcurrently(table: string, name: string): MigrationChange {
   return async database => {
     if ((await findIndex(database, table, name)) !== "missing") {
-      await database.script(`DROP INDEX CONCURRENTLY ${quoteIdentifier(name)}`)
+      await executeConcurrentIndexDrop(database, name)
     }
   }
+}
+
+/** Drops index `name` concurrently, sending the script as text because the target database may belong to another copy of `kern-db`. */
+function executeConcurrentIndexDrop(database: MigrationDatabase, name: string): Promise<void> {
+  return database.script(script`DROP INDEX CONCURRENTLY ${identifier(name)}`)
 }
 
 /**
@@ -175,21 +183,22 @@ async function findIndex(
   name: string,
 ): Promise<"missing" | "valid" | "invalid"> {
   // `execute` returns the state as text, which it decodes without the types of `kern-db/types`.
+  // `quote_ident` makes `to_regclass` read each name as one identifier, preserving case and any dots as the DDL does.
   // `to_regclass` truncates a name to 63 bytes, as PostgreSQL truncates a name in DDL.
   const { rows } = await database.execute({
     text: `
       SELECT CASE
-        WHEN pg_catalog.to_regclass($1) IS NULL THEN 'missing'
+        WHEN pg_catalog.to_regclass(pg_catalog.quote_ident($1)) IS NULL THEN 'missing'
         WHEN NOT EXISTS (
           SELECT FROM pg_catalog.pg_index
-          WHERE indexrelid = pg_catalog.to_regclass($1) AND indrelid = pg_catalog.to_regclass($2)
+          WHERE indexrelid = pg_catalog.to_regclass(pg_catalog.quote_ident($1)) AND indrelid = pg_catalog.to_regclass(pg_catalog.quote_ident($2))
         ) THEN 'other'
-        WHEN (SELECT indisvalid FROM pg_catalog.pg_index WHERE indexrelid = pg_catalog.to_regclass($1))
+        WHEN (SELECT indisvalid FROM pg_catalog.pg_index WHERE indexrelid = pg_catalog.to_regclass(pg_catalog.quote_ident($1)))
           THEN 'valid'
         ELSE 'invalid'
       END
     `,
-    parameters: [quoteIdentifier(name), quoteIdentifier(table)],
+    parameters: [name, table],
   })
   const state = rows[0]![0]
   if (state === "other") {

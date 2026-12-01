@@ -40,11 +40,12 @@ The step has no `outsideTransaction.down`, since PostgreSQL cannot drop the inde
 
 ```ts
 import type { MigrationDatabase } from "kern-migrations"
-import { defineMigration, quoteIdentifier } from "kern-migrations"
+import { defineMigration } from "kern-migrations"
+import { identifier, sql } from "kern-orm/db" // "kern-db" without the ORM
 import * as t from "kern-orm/db/types" // "kern-db/types" without the ORM
 
 const indexJob = (concurrently: boolean) => async (database: MigrationDatabase) => {
-  const mode = concurrently ? "CONCURRENTLY " : ""
+  const mode = concurrently ? sql`CONCURRENTLY ` : sql``
   await database.script("CREATE INDEX IF NOT EXISTS job_run_at_idx ON ONLY job (run_at)")
   // The partitions with what an earlier attempt left of their indexes.
   const partitions = await database.query`
@@ -74,18 +75,16 @@ const indexJob = (concurrently: boolean) => async (database: MigrationDatabase) 
   })
   for (const partition of partitions) {
     // A partition may be in another schema, where PostgreSQL creates its index.
-    const schema = quoteIdentifier(partition.schema)
-    const index = `${schema}.${quoteIdentifier(partition.index)}`
+    const index = identifier(partition.schema, partition.index)
+    const table = identifier(partition.schema, partition.table)
     if (partition.valid === false) {
-      await database.script(`DROP INDEX ${mode}${index}`)
+      await database.script`DROP INDEX ${mode}${index}`
     }
     if (partition.valid !== true) {
-      await database.script(
-        `CREATE INDEX ${mode}${quoteIdentifier(partition.index)} ON ${schema}.${quoteIdentifier(partition.table)} (run_at)`,
-      )
+      await database.script`CREATE INDEX ${mode}${identifier(partition.index)} ON ${table} (run_at)`
     }
     if (!partition.attached) {
-      await database.script(`ALTER INDEX job_run_at_idx ATTACH PARTITION ${index}`)
+      await database.script`ALTER INDEX job_run_at_idx ATTACH PARTITION ${index}`
     }
   }
 }

@@ -13,7 +13,7 @@ export default defineMigration([
 
 Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, and parameters without quotes: helpers quote them.
 Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, quoting a name in them where SQL needs it, such as `'"order"'`.
-When you build SQL text from values of your code, quote names with `quoteIdentifier` and strings with `quoteLiteral`, both from `kern-migrations`.
+To build SQL text from values in your code, use the [`script` tag](../../database/sql#scripts) with `identifier` for names and `literal` for values.
 
 For a change that no helper covers, write a [step of SQL](../writing#sql-steps), or [a helper of your own](../custom-helpers) to reuse it in several migrations.
 

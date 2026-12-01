@@ -75,6 +75,16 @@ export function sql(strings: TemplateStringsArray, ...values: SqlValue[]): SqlFr
   return new SqlFragment([...strings], values)
 }
 
+/**
+ * Builds the text of a PostgreSQL script without executing it.
+ *
+ * Interpolate names with `identifier`, values with `literal`, and other SQL with parameter-free fragments.
+ * A parameter anywhere in a fragment throws when the template is evaluated.
+ */
+export function script(strings: TemplateStringsArray, ...fragments: SqlFragment[]): string {
+  return compileScript(sql(strings, ...fragments))
+}
+
 const listSeparator = /* @__PURE__ */ new SqlFragment([", "], [])
 
 /**

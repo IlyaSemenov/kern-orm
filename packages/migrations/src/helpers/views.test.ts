@@ -32,7 +32,7 @@ describe("defineView", () => {
 
   it("throws for an empty name", () => {
     expect(getThrownError(() => defineView("", "SELECT id FROM form"))).toEqual(
-      new Error("Cannot quote an empty name"),
+      new TypeError("identifier() takes names as non-empty strings"),
     )
   })
 
@@ -77,7 +77,7 @@ describe("createView", () => {
   it("throws for an empty name or an invalid value of an option of a definition written as an object", () => {
     expect(
       getThrownError(() => createView({ name: "", query: "SELECT id FROM form", options: {} })),
-    ).toEqual(new Error("Cannot quote an empty name"))
+    ).toEqual(new TypeError("identifier() takes names as non-empty strings"))
     expect(
       getThrownError(() =>
         createView({

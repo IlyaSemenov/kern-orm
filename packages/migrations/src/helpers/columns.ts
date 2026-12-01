@@ -1,5 +1,6 @@
+import { identifier, script } from "kern-db"
+
 import type { MigrationStep } from "../migration"
-import { quoteIdentifier } from "../sql"
 
 import type { ColumnChange, ColumnState } from "./column-changes"
 import { invertStep } from "./step"
@@ -48,8 +49,8 @@ export function dropColumns(
 /** Builds a step that renames a column of a table, and renames it back on rollback. */
 export function renameColumn(table: string, from: string, to: string): MigrationStep {
   return {
-    up: `ALTER TABLE ${quoteIdentifier(table)} RENAME COLUMN ${quoteIdentifier(from)} TO ${quoteIdentifier(to)}`,
-    down: `ALTER TABLE ${quoteIdentifier(table)} RENAME COLUMN ${quoteIdentifier(to)} TO ${quoteIdentifier(from)}`,
+    up: script`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(from)} TO ${identifier(to)}`,
+    down: script`ALTER TABLE ${identifier(table)} RENAME COLUMN ${identifier(to)} TO ${identifier(from)}`,
   }
 }
 

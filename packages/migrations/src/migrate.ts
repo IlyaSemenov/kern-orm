@@ -1,4 +1,5 @@
 import type { TransactionOptions } from "kern-db"
+import { script } from "kern-db"
 
 import type { MigrationDirection } from "./error"
 import type { MigrationHistory } from "./history"
@@ -411,7 +412,9 @@ async function runLocked(
     )
   }
   const run = async () => {
-    await (inTransaction ? database.lock(target.table) : database.pollLock(target.table))
+    // All migrator versions must lock the same quoted, qualified name for this target.
+    const lockKey = script`${target.table}`
+    await (inTransaction ? database.lock(lockKey) : database.pollLock(lockKey))
     const versions = await readVersions(target)
     const { keys, runs } = plan(versions)
     const loaded = await loadMigrations(history, runs)

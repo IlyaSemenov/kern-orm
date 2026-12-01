@@ -53,7 +53,7 @@ describe("defineFunction", () => {
 
   it("throws for an empty name", () => {
     expect(getThrownError(() => defineFunction("", addParameters, addDefinition))).toEqual(
-      new Error("Cannot quote an empty name"),
+      new TypeError("identifier() takes names as non-empty strings"),
     )
   })
 

@@ -1,5 +1,6 @@
+import { identifier, script, unsafeSql } from "kern-db"
+
 import type { MigrationStep } from "../migration"
-import { quoteIdentifier } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -38,23 +39,23 @@ const numericClauses = [
  */
 export function createSequence(name: string, options: SequenceOptions = {}): MigrationStep {
   const describe = describeProblem("create", name)
-  const quotedName = quoteIdentifier(name)
-  let definition = quotedName
+  const quotedName = identifier(name)
+  let clauses = ""
   if (options.type !== undefined) {
-    definition += ` AS ${options.type}`
+    clauses += ` AS ${options.type}`
   }
   for (const [option, clause] of numericClauses) {
     const value = options[option]
     if (value !== undefined) {
-      definition += ` ${formatClause(clause, option, value, describe)}`
+      clauses += ` ${formatClause(clause, option, value, describe)}`
     }
   }
   if (options.cycle) {
-    definition += " CYCLE"
+    clauses += " CYCLE"
   }
   return {
-    up: `CREATE SEQUENCE ${definition}`,
-    down: `DROP SEQUENCE ${quotedName}`,
+    up: script`CREATE SEQUENCE ${quotedName}${unsafeSql(clauses)}`,
+    down: script`DROP SEQUENCE ${quotedName}`,
   }
 }
 
@@ -70,8 +71,8 @@ export function dropSequence(name: string, options: SequenceOptions = {}): Migra
 /** Builds a step that renames a sequence, and renames it back on rollback. */
 export function renameSequence(from: string, to: string): MigrationStep {
   return {
-    up: `ALTER SEQUENCE ${quoteIdentifier(from)} RENAME TO ${quoteIdentifier(to)}`,
-    down: `ALTER SEQUENCE ${quoteIdentifier(to)} RENAME TO ${quoteIdentifier(from)}`,
+    up: script`ALTER SEQUENCE ${identifier(from)} RENAME TO ${identifier(to)}`,
+    down: script`ALTER SEQUENCE ${identifier(to)} RENAME TO ${identifier(from)}`,
   }
 }
 
@@ -136,10 +137,10 @@ export function changeSequence(
   if (upActions === "") {
     throw describe("the states change nothing")
   }
-  const quotedName = quoteIdentifier(name)
+  const quotedName = identifier(name)
   return {
-    up: `ALTER SEQUENCE ${quotedName}${upActions}`,
-    down: `ALTER SEQUENCE ${quotedName}${getAlterActions(to, from, setsBounds, describe)}`,
+    up: script`ALTER SEQUENCE ${quotedName}${unsafeSql(upActions)}`,
+    down: script`ALTER SEQUENCE ${quotedName}${unsafeSql(getAlterActions(to, from, setsBounds, describe))}`,
   }
 }
 

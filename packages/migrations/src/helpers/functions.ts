@@ -1,7 +1,10 @@
-import type { MigrationStep } from "../migration"
-import { endLineComment, quoteDollar, quoteIdentifier, quoteLiteral } from "../sql"
+import type { SqlFragment } from "kern-db"
+import { identifier, joinSql, literal, script, sql, unsafeSql } from "kern-db"
 
-import { invertStep } from "./step"
+import type { MigrationStep } from "../migration"
+import { endLineComment, quoteDollar } from "../sql"
+
+import { combineSteps, invertStep } from "./step"
 
 /** Parameter of a function: its SQL type, such as `"text"`, or its type with its mode and its SQL default. */
 export type FunctionParameter =
@@ -60,7 +63,7 @@ export function defineFunction<const Parameters extends FunctionParameters>(
   },
   definition: string,
 ): FunctionDefinition<Parameters> {
-  quoteIdentifier(name)
+  identifier(name)
   checkParameters(name, parameters)
   return { name, parameters, definition }
 }
@@ -73,14 +76,11 @@ export function defineFunction<const Parameters extends FunctionParameters>(
  */
 export function createFunction(definition: FunctionDefinition): MigrationStep {
   const parameters = checkParameters(definition.name, definition.parameters)
-  const signature: string[] = []
-  for (const parameter of parameters) {
-    signature.push(parameter.declaration)
-  }
+  const signature = parameters.map(parameter => parameter.declaration)
   return {
-    up: `CREATE FUNCTION ${formatFunction(definition, parameters)}`,
+    up: script`CREATE FUNCTION ${formatFunction(definition, parameters)}`,
     // `DROP FUNCTION` rejects defaults, and ignores the `OUT` parameters.
-    down: `DROP FUNCTION ${quoteIdentifier(definition.name)}(${signature.join(", ")})`,
+    down: script`DROP FUNCTION ${identifier(definition.name)}(${signature.length === 0 ? sql`` : joinSql(signature)})`,
   }
 }
 
@@ -108,8 +108,8 @@ export function replaceFunction(from: FunctionDefinition, to: FunctionDefinition
   // Both definitions give one name and the same types, so one check finds the function of both directions.
   const check = formatExistenceCheck(from.name, fromParameters)
   return {
-    up: `${check}CREATE OR REPLACE FUNCTION ${formatFunction(to, toParameters)}`,
-    down: `${check}CREATE OR REPLACE FUNCTION ${formatFunction(from, fromParameters)}`,
+    up: script`${check}CREATE OR REPLACE FUNCTION ${formatFunction(to, toParameters)}`,
+    down: script`${check}CREATE OR REPLACE FUNCTION ${formatFunction(from, fromParameters)}`,
   }
 }
 
@@ -138,7 +138,7 @@ export function recreateFunction(
   const fromFunction = formatRegprocedure(from.name, fromParameters)
   const toFunction = formatRegprocedure(to.name, toParameters)
   // Names the pair among those of the transaction, such as of the other functions that its migration recreates; JSON keeps the key unambiguous for any names.
-  const key = quoteLiteral(
+  const key = literal(
     JSON.stringify([
       from.name,
       listIdentityTypes(fromParameters),
@@ -146,22 +146,23 @@ export function recreateFunction(
       listIdentityTypes(toParameters),
     ]),
   )
-  const createFrom = createFunction(from)
-  const createTo = createFunction(to)
   return [
-    {
-      up: `${saveOwnerAndPrivileges(key, fromFunction)}\n;\n${createFrom.down as string}`,
-      down: `${createFrom.up as string}\n;\n${restoreOwnerAndPrivileges(key, from.name, fromFunction)}`,
-    },
-    {
-      up: `${createTo.up as string}\n;\n${restoreOwnerAndPrivileges(key, to.name, toFunction)}`,
-      down: `${saveOwnerAndPrivileges(key, toFunction)}\n;\n${createTo.down as string}`,
-    },
+    combineSteps(
+      {
+        up: saveOwnerAndPrivileges(key, fromFunction),
+        down: restoreOwnerAndPrivileges(key, from.name, fromFunction),
+      },
+      dropFunction(from),
+    ),
+    combineSteps(createFunction(to), {
+      up: restoreOwnerAndPrivileges(key, to.name, toFunction),
+      down: saveOwnerAndPrivileges(key, toFunction),
+    }),
   ]
 }
 
 // Setting local to the transaction that keeps the owners and the privileges of the functions that `recreateFunction` has dropped, as a JSON object by the keys of their pairs of steps.
-const recreatedFunctionsSetting = "'kern_migrations.recreated_functions'"
+const recreatedFunctionsSetting = /* @__PURE__ */ literal("kern_migrations.recreated_functions")
 
 /**
  * Builds the SQL expression of the privileges of ACL `acl` of a function owned by `owner` as JSON: an array of the grantees by OID, `0` for `PUBLIC`, each with whether it can grant, in the order of the OIDs.
@@ -170,8 +171,8 @@ const recreatedFunctionsSetting = "'kern_migrations.recreated_functions'"
  * - It gives roles by OID rather than by name, as the text of an ACL does, since a step between the steps of a pair may rename a role and give its name to another one.
  * - It leaves out who granted a privilege, which restoring cannot keep.
  */
-function formatPrivileges(acl: string, owner: string): string {
-  return `(
+function formatPrivileges(acl: SqlFragment, owner: SqlFragment): SqlFragment {
+  return sql`(
   SELECT coalesce(
     pg_catalog.jsonb_agg(
       pg_catalog.jsonb_build_object('grantee', held.grantee::pg_catalog.text, 'grantable', held.grantable)
@@ -192,8 +193,8 @@ function formatPrivileges(acl: string, owner: string): string {
  *
  * The steps of a pair are SQL scripts that share no state of the process, which several calls that migrate at once, such as of tenants, would share too, so the transaction carries it.
  */
-function saveOwnerAndPrivileges(key: string, target: string): string {
-  return `SELECT pg_catalog.set_config(
+function saveOwnerAndPrivileges(key: SqlFragment, target: SqlFragment): string {
+  return script`SELECT pg_catalog.set_config(
   ${recreatedFunctionsSetting},
   (
     coalesce(nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), ''), '{}')::pg_catalog.jsonb
@@ -201,7 +202,7 @@ function saveOwnerAndPrivileges(key: string, target: string): string {
       ${key},
       pg_catalog.jsonb_build_object(
         'owner', proc.proowner::pg_catalog.text,
-        'privileges', ${formatPrivileges("proc.proacl", "proc.proowner")}
+        'privileges', ${formatPrivileges(sql`proc.proacl`, sql`proc.proowner`)}
       )
     )
   )::pg_catalog.text,
@@ -221,8 +222,9 @@ WHERE proc.oid = ${target}`
  * - It fails for a saved grantee that no longer exists, such as a role that a step between the steps of the pair dropped.
  * - It fails when the function then has other privileges than the saved ones, since `GRANT` and `REVOKE` by a role that has a privilege without its grant option may only warn and change nothing, such as by a role of the migration that can set the owner but does not inherit its privileges.
  */
-function restoreOwnerAndPrivileges(key: string, name: string, target: string): string {
-  return `DO ${quoteDollar(`
+function restoreOwnerAndPrivileges(key: SqlFragment, name: string, target: SqlFragment): string {
+  const quotedName = literal(name)
+  return `DO ${quoteDollar(script`
 DECLARE
   target pg_catalog.regprocedure := ${target};
   saved_functions pg_catalog.jsonb := nullif(pg_catalog.current_setting(${recreatedFunctionsSetting}, true), '')::pg_catalog.jsonb;
@@ -233,7 +235,7 @@ DECLARE
   item record;
 BEGIN
   IF saved IS NULL THEN
-    RAISE EXCEPTION 'Cannot restore the owner and the privileges of function %: the step of recreateFunction that drops the function it replaces did not run in this transaction', ${quoteLiteral(name)};
+    RAISE EXCEPTION 'Cannot restore the owner and the privileges of function %: the step of recreateFunction that drops the function it replaces did not run in this transaction', ${quotedName};
   END IF;
   PERFORM pg_catalog.set_config(${recreatedFunctionsSetting}, (saved_functions - ${key})::pg_catalog.text, true);
   saved_owner := (saved ->> 'owner')::pg_catalog.oid;
@@ -241,7 +243,7 @@ BEGIN
   IF function_owner <> saved_owner THEN
     EXECUTE pg_catalog.format('ALTER FUNCTION %s OWNER TO %I', target, pg_catalog.pg_get_userbyid(saved_owner));
   END IF;
-  SELECT ${formatPrivileges("proc.proacl", "proc.proowner")} INTO function_privileges
+  SELECT ${formatPrivileges(sql`proc.proacl`, sql`proc.proowner`)} INTO function_privileges
   FROM pg_catalog.pg_proc AS proc
   WHERE proc.oid = target;
   IF function_privileges <> saved -> 'privileges' THEN
@@ -268,7 +270,7 @@ BEGIN
       LEFT JOIN pg_catalog.pg_roles AS role ON role.oid = granted.grantee
     LOOP
       IF item.grantee <> 0 AND item.rolname IS NULL THEN
-        RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of OID % that had them no longer exists', ${quoteLiteral(name)}, item.grantee;
+        RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of OID % that had them no longer exists', ${quotedName}, item.grantee;
       END IF;
       EXECUTE pg_catalog.format(
         'GRANT EXECUTE ON FUNCTION %s TO %s%s',
@@ -277,11 +279,11 @@ BEGIN
         CASE WHEN item.grantable THEN ' WITH GRANT OPTION' ELSE '' END
       );
     END LOOP;
-    SELECT ${formatPrivileges("proc.proacl", "proc.proowner")} INTO function_privileges
+    SELECT ${formatPrivileges(sql`proc.proacl`, sql`proc.proowner`)} INTO function_privileges
     FROM pg_catalog.pg_proc AS proc
     WHERE proc.oid = target;
     IF function_privileges <> saved -> 'privileges' THEN
-      RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of the migration could not revoke and grant them as the owner of the function', ${quoteLiteral(name)};
+      RAISE EXCEPTION 'Cannot restore the privileges of function %: the role of the migration could not revoke and grant them as the owner of the function', ${quotedName};
     END IF;
   END IF;
 END
@@ -293,13 +295,13 @@ END
  *
  * `CREATE OR REPLACE FUNCTION` creates a missing function, such as of a name with a typo or of other types, rather than failing as `DROP FUNCTION` does, so the cast first fails for it.
  */
-function formatExistenceCheck(name: string, parameters: readonly CheckedParameter[]): string {
-  return `SELECT ${formatRegprocedure(name, parameters)}\n;\n`
+function formatExistenceCheck(name: string, parameters: readonly CheckedParameter[]): SqlFragment {
+  return sql`SELECT ${formatRegprocedure(name, parameters)}\n;\n`
 }
 
 /** Builds the SQL expression of the function `name` of the target schema as `regprocedure`, whose cast fails for a function that the schema lacks. */
-function formatRegprocedure(name: string, parameters: readonly CheckedParameter[]): string {
-  return `pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), ${quoteLiteral(name)}, ${quoteLiteral(listIdentityTypes(parameters))})::pg_catalog.regprocedure`
+function formatRegprocedure(name: string, parameters: readonly CheckedParameter[]): SqlFragment {
+  return sql`pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), ${literal(name)}, ${literal(listIdentityTypes(parameters))})::pg_catalog.regprocedure`
 }
 
 /** Lists the types of the parameters that identify a function for PostgreSQL, those other than `OUT`, as `regprocedure` takes them. */
@@ -359,17 +361,17 @@ function describeParameter(parameter: CheckedParameter): string {
 function formatFunction(
   definition: FunctionDefinition,
   parameters: readonly CheckedParameter[],
-): string {
-  const lines: string[] = []
+): SqlFragment {
+  const lines: SqlFragment[] = []
   for (const parameter of parameters) {
     lines.push(
       parameter.default === undefined
         ? parameter.declaration
-        : `${parameter.declaration} DEFAULT ${endLineComment(parameter.default)}`,
+        : sql`${parameter.declaration} DEFAULT ${unsafeSql(endLineComment(parameter.default))}`,
     )
   }
-  const list = lines.length === 0 ? "()" : `(\n  ${lines.join(",\n  ")}\n)`
-  return `${quoteIdentifier(definition.name)}${list} ${definition.definition}`
+  const list = lines.length === 0 ? sql`()` : sql`(\n  ${joinSql(lines, sql`,\n  `)}\n)`
+  return sql`${identifier(definition.name)}${list} ${unsafeSql(definition.definition)}`
 }
 
 /** Parameter of a function with its name, its mode, `"in"` when the definition gives none, its optional SQL default, and its SQL declaration. */
@@ -379,7 +381,7 @@ interface CheckedParameter {
   readonly type: string
   readonly default: string | undefined
   /** The mode, the quoted name, and the type, as `DROP FUNCTION` takes them. */
-  readonly declaration: string
+  readonly declaration: SqlFragment
 }
 
 const parameterModes: readonly string[] = ["in", "out", "inout", "variadic"]
@@ -418,7 +420,7 @@ function checkParameters(name: string, parameters: FunctionParameters): CheckedP
       mode,
       type,
       default: defaultValue,
-      declaration: `${prefix}${quoteIdentifier(parameter)} ${endLineComment(type)}`,
+      declaration: sql`${unsafeSql(prefix)}${identifier(parameter)} ${unsafeSql(endLineComment(type))}`,
     })
   }
   return result

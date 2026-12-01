@@ -739,7 +739,9 @@ describe.each(["node", "bun"])("%s", runtime => {
           {
             keys: ["0001_create_form"],
             // The template of a new migration fails to load until its blank names are filled in.
-            loadErrors: ["Cannot load migration 0001_create_form: Cannot quote an empty name"],
+            loadErrors: [
+              "Cannot load migration 0001_create_form: identifier() takes names as non-empty strings",
+            ],
           },
         )}\n`,
       )

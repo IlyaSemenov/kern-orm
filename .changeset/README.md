@@ -6,11 +6,14 @@ See the [Changesets documentation](https://github.com/changesets/changesets) for
 ## Adding a changeset
 
 - Add one `.changeset/*.md` file for each independently releasable user-visible change.
+  Cover every package whose users see the change.
+  List multiple packages together when the same release note applies to each of them.
+  Split the changeset when the note needs to describe separately what changed in each package, and write each note for readers of that package's changelog.
 - Do not add changesets for internal refactors, maintenance, tests, or documentation changes that do not require a package release.
 - Add the changesets of a change together with it: the package test installs the packed packages with npm from a registry of its own at the versions of the release plan, so a new package at version `0.0.0`, or a range that only the next version satisfies, fails it until its changeset exists.
 - Choose the SemVer bump from the public contract: `patch` for backward-compatible fixes and `minor` for backward-compatible functionality.
 - Before 1.0, use `minor` for breaking changes; starting with 1.0, use `major` and remove this rule.
-- Create `.changeset/<unique-name>.md` with this format, listing every affected package:
+- Create `.changeset/<unique-name>.md` with this format:
 
 ```markdown
 ---

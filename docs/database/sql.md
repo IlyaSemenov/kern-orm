@@ -304,3 +304,12 @@ await database.script`
 
 The script runs in the current transaction; outside one, PostgreSQL applies all its statements or none.
 Leave transactions to kern-db: do not write `BEGIN`, `COMMIT`, or `ROLLBACK` in a script.
+
+To build the text of a script for later use, such as a migration step, import the `script` tag from `kern-db`.
+It returns a string and rejects parameters, including those in nested fragments, when you build the script.
+
+```ts
+import { identifier, literal, script } from "kern-db"
+
+const up = script`COMMENT ON TABLE ${identifier(table)} IS ${literal(comment)}`
+```

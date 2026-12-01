@@ -22,6 +22,7 @@ import {
   literal,
   param,
   renderFragment,
+  script,
   sql,
   SqlFragment,
   unsafeSql,
@@ -89,6 +90,24 @@ describe("sql", () => {
 
     expect(Object.isFrozen(sql`SELECT ${1}`)).toBe(true)
     expect(Object.isFrozen(new CustomFragment(["SELECT 1"], []))).toBe(true)
+  })
+})
+
+describe("script", () => {
+  it("renders a script from parameter-free fragments", () => {
+    const table = identifier('my "form"')
+    const comment = sql`COMMENT ON TABLE ${table} IS ${literal("it's ready")}`
+    expect(script`ANALYZE ${table}; ${comment}`).toBe(
+      `ANALYZE "my ""form"""; COMMENT ON TABLE "my ""form""" IS 'it''s ready'`,
+    )
+  })
+
+  it("rejects parameters when building the script", () => {
+    const error = "A script has no parameters"
+    // @ts-expect-error A script takes fragments only.
+    expect(() => script`SELECT ${1}`).toThrow(error)
+    expect(() => script`SELECT ${sql`(${1})`}`).toThrow(error)
+    expect(() => script`SELECT ${param(integer, 1)}`).toThrow(error)
   })
 })
 

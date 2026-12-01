@@ -1,5 +1,7 @@
+import type { SqlFragment } from "kern-db"
+import { identifier, joinSql, script, sql, unsafeSql } from "kern-db"
+
 import type { MigrationStep } from "../migration"
-import { joinSql, quoteIdentifier } from "../sql"
 
 import { checkColumnChange, type ColumnChange, pushColumnActions } from "./column-changes"
 import { createSingletonIndex } from "./indexes"
@@ -23,16 +25,16 @@ export function createTable(
   columns: Readonly<Record<string, string>>,
   options: TableOptions = {},
 ): MigrationStep {
-  const lines: string[] = []
+  const lines: SqlFragment[] = []
   for (const [column, definition] of Object.entries(columns)) {
-    lines.push(`${quoteIdentifier(column)} ${definition}`)
+    lines.push(sql`${identifier(column)} ${unsafeSql(definition)}`)
   }
   for (const [name, definition] of Object.entries(options.constraints ?? {})) {
-    lines.push(`CONSTRAINT ${quoteIdentifier(name)} ${definition}`)
+    lines.push(sql`CONSTRAINT ${identifier(name)} ${unsafeSql(definition)}`)
   }
   const step: MigrationStep = {
-    up: `CREATE TABLE ${quoteIdentifier(table)} (\n  ${joinSql(lines, ",\n  ")}\n)`,
-    down: `DROP TABLE ${quoteIdentifier(table)}`,
+    up: script`CREATE TABLE ${identifier(table)} (\n  ${joinTableClauses(lines, sql`,\n  `)}\n)`,
+    down: script`DROP TABLE ${identifier(table)}`,
   }
   return options.singleton ? combineSteps(step, createSingletonIndex(table)) : step
 }
@@ -53,8 +55,8 @@ export function dropTable(
 /** Builds a step that renames a table, and renames it back on rollback. */
 export function renameTable(from: string, to: string): MigrationStep {
   return {
-    up: `ALTER TABLE ${quoteIdentifier(from)} RENAME TO ${quoteIdentifier(to)}`,
-    down: `ALTER TABLE ${quoteIdentifier(to)} RENAME TO ${quoteIdentifier(from)}`,
+    up: script`ALTER TABLE ${identifier(from)} RENAME TO ${identifier(to)}`,
+    down: script`ALTER TABLE ${identifier(to)} RENAME TO ${identifier(from)}`,
   }
 }
 
@@ -96,8 +98,8 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
   if (unknownKey !== undefined) {
     throw new Error(`Cannot alter table ${table}: unknown change ${unknownKey}`)
   }
-  const up: string[] = []
-  const down: string[] = []
+  const up: SqlFragment[] = []
+  const down: SqlFragment[] = []
   // A dropped constraint goes before a dropped column, since dropping a column drops its constraints, which would then be missing.
   // The changes of columns go after the drops, so that dropping NOT NULL follows dropping a primary key, which PostgreSQL runs in the order of the text; it changes types after all drops and before it checks the added constraints.
   pushDrops(up, "CONSTRAINT", changes.dropConstraints)
@@ -132,7 +134,7 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
 
 /** Appends to `actions` an action that adds each column or constraint of `definitions`, in order. */
 function pushAdds(
-  actions: string[],
+  actions: SqlFragment[],
   kind: "COLUMN" | "CONSTRAINT",
   definitions: Readonly<Record<string, string>> | undefined,
 ): void {
@@ -140,7 +142,7 @@ function pushAdds(
     return
   }
   for (const [name, definition] of Object.entries(definitions)) {
-    actions.push(`ADD ${kind} ${quoteIdentifier(name)} ${definition}`)
+    actions.push(sql`ADD ${unsafeSql(kind)} ${identifier(name)} ${unsafeSql(definition)}`)
   }
 }
 
@@ -150,7 +152,7 @@ function pushAdds(
  * PostgreSQL drops them one by one and rejects dropping one that another depends on, so the reverse order drops a dependent one first, such as a generated column before the columns of its expression.
  */
 function pushDrops(
-  actions: string[],
+  actions: SqlFragment[],
   kind: "COLUMN" | "CONSTRAINT",
   definitions: Readonly<Record<string, string>> | undefined,
 ): void {
@@ -159,11 +161,23 @@ function pushDrops(
   }
   const names = Object.keys(definitions)
   for (let index = names.length - 1; index >= 0; index--) {
-    actions.push(`DROP ${kind} ${quoteIdentifier(names[index]!)}`)
+    const name = names[index]!
+    actions.push(sql`DROP ${unsafeSql(kind)} ${identifier(name)}`)
   }
 }
 
 /** Builds one `ALTER TABLE` of a table with its actions in their order, such as `ADD COLUMN "slug" text`. */
-function buildAlterTable(table: string, actions: readonly string[]): string {
-  return `ALTER TABLE ${quoteIdentifier(table)} ${joinSql(actions, ", ")}`
+function buildAlterTable(table: string, actions: SqlFragment[]): string {
+  return script`ALTER TABLE ${identifier(table)} ${joinTableClauses(actions)}`
+}
+
+/** Joins table clauses, placing the separator on a new line after any clause containing `--` so a trailing comment cannot hide the next clause. */
+function joinTableClauses(clauses: readonly SqlFragment[], separator?: SqlFragment): SqlFragment {
+  if (clauses.length === 0) {
+    return sql``
+  }
+  const parts = clauses.map((clause, index) =>
+    index < clauses.length - 1 && script`${clause}`.includes("--") ? sql`${clause}\n` : clause,
+  )
+  return joinSql(parts, separator)
 }

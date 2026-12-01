@@ -1,4 +1,7 @@
-import { endLineComment, quoteIdentifier } from "../sql"
+import type { SqlFragment } from "kern-db"
+import { identifier, sql, unsafeSql } from "kern-db"
+
+import { endLineComment } from "../sql"
 
 /** State of a column that `changeColumn` and `changeColumns` change from or to: the properties that change, each of `type`, `notNull`, and `default` that one state gives also given in the other. */
 export interface ColumnState {
@@ -42,33 +45,34 @@ export function checkColumnChange(
 
 /** Appends to `actions` the `ALTER COLUMN` actions of `ALTER TABLE` that change a column from state `from` to state `to`. */
 export function pushColumnActions(
-  actions: string[],
+  actions: SqlFragment[],
   column: string,
   from: ColumnState,
   to: ColumnState,
 ): void {
   const typeChanges = from.type !== to.type
-  const name = quoteIdentifier(column)
+  const name = identifier(column)
   // PostgreSQL casts the default to the new type unless it is dropped first, which fails for a default such as `''` of a text column that becomes integer.
   if (from.default !== undefined && from.default !== null && (to.default === null || typeChanges)) {
-    actions.push(`ALTER COLUMN ${name} DROP DEFAULT`)
+    actions.push(sql`ALTER COLUMN ${name} DROP DEFAULT`)
   }
   if (typeChanges) {
     // `USING` follows the type on its line, so a line comment at the end of the type would comment it out.
     actions.push(
       to.using === undefined
-        ? `ALTER COLUMN ${name} TYPE ${to.type}`
-        : `ALTER COLUMN ${name} TYPE ${endLineComment(to.type!)} USING ${to.using}`,
+        ? sql`ALTER COLUMN ${name} TYPE ${unsafeSql(to.type!)}`
+        : sql`ALTER COLUMN ${name} TYPE ${unsafeSql(endLineComment(to.type!))} USING ${unsafeSql(to.using)}`,
     )
   }
   if (from.notNull !== to.notNull) {
-    actions.push(`ALTER COLUMN ${name} ${to.notNull ? "SET NOT NULL" : "DROP NOT NULL"}`)
+    const action = to.notNull ? sql`SET NOT NULL` : sql`DROP NOT NULL`
+    actions.push(sql`ALTER COLUMN ${name} ${action}`)
   }
   if (
     to.default !== undefined &&
     to.default !== null &&
     (to.default !== from.default || typeChanges)
   ) {
-    actions.push(`ALTER COLUMN ${name} SET DEFAULT ${to.default}`)
+    actions.push(sql`ALTER COLUMN ${name} SET DEFAULT ${unsafeSql(to.default)}`)
   }
 }

@@ -1,9 +1,19 @@
-import type { Database, Driver, DriverResult, SqlStatement } from "kern-db"
-import { createDatabase, isDatabase, isDriver } from "kern-db"
+import type { Database, Driver, DriverResult, SqlFragment, SqlStatement } from "kern-db"
+import {
+  createDatabase,
+  identifier,
+  isDatabase,
+  isDriver,
+  joinSql,
+  literal,
+  queryOn,
+  script,
+  sql,
+} from "kern-db"
 
 import type { MigrationHistory } from "./history"
 import { compareMigrationNumbers, getMigrationNumber } from "./history"
-import { quoteDollar, quoteIdentifier, quoteLiteral } from "./sql"
+import { quoteDollar } from "./sql"
 
 /**
  * Target of migrations: a database and a PostgreSQL schema, the target schema.
@@ -97,7 +107,7 @@ export interface ResolvedTarget {
   readonly schemaName: string
   readonly tableName: string
   /** Name of the table of versions qualified by the target schema, quoted. */
-  readonly table: string
+  readonly table: SqlFragment
   /** Search path of the migrations, as `createMigrationSearchPath` gives it. */
   readonly searchPath: readonly string[]
 }
@@ -150,7 +160,7 @@ export async function openTarget(
     database,
     schemaName: state.schemaName,
     tableName: history.tableName,
-    table: `${quoteIdentifier(state.schemaName)}.${quoteIdentifier(history.tableName)}`,
+    table: identifier(state.schemaName, history.tableName),
     searchPath: createMigrationSearchPath(state.schemaName, history.searchPath),
   }
   return {
@@ -182,7 +192,7 @@ export async function createVersionsTable(
   if (!versions.tableExists) {
     await execute(
       target.database,
-      `CREATE TABLE IF NOT EXISTS ${target.table} (key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
+      script`CREATE TABLE IF NOT EXISTS ${target.table} (key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
     )
   }
 }
@@ -195,10 +205,10 @@ export async function createVersionsTable(
  * The key of the lock includes the schema, so that targets of different schemas, such as new tenants, do not wait for each other.
  */
 function buildCreateSchema(schemaName: string): string {
-  const name = quoteLiteral(schemaName)
-  const lockKey = quoteLiteral(`kern-migrations schema ${schemaName}`)
+  const name = literal(schemaName)
+  const lockKey = literal(`kern-migrations schema ${schemaName}`)
   return `DO ${quoteDollar(
-    `BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)); IF NOT EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname = ${name}) THEN CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(schemaName)}; END IF; END`,
+    script`BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)); IF NOT EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname = ${name}) THEN CREATE SCHEMA IF NOT EXISTS ${identifier(schemaName)}; END IF; END`,
   )}`
 }
 
@@ -207,11 +217,9 @@ export async function insertVersions(
   target: ResolvedTarget,
   keys: readonly string[],
 ): Promise<void> {
-  let values = "($1)"
-  for (let index = 2; index <= keys.length; index++) {
-    values += `, ($${index})`
-  }
-  await execute(target.database, `INSERT INTO ${target.table} (key) VALUES ${values}`, keys)
+  const values = joinSql(keys.map(key => sql`(${key})`))
+  // The target may reject the table fragment from the migrator's copy of `kern-db`, so compile it with that copy.
+  await queryOn(target.database)`INSERT INTO ${target.table} (key) VALUES ${values}`
 }
 
 /** Records `keys` as not applied in one statement. */
@@ -219,11 +227,8 @@ export async function deleteVersions(
   target: ResolvedTarget,
   keys: readonly string[],
 ): Promise<void> {
-  let list = "$1"
-  for (let index = 2; index <= keys.length; index++) {
-    list += `, $${index}`
-  }
-  await execute(target.database, `DELETE FROM ${target.table} WHERE key IN (${list})`, keys)
+  // The target may reject the table fragment from the migrator's copy of `kern-db`, so compile it with that copy.
+  await queryOn(target.database)`DELETE FROM ${target.table} WHERE key IN (${joinSql(keys)})`
 }
 
 /** Existence of the target schema and its table of versions, and the isolation level of the transaction that read it. */
@@ -281,7 +286,7 @@ async function readApplied(target: ResolvedTarget, state: TargetState): Promise<
   if (!state.tableExists) {
     return { schemaExists: state.schemaExists, tableExists: false, applied: [] }
   }
-  const { rows } = await execute(target.database, `SELECT key FROM ${target.table}`)
+  const { rows } = await execute(target.database, script`SELECT key FROM ${target.table}`)
   const applied = rows.map(row => row[0]!)
   applied.sort(compareKeys)
   return { schemaExists: true, tableExists: true, applied }

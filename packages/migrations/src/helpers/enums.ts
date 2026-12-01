@@ -1,5 +1,6 @@
+import { identifier, joinSql, literal, script, sql } from "kern-db"
+
 import type { MigrationStep } from "../migration"
-import { quoteIdentifier, quoteLiteral } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -9,14 +10,11 @@ import { invertStep } from "./step"
  * `values` are the labels of the type as they are, which the step quotes.
  */
 export function createEnum(name: string, values: readonly string[]): MigrationStep {
-  const quotedName = quoteIdentifier(name)
-  let labels = ""
-  for (const value of values) {
-    labels += labels === "" ? quoteLiteral(value) : `, ${quoteLiteral(value)}`
-  }
+  const type = identifier(name)
+  const labels = values.length === 0 ? sql`` : joinSql(values.map(literal))
   return {
-    up: `CREATE TYPE ${quotedName} AS ENUM (${labels})`,
-    down: `DROP TYPE ${quotedName}`,
+    up: script`CREATE TYPE ${type} AS ENUM (${labels})`,
+    down: script`DROP TYPE ${type}`,
   }
 }
 

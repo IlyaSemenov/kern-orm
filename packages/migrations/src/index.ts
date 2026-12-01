@@ -51,6 +51,5 @@ export type { MigrateOptions, MigrationStatus, RedoOptions, RollbackOptions } fr
 export { getMigrationStatus, migrate, redo, rollback } from "./migrate"
 export type { Migration, MigrationChange, MigrationDatabase, MigrationStep } from "./migration"
 export { defineMigration } from "./migration"
-export { quoteIdentifier, quoteLiteral } from "./sql"
 export type { MigrationTarget, MigrationTargetDb, MigrationTargetOptions } from "./target"
 export { getTargetDatabase, isMigrationTarget } from "./target"

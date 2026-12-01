@@ -1,16 +1,16 @@
 # Custom Migration Helpers
 
 To build steps that the [helpers](./helpers/) do not cover, such as comments of tables, write a function that returns a step.
-Quote names with `quoteIdentifier` and string values with `quoteLiteral`:
+Build the SQL text with the `script` tag, using `identifier` for names and `literal` for string values.
 
 ```ts [src/migration-helpers.ts]
 import type { MigrationStep } from "kern-migrations"
-import { quoteIdentifier, quoteLiteral } from "kern-migrations"
+import { identifier, literal, script } from "kern-orm/db" // "kern-db" without the ORM
 
 export function addTableComment(table: string, comment: string): MigrationStep {
   return {
-    up: `COMMENT ON TABLE ${quoteIdentifier(table)} IS ${quoteLiteral(comment)}`,
-    down: `COMMENT ON TABLE ${quoteIdentifier(table)} IS NULL`,
+    up: script`COMMENT ON TABLE ${identifier(table)} IS ${literal(comment)}`,
+    down: script`COMMENT ON TABLE ${identifier(table)} IS NULL`,
   }
 }
 ```

@@ -1,5 +1,7 @@
+import type { SqlFragment } from "kern-db"
+import { identifier, literal, script, sql, unsafeSql } from "kern-db"
+
 import type { MigrationStep } from "../migration"
-import { quoteIdentifier, quoteLiteral } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -40,7 +42,7 @@ export interface ReplaceViewOptions {
  * It throws for an empty name and for an invalid value of an option.
  */
 export function defineView(name: string, query: string, options: ViewOptions = {}): ViewDefinition {
-  quoteIdentifier(name)
+  identifier(name)
   formatViewParameters(name, options)
   return { name, query, options }
 }
@@ -53,8 +55,8 @@ export function defineView(name: string, query: string, options: ViewOptions = {
  */
 export function createView(definition: ViewDefinition): MigrationStep {
   return {
-    up: `CREATE VIEW ${formatView(definition)}`,
-    down: `DROP VIEW ${quoteIdentifier(definition.name)}`,
+    up: script`CREATE VIEW ${formatView(definition)}`,
+    down: script`DROP VIEW ${identifier(definition.name)}`,
   }
 }
 
@@ -95,19 +97,19 @@ export function replaceView(
     )
   }
   // `CREATE OR REPLACE VIEW` creates a missing view, such as of a name with a typo, rather than failing as `DROP VIEW` does, so the cast first fails for a relation missing from the target schema.
-  const check = `SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), ${quoteLiteral(from.name)})::pg_catalog.regclass\n;\n`
+  const check = sql`SELECT pg_catalog.format('%I.%I', pg_catalog.current_schema(), ${literal(from.name)})::pg_catalog.regclass\n;\n`
   return {
-    up: `${check}CREATE OR REPLACE VIEW ${formatView(to)}`,
+    up: script`${check}CREATE OR REPLACE VIEW ${formatView(to)}`,
     down:
       rollback === "replace"
-        ? `${check}CREATE OR REPLACE VIEW ${formatView(from)}`
-        : `DROP VIEW ${quoteIdentifier(from.name)}\n;\nCREATE VIEW ${formatView(from)}`,
+        ? script`${check}CREATE OR REPLACE VIEW ${formatView(from)}`
+        : script`DROP VIEW ${identifier(from.name)}\n;\nCREATE VIEW ${formatView(from)}`,
   }
 }
 
 /** Builds the SQL of a view that follows `CREATE VIEW` or `CREATE OR REPLACE VIEW`: its name, its options, and its query. */
-function formatView(definition: ViewDefinition): string {
-  return `${quoteIdentifier(definition.name)}${formatViewParameters(definition.name, definition.options)} AS ${definition.query}`
+function formatView(definition: ViewDefinition): SqlFragment {
+  return sql`${identifier(definition.name)}${unsafeSql(formatViewParameters(definition.name, definition.options))} AS ${unsafeSql(definition.query)}`
 }
 
 // Options of a view that take a Boolean, with the parameters of PostgreSQL that set them.
