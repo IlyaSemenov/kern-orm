@@ -1,6 +1,7 @@
 // Exports values and functions whose inferred types name types of the package, as a module of a consumer does.
 // The package test emits their declarations, which fail, such as with TS4023 or TS4058, when they name a type that the package does not export.
 // Each export covers a kind of such code; the type tests of `declaration-consumer/` import some of them to check the emitted types, and nothing uses the others.
+
 import type { DbOf, QueryStateOf, SelectQuery, SelectQueryKind, WhereFilter } from "kern-orm"
 import {
   caseWhen,

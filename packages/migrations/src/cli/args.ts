@@ -1,4 +1,5 @@
 // Arguments of the command line: a command with its arguments and options.
+
 import { parseArgs } from "node:util"
 
 /** Command of the arguments of the command line. */

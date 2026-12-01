@@ -1,5 +1,6 @@
 // Exports custom types, queries of SQL text, the alias, the name of a column, and the columns of a table, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
+
 import type { AnyDb, Database, RecordOf } from "kern-orm"
 import {
   aliasOf,

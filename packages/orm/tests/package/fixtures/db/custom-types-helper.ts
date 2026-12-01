@@ -1,4 +1,5 @@
 // Exports custom types from a module that imports `defineType` of `kern-db` and `kern-db/types`, as a module of shared types does; the package test emits its declarations.
+
 import { defineType } from "kern-db"
 import * as t from "kern-db/types"
 

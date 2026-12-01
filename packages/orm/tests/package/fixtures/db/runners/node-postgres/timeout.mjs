@@ -1,4 +1,5 @@
 // A test times out while its query runs in PostgreSQL, in a fixture and without one; test transactions take t.signal, which node:test also aborts after a test passes.
+
 import { after, before, describe, test } from "node:test"
 
 import { createTestHelpers } from "kern-db/testing"

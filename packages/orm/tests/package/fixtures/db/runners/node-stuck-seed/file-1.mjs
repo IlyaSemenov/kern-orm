@@ -1,4 +1,5 @@
 // A test file whose first describe block has a fixture with a seed that never settles, followed by a describe block with its own fixture.
+
 import { describe, test } from "node:test"
 
 import { run } from "../database.mjs"

@@ -1,4 +1,5 @@
 // Small query builder of another author on top of `kern-db`, which imports only its entry points: it compiles its statements with the SQL fragments of kern-db nested in them, numbering the parameters of both in one statement, and runs them as typed queries of SQL text; prints its statement and its result without PostgreSQL.
+
 import type { AnyType, Database, SqlStatement, TextValue } from "kern-db"
 import { createDatabase, param, sql } from "kern-db"
 import type { ParameterBinder } from "kern-db/builder"

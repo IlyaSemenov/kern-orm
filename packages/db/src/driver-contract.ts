@@ -1,4 +1,5 @@
 // Tests of the contract of `Driver` in PostgreSQL, which take the functions of a test runner and assert with `node:assert/strict`, so that any supported runner can run them.
+
 import assert from "node:assert/strict"
 
 import { createDatabase, getCoordinator } from "./database"

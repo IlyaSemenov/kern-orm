@@ -1,5 +1,6 @@
 // Exports types derived in a module that imports only `kern-orm/types`, as a module of column presets does.
 // The package test emits its declarations in a program of its own, where they name the types of the ORM through `kern-orm/types` alone.
+
 import * as t from "kern-orm/types"
 
 /** Nullable type; see the file header. */

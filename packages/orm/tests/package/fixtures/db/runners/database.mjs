@@ -1,4 +1,5 @@
 // Database for tests of the runner scenarios, whose driver records every statement and release as a JSON line of the file at LOG.
+
 import { appendFileSync } from "node:fs"
 
 import { createDatabase, createStatement } from "kern-db"

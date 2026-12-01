@@ -1,5 +1,6 @@
 // Migrates the `Db` of a schema, bound to the database that the module creates, and queries the table of the migration with the ORM, all in one transaction in PostgreSQL at DATABASE_URL.
 // Rolls the transaction back and prints the applied migrations, the queried names, and whether the schema of the `Db` remains.
+
 import { defineMigrations, migrate } from "kern-migrations"
 import { bindSchema, createDatabase, declareTable, defineSchema } from "kern-orm"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"

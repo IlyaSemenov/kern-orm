@@ -1,5 +1,6 @@
 // Exports types derived in a module that imports only `kern-orm/db/types`, as a module of migrations does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through `kern-orm/db/types` alone.
+
 import * as t from "kern-orm/db/types"
 
 /** Nullable type; see the file header. */

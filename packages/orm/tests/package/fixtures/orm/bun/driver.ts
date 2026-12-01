@@ -1,4 +1,5 @@
 // Runs a statement through the packed Bun SQL driver and exports the driver to check its inferred declaration.
+
 import { bunSqlDriver } from "kern-orm/db/bun-sql"
 
 export const driver = bunSqlDriver(new Bun.SQL(process.env.DATABASE_URL!, { prepare: false }))

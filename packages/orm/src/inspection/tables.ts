@@ -1,4 +1,5 @@
 // Comparison of the tables of a `Db` with the catalog of its PostgreSQL schema, such as in tests after migrating.
+
 import type { Database } from "kern-db"
 import { param } from "kern-db"
 import * as t from "kern-db/types"

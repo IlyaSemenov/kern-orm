@@ -1,4 +1,5 @@
 // Primary keys of types and columns, nullable or not, whose type errors name the reason.
+
 import * as t from "kern-orm/types"
 
 t.uuid.primaryKey()

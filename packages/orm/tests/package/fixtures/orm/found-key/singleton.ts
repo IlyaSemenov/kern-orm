@@ -1,4 +1,5 @@
 // The query of a singleton table, the key of no columns, which stays distinct from a query of `find` for `upsert` with `strictNullChecks` alone, and the queries of tables of generic types.
+
 import type { InsertValues, UpsertValues } from "kern-orm"
 import { declareTable, defineSchema, from } from "kern-orm"
 import * as t from "kern-orm/types"

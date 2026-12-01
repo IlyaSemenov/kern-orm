@@ -1,4 +1,5 @@
 // Runs a query of SQL text with `kern-db` alone in a transaction in PostgreSQL at DATABASE_URL; prints its decoded record.
+
 import { createDatabase, param } from "kern-db"
 import { postgresJsDriver } from "kern-db/postgres-js"
 import * as t from "kern-db/types"

@@ -1,5 +1,6 @@
 // Exports types derived in a module that imports only `kern-db/types`, as a module of shared types does.
 // The package test emits its declarations in a program of its own, where they name the types of kern-db through `kern-db/types` alone.
+
 import * as t from "kern-db/types"
 
 /** Nullable type; see the file header. */

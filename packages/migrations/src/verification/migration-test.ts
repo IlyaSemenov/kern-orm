@@ -1,4 +1,5 @@
 // Migration tests: checks of how a migration changes the data of a schema, which the verification of a history runs.
+
 import type { MigrationError } from "../error"
 import type { MigrationDatabase } from "../migration"
 

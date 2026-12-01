@@ -1,4 +1,5 @@
 // Types of kern-db of every entry point that creates or takes them, also of `kern-db`, which npm installs as the dependency of `kern-orm`; prints whether each entry point recognizes the types of the others, without PostgreSQL.
+
 import { createDatabase, defineType as defineDbType, isType as isDbType, param } from "kern-db"
 import * as dbTypes from "kern-db/types"
 import { bindSchema, declareTable, defineSchema, defineType, equalityOperators } from "kern-orm"

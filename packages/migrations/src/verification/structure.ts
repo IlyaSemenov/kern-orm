@@ -1,4 +1,5 @@
 // Structure of a PostgreSQL schema as lines of text, which the verification compares before a migration and after its rollback.
+
 import type { Database } from "kern-db"
 
 /**

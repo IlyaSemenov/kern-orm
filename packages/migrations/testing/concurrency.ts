@@ -1,4 +1,5 @@
 // Waiting for concurrent operations in the tests of the migrator, such as for a transaction that waits for a lock.
+
 import type { Database } from "kern-db"
 import * as t from "kern-db/types"
 

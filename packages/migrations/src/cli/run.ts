@@ -1,4 +1,5 @@
 // Command line of a history on a target: runs the command of the arguments and prints its result.
+
 import { relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 

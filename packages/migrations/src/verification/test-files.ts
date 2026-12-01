@@ -1,4 +1,5 @@
 // Files of migration tests: found in a directory or given by path as `import.meta.glob` returns them, and bound to the migrations of a history by their names.
+
 import { readdir } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"

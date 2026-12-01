@@ -1,5 +1,6 @@
 // Exports what a query builder makes of the columns of its tables from a module that imports only `kern-db/builder`, as a module of a builder that takes the columns of its users does.
 // The package test emits its declarations in a program of its own, where they name the types of kern-db through `kern-db/builder` alone.
+
 import type { SqlColumn } from "kern-db/builder"
 import { createSqlColumns } from "kern-db/builder"
 

@@ -1,4 +1,5 @@
 // External transactions of kern-db over the current transaction of a native Orchid ORM instance on postgres.js, which Orchid keeps owning.
+
 import type { Database, ExternalConnection } from "kern-db"
 import { runInExternalTransaction } from "kern-db"
 import { postgresJsConnection } from "kern-db/postgres-js"

@@ -1,4 +1,5 @@
 // Orchid ORM exports `Adapter` but not the types of its transaction state; they are derived from the public types of Orchid ORM, which keeps pqb out of the dependencies of the adapter.
+
 import type { Adapter } from "orchid-orm"
 
 /** Per-instance async storage of Orchid's logging, schema, and transaction state. */

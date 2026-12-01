@@ -1,4 +1,5 @@
 // A test file with a fixture of a describe block.
+
 import { describe, test } from "node:test"
 
 import { run } from "../database.mjs"

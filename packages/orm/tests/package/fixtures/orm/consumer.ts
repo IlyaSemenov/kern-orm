@@ -1,4 +1,5 @@
 // Uses the entry points of `kern-orm`, other than `kern-orm/db/node-postgres`, without connecting to a database, as an application that does not require `kern-db` itself.
+
 import type { ResultOf } from "kern-orm"
 import {
   bindSchema,

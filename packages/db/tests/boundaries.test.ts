@@ -1,5 +1,6 @@
 // Checks the boundaries of the workspaces of the repository, also for imports of types: kern-db imports no other package of the repository but the test harness in its tests, the production code of kern-migrations imports none but kern-db, a workspace imports another one only by its name, and the other workspaces import kern-db only through its entry points.
 // `paths` of the root `tsconfig.json` resolves every package of the repository in every workspace, so only this check keeps kern-db and kern-migrations from importing them.
+
 import { expect, it } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"

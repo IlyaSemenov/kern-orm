@@ -1,5 +1,6 @@
 // Checks the packed packages as consumer projects outside the workspace install them, at the versions that the release of the pending changesets gives them; the `test:package` script builds them first.
 // The consumers resolve the packages only from their own node_modules, without the `paths` of the repository and the overrides of its workspace.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import {

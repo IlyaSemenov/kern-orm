@@ -1,4 +1,5 @@
 // Compiles a query without executing it, using one built-in type.
+
 import { declareTable, from } from "kern-orm"
 import { text } from "kern-orm/types"
 

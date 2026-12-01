@@ -1,4 +1,5 @@
 // Command `new`: the module of the next migration, and the list module of the migration modules of the directory.
+
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path"
 
