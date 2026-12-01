@@ -12,34 +12,11 @@ Start with the matrix of migrations, whose domain is smaller.
    Review a row for every project of the matrix together rather than for one of them, such as Orchid ORM, so that the columns rest on research of the same depth.
    For a feature that the documentation of a project states plainly, its documentation is evidence enough.
 
-## Inventory of the ORM
+## Rows
 
-Capabilities of kern-orm to add as rows, by group, beside the existing rows:
+The rows of both matrices are complete; continue with step 4.
 
-- General: Node.js and Bun, no code generation, several drivers of PostgreSQL.
-- Tables: composite primary and unique keys, column names apart from keys, sequences.
-- Queries: typed selections, queries of one value, queries of existence, distinct rows, a record by a unique key.
-- Relations: relations `one` and `many` at any depth, filtered relations, sorting and pages of the related records of each record.
-- Related values: aggregates of related records, conditions on related records, sorting by aggregates of related records.
-- Composing queries: conditional clauses, reusable queries and helpers with `ResultOf`, queries defined from a schema without a `Db`.
-- Filters: typed operators, `AND` and `OR` groups, queries as values, reusable conditions.
-- Pages: offset pages and pages with their total count, beside the existing row of keyset pages.
-- Aggregates: `count`, `sum`, `avg`, `min`, `max`, groups, `HAVING`, sorting by aggregates.
-- Mutations: inserts of one and of many records, updates, deletes, `RETURNING`, conflicts, related records selected by a mutation.
-- Safety of mutations: updates without values.
-- Types: custom types and operators, presets of types, typed JSON values, decoding of `NULL`.
-- Schemas: shared tables beside the schemas of tenants, queries shared by several Dbs.
-- Transactions: isolation levels, the search path and the lock timeout of a transaction.
-- Locks and sessions: advisory locks, row locks, reserved sessions.
-- SQL statements: typed fragments, queries in statements, scripts.
-- Testing: nested fixtures, failed statements of a test, browser tests in the transaction of a test, tests of locks.
-- Interoperability: transactions of other libraries, gradual moving from Orchid ORM, a pool shared with another library.
-
-Also add rows of the guarantees of kern-orm that comparison/ records only as past issues of Orchid ORM: empty groups of conditions and empty lists of `IN`, updates and deletes rejected without a restriction, and late work of a finished test.
-
-## Rows of migrations
-
-The rows of the matrix of migrations are complete; continue with step 4.
+Before step 4, move the column of Drizzle ORM in both matrices and in [comparison/](../comparison/README.md#projects) to 1.0.0-rc.6, or to 1.0.0 once it is released, checking again each record that cites 0.45.4.
 
 Review first, for every migrator, the rows where kern-migrations may differ from rake-db: `schemas-at-once`, `separate-histories`, `package-migrations`, `outside-transaction-inside-one`, `custom-helpers`, and `verifying-rollbacks`.
 

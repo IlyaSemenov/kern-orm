@@ -1,0 +1,24 @@
+# Execution of queries
+
+Ways to run a query that kern-orm lacks.
+
+## Prepared statements
+
+A statement prepared once under a name and run with other parameters, as `prepare` of Drizzle ORM 1.0.0-rc.6 ([docs](https://orm.drizzle.team/docs/perf-queries)) and `$prepare` of Orchid ORM ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/orm-methods.md#prepare)) do.
+The drivers of kern-orm send unnamed statements ([docs](../docs/orm/testing.md#plans-of-queries)).
+
+## Streaming of results
+
+The rows of a large result read as they arrive, such as through a cursor, as `stream` of Kysely does with `pg-cursor` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/dialect/postgres/postgres-dialect-config.ts)).
+
+## Cancelling queries
+
+A running query cancelled on the server by an `AbortSignal`, as `signal` of `execute` of Kysely does with `inflightQueryAbortStrategy` of `'cancel query'`, which tries `pg_cancel_backend`, or of `'kill session'`, which tries `pg_terminate_backend`; its default, `'ignore query'`, only stops waiting for the result ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/util/abort.ts)).
+
+- Decide how a cancelled query in a transaction ends it, since PostgreSQL aborts the transaction.
+
+## Cached results
+
+The results of a query reused from a cache until a mutation of its tables, as the cache of Drizzle ORM 1.0.0-rc.6 does ([docs](https://orm.drizzle.team/docs/cache)).
+
+- A statement of SQL text, or of another process, changes the tables without the cache knowing.

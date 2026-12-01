@@ -90,6 +90,18 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Migration helpers of other objects](migration-helpers-of-other-objects.md): reversible helpers for schemas, triggers, materialized views, domains, composite types, roles, privileges, and row-level security.
 - [Dry runs of migrations](dry-runs-of-migrations.md): printing the SQL of the pending migrations without running it.
 - [Checking applied migrations](checking-applied-migrations.md): detecting applied migrations that have changed and a database whose structure has drifted from its migrations.
+- [Conditions of relations](conditions-of-relations.md): a condition declared once on a relation, which every query through it applies, such as for the published posts of a user.
+- [Operators of arrays and of full-text search](operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
+- [Defaults of updates](defaults-of-updates.md): a default of a column that an update omits, such as the time of the last change.
+- [Hooks of mutations](hooks-of-mutations.md): code of a table that runs before or after each insert, update, or delete.
+- [`MERGE` statements](merge-statements.md): the rows of a source merged into a table.
+- [Validation schemas of tables](validation-schemas-of-tables.md): schemas of a validation library, such as Zod, for the records of a table.
+- [Options of transactions](options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
+- [Query logging](query-logging.md): the statements of queries with their parameters and durations.
+- [Execution of queries](execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
+- [Generated test data](generated-test-data.md): records with fake values for tests or seeds.
+- [Other runtimes](other-runtimes.md): Deno and runtimes of edge functions.
+- [Read replicas](read-replicas.md): reads sent to replicas, and writes to the primary.
 
 ## Keeping the backlog
 
