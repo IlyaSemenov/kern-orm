@@ -23,4 +23,4 @@ It gives up:
 - A deterministic `toSQL`: each call calls the functions of the defaults again, so it gives other parameters for a default such as `() => randomUUID()`.
 - Reading every value when `insert` is called: a function of a default that throws rejects the run, rather than throws at the call.
 
-Drizzle ORM also calls `$defaultFn` of a column when it builds the statement of an insert, each time the insert runs, and takes a SQL fragment from it ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/pg-core/dialect.ts#L541-L546)).
+Drizzle ORM also calls `$defaultFn` of a column when it builds the statement of an insert, each time the insert runs, and takes a SQL fragment from it ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L678-L698)).

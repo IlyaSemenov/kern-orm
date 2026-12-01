@@ -7,6 +7,6 @@ The design gives up a table of one row, so a [baseline](baseline-without-a-key.m
 
 ## One row with the last applied key
 
-The table could keep the last applied key alone, as the table of Alembic keeps the heads of its revisions, and Drizzle ORM reads only the last row of its table.
+The table could keep the last applied key alone, as the table of Alembic keeps the heads of its revisions.
 A baseline would then need no `replaces`: a target that it built would record the key of its state.
 A migration merged with a number before the applied one would be skipped without an error, a state of another history with the same or a later number would pass as one of this history, and the table of every existing target would change.

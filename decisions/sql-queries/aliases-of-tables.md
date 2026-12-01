@@ -34,5 +34,5 @@ It gives up a single way to give the columns their alias: the same columns would
 
 ## Prior art
 
-- Drizzle ORM: `alias(table, "parent")` gives the columns of the table qualified by the alias in `sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/sql/sql.ts#L206-L220)), and the alias interpolated alone names only the alias, `"parent"`, so SQL text names the table itself ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/sql/sql.ts#L195-L204)).
+- Drizzle ORM: `alias(table, "parent")` gives the columns of the table qualified by the alias in `sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/sql.ts#L195-L208)), and the alias interpolated alone names only the alias, `"parent"`, so SQL text names the table itself ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/sql.ts#L258-L271)).
 - Kysely: `eb.ref("r.state")` of a query of `selectFrom("job as r")` is a reference typed by the sources of the query, which `sql` interpolates ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L422-L482)), whereas `sql.ref` takes any string ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts#L140-L190)).

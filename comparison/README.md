@@ -14,7 +14,7 @@ Each scenario states what kern-orm does, and gives each project a verdict:
 Records of other projects, here and in [decisions](../decisions/README.md), describe these versions unless a record names another one, and a record of an issue or a pull request tells what the project did then.
 
 - [Orchid ORM](https://github.com/romeerez/orchid-orm) 1.78.47, with its query builder pqb 0.73.36 and its migrator rake-db 2.37.48.
-- [Drizzle ORM](https://github.com/drizzle-team/drizzle-orm) 0.45.4.
+- [Drizzle ORM](https://github.com/drizzle-team/drizzle-orm) 1.0.0-rc.6, with its migrator Drizzle Kit 1.0.0-rc.6.
 - [Kysely](https://github.com/kysely-org/kysely) 0.29.8.
 - [Prisma ORM](https://github.com/prisma/prisma) 7.10.1.
 - [rake-db-testing](https://github.com/IlyaSemenov/rake-db-testing) 0.3.0.

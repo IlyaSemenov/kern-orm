@@ -13,7 +13,7 @@ documents.orderBy(document => document.embedding.innerProduct(embedding))
 documents.orderBy(document => desc(document.embedding.innerProduct(embedding)))
 ```
 
-- `innerProduct` of the value of `<#>` names the measure that users look for, as the other distances do, and Drizzle ORM chose it ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/sql/functions/vector.ts)).
+- `innerProduct` of the value of `<#>` names the measure that users look for, as the other distances do, and Drizzle ORM chose it ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/functions/vector.ts)).
   Its value has the opposite sign of its name, so a condition such as `innerProduct(embedding).gt(0.8)` keeps the least similar rows.
 - `maxInnerProduct`, the name of pgvector-node for its helpers of Kysely, Knex, MikroORM, and Sequelize ([source](https://github.com/pgvector/pgvector-node/blob/v0.3.1/src/kysely/index.js)), tells the order that `<#>` sorts by, but not the value that a query selects or compares.
 - An `innerProduct` that negates `<#>` gives the inner product itself, but a query sorts by it in descending order, by an expression that is not the operator, which no index of pgvector reads.

@@ -7,7 +7,7 @@ import { version } from "../../../packages/orm/package.json"
 
 import { backlog, research } from "./links"
 
-const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/0.45.4"
+const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6"
 const kysely = "https://github.com/kysely-org/kysely/blob/v0.29.8"
 const prisma = "https://www.prisma.io/docs/orm/v7"
 const orchid =
@@ -16,7 +16,7 @@ const orchid =
 export const ormMatrix = defineMatrix({
   projects: [
     { id: "kern", name: "kern-orm", version },
-    { id: "drizzle", name: "Drizzle ORM", version: "0.45.4", url: "https://orm.drizzle.team/" },
+    { id: "drizzle", name: "Drizzle ORM", version: "1.0.0-rc.6", url: "https://orm.drizzle.team/" },
     { id: "kysely", name: "Kysely", version: "0.29.8", url: "https://kysely.dev/" },
     { id: "prisma", name: "Prisma ORM", version: "7.10.1", url: "https://www.prisma.io/orm" },
     {
@@ -84,7 +84,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`selectDistinctOn`.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/db.ts#L281`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/db.ts#L189-L191`,
             },
             kysely: {
               status: "supported",
@@ -313,7 +313,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "Relational queries of `db.query` load relations as `LEFT JOIN LATERAL` subqueries.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L1313-L1372`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L912-L932`,
             },
             kysely: {
               status: "limited",
@@ -856,7 +856,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`$defaultFn`.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L541-L546`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L678-L698`,
             },
             orchid: {
               status: "supported",
@@ -1135,7 +1135,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "A table belongs to the schema of its definition.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/schema.ts#L9-L24`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/schema.ts#L11-L42`,
             },
             kysely: {
               status: "limited",
@@ -1234,7 +1234,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "It writes `null` as `NULL`, and a result has `null` for both.",
-              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L238`,
+              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L433-L436`,
             },
             kysely: {
               status: "unsupported",
@@ -1304,7 +1304,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "`customType` converts values in JavaScript, and a query selects the column as it is.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/columns/custom.ts#L185-L197`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/columns/custom.ts#L200-L235`,
             },
           },
         },
@@ -1368,7 +1368,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "Only the queries of the `tx` passed to the callback of `transaction` run in it.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/db.ts#L636-L641`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/async/db.ts#L410-L415`,
             },
             kysely: {
               status: "unsupported",
@@ -1398,7 +1398,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`transaction` of a `tx` starts a savepoint.",
-              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L283-L300`,
+              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L149-L170`,
             },
             kysely: {
               status: "unsupported",
@@ -1676,7 +1676,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "`execute` types the rows by a type argument that nothing checks.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/db.ts#L615-L634`,
+              href: `${drizzle}/drizzle-orm/src/pg-core/async/db.ts#L270-L336`,
             },
             kysely: {
               status: "unsupported",
@@ -1739,7 +1739,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`alias`, whose columns `sql` qualifies by the alias; the statement names the table beside the alias.",
-              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L195-L220`,
+              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L195-L208`,
             },
             kysely: {
               status: "supported",
@@ -1786,7 +1786,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`sql.identifier`.",
-              href: `${drizzle}/drizzle-orm/src/sql/sql.ts`,
+              href: `${drizzle}/drizzle-orm/src/sql/sql.ts#L872-L886`,
             },
             kysely: {
               status: "supported",
@@ -1826,9 +1826,9 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/orm/query-comments" },
             drizzle: {
-              status: "unsupported",
-              note: "Its statements have no place for a comment.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L140`,
+              status: "supported",
+              note: "`comment()` adds a comment of tags or text to the query.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/select.ts#L1089-L1095`,
             },
             kysely: {
               status: "limited",
@@ -1916,7 +1916,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "It has no test helper, and the tested code joins the transaction of a test only through a `tx` passed to it.",
-              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L283-L300`,
+              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L149-L170`,
             },
             kysely: {
               status: "unsupported",
@@ -1992,9 +1992,9 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/orm/testing#tables-that-match-the-database" },
             drizzle: {
-              status: "unsupported",
-              note: "`drizzle-kit check` checks the files of migrations, not the database.",
-              href: `${drizzle}/drizzle-kit/src/cli/commands/check.ts#L4-L17`,
+              status: "limited",
+              note: "`drizzle-kit push --explain` prints the SQL that would change the database to the tables, without failing on a difference.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/push-postgres.ts#L146-L168`,
             },
             kysely: {
               status: "external",
@@ -2055,7 +2055,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`drizzle-kit generate`.",
-              href: `${drizzle}/drizzle-kit/src/cli/commands/migrate.ts#L302-L316`,
+              href: `${drizzle}/drizzle-kit/src/cli/commands/generate-postgres.ts#L43-L111`,
             },
             kysely: {
               status: "unsupported",
@@ -2088,7 +2088,7 @@ export const ormMatrix = defineMatrix({
             drizzle: {
               status: "supported",
               note: "`drizzle-kit pull`.",
-              href: `${drizzle}/drizzle-kit/src/cli/commands/introspect.ts`,
+              href: `${drizzle}/drizzle-kit/src/cli/commands/pull-postgres.ts`,
             },
             kysely: {
               status: "external",

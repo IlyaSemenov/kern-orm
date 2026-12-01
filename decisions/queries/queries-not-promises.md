@@ -30,7 +30,7 @@ A parameter typed `() => T | Promise<T>` takes a function that returns a query w
 With a `Symbol.toStringTag`, a query would fit `Promise` in types, so users would pass it wherever a `Promise` is declared, such as from a function `() => Promise<T>` that is not async, and `() => T | Promise<T>` would infer `T` as its result.
 Types would then take a query in code such as `report`, which runs it twice.
 
-- Drizzle ORM does this: `QueryPromise` implements `Promise`, and each call of `then`, `catch`, and `finally` executes the query ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/query-promise.ts)).
+- Drizzle ORM does this: `QueryPromise` implements `Promise`, and each call of `then`, `catch`, and `finally` executes the query ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/query-promise.ts)).
 - knex does this: a builder declares `then`, `catch`, and `finally` of `Promise` and a `Symbol.toStringTag` ([types](https://github.com/knex/knex/blob/3.3.0/types/index.d.ts)), and each call of them runs the query ([source](https://github.com/knex/knex/blob/3.3.0/lib/builder-interface-augmenter.js)).
 
 ## A query that executes once

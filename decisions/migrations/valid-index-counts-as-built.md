@@ -13,7 +13,7 @@ An index of the name that another migration of the history builds fails `up` in 
 
 ## Failing on a valid index of the name
 
-Building could fail on a valid index of its name, still dropping one that is not valid; `AddIndexConcurrently` of Django and Drizzle Kit fail on any index of the name.
+Building could fail on a valid index of its name, still dropping one that is not valid; `AddIndexConcurrently` of Django fails on any index of the name.
 After a lost record, the next `migrate` would fail on the index that the attempt built, and someone would have to drop the index, to be built again, or record the migration by hand.
 
 ## `IF NOT EXISTS`

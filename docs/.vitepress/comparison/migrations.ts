@@ -7,7 +7,7 @@ import { version } from "../../../packages/migrations/package.json"
 
 import { backlog, research } from "./links"
 
-const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/0.45.4"
+const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6"
 const kysely = "https://github.com/kysely-org/kysely/blob/v0.29.8"
 const prismaClient = "https://github.com/prisma/prisma/blob/7.10.1"
 const prismaEngines = "https://github.com/prisma/prisma-engines/blob/7.10.1"
@@ -24,7 +24,7 @@ export const migrationsMatrix = defineMatrix({
     {
       id: "drizzle",
       name: "Drizzle ORM",
-      version: "0.45.4",
+      version: "1.0.0-rc.6",
       url: "https://orm.drizzle.team/docs/kit-overview",
     },
     { id: "kysely", name: "Kysely", version: "0.29.8", url: "https://kysely.dev/docs/migrations" },
@@ -116,8 +116,8 @@ export const migrationsMatrix = defineMatrix({
             },
             drizzle: {
               status: "supported",
-              note: "`drizzle-kit generate` generates a migration from the difference of the tables and the snapshot of the last migration.",
-              href: `${drizzle}/drizzle-kit/src/cli/commands/migrate.ts#L302-L316`,
+              note: "`drizzle-kit generate` generates a migration from the difference of the tables and the snapshots of the migrations.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/generate-postgres.ts#L43-L111`,
             },
             kysely: {
               status: "unsupported",
@@ -567,8 +567,8 @@ export const migrationsMatrix = defineMatrix({
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
               status: "unsupported",
-              note: "`migrate` runs every pending migration in one transaction.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L95-L111`,
+              note: "On node-postgres and postgres.js, `migrate` runs every pending migration in one transaction.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228`,
             },
             kysely: {
               status: "supported",
@@ -602,8 +602,8 @@ export const migrationsMatrix = defineMatrix({
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
               status: "unsupported",
-              note: "`migrate` runs every pending migration in one transaction.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L95-L111`,
+              note: "On node-postgres and postgres.js, `migrate` runs every pending migration in one transaction.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228`,
             },
             kysely: {
               status: "unsupported",
@@ -651,9 +651,9 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/migrations/applying#tenants" },
             drizzle: {
-              status: "unsupported",
-              note: "`migrate` given a transaction sends `begin` and `commit` on its connection on node-postgres, and fails on postgres.js.",
-              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L248-L268`,
+              status: "supported",
+              note: "On node-postgres and postgres.js, `migrate` given a transaction runs the migrations in a savepoint of that transaction.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg.ts#L11-L20`,
             },
             kysely: {
               status: "supported",
@@ -688,7 +688,7 @@ export const migrationsMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "Over a client of node-postgres in a transaction, `migrate` sends `begin` and `commit` on it.",
-              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L248-L268`,
+              href: `${drizzle}/drizzle-orm/src/node-postgres/session.ts#L80-L130`,
             },
             kysely: {
               status: "unsupported",
@@ -737,8 +737,8 @@ export const migrationsMatrix = defineMatrix({
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
               status: "unsupported",
-              note: "Drizzle Kit builds an index with `concurrently` without checking for one of its name, and `migrate` runs it in a transaction, where PostgreSQL rejects it.",
-              href: `${drizzle}/drizzle-kit/src/sqlgenerator.ts#L3543-L3549`,
+              note: "Drizzle Kit builds every index without `CONCURRENTLY`.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L512-L549`,
             },
             kysely: {
               status: "unsupported",
@@ -797,8 +797,8 @@ export const migrationsMatrix = defineMatrix({
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
               status: "supported",
-              note: "The migrator applies only the migrations of its journal created after the last applied one.",
-              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L88-L111`,
+              note: "The migrator applies only the migrations whose names have no row in its table.",
+              href: `${drizzle}/drizzle-orm/src/migrator.utils.ts#L20-L30`,
             },
             kysely: {
               status: "unsupported",

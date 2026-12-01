@@ -16,8 +16,6 @@ Start with the matrix of migrations, whose domain is smaller.
 
 The rows of both matrices are complete; continue with step 4.
 
-Before step 4, move the column of Drizzle ORM in both matrices and in [comparison/](../comparison/README.md#projects) to 1.0.0-rc.6, or to 1.0.0 once it is released, checking again each record that cites 0.45.4.
-
 Review first, for every migrator, the rows where kern-migrations may differ from rake-db: `schemas-at-once`, `separate-histories`, `package-migrations`, `outside-transaction-inside-one`, `custom-helpers`, and `verifying-rollbacks`.
 
 Check in the listed versions the past issues of rake-db, Drizzle ORM, and Kysely that [comparison/migrations.md](../comparison/migrations.md) records, such as of locks and of migrating inside a transaction, for the cells of their rows.

@@ -15,7 +15,7 @@ const field = declareTable("form_field", {
 The alternatives:
 
 - A list of the values, such as `t.text.oneOf(["text", "email", "choice"])`, gives the application the values at runtime from the same declaration, such as for validation or a form.
-  Drizzle ORM infers a union from the values of `text({ enum })` ([source](https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/drizzle-orm/src/pg-core/columns/text.ts)).
+  Drizzle ORM infers a union from the values of `text({ enum })` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/columns/text.ts)).
   A list also allows checking the values that queries read, which costs a call for each value of each row.
   A type covers a union that the application declares itself, also from a list of its own:
 
