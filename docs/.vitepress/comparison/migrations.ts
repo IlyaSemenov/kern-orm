@@ -87,15 +87,6 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
-          id: "reversible-helpers",
-          title: "Schema helpers that roll back",
-          description:
-            "Build typical changes, such as of tables, columns, indexes, constraints, sequences, views, functions, and enum types, with helpers that also build their rollback.",
-          cells: {
-            kern: { status: "supported", href: "/migrations/helpers/" },
-          },
-        },
-        {
           id: "custom-helpers",
           title: "Custom migration helpers",
           description:
@@ -230,6 +221,142 @@ export const migrationsMatrix = defineMatrix({
       ],
     },
     {
+      id: "object-helpers",
+      title: "Migration helpers",
+      features: [
+        {
+          id: "reversible-helpers",
+          title: "Tables and other common objects",
+          description:
+            "Build typical changes, such as of tables, columns, indexes, constraints, sequences, views, functions, and enum types, with helpers that also build their rollback.",
+          cells: {
+            kern: { status: "supported", href: "/migrations/helpers/" },
+          },
+        },
+        {
+          id: "extension-helpers",
+          title: "Extensions",
+          description:
+            "Create PostgreSQL extensions with a helper, also in a schema of their own for migrations that apply to several schemas.",
+          cells: {
+            kern: {
+              status: "supported",
+              note: "Rolling back keeps the extension, since other schemas may use it.",
+              href: "/migrations/helpers/extensions",
+            },
+          },
+        },
+        {
+          id: "schema-helpers",
+          title: "PostgreSQL schemas",
+          description: "Create, rename, and drop PostgreSQL schemas with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#schemas"),
+            },
+          },
+        },
+        {
+          id: "trigger-helpers",
+          title: "Triggers",
+          description: "Create, rename, and drop triggers with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#triggers"),
+            },
+          },
+        },
+        {
+          id: "materialized-view-helpers",
+          title: "Materialized views",
+          description:
+            "Create and drop materialized views with helpers that roll back, and refresh them with a helper.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#materialized-views"),
+            },
+          },
+        },
+        {
+          id: "domain-helpers",
+          title: "Domains",
+          description: "Create, change, and drop domains with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#domains"),
+            },
+          },
+        },
+        {
+          id: "composite-type-helpers",
+          title: "Composite types",
+          description:
+            "Create composite types, change their attributes, and drop them with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#composite-types"),
+            },
+          },
+        },
+        {
+          id: "role-helpers",
+          title: "Roles",
+          description: "Create, change, rename, and drop roles with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#roles"),
+            },
+          },
+        },
+        {
+          id: "privilege-helpers",
+          title: "Privileges",
+          description:
+            "Grant and revoke privileges on tables, schemas, and other objects with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#privileges"),
+            },
+          },
+        },
+        {
+          id: "row-level-security-helpers",
+          title: "Row-level security",
+          description:
+            "Enable row-level security on a table and create its policies with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#row-level-security"),
+            },
+          },
+        },
+      ],
+    },
+    {
       id: "schema-changes",
       title: "Schema changes",
       features: [
@@ -341,127 +468,6 @@ export const migrationsMatrix = defineMatrix({
               note: "`createEnum` and `dropEnum` create and drop a type; change its values with SQL steps.",
               href: "/migrations/helpers/enum-types",
               plan: backlog("migration-helpers-of-enums.md"),
-            },
-          },
-        },
-        {
-          id: "extension-helpers",
-          title: "Helpers for extensions",
-          description:
-            "Create PostgreSQL extensions with a helper, also in a schema of their own for migrations that apply to several schemas.",
-          cells: {
-            kern: {
-              status: "supported",
-              note: "Rolling back keeps the extension, since other schemas may use it.",
-              href: "/migrations/helpers/extensions",
-            },
-          },
-        },
-        {
-          id: "schema-helpers",
-          title: "Helpers for PostgreSQL schemas",
-          description: "Create, rename, and drop PostgreSQL schemas with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#schemas"),
-            },
-          },
-        },
-        {
-          id: "trigger-helpers",
-          title: "Helpers for triggers",
-          description: "Create, rename, and drop triggers with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#triggers"),
-            },
-          },
-        },
-        {
-          id: "materialized-view-helpers",
-          title: "Helpers for materialized views",
-          description:
-            "Create and drop materialized views with helpers that roll back, and refresh them with a helper.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#materialized-views"),
-            },
-          },
-        },
-        {
-          id: "domain-helpers",
-          title: "Helpers for domains",
-          description: "Create, change, and drop domains with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#domains"),
-            },
-          },
-        },
-        {
-          id: "composite-type-helpers",
-          title: "Helpers for composite types",
-          description:
-            "Create composite types, change their attributes, and drop them with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#composite-types"),
-            },
-          },
-        },
-        {
-          id: "role-helpers",
-          title: "Helpers for roles",
-          description: "Create, change, rename, and drop roles with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#roles"),
-            },
-          },
-        },
-        {
-          id: "privilege-helpers",
-          title: "Helpers for privileges",
-          description:
-            "Grant and revoke privileges on tables, schemas, and other objects with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#privileges"),
-            },
-          },
-        },
-        {
-          id: "row-level-security-helpers",
-          title: "Helpers for row-level security",
-          description:
-            "Enable row-level security on a table and create its policies with helpers that roll back.",
-          cells: {
-            kern: {
-              status: "unsupported",
-              note: "Write SQL steps.",
-              href: "/migrations/writing#sql-steps",
-              plan: backlog("migration-helpers-of-other-objects.md#row-level-security"),
             },
           },
         },
