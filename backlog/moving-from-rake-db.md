@@ -33,7 +33,7 @@ Open questions:
 
 A page of the documentation on the cutover in two releases:
 
-- The last release with rake-db applies every migration of rake-db to every target, such as [every tenant](migrating-every-tenant.md), with its [recurrent migrations](recurrent-sql-of-migrations.md), freezes the list of its versions, and stops everything that runs rake-db.
-  Check in the supported version whether `migrate` of rake-db called from code runs the recurrent migrations as its command line does.
+- The last release with rake-db applies every migration of rake-db to every target, such as [every tenant](migrating-every-tenant.md), with its [recurrent migrations](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#L299-L310), freezes the list of its versions, and stops everything that runs rake-db.
+  Its commands `up` and `redo` run the recurrent migrations, while code that calls `migrate` must call `runRecurrentMigrations` after it ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/rake-db.lib.ts#L26-L45)).
 - The first release with `kern-migrations` records the first migration before `migrate` on every existing target, and `migrate` alone runs it on a new one.
 - The advisory lock of rake-db can keep a running rake-db out of the check, but does not replace stopping it.

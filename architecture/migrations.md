@@ -3,6 +3,7 @@
 - **Migrator** (`packages/migrations/`): `kern-migrations` applies and rolls back histories of migrations.
   It is an official but replaceable migrator: `kern-db` and `kern-orm` know nothing of migrations, and another package must be able to implement migrations, their verification, and a command line with the public API of `kern-db` alone.
   It leaves to the application generating migrations from tables and tables from the database, column types of migrations, commands that create, drop, or reset a database or rename migrations, callbacks around migrating, and a command that verifies a history ([decision](../decisions/migrations/migrator-scope.md)).
+  Changes of functions, triggers, and views must be migrations of the history, rather than files applied again after migrating, so that applying the history applies each definition in its order ([decision](../decisions/migrations/migrator-scope.md)).
 - A need of the migrator that the public API of `kern-db` and `kern-orm` does not cover becomes a general capability of their package, never access to its internals, such as `$database` and `$schemaName` of a `Db` ([schemas](schemas.md)) and the search path of a transaction level ([transactions](transactions.md#settings)).
 - The migrator requires `kern-db` by a peer dependency.
   It imports nothing of `kern-orm`, also in types, and takes a `Db` by its members `$database` and `$schemaName`; `packages/db/tests/boundaries.test.ts` checks the imports of its sources.

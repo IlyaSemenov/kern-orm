@@ -273,6 +273,17 @@ Migrations take the names of the database, such as `form_id`, and `findTableMism
 - Drizzle ORM, differs: a migration is a file of SQL with the names of the database, which `drizzle-kit generate` takes from the tables, such as from the keys of columns that `snakeCase` converts ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/casing.ts#L5-L12)).
 - Prisma ORM, differs: a migration is a file of SQL with the names of the database, which `prisma migrate dev` takes from `@map` and `@@map` of the models ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-schema/data-model/database-mapping.mdx#L16-L20)).
 
+## Definitions reapplied from SQL files
+
+A new migration changes the definition of a function, a trigger, or a view, such as with `replaceFunction`, `replaceView`, or a SQL step, rather than an edit of a file of the definition.
+
+- rake-db, has: its recurrent migrations, the SQL files of a directory, such as of functions and triggers, run in parallel after the commands `up` and `redo` of its command line ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#L299-L310), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/config/config.public.ts#L57-L61), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/config/config.public.ts#L120-L124)).
+  Its `migrate` and `redo` called from code do not run them, and `runRecurrentMigrations` does ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/rake-db.lib.ts#L26-L45)).
+- Drizzle ORM, same: a migration is a file of SQL, and `migrate` applies the migrations whose names have no row, so editing an applied migration does not run it again on that database ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.utils.ts#L20-L30)).
+- Kysely, same: its `Migrator` runs the `up` of the migrations that have not run ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L604-L611)).
+- Prisma ORM, same: with the preview feature `views`, `db pull` writes the query of each view into a `.sql` file of `prisma/views` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-schema/data-model/views.mdx#L219-L223)), which migrating does not apply, and Prisma Migrate generates no SQL of views, so a new migration must contain the SQL of a changed view by hand ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-schema/data-model/views.mdx#L112-L116)).
+- node-pg-migrate, same: a SQL file is a migration, and the runner applies the migrations that have not run ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L356-L359)).
+
 ## Commands around migrating
 
 The application creates, drops, and resets its databases, and runs its own code around `migrate`.
