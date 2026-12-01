@@ -1,5 +1,16 @@
 # kern-db
 
+## 0.22.0
+
+### Minor Changes
+
+- 0f32ef1: Type the template of `database.script()` to take only SQL fragments.
+- b26cb71: Replace the `script` tag with `sqlText`, which renders SQL text without parameters from a template of fragments, such as `` sqlText`COMMENT ON TABLE ${identifier(table)} IS ${literal(comment)}` ``, or from one fragment, such as `sqlText(identifier(schema, table))`.
+
+### Patch Changes
+
+- b26cb71: Throw on an invalid escape sequence, such as `\x` without hex digits, in the SQL templates of `kern-db`, such as `sql` and `database.query`.
+
 ## 0.21.0
 
 ### Minor Changes

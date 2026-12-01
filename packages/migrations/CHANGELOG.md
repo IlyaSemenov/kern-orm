@@ -1,5 +1,16 @@
 # kern-migrations
 
+## 0.14.0
+
+### Minor Changes
+
+- 0f32ef1: Type the template of `database.script()` to take only SQL fragments.
+
+### Patch Changes
+
+- b26cb71: Require `kern-db` ^0.22.0.
+- Updated dependencies: kern-db@0.22.0
+
 ## 0.13.0
 
 ### Minor Changes
