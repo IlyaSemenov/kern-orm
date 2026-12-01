@@ -9,6 +9,9 @@ Each scenario states what kern-orm does, and gives each project a verdict:
 - `differs`: it does the task another way.
 - `same`: it does what kern-orm does.
 
+The verdicts compare a project with kern-orm, while the matrices of the site compare every project, kern-orm included, on equal terms by the tasks of users.
+A record that a row of a matrix links states what each project does for the task of the row, also where kern-orm lacks the task, rather than only how the project differs from kern-orm.
+
 ## Projects
 
 Records of other projects, here and in [decisions](../decisions/README.md), describe these versions unless a record names another one, and a record of an issue or a pull request tells what the project did then.
