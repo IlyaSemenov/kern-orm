@@ -53,6 +53,10 @@ export function createRecordingDriver(
       }
     },
     close: async () => {},
+    listen() {
+      // The fixture imports no package, so it throws a plain error.
+      throw new Error("The recording driver does not listen")
+    },
   }
   return { driver, statements }
 }

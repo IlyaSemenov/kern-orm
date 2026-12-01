@@ -1,8 +1,13 @@
-import type { ISql, ReservedSql, Sql, TransactionSql } from "postgres"
+import type { ISql, Options, ReservedSql, Sql, TransactionSql } from "postgres"
+import postgres from "postgres"
 
 import type { ExternalConnection } from "../database"
 import type { Driver, DriverResult, SqlStatement, TextValue } from "../driver"
 import { ConnectionError, toDriverError } from "../driver-error"
+import type { Listener } from "../listener/listener"
+import { createUnsupportedListener } from "../listener/listener"
+import type { ListenSession, ListenSessionEvents } from "../listener/session-listener"
+import { createSessionListener } from "../listener/session-listener"
 
 /** OID of the PostgreSQL `unknown` pseudo-type, which the driver declares for text parameters so that PostgreSQL infers their types. */
 const unknownType = 705
@@ -44,6 +49,63 @@ function toPostgresJsError(error: unknown) {
     code: fields.code,
     constraint: fields.constraint_name,
     unsent: unsentCodes.has(fields.code),
+  })
+}
+
+/**
+ * Opens a listening connection on a client of its own, created from the options of `sql` as postgres.js creates the client of its own `sql.listen`.
+ *
+ * postgres.js takes options that it parsed as they are, by their `shared` field, so the client connects with the host, credentials, TLS, and parameters of `sql`.
+ * It takes none of the custom types of `sql` and fetches none, which a statement of `LISTEN` does not use, so that a type named for fetching never fails it.
+ * It keeps the parameters that the server reports apart from those of `sql`, which describe the sessions of its pool, such as a `TimeZone` that a statement set.
+ * Its socket holds the process, also when `sql` has `unref_sockets`, so that a subscription keeps a worker running.
+ */
+function openPostgresJsSession(sql: Sql, events: ListenSessionEvents): ListenSession {
+  const client = postgres({
+    ...sql.options,
+    // One connection, so that every `LISTEN` and `UNLISTEN` runs on the connection that receives the notifications.
+    max: 1,
+    // An idle connection that listens must stay, so the limits of the pool of `sql` do not apply.
+    idle_timeout: null,
+    max_lifetime: null,
+    types: {},
+    fetch_types: false,
+    parameters: {},
+    onparameter: undefined,
+    // No client of logical replication, which postgres.js would otherwise create beside the pool.
+    no_subscribe: true,
+    unref_sockets: false,
+    onnotify: (channel: string, payload: string) => events.notification(channel, payload),
+    // postgres.js reports a lost connection without its cause; a failed connection attempt rejects the statement instead.
+    onclose: () => events.lost(new ConnectionError("The listening connection was lost")),
+  } as unknown as Options<{}>)
+  return {
+    async execute(text) {
+      try {
+        await client.unsafe(text).simple()
+      } catch (error) {
+        throw toPostgresJsError(error)
+      }
+    },
+    // Ending at once also aborts a connection attempt, except a TLS handshake, which ends at `connect_timeout` of the client.
+    close: () => client.end({ timeout: 0 }),
+  }
+}
+
+/**
+ * Creates the listener of a driver of `sql`, which cannot listen when `sql` comes from another copy of postgres.js than the one this module imports.
+ *
+ * The listening client is created by the imported copy from the options of `sql`, which another version may read otherwise, such as the authentication that `require_auth` requires.
+ */
+function createPostgresJsListener(sql: Sql): Listener {
+  if (sql.PostgresError !== postgres.PostgresError) {
+    return createUnsupportedListener(
+      "Cannot listen with a client of another copy of postgres.js than the one that kern-db imports",
+    )
+  }
+  return createSessionListener({
+    openSession: events => openPostgresJsSession(sql, events),
+    toError: toPostgresJsError,
   })
 }
 
@@ -126,6 +188,7 @@ async function executeScript(client: ISql, text: string): Promise<void> {
  *
  * It throws a `TypeError` for a client that transforms the column names or rows of results, such as with `postgres.camel`.
  * Closing the driver ends the supplied client.
+ * Its `listen` listens on a connection of its own, which it opens with the options of the client, and throws `ListenNotSupportedError` for a client of another copy of postgres.js than the one that kern-db imports.
  */
 export function postgresJsDriver(sql: Sql, options: PostgresJsDriverOptions = {}): Driver {
   // postgres.js applies these transforms also to the results of `.raw()`, which would rename the result columns that kern-db reads values by, or replace the rows; it skips the transform of values there.
@@ -154,6 +217,7 @@ export function postgresJsDriver(sql: Sql, options: PostgresJsDriverOptions = {}
       }
     : toTextParameters
   let closing: Promise<void> | undefined
+  const listener = createPostgresJsListener(sql)
 
   /**
    * Throws once closing starts.
@@ -194,9 +258,10 @@ export function postgresJsDriver(sql: Sql, options: PostgresJsDriverOptions = {}
     },
     close() {
       // `sql.end()` waits for the reserved connections to be released and for the statements already sent, and serves the pending `sql.reserve()` calls first.
-      closing ??= sql.end()
+      closing ??= Promise.all([listener.close(), sql.end()]).then(() => {})
       return closing
     },
+    listen: listener.listen,
   }
 }
 

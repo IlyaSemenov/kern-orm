@@ -306,6 +306,7 @@ describe("advisory locks", () => {
             }
           },
           close: () => driver.close(),
+          listen: (channel, handlers) => driver.listen(channel, handlers),
         },
       })
 
@@ -925,6 +926,7 @@ describePooledPostgres("connection failures of transactions in PostgreSQL", ({ d
           return connection
         },
         close: () => driver.close(),
+        listen: (channel, handlers) => driver.listen(channel, handlers),
       },
     })
 

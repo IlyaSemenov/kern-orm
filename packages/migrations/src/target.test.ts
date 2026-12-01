@@ -20,6 +20,9 @@ const driver: Driver = {
   executeScript: () => Promise.reject(new Error("No statement runs")),
   acquire: () => Promise.reject(new Error("No statement runs")),
   close: async () => {},
+  listen() {
+    throw new Error("No statement runs")
+  },
 }
 const database = createDatabase({ driver })
 

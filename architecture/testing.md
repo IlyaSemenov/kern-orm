@@ -16,6 +16,7 @@
   - A rollback that fails rejects with its error rather than with the error that requested it.
   - It rejects a statement that PostgreSQL runs as several plans or none, such as with a rule of a table, whose other plans a check of one plan would miss.
   - It derives the times and the buffer blocks from the one execution, since a second execution of a statement that changes data, such as a claim, sees the changes of the first in the same transaction.
+- **Subscription recorder** (`subscription-recorder.ts`, exported from `kern-db/testing`): `createSubscriptionRecorder` gives handlers of `listen` that record their calls and `until`, which checks a condition after each call and rejects after a timeout with the recorded calls; the tests of the contract of `listen` and of the drivers use it too.
 - **Test runners**: the test helpers support `bun:test` on Bun, and `node:test` and Vitest on Node.js.
   Scenarios of each runner, run in a subprocess, check its timeouts and hooks: those of `bun:test` from the sources with the recording driver, and those of `node:test` and Vitest against the packed packages with a recording driver and in PostgreSQL, where they also check the abort signal of a test.
 - **Test harness** (`testing/` of the repository): the private workspace `@kern-orm/test-harness`, which holds the helpers of PostgreSQL, the recording driver, and `getThrownError` that the tests of the packages share: `describePostgres` and `describePooledPostgres` give a block of tests a `Database` in PostgreSQL at `DATABASE_URL`.
@@ -38,6 +39,7 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
   The test rejects an emitted declaration of any of these consumers that names a type by the path of a file of a build in `node_modules`, which TypeScript writes for a type that no loaded entry point exports.
 - A third consumer of `kern-orm`, which npm installs with `--install-strategy=nested`, cannot resolve `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`, also from a module that imports only its root.
 - A bundled consumer of `kern-db` includes no module but its own and those of `kern-db`.
+- The consumer of `kern-orm` subscribes with the drivers of postgres.js and node-postgres under Node.js and Bun, and with the driver of Bun SQL under Bun, in PostgreSQL: once the process prints that it listens, the test commits a notification, which the process prints before it closes the subscription and exits by itself; the process also exits by itself once the driver closes while the subscription retries.
 
 - The Orchid adapter consumer installs the packed `@kern-orm/orchid-interop` and the installed Orchid dependency tree from the local registry, emits declarations, and checks shared transactions under Bun and Node.js.
   It uses `skipLibCheck: true` for the declarations of Orchid ORM; the Kern-only consumers retain library checking.

@@ -1,4 +1,4 @@
-import type { CustomTypesConfig, Pool, PoolClient, QueryArrayConfig } from "pg"
+import type { Client, CustomTypesConfig, Pool, PoolClient, PoolConfig, QueryArrayConfig } from "pg"
 
 import type {
   Connection,
@@ -9,6 +9,10 @@ import type {
   TextValue,
 } from "../driver"
 import { ConnectionError, QueryError, toDriverError } from "../driver-error"
+import type { Listener } from "../listener/listener"
+import { createUnsupportedListener } from "../listener/listener"
+import type { ListenSession, ListenSessionEvents } from "../listener/session-listener"
+import { createSessionListener } from "../listener/session-listener"
 
 /** Config of a query with its protocol; `pg` reads `queryMode`, though its types omit it. */
 interface StatementConfig extends QueryArrayConfig {
@@ -23,7 +27,7 @@ const textTypes = { getTypeParser: () => (value: string) => value } as unknown a
  *
  * `pg` sets `native` and `binary` on a client, though its types omit them.
  */
-function getUnsupportedClientReason(client: PoolClient & { native?: unknown; binary?: boolean }) {
+function getUnsupportedClientReason(client: Client & { native?: unknown; binary?: boolean }) {
   // The native client ignores `types` of a query, so it parses values.
   if (client.native) {
     return "nodePostgresDriver requires the JavaScript client: create the pool with pg, not pg.native"
@@ -110,10 +114,113 @@ async function executeScript(client: PoolClient, text: string): Promise<void> {
   }
 }
 
+/** Pool with the constructor of its clients, which `pg` sets from the `Client` option or its own client, though its types omit it. */
+interface PoolWithClient extends Pool {
+  Client: new (config: PoolConfig) => Client
+}
+
+/** Classifies a failure to open and prepare a listening connection, which is never a rejection of a statement of the listener. */
+function toListenConnectionError(error: unknown): ConnectionError {
+  const classified = toDriverError(error, { unsent: true })
+  return classified instanceof ConnectionError
+    ? classified
+    : new ConnectionError("Could not prepare the listening connection", {
+        cause: error,
+        unsent: true,
+      })
+}
+
+/**
+ * Opens a listening connection on a client that the pool does not manage, created as the pool creates its clients: with its `Client` and options, such as the credentials, TLS, and `connectionTimeoutMillis`.
+ *
+ * It runs the `onConnect` hook of the pool on the client, and rejects a client that `onConnect` leaves in a transaction, whose `LISTEN` would take effect only at its commit.
+ */
+function openNodePostgresSession(pool: Pool, events: ListenSessionEvents): ListenSession {
+  const { Client: PoolClientClass, options } = pool as PoolWithClient
+  const client = new PoolClientClass(options)
+  // Before the connection is ready, its failure rejects the first statement with its own error instead.
+  let connected = false
+  // A connection that breaks emits `error` and then `end`; an `error` event without a listener would terminate the process.
+  client.on("error", error => connected && events.lost(error))
+  client.on(
+    "end",
+    () => connected && events.lost(new ConnectionError("The listening connection was lost")),
+  )
+  client.on("notification", message => events.notification(message.channel, message.payload ?? ""))
+  // A client that the driver rejects for statements never connects, so its session has nothing to close.
+  const unsupported = getUnsupportedClientReason(client)
+  const ready = (async () => {
+    if (unsupported) {
+      throw new ConnectionError(unsupported, { unsent: true })
+    }
+    await client.connect()
+    await options.onConnect?.(client)
+    if (client.getTransactionStatus() !== idleStatus) {
+      throw new ConnectionError(
+        "The onConnect hook of the pool left the listening connection in a transaction",
+        { unsent: true },
+      )
+    }
+    connected = true
+  })()
+  // A session that closes before its first statement never reads its readiness.
+  ready.catch(() => {})
+  return {
+    async execute(text) {
+      try {
+        await ready
+      } catch (error) {
+        throw toListenConnectionError(error)
+      }
+      try {
+        await client.query(text)
+      } catch (error) {
+        throw toNodePostgresError(error)
+      }
+    },
+    async close() {
+      if (unsupported) {
+        return
+      }
+      // `end` waits for the server to close the connection, and for the statements of a client with `pipeline`, and while connecting leaves `connect()` pending, so the listener destroys the socket.
+      // A custom client without the socket of `pg` can only be closed through `end()`.
+      const stream = (client.connection as Partial<Client["connection"]> | undefined)?.stream
+      if (!stream) {
+        await client.end()
+        return
+      }
+      if (stream.closed) {
+        return
+      }
+      const closed = new Promise<void>(resolve => stream.once("close", () => resolve()))
+      stream.destroy()
+      await closed
+    },
+  }
+}
+
+/**
+ * Creates the listener of a driver of `pool`, which cannot listen for a pool with `verify`, which takes a client of the pool.
+ *
+ * The listening connection runs the `onConnect` hook of the pool, but not its `verify`, which `pg` calls with a client that the pool manages.
+ */
+function createNodePostgresListener(pool: Pool): Listener {
+  if (pool.options.verify) {
+    return createUnsupportedListener(
+      "Cannot listen with a pool that has verify, which pg calls with a client of the pool",
+    )
+  }
+  return createSessionListener({
+    openSession: events => openNodePostgresSession(pool, events),
+    toError: toNodePostgresError,
+  })
+}
+
 /**
  * Creates a kern-db driver over a node-postgres pool; the pool keeps managing its connections.
  *
  * Closing the driver ends the supplied pool.
+ * Its `listen` listens on a client of its own, which it creates as the pool creates its clients and prepares with the `onConnect` hook of the pool, and throws `ListenNotSupportedError` for a pool with `verify`.
  */
 export function nodePostgresDriver(pool: Pool): Driver {
   // Statements on the pool and reserved connections that are not returned yet, also while they wait for a connection.
@@ -206,6 +313,7 @@ export function nodePostgresDriver(pool: Pool): Driver {
     await pool.end()
   }
 
+  const listener = createNodePostgresListener(pool)
   return {
     execute: statement =>
       runOnPool("execute a statement", false, client => execute(client, statement)),
@@ -248,8 +356,9 @@ export function nodePostgresDriver(pool: Pool): Driver {
       }
     },
     close() {
-      closing ??= endPool()
+      closing ??= Promise.all([listener.close(), endPool()]).then(() => {})
       return closing
     },
+    listen: listener.listen,
   }
 }

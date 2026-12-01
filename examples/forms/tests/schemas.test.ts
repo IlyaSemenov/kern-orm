@@ -38,6 +38,9 @@ const unusedDriver: Driver = {
   executeScript: () => Promise.reject(new Error("unused")),
   acquire: () => Promise.reject(new Error("unused")),
   close: () => Promise.resolve(),
+  listen() {
+    throw new Error("unused")
+  },
 }
 const database = createDatabase({ driver: unusedDriver })
 

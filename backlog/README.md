@@ -57,6 +57,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Column keys of string enums](column-keys-of-string-enums.md): a key typed as a member of a string enum told as the column of its value.
 - [Unions of queries of `find` and `findBy` by different keys](unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.
 - [Schema views](schema-views.md): restricted views of schemas for shared business logic.
+- [Listening through `sql.listen` of postgres.js](listening-through-sql-listen-of-postgres-js.md): once postgres.js fixes the issues that made the driver listen on a client of its own.
 - [Async context of the databases of external transactions](async-context-of-external-transaction-databases.md): why each call of `runInExternalTransaction` grows the async context of the caller on Node.js, and how to bound it.
 - [Migration helpers of enums](migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.

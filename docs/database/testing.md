@@ -350,6 +350,28 @@ Inside a transaction, such as a test transaction, it runs in a nested transactio
 
 Besides the nodes of the plan, it returns the planning and execution times in milliseconds, the shared buffer blocks that the execution and the planning found in the cache or read, and `json`, the output of `EXPLAIN`, to print when a check fails.
 
+## Notifications
+
+To check that code notifies a channel, such as of a worker that waits for jobs, subscribe to the channel with the handlers of `createSubscriptionRecorder`, which record the payloads, the calls of `onListening`, and the errors.
+Wait with `listening` for the subscription to listen before running the code, since a notification committed earlier does not reach it, and then with `payload` for its payload:
+
+```ts
+import { test } from "node:test"
+
+import { createSubscriptionRecorder } from "kern-db/testing"
+
+test("notifies the workers of a new job", async () => {
+  const recorder = createSubscriptionRecorder()
+  using _subscription = driver.listen("jobs", recorder.handlers)
+  await recorder.listening()
+  await enqueueJob({ kind: "report" })
+  await recorder.payload("report")
+})
+```
+
+PostgreSQL delivers a notification when its transaction commits, so a notification of a test transaction, which rolls back, never arrives: run such tests on a database created without `test: true`, with the test function of your runner rather than the one that `wrapTest` wraps.
+`listening`, `payload`, and `until`, which waits for any condition on the recorded calls, reject with the recorded calls when their condition does not hold within 2 seconds; pass `timeout` to wait longer or shorter.
+
 ## Test migrations
 
 To check that every migration applies and rolls back, and how migrations change existing rows, see [Testing Migrations](../migrations/testing).

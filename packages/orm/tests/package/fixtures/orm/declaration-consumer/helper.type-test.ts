@@ -88,6 +88,9 @@ describe("emitted declarations of a converted query", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
 
@@ -107,6 +110,9 @@ describe("emitted declarations of a converted query", () => {
           executeScript: () => Promise.reject(new Error("unused")),
           acquire: () => Promise.reject(new Error("unused")),
           close: () => Promise.resolve(),
+          listen() {
+            throw new Error("unused")
+          },
         },
       }),
     )
@@ -130,6 +136,9 @@ describe("emitted schema declarations", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
 
@@ -148,6 +157,9 @@ describe("emitted declarations of queries of SQL text", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
 
@@ -185,6 +197,9 @@ describe("emitted relation declarations", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
     const query = schema.form.select("id").use(withFieldIds)
@@ -260,6 +275,9 @@ describe("emitted declarations of queries that change rows", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
     const db = bindSchema(schema, database)
@@ -301,6 +319,9 @@ describe("emitted declarations of a singleton table", () => {
         executeScript: () => Promise.reject(new Error("unused")),
         acquire: () => Promise.reject(new Error("unused")),
         close: () => Promise.resolve(),
+        listen() {
+          throw new Error("unused")
+        },
       },
     })
     const db = bindSchema(licenseSchema, database)

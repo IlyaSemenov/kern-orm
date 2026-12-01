@@ -159,13 +159,15 @@ export type {
   Driver,
   DriverColumn,
   DriverResult,
+  ListenHandlers,
+  ListenSubscription,
   SqlStatement,
   TextValue,
 } from "kern-db"
 export { isOutcomeUnknown, TransactionConnectionError } from "kern-db"
 export { createStatement } from "kern-db"
 export type { DriverErrorFields } from "kern-db"
-export { ConnectionError, QueryError, toDriverError } from "kern-db"
+export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "kern-db"
 export { isQueryError, isUniqueViolation } from "kern-db"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-db"
 export type { OperandUses, ScalarQuery, TypedScalarQuery, ValuesQuery } from "./query/operand"

@@ -5,6 +5,8 @@ const queryErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.QueryError")
 /** Marks an instance of `ConnectionError` of any copy of kern-db. */
 const connectionErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.ConnectionError")
 
+const listenNotSupportedErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.ListenNotSupportedError")
+
 /**
  * Tells whether `value` is an instance of `errorClass`: by the brand of any copy of kern-db for `errorClass` itself, and by the prototype chain for its subclasses.
  *
@@ -86,6 +88,28 @@ export class ConnectionError extends Error {
     value: unknown,
   ): value is T {
     return isInstance(this, ConnectionError, connectionErrorBrand, value)
+  }
+}
+
+/**
+ * Error that `listen` of a driver throws when the driver cannot listen to notifications, such as of a client without them or a double of a test.
+ *
+ * A consumer that can also poll catches it to poll without notifications.
+ */
+export class ListenNotSupportedError extends Error {
+  override readonly name = "ListenNotSupportedError"
+
+  constructor(message: string) {
+    super(message)
+    setBrand(this, listenNotSupportedErrorBrand)
+  }
+
+  /** Tells whether `value` is an instance of the class, including one of `ListenNotSupportedError` of another copy of kern-db. */
+  static override [Symbol.hasInstance]<T>(
+    this: abstract new (...args: never) => T,
+    value: unknown,
+  ): value is T {
+    return isInstance(this, ListenNotSupportedError, listenNotSupportedErrorBrand, value)
   }
 }
 

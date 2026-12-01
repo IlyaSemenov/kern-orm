@@ -21,7 +21,7 @@ Read the relevant guide in [development/](development/README.md) before starting
 - [benchmarks.md](development/benchmarks.md) before writing, changing, or running benchmarks;
 - [user-documentation.md](development/user-documentation.md) before changing `docs/` or a README;
 - [workspaces.md](development/workspaces.md) before adding a workspace package or a subpath export, or changing the dependencies of a package;
-- [supported-versions.md](development/supported-versions.md) before changing the supported versions of PostgreSQL, Node.js, Bun, or TypeScript.
+- [supported-versions.md](development/supported-versions.md) before changing the supported versions of PostgreSQL, the client libraries, Node.js, Bun, or TypeScript.
 
 Extend this guide only with stable, non-obvious conventions, architecture, contracts, workflows, and gotchas that most changes need; put those of one topic in the guide or the index of that topic.
 Do not catalog files or restate information evident from their names and locations.
@@ -72,6 +72,7 @@ Do not catalog files or restate information evident from their names and locatio
 
 - Write every column of a `declareTable` call on its own line, even a single column, in documentation, examples, and tests.
 - Write every field returned from the callback of `select`, such as an expression or a relation, on its own line, even a single field, in documentation, examples, and tests.
+- Separate the header comment of a file from its imports with a blank line, so that sorting the imports keeps the header at the top.
 
 ## Documentation
 

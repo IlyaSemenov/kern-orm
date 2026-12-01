@@ -40,6 +40,7 @@ export const database = createDatabase({
       }
     },
     close: () => driver.close(),
+    listen: (channel, handlers) => driver.listen(channel, handlers),
   },
   test: true,
 })

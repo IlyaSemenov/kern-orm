@@ -65,6 +65,39 @@
   The failed check of a name that is not a single literal, of type `string` or a union of literals, narrows to `never` an error whose `constraint` an enclosing check narrowed to a type within that of the name.
   For example, after a check of `"a"`, a check of a name of type `"a" | "b"` fails when the name is `"b"`, but its false branch is `never`.
 
+## Notifications
+
+`listen` of a driver subscribes to the notifications of a PostgreSQL channel, such as for a worker that waits for a job, and is required, so that a wrapper of a driver cannot drop it silently: a driver that cannot listen, such as a double of a test, must throw `ListenNotSupportedError` from it, which a consumer that can poll without notifications catches, apart from the `TypeError` of an invalid channel.
+
+- The subscriptions of a driver share one connection outside the pool and its `max`, which the first subscription opens and the last one closes; a statement on the pool never waits for it.
+- `listen` returns the subscription at once, also while the server is unreachable.
+  It throws a `TypeError` for a channel that is empty, contains NUL, has an unpaired surrogate, or exceeds 63 bytes when each character other than ASCII counts 4, the most that a server encoding takes, so that PostgreSQL never truncates an accepted name; and `ConnectionError` with `unsent` once the driver is closing.
+  The channel is quoted, so it matches the text that `pg_notify` takes exactly.
+- `onListening` runs each time the subscription takes effect: after its `LISTEN`, after each reconnection, and when it joins a channel that the connection listens to, so that the caller reads what was committed before it or while the connection was lost.
+  A subscription that joins while an `UNLISTEN` of its channel runs takes effect at the `LISTEN` that follows it.
+  The contract allows a driver to run it again without a change; the drivers of postgres.js and node-postgres run it once per connection.
+- `onNotification` gets each notification of the channel while the subscription is in effect, with its payload as text, `""` for none.
+  A notification that comes while an `UNLISTEN` of its channel runs belongs to subscriptions that ended and is dropped; one that comes while its `LISTEN` runs is delivered, since PostgreSQL may send it in the same read before it completes the `LISTEN`.
+- `onError` gets a `ConnectionError` or `QueryError` of each failed attempt to connect or `LISTEN`, and a `ConnectionError` of a lost connection, that the driver observes, and what `onNotification` or `onListening` of the same subscription throws or rejects with; what `onError` throws or rejects with is ignored, so that a handler never reaches another subscription or the client.
+- While a subscription is open, the driver retries a failed connection or `LISTEN` after a delay and listens again after a lost connection; the retries that kern-db schedules, of the listener of postgres.js and node-postgres and of a first `LISTEN` of Bun SQL, wait a delay that doubles from 250-500 ms to 15-30 s with jitter.
+- `close` of a subscription is idempotent and stops its handlers at once, also from inside one of them and while its first `LISTEN` runs; `Symbol.dispose` closes it as `close`, so that `using` declares it.
+- `close` of the driver stops every subscription at once and resolves once the clients of the listening connections ended, also those that a closed subscription started to end, without waiting for a connection attempt that a client cannot abort.
+- While a subscription is open, the listener holds the process; after the last subscription or the driver closes, it does not, except for a connection attempt or a first `LISTEN` that its client cannot abort, until it ends, with no time limit when the client has no timeout for it.
+
+The listeners of `listener/` implement `listen` of the drivers in one of two ways, over the checks of `listener/listener.ts` and the calls of the handlers of `listener/handlers.ts`, which keep a failed handler from reaching another subscription.
+In a configuration that cannot listen, a driver takes the listener of `createUnsupportedListener`, whose `listen` throws `ListenNotSupportedError`.
+
+`createSessionListener` of `listener/session-listener.ts` owns the listening connection of the drivers of postgres.js and node-postgres, a session of the driver, which it alone runs statements on:
+
+- After every change, it brings the session to the wanted channels one statement at a time: `LISTEN` of each wanted channel that the session does not listen to, and `UNLISTEN` of each channel without subscriptions, which leaves the channel at once, so that a late `UNLISTEN` never ends a newer subscription.
+  With no subscription, it closes the session.
+- A lost session, a `ConnectionError` of its statement, and a `QueryError` of `UNLISTEN`, after which the session may listen to a channel without subscriptions, end the session, and one reconnection follows after the delay.
+  A `QueryError` of `LISTEN` keeps the other channels of the session and retries the channel after the delay.
+- It ignores the events and statements of a session that it ended, so that a late event never reaches the subscriptions of another session.
+- It schedules a reconnection before it reports the error, so that an `onError` that subscribes again waits for it.
+
+`createRegistrationListener` of `listener/registration-listener.ts` adapts a client that listens and reconnects by itself, Bun SQL, with a registration of the client for each subscription: it retries a failed first `LISTEN` after the delay, and removes a registration that resolves after its subscription closed.
+
 ## Compatibility
 
 A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `ConnectionError`, and `toDriverError` of `driver-error.ts`, which it imports from `kern-db` at runtime ([decision](../decisions/drivers/error-classes-of-kern-db.md)).
@@ -78,6 +111,9 @@ A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `Con
 - It has no check of `DATABASE_URL`: the caller declares it in a block that skips it, in the way of its test runner.
 - It runs on the `Database` of the database layer, with its queries of SQL text, types, and test helpers, and creates its tables as temporary tables or in test transactions, without tables of the ORM.
 - It checks `unsent` of a statement, a script, and a connection after closing and of a driver of `createUnreachableDriver`, whose client cannot connect, and `unsent: false` for a statement whose connection is lost while it runs.
+- With `listens: false`, it checks only that `listen` throws `ListenNotSupportedError`, so that a driver that cannot listen passes and one that lost `listen` by mistake still fails.
+- It synchronizes the tests of notifications on the handlers rather than on time, with no deadline of its own, so that a driver that retries later than the default timeout of the subscription recorder passes within the timeout of the test runner.
+  It does not find the listening backend, which a custom driver may run other statements on, so `packages/db/tests/listen.test.ts` checks the built-in drivers after a terminated backend and through a proxy that rejects connections or never answers, and the [package test](testing.md#package-test) checks that a subscription holds the process and that closing it lets the process exit, under Node.js and Bun.
 
 ## postgres.js
 
@@ -103,6 +139,16 @@ A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `Con
 - It executes a script with `.simple()` of `unsafe` without parameters, and reads its results through `.raw()`, so that the parsers of the client never run on them.
 - It throws a `TypeError` at creation for a client with `transform.column.from` or `transform.row.from`, such as of `postgres.camel`: postgres.js applies them also to the results of `.raw()`, which would rename the result columns that kern-db reads values by, or replace the rows.
   It accepts a client with `transform.value.from`, which postgres.js skips for `.raw()`.
+- It listens on a client of its own, which it creates for each session with the imported `postgres` from `sql.options`, as postgres.js creates the client of its own `sql.listen`, rather than through `sql.listen` ([decision](../decisions/drivers/listening-connections.md)):
+  - postgres.js takes options that it parsed as they are, by their `shared` field, so the client connects with the hosts, credentials, TLS, and parameters of `sql`;
+  - it neither fetches types nor takes the types of `sql`, which postgres.js would fail to resolve by name without fetching them;
+  - it keeps the parameters that the server reports apart from `sql.parameters`, which describe the sessions of the pool, such as a `TimeZone` that a statement set, and calls no `onparameter` of `sql`;
+  - it has one connection, so that its `LISTEN` and `UNLISTEN` run on the connection that receives the notifications, and neither `idle_timeout` nor `max_lifetime`, which would end it while it listens;
+  - it creates no client of logical replication (`no_subscribe`);
+  - its sockets hold the process also when `sql` has `unref_sockets`;
+  - it ends with `end({ timeout: 0 })`, which aborts a connection attempt except a TLS handshake, which ends at `connect_timeout` of `sql`, or with no time limit when it is disabled;
+  - postgres.js reports a lost connection without its cause, and retries a failed connection of the codes `CONNECTION_CLOSED` and `53300` within `connect_timeout` before the `LISTEN` fails.
+- Its `listen` throws `ListenNotSupportedError` for a client of another copy of postgres.js than the one it imports, which it tells by `sql.PostgresError`: another version may read the options otherwise, such as the authentication of `require_auth`.
 
 `postgresJsConnection` creates the connection of an [external transaction](transactions.md#external-transactions) over the postgres.js client of that transaction: the client that `sql.begin` or `sql.savepoint` passes to its callback, or a reserved connection after its `BEGIN`.
 
@@ -138,6 +184,16 @@ It rejects a client that cannot give values as text with `ConnectionError` whene
 - Closing it rejects a new statement or connection at once and calls `pool.end()` once every statement on the pool and reserved connection has returned, including those waiting for a connection: `pool.end()` never serves the `pool.connect()` calls waiting for one.
 - It gets a client before it sends a statement on the pool, so every failure to get one, including of a client that it rejects, sets `unsent` to `true`.
 
+It listens on a client that the pool does not manage ([decision](../decisions/drivers/listening-connections.md#a-client-of-the-pool-of-node-postgres)):
+
+- It creates the client as the pool creates its clients, with `pool.Client`, the `Client` option or `pg.Client`, and `pool.options`, so that it connects with the credentials, TLS, `stream`, and `connectionTimeoutMillis` of the pool.
+- It runs the `onConnect` hook of the pool on the client before its `LISTEN`, and fails the attempt when the hook leaves the client in a transaction, whose `LISTEN` would take effect only at its commit.
+  It rejects a client that the driver rejects for statements, of `pg.native` or with `binary`, with `ConnectionError` at each attempt.
+- Its `listen` throws `ListenNotSupportedError` for a pool with `verify`, which `pg` calls with a client of the pool.
+- The pool emits none of its events, such as `connect`, for the listening client.
+- It reports a lost connection only once the client is ready: before then, the failure rejects its first statement with its own error.
+- It closes the client by destroying its socket: `end()` waits for the server to close the connection, and for the statements of a client with `pipeline`, and while connecting leaves `connect()` pending.
+
 It sends statements and reads results as follows:
 
 - It sends a statement with the extended protocol also without parameters, `queryMode: "extended"`, since `pg` would send it with the simple protocol, which runs several statements of one text, such as of `$query`; the extended protocol rejects them before running any.
@@ -168,3 +224,9 @@ If returning a pooled connection fails after a successful operation, the driver 
 If the operation also failed, its original error takes precedence.
 The driver serializes operations of a reservation so that it can reject queued statements after a connection failure.
 It closes a broken connection and counts pending reservations so that closing the pool drains them.
+
+Its `listen` registers each subscription with `sql.listen`, the only access of Bun SQL to notifications, which listens on a connection of its own and reconnects by itself:
+
+- Bun retries the `LISTEN` of a lost connection on its own schedule and gives no failure of these attempts to the application, so of the failures to connect and `LISTEN`, `onError` gets only those of a first `LISTEN`.
+- `sql.listen` resolves before it gives `unlisten`, so a closed subscription releases a pending first `LISTEN` only when it completes or the driver closes, whose `sql.close()` ends a pending connection attempt.
+- Bun may run `onListening` of a subscription that joins while it listens to the channel again.

@@ -202,6 +202,9 @@ describe("the result of a function", () => {
           executeScript: () => Promise.reject(new Error("unused")),
           acquire: () => Promise.reject(new Error("unused")),
           close: () => Promise.resolve(),
+          listen() {
+            throw new Error("unused")
+          },
         },
       }),
     )

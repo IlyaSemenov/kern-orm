@@ -33,13 +33,15 @@ export type {
   Driver,
   DriverColumn,
   DriverResult,
+  ListenHandlers,
+  ListenSubscription,
   SqlStatement,
   StatementExecutor,
   TextValue,
 } from "./driver"
 export { createStatement, isDriver } from "./driver"
 export type { DriverErrorFields } from "./driver-error"
-export { ConnectionError, QueryError, toDriverError } from "./driver-error"
+export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "./driver-error"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "./error-condition"
 export { isQueryError, isUniqueViolation } from "./error-condition"
 export { isOutcomeUnknown, TransactionConnectionError } from "./transaction/connection-loss"

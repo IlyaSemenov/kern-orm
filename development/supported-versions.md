@@ -1,11 +1,15 @@
 # Supported versions
 
-How to change the supported versions of PostgreSQL, Node.js, Bun, and TypeScript.
+How to change the supported versions of PostgreSQL, the client libraries, Node.js, Bun, and TypeScript.
 
 ## PostgreSQL
 
 - Pin the PostgreSQL major version of the CI service and state it in the install section of the Getting Started page of each package, such as [docs/orm/getting-started.md](../docs/orm/getting-started.md).
 - When raising it, regenerate `packages/db/src/error-condition-codes.ts` from `src/backend/utils/errcodes.txt` of that version, as its header describes.
+
+## Client libraries
+
+- Before 1.0, raise the minimum version of a peer dependency, such as `postgres` or `pg`, whenever a newer version enables simpler or safer code, instead of working around older ones.
 
 ## Runtimes
 

@@ -134,3 +134,61 @@ await database.transaction(async () => {
 
 If you write `BEGIN; …; COMMIT` inside a script sent directly to the pool, the Bun SQL driver sends an extra `SAVEPOINT kern_pool_probe` to check that the transaction ended.
 PostgreSQL can log error `25P01` for this check even when the script committed successfully.
+
+## Notifications
+
+To wake code when another connection commits a change, such as a worker that waits for jobs, subscribe to a PostgreSQL channel with `listen` of the driver:
+
+```ts
+import { createDatabase } from "kern-db"
+import { postgresJsDriver } from "kern-db/postgres-js"
+import postgres from "postgres"
+
+const driver = postgresJsDriver(postgres(process.env.DATABASE_URL!))
+export const database = createDatabase({ driver })
+
+/** Starts processing the jobs as they come, and returns a function that stops listening for jobs. */
+export function startWorker() {
+  const subscription = driver.listen("jobs", {
+    // Runs when the subscription takes effect, also after a lost connection.
+    onListening: () => processReadyJobs(),
+    onNotification: () => processReadyJobs(),
+    // Also gets what processReadyJobs() rejects with.
+    onError: error => console.error(error),
+  })
+  return () => subscription.close()
+}
+```
+
+Notify the channel in the transaction that makes the change, such as in the code that adds a job:
+
+```ts
+await database.transaction(async () => {
+  await database.query`INSERT INTO job (name) VALUES ('report')`
+  await database.query`SELECT pg_notify('jobs', '')`
+})
+```
+
+Read what changed in `onListening` too: PostgreSQL does not deliver the notifications sent before the subscription took effect or while its connection was lost.
+`onListening` may run more than once for one connection.
+PostgreSQL delivers a notification when its transaction commits, none of a transaction that rolls back, and one of identical notifications of a transaction, so treat a notification as a signal to read rather than as a record of each change.
+
+The subscriptions of a driver share one connection outside its pool, in addition to the `max` connections of the pool, which the first subscription opens and the last one closes.
+It needs a server session of its own: connect to PostgreSQL directly or through session pooling, not through transaction pooling, such as of PgBouncer.
+Declare a subscription with `using` to close it at the end of its scope, such as of a test.
+The driver keeps a subscription until you close it or the database: it retries a failed connection after a delay and listens again after a lost one, passing to `onError` the failures that it observes and an error that `onNotification` or `onListening` throws.
+An open subscription keeps the process running; once the subscriptions or the database close, the process can exit, but two operations that the client cannot stop can still keep it running:
+
+- postgres.js waits for the TLS handshake of a server that does not answer until its `connect_timeout`, with no limit when you disable it;
+- Bun SQL waits for the first `LISTEN` of a closed subscription until the server answers or the database closes.
+
+Name the channel as `pg_notify` takes it: `listen` quotes it, so `NOTIFY Jobs` without quotes, which PostgreSQL folds to `jobs`, does not reach a subscription of `Jobs`.
+A channel takes at most 63 bytes, counting 4 for each character other than ASCII.
+
+The `listen` of each driver differs as follows:
+
+- postgres.js: the listening connection takes the options of your client, without its custom types, which it does not need.
+  For a client of another copy of postgres.js than the one that kern-db imports, `listen` throws `ListenNotSupportedError`.
+- node-postgres: the listening connection takes the options of your pool and its `Client`, and runs its `onConnect` hook, but the pool emits none of its events, such as `connect`, for it.
+  For a pool with `verify`, `listen` throws `ListenNotSupportedError`.
+- Bun SQL: Bun listens again after a lost connection by itself, so of the failures to connect and `LISTEN`, `onError` gets only those of the first `LISTEN` of a subscription.

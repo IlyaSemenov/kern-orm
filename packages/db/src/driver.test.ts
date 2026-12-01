@@ -17,10 +17,13 @@ describe("isDriver", () => {
   it("rejects a value without a method of a driver, such as a database or a client", () => {
     const { driver } = createRecordingDriver()
     const { close: _, ...unclosable } = driver
+    const { listen: __, ...unlistening } = driver
 
     expect(isDriver(createDatabase({ driver }))).toBe(false)
     expect(isDriver(unclosable)).toBe(false)
+    expect(isDriver(unlistening)).toBe(false)
     expect(isDriver({ ...driver, acquire: true })).toBe(false)
+    expect(isDriver({ ...driver, listen: true })).toBe(false)
     expect(isDriver(null)).toBe(false)
     expect(isDriver(undefined)).toBe(false)
     expect(isDriver(() => {})).toBe(false)

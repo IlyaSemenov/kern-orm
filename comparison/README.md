@@ -52,6 +52,7 @@ Records of other projects, here and in [decisions](../decisions/README.md), desc
 - [Tables and schemas](schemas.md)
 - [Transactions](transactions.md)
 - [Errors](errors.md)
+- [Notifications](notifications.md)
 - [Testing](testing.md)
 - [Migrations](migrations.md)
 

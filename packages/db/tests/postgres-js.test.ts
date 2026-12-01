@@ -2,17 +2,19 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 import type { AddressInfo } from "node:net"
 import { createServer } from "node:net"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import type { Database, Driver, SqlStatement } from "kern-db"
 import {
   ConnectionError,
   createDatabase,
   createStatement,
   identifier,
+  ListenNotSupportedError,
   param,
   TransactionConnectionError,
 } from "kern-db"
 import { postgresJsConnection, postgresJsDriver } from "kern-db/postgres-js"
-import { describeDriverContract } from "kern-db/testing"
+import { createSubscriptionRecorder, describeDriverContract } from "kern-db/testing"
 import * as t from "kern-db/types"
 import type { Sql } from "postgres"
 import postgres from "postgres"
@@ -91,6 +93,98 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     } finally {
       await driver.close()
     }
+  })
+
+  describe("listen", () => {
+    it("listens on a client of its own with the options of the client, without its custom types and the limits of its pool", async () => {
+      const applicationName = `kern_listen_${crypto.randomUUID().slice(0, 8)}`
+      const driver = postgresJsDriver(
+        postgres(DATABASE_URL!, {
+          connection: { application_name: applicationName },
+          // postgres.js would fail every statement of a client that looks up this type, which the database lacks.
+          types: {
+            missing: {
+              to: "kern_missing_type",
+              from: ["kern_missing_type"],
+              serialize: String,
+              parse: String,
+            },
+          },
+          // Limits that would end the listening connection within the test.
+          idle_timeout: 1,
+          max_lifetime: 1,
+        }),
+      )
+      const admin = postgres(DATABASE_URL!, { max: 1 })
+      try {
+        const channel = `kern_listen_${crypto.randomUUID().slice(0, 8)}`
+        const recorder = createSubscriptionRecorder()
+        driver.listen(channel, recorder.handlers)
+        await recorder.listening()
+
+        const [backend] = await admin`
+          SELECT query FROM pg_stat_activity WHERE application_name = ${applicationName}
+        `
+        expect(backend?.query).toStartWith("LISTEN")
+        await new Promise(resolve => setTimeout(resolve, 2500))
+        await admin`SELECT pg_notify(${channel}, 'after the limits')`
+        await recorder.until(recorder => recorder.payloads.length > 0)
+
+        expect(recorder.payloads).toEqual(["after the limits"])
+        expect(recorder.listenings).toBe(1)
+        expect(recorder.errors).toEqual([])
+      } finally {
+        await driver.close()
+        await admin.end()
+      }
+    })
+
+    it("keeps the parameters of the client apart and runs only LISTEN on the listening connection", async () => {
+      const queries: string[] = []
+      const reported: string[] = []
+      const sql = postgres(DATABASE_URL!, {
+        max: 1,
+        debug: (_connection, query) => queries.push(query),
+        onparameter: name => reported.push(name),
+      })
+      const driver = postgresJsDriver(sql)
+      try {
+        // A zone other than that of the server, which the listening connection reports.
+        const { rows } = await driver.execute(createStatement("SHOW TimeZone"))
+        const timeZone = rows[0]![0] === "Asia/Tokyo" ? "Europe/Berlin" : "Asia/Tokyo"
+        await driver.execute(createStatement(`SET TimeZone = '${timeZone}'`))
+        const before = { queries: queries.length, reported: reported.length }
+        const recorder = createSubscriptionRecorder()
+        using _subscription = driver.listen(
+          `kern_listen_${crypto.randomUUID().slice(0, 8)}`,
+          recorder.handlers,
+        )
+        await recorder.listening()
+
+        expect(sql.parameters.TimeZone).toBe(timeZone)
+        expect(reported.length).toBe(before.reported)
+        // Without fetching types, the connection sends no query of the catalog before its `LISTEN`.
+        expect(queries.slice(before.queries).map(query => query.split(" ", 1)[0])).toEqual([
+          "LISTEN",
+        ])
+      } finally {
+        await driver.close()
+      }
+    })
+
+    it("throws ListenNotSupportedError from listen for a client of another copy of postgres.js, whose options the copy of kern-db may read otherwise", async () => {
+      const sql = postgres(DATABASE_URL!)
+      const driver = postgresJsDriver(Object.assign(sql, { PostgresError: class extends Error {} }))
+      try {
+        expect(getThrownError(() => driver.listen("jobs", { onNotification() {} }))).toEqual(
+          new ListenNotSupportedError(
+            "Cannot listen with a client of another copy of postgres.js than the one that kern-db imports",
+          ),
+        )
+      } finally {
+        await driver.close()
+      }
+    })
   })
 
   describe("unsent of errors", () => {

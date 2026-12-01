@@ -51,6 +51,9 @@ for (const { width, selected, count } of cases) {
       executeScript: reject,
       acquire: reject,
       close: async () => {},
+      listen() {
+        throw new Error("Only statements are used by this benchmark")
+      },
     }
     const database = createDatabase({ driver })
     const fields: Record<string, typeof text> = {}

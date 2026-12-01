@@ -5,7 +5,7 @@ To run kern-db on a PostgreSQL client that has no [driver](./drivers), write a f
 ```ts [src/acme-driver.ts]
 import type { AcmeClient, AcmeConnection, AcmeError } from "acme-postgres"
 import type { Driver, DriverResult, SqlStatement } from "kern-db"
-import { ConnectionError, toDriverError } from "kern-db"
+import { ConnectionError, ListenNotSupportedError, toDriverError } from "kern-db"
 
 /** Rejects with the error of `promise` as `QueryError` or `ConnectionError`. */
 async function classifyError<T>(promise: Promise<T>): Promise<T> {
@@ -67,6 +67,9 @@ export function acmeDriver(client: AcmeClient): Driver {
       }
     },
     close: () => client.end(),
+    listen() {
+      throw new ListenNotSupportedError("The Acme client cannot listen to notifications")
+    },
   }
 }
 ```
@@ -99,6 +102,21 @@ Follow these rules in the driver:
 A driver written for your query builder can read fields that the builder adds to the statement, such as values that its client serializes itself; `database.execute` routes the statement to the connection of the current transaction as any other.
 The postgres.js driver reads such values with its [`getNativeParameters` option](./query-builders#values-that-postgres-js-serializes).
 
+## Notifications
+
+`listen` of the driver [subscribes to notifications](./drivers#notifications).
+When your client cannot listen, throw `ListenNotSupportedError` from `listen`, as `acmeDriver` does, so that a worker can poll without notifications; otherwise, follow these rules:
+
+- Return the subscription at once, also while the server is unreachable, and keep it until it or the driver closes: retry a failed connection or `LISTEN` after a delay, and listen again after a lost connection.
+- Throw `ConnectionError` with `unsent: true` from `listen` once the driver is closing.
+- Listen on a connection outside the pool that the subscriptions share, so that statements on the pool never wait for it.
+- Quote the channel as an identifier, and throw a `TypeError` for a name that is empty, contains a NUL character or an unpaired surrogate, or takes more than 63 bytes when each ASCII character counts 1 and any other 4.
+- Run `onListening` each time the server starts listening for the subscription: after its `LISTEN`, after each reconnection, and when it joins a channel that the connection listens to, but not while an `UNLISTEN` of the channel runs.
+- Pass the payload of each notification to `onNotification` as a string, `""` for a notification without one.
+- Pass to `onError` the failures that you observe, and what `onNotification` and `onListening` throw or reject with, and ignore what `onError` throws or rejects with.
+- Run no handler of a subscription after its `close`, and of any subscription after `close` of the driver, which also ends the listening connection.
+- Give the subscription `[Symbol.dispose]`, which closes it as `close` does, so that `using` declares it.
+
 ## Test the driver
 
 Call `describeDriverContract` from a test file to check the driver in PostgreSQL, with the functions of your test runner:
@@ -123,6 +141,8 @@ describeDriverContract(
       ),
     // Port 1 of the local host refuses connections.
     createUnreachableDriver: () => acmeDriver(createAcmeClient("postgres://127.0.0.1:1/postgres")),
+    // The Acme client cannot listen, so the tests check that listen throws ListenNotSupportedError.
+    listens: false,
   },
   { describe, it, before, after },
 )

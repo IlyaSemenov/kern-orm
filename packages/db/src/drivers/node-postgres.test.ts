@@ -61,6 +61,7 @@ function answerEmpty() {
 function createFakePool(client: unknown, connect = () => Promise.resolve(client)) {
   let ended = 0
   const pool = Object.assign(new EventEmitter(), {
+    options: {},
     connect,
     end() {
       ended++

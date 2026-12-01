@@ -1,4 +1,5 @@
 import type { Connection, Driver, DriverResult, SqlStatement } from "kern-db"
+import { ListenNotSupportedError } from "kern-db"
 
 /** Executed statement with the connection that ran it: `pool` or the number of an acquired connection. */
 export interface RecordedStatement {
@@ -112,6 +113,9 @@ export function createRecordingDriver(options: RecordingDriverOptions = {}) {
         closing.resolve()
       }
       return closing.promise
+    },
+    listen() {
+      throw new ListenNotSupportedError("The recording driver does not listen")
     },
   }
 

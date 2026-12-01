@@ -162,5 +162,6 @@ function interceptStatements(driver: Driver, interceptor: StatementInterceptor):
       return intercepted
     },
     close: () => driver.close(),
+    listen: (channel, handlers) => driver.listen(channel, handlers),
   }
 }

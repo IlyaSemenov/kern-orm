@@ -2,6 +2,7 @@ import type { ReservedSQL, SQL } from "bun"
 
 import type { Connection, Driver, DriverResult, SqlStatement, TextValue } from "../driver"
 import { ConnectionError, QueryError, toDriverError } from "../driver-error"
+import { createRegistrationListener } from "../listener/registration-listener"
 
 /** Classifies Bun's server errors, which carry the PostgreSQL SQLSTATE in errno. */
 function toBunError(error: unknown) {
@@ -59,6 +60,7 @@ async function checkScriptTransaction(client: ReservedSQL): Promise<void> {
  * Requires Bun 1.4.4 or newer.
  * Throws a `TypeError` for an unsupported runtime, a reserved or transaction client, or a pool with an incompatible adapter, prepared statements, or a transform that renames result columns.
  * Closing the driver closes the pool.
+ * Its `listen` registers with `sql.listen`, which listens on a connection of its own and reconnects by itself.
  */
 export function bunSqlDriver(sql: SQL): Driver {
   if (typeof Bun === "undefined" || !Bun.semver.satisfies(Bun.version, ">=1.4.4")) {
@@ -83,6 +85,12 @@ export function bunSqlDriver(sql: SQL): Driver {
   let checkouts = 0
   let drained: PromiseWithResolvers<void> | undefined
   let closing: Promise<void> | undefined
+  // Bun retries the `LISTEN` of a lost connection by itself and only logs its failures; the listener retries a failed first `LISTEN`.
+  const listener = createRegistrationListener({
+    register: (channel, onNotification, onListening) =>
+      sql.listen(channel, onNotification, onListening),
+    toError: toBunError,
+  })
 
   function endCheckout() {
     if (--checkouts === 0) drained?.resolve()
@@ -203,6 +211,7 @@ export function bunSqlDriver(sql: SQL): Driver {
         },
       }
     },
-    close: () => (closing ??= closePool()),
+    listen: listener.listen,
+    close: () => (closing ??= Promise.all([listener.close(), closePool()]).then(() => {})),
   }
 }

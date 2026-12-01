@@ -1,4 +1,5 @@
 import type { Connection, Driver, DriverResult, SqlStatement } from "./driver"
+import { ListenNotSupportedError } from "./driver-error"
 import type { SqlValue } from "./sql/fragment"
 import { compileScript, sql } from "./sql/fragment"
 import type { SqlQueryTemplate } from "./sql/query"
@@ -290,12 +291,17 @@ export async function runInExternalTransaction<T>(
   }
 }
 
-/** Driver of the databases of `runInExternalTransaction`, which have no pool: its statements and connections reject, and closing it does nothing. */
+/** Driver of the databases of `runInExternalTransaction`, which have no pool: its statements and connections reject, `listen` throws, and closing it does nothing. */
 const externalTransactionDriver: Driver = {
   execute: () => Promise.reject(createNoPoolError("execute a query")),
   executeScript: () => Promise.reject(createNoPoolError("execute a script")),
   acquire: () => Promise.reject(createNoPoolError("acquire a connection")),
   close: () => Promise.resolve(),
+  listen() {
+    throw new ListenNotSupportedError(
+      "Cannot listen with the driver of runInExternalTransaction, which has no connections of its own",
+    )
+  },
 }
 
 /** Creates the error of `operation` of a database of `runInExternalTransaction` outside its external transaction, such as of code that left the async context of the callback. */

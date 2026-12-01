@@ -334,6 +334,9 @@ describe("runCli without a database", () => {
       executeScript: rejectStatement,
       acquire: rejectStatement,
       close: async () => {},
+      listen() {
+        throw new Error("The test must not query the database")
+      },
     },
   })
 

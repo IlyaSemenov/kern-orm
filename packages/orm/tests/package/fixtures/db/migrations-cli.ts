@@ -16,6 +16,9 @@ const database = createDatabase({
     executeScript: rejectStatement,
     acquire: rejectStatement,
     close: async () => {},
+    listen() {
+      throw new Error("The fixture does not listen")
+    },
   },
 })
 

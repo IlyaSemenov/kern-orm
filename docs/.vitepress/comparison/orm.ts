@@ -1584,6 +1584,16 @@ export const ormMatrix = defineMatrix({
             kern: { status: "supported", href: "/orm/sessions" },
           },
         },
+        {
+          id: "notifications",
+          title: "PostgreSQL notification subscriptions",
+          description:
+            "Wake code when another connection commits a change, such as a worker that waits for jobs, and listen again after a lost connection.",
+          research: research("notifications.md#listening-again-after-a-lost-connection"),
+          cells: {
+            kern: { status: "supported", href: "/database/drivers#notifications" },
+          },
+        },
       ],
     },
     {

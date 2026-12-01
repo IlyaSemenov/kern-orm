@@ -60,6 +60,9 @@ function createDriver(result: DriverResult): Driver {
     executeScript: reject,
     acquire: reject,
     close: () => Promise.resolve(),
+    listen() {
+      throw new Error("The driver of the runtime benchmarks only executes statements")
+    },
   }
 }
 

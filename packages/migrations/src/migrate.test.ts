@@ -82,6 +82,9 @@ describe("options", () => {
     executeScript: () => Promise.reject(new Error("No statement runs")),
     acquire: () => Promise.reject(new Error("No statement runs")),
     close: async () => {},
+    listen() {
+      throw new Error("No statement runs")
+    },
   }
   const history = defineMigrations({ "0001_create_form": createForm })
 

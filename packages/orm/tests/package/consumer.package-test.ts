@@ -19,6 +19,7 @@ import { basename, dirname, join, relative } from "node:path"
 
 import { getReleasePlan } from "@changesets/get-release-plan"
 import { build } from "esbuild"
+import postgres from "postgres"
 import { rolldown } from "rolldown"
 
 import { run, runAsync } from "./run"
@@ -78,6 +79,46 @@ let dbConsumer: string
 let isolatedOrmConsumer: string
 /** Consumer of the Orchid adapter, with its pinned legacy packages. */
 let orchidConsumer: string
+
+/** Returns the command of the fixture of the consumer of kern-orm that runs a scenario of `listen-scenario.ts` with `driver` under `runtime`. */
+function getListenCommand(runtime: string, driver: string, scenario: string, channel: string) {
+  return driver === "bun-sql"
+    ? [runtime, "bun/listen.ts", driver, scenario, channel]
+    : [runtime, "listen.ts", driver, scenario, channel]
+}
+
+/**
+ * Runs the scenario `notified` of the fixtures of `listen-scenario.ts` of the consumer of kern-orm with `driver` under `runtime`: once the fixture prints that it listens, commits a notification of its channel, and returns its output after it exits by itself.
+ *
+ * The fixture would exit before the notification if its subscription did not hold the process, and would not exit after closing it if the listener still did.
+ */
+async function runListeningFixture(runtime: string, driver: string) {
+  const channel = `kern_listen_${crypto.randomUUID().slice(0, 8)}`
+  const child = Bun.spawn({
+    cmd: getListenCommand(runtime, driver, "notified", channel),
+    cwd: ormConsumer,
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 20_000,
+  })
+  const stderr = new Response(child.stderr).text()
+  const decoder = new TextDecoder()
+  let stdout = ""
+  let notified = false
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 })
+  try {
+    for await (const chunk of child.stdout) {
+      stdout += decoder.decode(chunk)
+      if (!notified && stdout.includes("listening\n")) {
+        notified = true
+        await sql`SELECT pg_notify(${channel}, 'ready')`
+      }
+    }
+  } finally {
+    await sql.end()
+  }
+  return { exitCode: await child.exited, stdout, stderr: await stderr }
+}
 
 /** Returns the directory of a packed package of the repository extracted in `work`. */
 function getPackedDir(name: string): string {
@@ -357,8 +398,19 @@ beforeAll(async () => {
       types: ["types-helper.ts"],
       builder: ["builder-helper.ts"],
       "builder-types": ["builder-types-helper.ts"],
+      testing: ["testing-helper.ts"],
+      "postgres-js": ["postgres-js-helper.ts"],
     },
   })
+  // A consumer whose `lib` lacks the types of `using`, of ES2022 without the types of Node.js, which declare them too.
+  await writeFile(
+    join(dbConsumer, "tsconfig.es2022.json"),
+    JSON.stringify({
+      extends: "./tsconfig.json",
+      compilerOptions: { target: "es2022", types: [] },
+      include: ["builder-helper.ts"],
+    }),
+  )
   await serveDependency(
     await realpath(join(root, "packages/orchid-interop/node_modules/orchid-orm")),
   )
@@ -385,10 +437,11 @@ beforeAll(async () => {
       compilerOptions: {
         types: ["bun"],
         skipLibCheck: true,
-        rootDir: "bun",
+        // The root of the consumer, since `bun/listen.ts` imports a scenario beside the other fixtures.
+        rootDir: ".",
         outDir: "bun-declarations",
       },
-      include: ["bun/driver.ts"],
+      include: ["bun/driver.ts", "bun/listen.ts"],
     }),
   )
   await writeFile(
@@ -539,7 +592,7 @@ describe.each([
 
   test("emits the inferred driver type of a consumer of kern-orm/db/bun-sql with Bun's types", async () => {
     run([...tsc, "-p", "tsconfig.bun-sql.json"], ormConsumer)
-    expect(await readFile(join(ormConsumer, "bun-declarations/driver.d.ts"), "utf8")).toContain(
+    expect(await readFile(join(ormConsumer, "bun-declarations/bun/driver.d.ts"), "utf8")).toContain(
       'import("kern-orm/db/bun-sql").Driver',
     )
   }, 60_000)
@@ -554,7 +607,7 @@ describe.each([
     run([...tsc, "-p", "tsconfig.declarations.json"], isolatedOrmConsumer)
   }, 60_000)
 
-  test("emits declarations of a module that imports only kern-orm/types, kern-orm/db/types, kern-db/types, kern-db/builder, or kern-db/builder with kern-db/types, and type-checks them", async () => {
+  test("emits declarations of a module that imports only kern-orm/types, kern-orm/db/types, kern-db/types, kern-db/builder, kern-db/builder with kern-db/types, kern-db/testing, or kern-db/postgres-js, also with the lib of ES2022 for kern-db/builder, and type-checks them", async () => {
     run([...tsc, "-p", "tsconfig.types.json"], isolatedOrmConsumer)
     run([...tsc, "-p", "tsconfig.db-types.json"], isolatedOrmConsumer)
     await expectPortableDeclarations(isolatedOrmConsumer)
@@ -562,6 +615,9 @@ describe.each([
     run([...tsc, "-p", "tsconfig.types.json"], dbConsumer)
     run([...tsc, "-p", "tsconfig.builder.json"], dbConsumer)
     run([...tsc, "-p", "tsconfig.builder-types.json"], dbConsumer)
+    run([...tsc, "-p", "tsconfig.testing.json"], dbConsumer)
+    run([...tsc, "-p", "tsconfig.postgres-js.json"], dbConsumer)
+    run([...tsc, "-p", "tsconfig.es2022.json"], dbConsumer)
     await expectPortableDeclarations(dbConsumer)
     run([...tsc, "-p", "tsconfig.declarations.json"], dbConsumer)
   }, 60_000)
@@ -646,6 +702,35 @@ describe.each(["node", "bun"])("%s", runtime => {
         isConnectionError: true,
         queryErrorCode: null,
       })
+    })
+
+    describe.skipIf(!process.env.DATABASE_URL)("listen", () => {
+      const drivers =
+        runtime === "bun"
+          ? ["postgres-js", "node-postgres", "bun-sql"]
+          : ["postgres-js", "node-postgres"]
+
+      test.each(drivers)(
+        "keeps the process running while a subscription of %s listens, and lets it exit once the subscription closes",
+        async driver => {
+          expect(await runListeningFixture(runtime, driver)).toEqual({
+            exitCode: 0,
+            stdout: 'listening\n"ready"\n',
+            stderr: "",
+          })
+        },
+        30_000,
+      )
+
+      test.each(drivers)(
+        "lets the process exit once a driver of %s closes while its subscription retries",
+        driver => {
+          expect(
+            run(getListenCommand(runtime, driver, "retrying", "kern_listen"), ormConsumer, 20_000),
+          ).toBe("closed\n")
+        },
+        30_000,
+      )
     })
 
     test.skipIf(runtime !== "bun" || !process.env.DATABASE_URL)(

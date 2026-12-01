@@ -4,9 +4,10 @@ import assert from "node:assert/strict"
 import { createDatabase, getCoordinator } from "./database"
 import type { Connection, Driver, StatementExecutor, TextValue } from "./driver"
 import { createStatement } from "./driver"
-import { ConnectionError, QueryError } from "./driver-error"
+import { ConnectionError, ListenNotSupportedError, QueryError } from "./driver-error"
 import type { SqlFragment } from "./sql/fragment"
 import { identifier, param, sql } from "./sql/fragment"
+import { createSubscriptionRecorder } from "./subscription-recorder"
 import type { TestHooks } from "./test-helpers"
 import { createTestHelpers } from "./test-helpers"
 import { TransactionConnectionError } from "./transaction/connection-loss"
@@ -21,6 +22,12 @@ export interface DriverContractOptions {
   createDriverWithFailingParsers(): Driver
   /** Creates a driver over a new client of an address where no server accepts connections, such as a closed port of the local host, which refuses them at once. */
   createUnreachableDriver(): Driver
+  /**
+   * Whether the drivers listen to notifications; `false` checks instead that their `listen` throws `ListenNotSupportedError`.
+   *
+   * @default true
+   */
+  listens?: boolean
 }
 
 /**
@@ -67,6 +74,16 @@ function equalsEach(
   return condition
 }
 
+/** Returns a channel name of its own for a test, so that concurrent runs of the tests do not share channels. */
+function createChannelName(prefix = "kern_listen") {
+  return `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
+}
+
+/** Creates a subscription recorder without a timeout of its own, so that the contract leaves the deadline of a wait to the test runner. */
+function createContractRecorder() {
+  return createSubscriptionRecorder({ timeout: Infinity })
+}
+
 /**
  * Declares the tests of the contract of `Driver` for a driver.
  *
@@ -76,7 +93,12 @@ export function describeDriverContract(
   options: DriverContractOptions,
   runner: DriverContractRunner,
 ): void {
-  const { createDriver, createDriverWithFailingParsers, createUnreachableDriver } = options
+  const {
+    createDriver,
+    createDriverWithFailingParsers,
+    createUnreachableDriver,
+    listens = true,
+  } = options
   const { describe, it, before, after } = runner
 
   describe("driver contract", () => {
@@ -856,6 +878,268 @@ export function describeDriverContract(
         } finally {
           await closing
         }
+      })
+    })
+
+    describe("notifications", () => {
+      // A driver that cannot listen must say so, so that one that loses `listen` by mistake, such as in a wrapper, still fails.
+      if (!listens) {
+        it("throws ListenNotSupportedError from listen", async () => {
+          const own = createDriver({ max: 1 })
+          try {
+            assert.throws(
+              () => own.listen(createChannelName(), { onNotification() {} }),
+              ListenNotSupportedError,
+            )
+          } finally {
+            await own.close()
+          }
+        })
+        return
+      }
+
+      /** Commits a notification on the pool of the database of the tests. */
+      async function notify(channel: string, payload: string) {
+        await database.execute(createStatement("SELECT pg_notify($1, $2)", [channel, payload]))
+      }
+
+      it("delivers the payloads of committed notifications after onListening, also an empty one", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const recorder = createContractRecorder()
+          const subscription = own.listen(channel, recorder.handlers)
+          await recorder.listening()
+
+          await notify(channel, "first")
+          await notify(channel, "")
+          await recorder.until(() => recorder.payloads.length === 2)
+          subscription.close()
+
+          assert.deepEqual(recorder.payloads, ["first", ""])
+          assert.deepEqual(recorder.errors, [])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("delivers no notification of a transaction that rolled back", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const recorder = createContractRecorder()
+          own.listen(channel, recorder.handlers)
+          await recorder.listening()
+          const rollback = new Error("rollback")
+
+          await assert.rejects(
+            database.transaction(async () => {
+              await notify(channel, "rolled back")
+              throw rollback
+            }),
+            rollback,
+          )
+          await notify(channel, "committed")
+          await recorder.until(() => recorder.payloads.length > 0)
+
+          // PostgreSQL delivers the notifications of one listener in the order of their commits, so a rolled-back one would come first.
+          assert.deepEqual(recorder.payloads, ["committed"])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("listens to a channel whose name needs quoting, as pg_notify names it", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = `${createChannelName("Kern")} "listen" канал`
+          const recorder = createContractRecorder()
+          own.listen(channel, recorder.handlers)
+          await recorder.listening()
+
+          await notify(channel, "quoted")
+          await recorder.until(() => recorder.payloads.length === 1)
+
+          assert.deepEqual(recorder.payloads, ["quoted"])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("rejects invalid channel names with TypeError and accepts names at the length limit of the driver", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const { handlers } = createContractRecorder()
+          // 16 characters other than ASCII exceed 63 bytes when each counts 4, the most that a server encoding takes.
+          for (const channel of [
+            "",
+            "kern\0listen",
+            "kern\uD800",
+            "k".repeat(64),
+            "ж".repeat(16),
+          ]) {
+            assert.throws(() => own.listen(channel, handlers), TypeError, JSON.stringify(channel))
+          }
+          for (const channel of ["k".repeat(63), "ж".repeat(15)]) {
+            own.listen(channel, handlers).close()
+          }
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("delivers to every subscription of a channel, runs onListening of one that joins, and keeps the others when one closes at the end of its using scope", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const closing = createContractRecorder()
+          const kept = createContractRecorder()
+          {
+            using _subscription = own.listen(channel, closing.handlers)
+            await closing.listening()
+            own.listen(channel, kept.handlers)
+            await kept.listening()
+
+            await notify(channel, "both")
+            await kept.until(() => kept.payloads.length === 1)
+            await closing.until(() => closing.payloads.length === 1)
+          }
+          await notify(channel, "kept")
+          await kept.until(() => kept.payloads.length === 2)
+
+          assert.deepEqual(closing.payloads, ["both"])
+          assert.deepEqual(kept.payloads, ["both", "kept"])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("listens for a subscription of a channel whose last subscription closed just before it", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const closed = createContractRecorder()
+          const subscription = own.listen(channel, closed.handlers)
+          await closed.listening()
+          subscription.close()
+          const listenings = closed.listenings
+          const recorder = createContractRecorder()
+          own.listen(channel, recorder.handlers)
+          await recorder.listening()
+
+          await notify(channel, "after")
+          await recorder.until(() => recorder.payloads.length === 1)
+
+          assert.deepEqual(recorder.payloads, ["after"])
+          assert.deepEqual([closed.listenings, closed.payloads], [listenings, []])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("runs no handler of a subscription closed before its first LISTEN completes, and listens for a later one", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const closed = createContractRecorder()
+          own.listen(channel, closed.handlers).close()
+          const recorder = createContractRecorder()
+          own.listen(channel, recorder.handlers)
+          await recorder.listening()
+
+          await notify(channel, "after")
+          await recorder.until(() => recorder.payloads.length === 1)
+
+          assert.deepEqual([closed.listenings, closed.payloads, closed.errors], [0, [], []])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("keeps delivering to the other subscriptions when a handler throws, and passes the error to its onError", async () => {
+        const own = createDriver({ max: 1 })
+        try {
+          const channel = createChannelName()
+          const thrown = new Error("handler failed")
+          const failing = createContractRecorder()
+          own.listen(channel, {
+            ...failing.handlers,
+            onNotification() {
+              throw thrown
+            },
+          })
+          const other = createContractRecorder()
+          own.listen(channel, other.handlers)
+          await failing.listening()
+          await other.listening()
+
+          await notify(channel, "first")
+          await notify(channel, "second")
+          await other.until(() => other.payloads.length === 2)
+          await failing.until(() => failing.errors.length === 2)
+
+          assert.deepEqual(failing.errors, [thrown, thrown])
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("reports the failures to connect and retries them until the subscription closes", async () => {
+        const unreachable = createUnreachableDriver()
+        try {
+          const recorder = createContractRecorder()
+          const subscription = unreachable.listen(createChannelName(), recorder.handlers)
+          await recorder.until(() => recorder.errors.length >= 2)
+          subscription.close()
+          const { length } = recorder.errors
+
+          for (const error of recorder.errors) {
+            assert.ok(
+              error instanceof ConnectionError,
+              `Expected ConnectionError, got ${String(error)}`,
+            )
+          }
+          assert.equal(recorder.listenings, 0)
+          await unreachable.close()
+          assert.equal(recorder.errors.length, length)
+        } finally {
+          await unreachable.close()
+        }
+      })
+
+      it("keeps the connection of a pool of one connection for statements and transactions while it listens", async () => {
+        const listening = createDriver({ max: 1 })
+        const own = createDatabase({ driver: listening })
+        try {
+          const recorder = createContractRecorder()
+          listening.listen(createChannelName(), recorder.handlers)
+          await recorder.listening()
+          const { selectValue: selectValueOnOwn } = createStatementRunners(own)
+
+          assert.equal(await selectValueOnOwn("SELECT 'pool'"), "pool")
+          assert.equal(
+            await own.transaction(() => selectValueOnOwn("SELECT 'transaction'")),
+            "transaction",
+          )
+        } finally {
+          await own.close()
+        }
+      })
+
+      it("stops every subscription when the driver closes, and then throws ConnectionError for a new one", async () => {
+        const own = createDriver({ max: 1 })
+        const recorder = createContractRecorder()
+        const subscription = own.listen(createChannelName(), recorder.handlers)
+        await recorder.listening()
+
+        await own.close()
+        subscription.close()
+
+        assert.throws(
+          () => own.listen(createChannelName(), recorder.handlers),
+          (error: unknown) => error instanceof ConnectionError && error.unsent === true,
+        )
+        assert.deepEqual(recorder.errors, [])
       })
     })
 
