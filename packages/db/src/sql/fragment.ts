@@ -114,26 +114,49 @@ export function sqlText(
     }
     return renderFragment(input, textBinder)
   }
-  // A string or an array would otherwise pass for the strings of a template, which are told by their shape: an array with `raw` and one string more than the fragments.
-  if (
-    !Array.isArray(input) ||
-    !Array.isArray((input as TemplateStringsArray).raw) ||
-    input.length !== fragments.length + 1
-  ) {
+  if (!isTemplateStrings(input, fragments.length)) {
     throw new TypeError(
       "sqlText() takes a SQL fragment, such as of identifier(), or is a template tag; a string is SQL text already",
     )
   }
+  return renderTemplateText(input, fragments)
+}
+
+/**
+ * Tells whether `value` is the strings of a template of `fragmentCount` interpolations, by their shape: an array with `raw` and one string more than the interpolations.
+ *
+ * A string or another array, such as one that code passes to a tag, would otherwise pass for them.
+ */
+export function isTemplateStrings(
+  value: unknown,
+  fragmentCount: number,
+): value is TemplateStringsArray {
+  return (
+    Array.isArray(value) &&
+    Array.isArray((value as unknown[] & { raw?: unknown }).raw) &&
+    value.length === fragmentCount + 1
+  )
+}
+
+/**
+ * Renders the strings of a template and the fragments interpolated into them into SQL text without parameters.
+ *
+ * It throws on an interpolated value that is not a fragment, and on a parameter at any depth of a fragment.
+ */
+export function renderTemplateText(
+  strings: TemplateStringsArray,
+  fragments: readonly unknown[],
+): string {
   // The template is rendered in place rather than as a fragment of its own, which would only be rendered once.
-  let text = readTemplateString(input[0])
+  let text = readTemplateString(strings[0])
   for (let index = 0; index < fragments.length; index++) {
     const fragment = fragments[index]
     if (!(fragment instanceof SqlFragment)) {
       throw new TypeError(
-        "The template of sqlText() takes only SQL fragments: interpolate a name with identifier() and a value with literal()",
+        "A template of SQL text takes only SQL fragments of kern-db: interpolate a name with identifier() and a value with literal()",
       )
     }
-    text += renderFragment(fragment, textBinder) + readTemplateString(input[index + 1])
+    text += renderFragment(fragment, textBinder) + readTemplateString(strings[index + 1])
   }
   return text
 }

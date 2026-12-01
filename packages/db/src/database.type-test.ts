@@ -22,6 +22,15 @@ describe("script", () => {
     // @ts-expect-error A copy of a fragment is not a fragment.
     void database.script`${copy}`
   })
+
+  test("rejects a value in its template and a fragment in place of its text", () => {
+    // @ts-expect-error A value takes literal.
+    void database.script`SELECT ${1}`
+    // @ts-expect-error A name takes identifier.
+    void database.script`ANALYZE ${"form"}`
+    // @ts-expect-error A fragment is interpolated into a template.
+    void database.script(identifier("form"))
+  })
 })
 
 describe("transactions and sessions", () => {

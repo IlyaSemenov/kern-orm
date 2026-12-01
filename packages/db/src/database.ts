@@ -1,7 +1,7 @@
 import type { Connection, Driver, DriverResult, SqlStatement } from "./driver"
 import { ListenNotSupportedError } from "./driver-error"
-import type { SqlValue } from "./sql/fragment"
-import { sql, sqlText } from "./sql/fragment"
+import type { SqlFragment } from "./sql/fragment"
+import { isTemplateStrings, renderTemplateText } from "./sql/fragment"
 import type { SqlQueryTemplate } from "./sql/query"
 import { queryOn } from "./sql/query"
 import { TransactionCoordinator } from "./transaction/coordinator"
@@ -21,9 +21,9 @@ export interface Database extends AsyncDisposable {
   /**
    * Executes the script of the template as `script` of its text does.
    *
-   * It interpolates SQL fragments without parameters, such as a name of `identifier`; it rejects values, since a script has no parameters.
+   * It interpolates only SQL fragments without parameters, such as a name of `identifier` and a value of `literal`, since a script has no parameters.
    */
-  script(strings: TemplateStringsArray, ...values: SqlValue[]): Promise<void>
+  script(strings: TemplateStringsArray, ...fragments: SqlFragment[]): Promise<void>
   /**
    * Starts a query of the SQL statement of the template, which resolves to the number of the rows of its command tag when awaited, such as the rows that an `UPDATE` changes; `select`, `get`, and `pluck` return the fields of its rows instead.
    *
@@ -245,10 +245,18 @@ export function createDatabase({ driver, ...options }: DatabaseOptions): Databas
   const coordinator = new TransactionCoordinator(driver, options)
   const database: Database = {
     // An async function, so that a template that it rejects rejects the promise.
-    async script(script: string | TemplateStringsArray, ...values: SqlValue[]) {
-      return coordinator.executeScript(
-        typeof script === "string" ? script : sqlText(sql(script, ...values)),
-      )
+    async script(script: string | TemplateStringsArray, ...fragments: SqlFragment[]) {
+      // Fragments after the text would otherwise be dropped without a word.
+      if (typeof script === "string" && fragments.length === 0) {
+        return coordinator.executeScript(script)
+      }
+      // A fragment alone is what `sqlText` takes, but a script is its text or a template, so it is not passed to `sqlText`.
+      if (!isTemplateStrings(script, fragments.length)) {
+        throw new TypeError(
+          "database.script() takes SQL text alone as a string or is a template tag",
+        )
+      }
+      return coordinator.executeScript(renderTemplateText(script, fragments))
     },
     // The query calls `execute` of the database when it runs, so that it also runs through an `execute` that the application has replaced, such as to record statements.
     query: queryOn({ execute: statement => database.execute(statement) }),

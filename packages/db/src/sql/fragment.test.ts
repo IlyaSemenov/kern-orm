@@ -139,7 +139,7 @@ describe("sqlText", () => {
 
   it("rejects a value interpolated into its template", () => {
     const error = new TypeError(
-      "The template of sqlText() takes only SQL fragments: interpolate a name with identifier() and a value with literal()",
+      "A template of SQL text takes only SQL fragments of kern-db: interpolate a name with identifier() and a value with literal()",
     )
     // @ts-expect-error The template takes fragments only.
     expect(getThrownError(() => sqlText`SELECT ${"form"}`)).toEqual(error)

@@ -150,10 +150,27 @@ it("rejects a value in the template of a script, also in a fragment that it inte
   const message =
     "SQL text has no parameters, also in nested fragments: write a value without a type into it with literal()"
 
-  await expect(database.script`SELECT ${1}`).rejects.toThrow(message)
+  // @ts-expect-error The template of a script takes fragments only.
+  await expect(database.script`SELECT ${1}`).rejects.toThrow(
+    "A template of SQL text takes only SQL fragments of kern-db: interpolate a name with identifier() and a value with literal()",
+  )
   await expect(database.script`SELECT ${sql`upper(${"x"})`}`).rejects.toThrow(message)
   await expect(database.script`SELECT ${param(t.text, "x")}`).rejects.toThrow(message)
   await expect(database.script`SELECT ${joinSql([sql`1`, 2])}`).rejects.toThrow(message)
+  expect(scripts).toEqual([])
+})
+
+it("rejects a fragment in place of the text or the template of a script, and arguments after its text, such as from JavaScript, before the script runs", async () => {
+  const { driver, scripts } = createRecordingDriver()
+  const database = createDatabase({ driver })
+  const error = new TypeError(
+    "database.script() takes SQL text alone as a string or is a template tag",
+  )
+
+  // @ts-expect-error A script takes its text or a template.
+  expect(await getRejection(database.script(identifier("form")))).toEqual(error)
+  // @ts-expect-error The text of a script takes no fragments.
+  expect(await getRejection(database.script("ANALYZE", identifier("form")))).toEqual(error)
   expect(scripts).toEqual([])
 })
 

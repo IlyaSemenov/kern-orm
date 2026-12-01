@@ -485,11 +485,12 @@ it("rejects a table of a Db and an expression in the templates of a script and a
   const database = createDatabase({ driver })
   const db = bindSchema(schema, database)
   const message = "A parameter without a type takes a string"
+  const scriptMessage = "A template of SQL text takes only SQL fragments of kern-db"
 
   // @ts-expect-error A table of a Db takes $script of the Db.
-  await expect(database.script`ANALYZE ${db.post}`).rejects.toThrow(message)
+  await expect(database.script`ANALYZE ${db.post}`).rejects.toThrow(scriptMessage)
   // @ts-expect-error An expression is not a fragment of the database layer.
-  await expect(database.script`ANALYZE ${identifier("post")}`).rejects.toThrow(message)
+  await expect(database.script`ANALYZE ${identifier("post")}`).rejects.toThrow(scriptMessage)
   // @ts-expect-error A table of a Db takes $query of the Db.
   expect(() => database.query`SELECT FROM ${db.post}`).toThrow(message)
   // @ts-expect-error An expression is not a fragment of the database layer.

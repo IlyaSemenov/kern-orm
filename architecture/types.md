@@ -278,7 +278,7 @@
 ## SQL fragments of the database layer
 
 - `sql`, `joinSql`, `identifier`, `literal`, `unsafeSql`, and `param` of the database layer (`sql/fragment.ts`) create a `SqlFragment`: text with parameters, quoted names, literals, and nested fragments, without expressions, operators, or a type of its value.
-  `kern-db` exports them, and `kern-orm/db` re-exports them; both and the root of `kern-orm` export the types `SqlFragment` and `SqlValue`, which the templates of `query` and `script` of a `Database` and of `queryOn` name.
+  `kern-db` exports them, and `kern-orm/db` re-exports them; both and the root of `kern-orm` export the types `SqlFragment` and `SqlValue`: the templates of `query` of a `Database` and of `queryOn` take a `SqlValue`, and the template of `script` of a `Database` takes only a `SqlFragment`.
 - `sqlText` of the database layer renders SQL text without parameters at once, as a function of one fragment or as a template tag that takes only fragments, keeping `$1` in the text of the template, such as in the body of a function, rather than taking it for a parameter ([decision](../decisions/migrations/sql-scripts.md)).
   - It renders a fragment with a binder that rejects every parameter, at any depth, and renders the fragments of the tag in place, without a fragment of the template.
   - It tells the strings of a template by their shape, an array with `raw` and one string more than the fragments, and rejects at runtime a string and an array of another shape, which would otherwise pass for them, a second argument of the function, and a value interpolated into the tag, which its types also reject.
