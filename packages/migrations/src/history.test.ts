@@ -384,7 +384,6 @@ describe("load", () => {
     expect(await history.load("0002_create_tag")).toEqual([{ up: "CREATE TABLE tag (id integer)" }])
   })
 
-  // rake-db shared the changes of migrations of two histories under one key: https://github.com/romeerez/orchid-orm/issues/764
   it("loads the migration of its own history for a key of another history", async () => {
     const tenantHistory = defineMigrations({
       "0001_init": async () => ({ default: { up: "CREATE TABLE form (id integer)" } }),

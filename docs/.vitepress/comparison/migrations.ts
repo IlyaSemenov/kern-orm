@@ -11,8 +11,9 @@ const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6"
 const kysely = "https://github.com/kysely-org/kysely/blob/v0.29.8"
 const prismaClient = "https://github.com/prisma/prisma/blob/7.10.1"
 const prismaEngines = "https://github.com/prisma/prisma-engines/blob/7.10.1"
-const prismaSquashing =
-  "https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/squashing-migrations.mdx#L72-L116"
+const prismaDocs =
+  "https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7"
+const prismaSquashing = `${prismaDocs}/prisma-migrate/workflows/squashing-migrations.mdx#L72-L116`
 const orchid =
   "https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd"
 const nodePgMigrate = "https://github.com/salsita/node-pg-migrate/blob/v9.0.0"
@@ -99,8 +100,34 @@ export const migrationsMatrix = defineMatrix({
           title: "Custom migration helpers",
           description:
             "Write helpers that build a step with its rollback, and combine or invert steps, to reuse a change in several migrations.",
+          research: research("migrations.md#helpers-of-steps"),
           cells: {
             kern: { status: "supported", href: "/migrations/custom-helpers" },
+            drizzle: {
+              status: "unsupported",
+              note: "A migration is a file of SQL without a rollback.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L41-L67`,
+            },
+            kysely: {
+              status: "limited",
+              note: "A migration is an object of an `up` function and an optional `down` function, which a function of your own can build; nothing combines or inverts them.",
+              href: `${kysely}/src/migration/migrator.ts#L16-L26`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "A migration is a file of SQL without a rollback.",
+              href: `${prismaDocs}/prisma-migrate/workflows/generating-down-migrations.mdx#L17-L26`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "In `change`, reversible methods of `db`, such as `createTable`, run their inverse on rollback, and a function of your own checks `up` for other statements; the calls of a `change` roll back in their order rather than in reverse.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L10-L22`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "A function that calls operations of `pgm` rolls back with a migration without `down`, by their reverses; `pgm.sql` has none, and nothing gives the inverse of a helper as a step among other operations.",
+              href: `${nodePgMigrate}/docs/src/migrations/index.md#L52-L58`,
+            },
           },
         },
         {
@@ -635,10 +662,30 @@ export const migrationsMatrix = defineMatrix({
           research: research("migrations.md#migrations-outside-a-transaction-inside-a-transaction"),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
-            kysely: {
+            drizzle: {
               status: "unsupported",
-              note: "A `Migrator` given a transaction rejects `disableTransactions`.",
-              href: `${kysely}/src/migration/migrator.ts#L555-L569`,
+              note: "On node-postgres and postgres.js, `migrate` runs every migration in a transaction.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228`,
+            },
+            kysely: {
+              status: "limited",
+              note: "A migration can check `db.isTransaction` to choose its statements, but runs outside a transaction only when `disableTransactions` applies to the whole call.",
+              href: `${kysely}/src/kysely.ts#L622-L629`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Prisma Migrate applies migrations over a connection of its own.",
+              href: `${prismaClient}/packages/migrate/src/SchemaEngineCLI.ts#L389-L405`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "It runs every migration in a transaction.",
+              href: `${orchid}/packages/rake-db/src/commands/migrate-or-rollback.ts#L67`,
+            },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "A migration with `noTransaction()` runs the same statements in every run.",
+              href: `${nodePgMigrate}/src/migration.ts#L355-L368`,
             },
           },
         },
@@ -765,6 +812,31 @@ export const migrationsMatrix = defineMatrix({
           research: research("migrations.md#waiting-for-the-lock-of-a-target"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
+            drizzle: {
+              status: "unsupported",
+              note: "`migrate` takes no lock.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228`,
+            },
+            kysely: {
+              status: "supported",
+              note: "Its `Migrator` waits for an advisory lock of the database.",
+              href: `${kysely}/src/dialect/postgres/postgres-adapter.ts#L18-L32`,
+            },
+            prisma: {
+              status: "limited",
+              note: "It waits 10 seconds for the advisory lock of another process, and then fails.",
+              href: `${prismaDocs}/prisma-migrate/workflows/development-and-production.mdx#L113-L129`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "It reads the versions before it takes the lock, so a process that waited for the lock runs the migrations that the process before it applied.",
+              href: `${orchid}/packages/rake-db/src/commands/migrate-or-rollback.ts#L210-L218`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "With `advisoryLockMode: 'wait'`; by default, the runner rejects while another process holds the lock.",
+              href: `${nodePgMigrate}/src/runner.ts#L223-L242`,
+            },
           },
         },
         {
@@ -883,10 +955,25 @@ export const migrationsMatrix = defineMatrix({
           research: research("migrations.md#locks-of-targets"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#tenants" },
+            drizzle: {
+              status: "unsupported",
+              note: "`migrate` takes no lock.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228`,
+            },
             kysely: {
               status: "unsupported",
               note: "It locks every migration of a database with one key.",
               href: `${kysely}/src/dialect/postgres/postgres-adapter.ts#L6`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "It locks every migration of a database with one key.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/flavour/postgres.rs#L363-L388`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "It locks every migration of a database with one key, unless each configuration sets its own `migrationLockKey`.",
+              href: `${orchid}/docs/src/guide/migration-setup-and-overview.md#L33-L34`,
             },
             nodePgMigrate: {
               status: "limited",
@@ -914,11 +1001,37 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrations shipped in a package",
           description:
             "Ship the migrations of a library in its package so that applications apply them from code.",
+          research: research("migrations.md#migrations-of-a-package"),
           cells: {
             kern: {
               status: "supported",
               note: "Each module loads only when its migration applies or rolls back.",
               href: "/migrations/package-migrations",
+            },
+            drizzle: {
+              status: "limited",
+              note: "`migrate` reads the SQL files of the migrations from a directory, such as one of the package, at run time.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L41-L67`,
+            },
+            kysely: {
+              status: "supported",
+              note: "A package can implement a `MigrationProvider` of its migrations for a `Migrator` of the application.",
+              href: `${kysely}/site/docs/migrations.mdx#L50-L52`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Prisma Migrate applies the one directory of migrations of its configuration.",
+              href: `${prismaClient}/packages/config/src/PrismaConfig.ts#L49-L53`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`migrations` takes modules by key as functions that import them; a migration that calls `change` of another copy of rake-db must export it as default.",
+              href: `${orchid}/docs/src/guide/migration-programmatic-use.md#L207-L217`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "The runner loads the migration files of a directory, such as one of the package, or, with `useGlob`, of the paths that match the patterns in `dir`, at run time.",
+              href: `${nodePgMigrate}/src/runner.ts#L34-L41`,
             },
           },
         },
@@ -927,8 +1040,34 @@ export const migrationsMatrix = defineMatrix({
           title: "Separate histories in one schema",
           description:
             "Keep several histories in one schema, such as of the application and of a package, each in a table of its own.",
+          research: research("migrations.md#histories-of-one-schema"),
           cells: {
             kern: { status: "supported", href: "/migrations/package-migrations" },
+            drizzle: {
+              status: "supported",
+              note: "`migrationsTable` names the table of a directory of migrations.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L12-L18`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`migrationTableName` names the table of a `Migrator`; all of them take one lock, so they migrate one at a time.",
+              href: `${kysely}/src/migration/migrator.ts#L815-L828`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "It records the migrations of a schema in `_prisma_migrations`.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/lib.rs#L39`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`migrationsTable` names the table of a configuration; all of them take one lock unless each sets its own `migrationLockKey`.",
+              href: `${orchid}/docs/src/guide/migration-programmatic-use.md#L249-L264`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "`migrationsTable` names the table of a run; all runs take one lock unless `lockValue` gives another.",
+              href: `${nodePgMigrate}/src/runner.ts#L14-L18`,
+            },
           },
         },
         {
@@ -1081,10 +1220,30 @@ export const migrationsMatrix = defineMatrix({
           research: research("migrations.md#verifying-a-history"),
           cells: {
             kern: { status: "supported", href: "/migrations/testing" },
+            drizzle: {
+              status: "unsupported",
+              note: "Its migrations have no rollback.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L41-L67`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Its `Migrator` applies and rolls back migrations without checking the structure.",
+              href: `${kysely}/site/docs/migrations.mdx`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Its migrations have no rollback; `migrate dev` compares the structure that they build in a shadow database with the development database.",
+              href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L29-L36`,
+            },
             rakeDb: {
               status: "limited",
               note: "The separate library rake-db-testing applies and rolls back each migration, but checks only the applied versions.",
               href: `${rakeDbTesting}/src/verify-migrations.ts#L53`,
+            },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "`redo` rolls back the last migration and applies it again without checking the structure.",
+              href: `${nodePgMigrate}/bin/node-pg-migrate.ts#L655-L659`,
             },
           },
         },

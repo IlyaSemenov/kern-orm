@@ -2067,6 +2067,8 @@ describePooledPostgres(
         )
       }
 
+      // rake-db 2.37.48 read the versions before it took the lock, so a process that waited for the lock ran the migrations that the process before it applied: https://github.com/romeerez/orchid-orm/issues/940
+      // With transaction: 'per-migration' outside a transaction of the application, it took a lock that ended with its statement: https://github.com/romeerez/orchid-orm/issues/941
       it("applies each migration once when several databases migrate a target at once", async () => {
         const runs = { count: 0 }
 
