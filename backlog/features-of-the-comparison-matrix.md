@@ -37,9 +37,9 @@ Capabilities of kern-orm to add as rows, by group, beside the existing rows:
 
 Also add rows of the guarantees of kern-orm that comparison/ records only as past issues of Orchid ORM: empty groups of conditions and empty lists of `IN`, updates and deletes rejected without a restriction, and late work of a finished test.
 
-## Inventory of migrations
+## Rows of migrations
 
-The inventory of [Migrations](../docs/migrations/getting-started.md) is complete; continue with steps 2 to 4.
+The rows of the matrix of migrations are complete; continue with step 4.
 
 Review first, for every migrator, the rows where kern-migrations may differ from rake-db: `schemas-at-once`, `separate-histories`, `package-migrations`, `outside-transaction-inside-one`, `custom-helpers`, and `verifying-rollbacks`.
 

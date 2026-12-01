@@ -87,6 +87,9 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Write expression of a type](write-expression-of-a-type.md): a custom type whose parameters are written by a SQL expression of its own, such as `ST_GeomFromGeoJSON($1)`.
 - [Types of result columns](types-of-result-columns.md): checking the OID of each result column against the type of its field once per result, which catches a column whose type changed apart from its table declaration.
 - [Columns of declared rows in results](columns-of-declared-rows-in-results.md): `columnsOf` of rows of `rowsOf`, for the record of each row that a statement returns from a common table expression.
+- [Migration helpers of other objects](migration-helpers-of-other-objects.md): reversible helpers for schemas, triggers, materialized views, domains, composite types, roles, privileges, and row-level security.
+- [Dry runs of migrations](dry-runs-of-migrations.md): printing the SQL of the pending migrations without running it.
+- [Checking applied migrations](checking-applied-migrations.md): detecting applied migrations that have changed and a database whose structure has drifted from its migrations.
 
 ## Keeping the backlog
 

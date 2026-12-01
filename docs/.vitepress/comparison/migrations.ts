@@ -57,11 +57,32 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "sql-files",
+          title: "Migrations in SQL files",
+          description: "Keep each migration in files of SQL, rather than in a module of code.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL as steps of a migration module.",
+              href: "/migrations/writing#sql-steps",
+            },
+          },
+        },
+        {
           id: "code-steps",
           title: "Code in migrations",
           description: "Run code in a migration, such as to compute new values from existing rows.",
           cells: {
             kern: { status: "supported", href: "/migrations/writing#code-in-a-migration" },
+          },
+        },
+        {
+          id: "steps-without-rollback",
+          title: "Irreversible steps skipped on rollback",
+          description:
+            "Leave out the rollback of a step that cannot be undone, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
+          cells: {
+            kern: { status: "supported", href: "/migrations/writing#sql-steps" },
           },
         },
         {
@@ -116,6 +137,19 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "pushed-tables",
+          title: "Tables pushed to the database without migrations",
+          description:
+            "Apply the changes of the table definitions to a database directly, without a migration, such as while prototyping.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write migrations with schema helpers, SQL, or TypeScript.",
+              href: "/migrations/writing",
+            },
+          },
+        },
+        {
           id: "column-types",
           title: "Column type builders",
           description:
@@ -131,6 +165,19 @@ export const migrationsMatrix = defineMatrix({
               status: "supported",
               note: "`createTable` and `changeTable` take column types.",
               href: `${orchid}/docs/src/guide/migration-writing.md#createtable-droptable`,
+            },
+          },
+        },
+        {
+          id: "naming-conventions",
+          title: "Names converted by a naming convention",
+          description:
+            "Write the names of tables and columns in migrations as in the application, such as `formId`, and convert them to the names of the database, such as `form_id`.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write the names of the database in migrations, and check them against the tables of your `Db` with `findTableMismatches`.",
+              href: "/migrations/writing",
             },
           },
         },
@@ -181,6 +228,15 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "renames",
+          title: "Renames that roll back",
+          description:
+            "Rename a table, a column, or another object with a helper whose rollback renames it back.",
+          cells: {
+            kern: { status: "supported", href: "/migrations/helpers/tables" },
+          },
+        },
+        {
           id: "reversible-drops",
           title: "Drops that roll back",
           description:
@@ -189,6 +245,19 @@ export const migrationsMatrix = defineMatrix({
             kern: {
               status: "supported",
               href: "/migrations/helpers/#drop-an-object",
+            },
+          },
+        },
+        {
+          id: "idempotent-helpers",
+          title: "`IF EXISTS` and `IF NOT EXISTS` options of helpers",
+          description:
+            "Create an object only when it is missing, or drop it only when it exists, through an option of a helper.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write `IF NOT EXISTS` or `IF EXISTS` in a SQL step.",
+              href: "/migrations/writing#sql-steps",
             },
           },
         },
@@ -248,6 +317,127 @@ export const migrationsMatrix = defineMatrix({
             },
           },
         },
+        {
+          id: "extension-helpers",
+          title: "Helpers for extensions",
+          description:
+            "Create PostgreSQL extensions with a helper, also in a schema of their own for migrations that apply to several schemas.",
+          cells: {
+            kern: {
+              status: "supported",
+              note: "Rolling back keeps the extension, since other schemas may use it.",
+              href: "/migrations/helpers/extensions",
+            },
+          },
+        },
+        {
+          id: "schema-helpers",
+          title: "Helpers for PostgreSQL schemas",
+          description: "Create, rename, and drop PostgreSQL schemas with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#schemas"),
+            },
+          },
+        },
+        {
+          id: "trigger-helpers",
+          title: "Helpers for triggers",
+          description: "Create, rename, and drop triggers with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#triggers"),
+            },
+          },
+        },
+        {
+          id: "materialized-view-helpers",
+          title: "Helpers for materialized views",
+          description:
+            "Create and drop materialized views with helpers that roll back, and refresh them with a helper.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#materialized-views"),
+            },
+          },
+        },
+        {
+          id: "domain-helpers",
+          title: "Helpers for domains",
+          description: "Create, change, and drop domains with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#domains"),
+            },
+          },
+        },
+        {
+          id: "composite-type-helpers",
+          title: "Helpers for composite types",
+          description:
+            "Create composite types, change their attributes, and drop them with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#composite-types"),
+            },
+          },
+        },
+        {
+          id: "role-helpers",
+          title: "Helpers for roles",
+          description: "Create, change, rename, and drop roles with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#roles"),
+            },
+          },
+        },
+        {
+          id: "privilege-helpers",
+          title: "Helpers for privileges",
+          description:
+            "Grant and revoke privileges on tables, schemas, and other objects with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#privileges"),
+            },
+          },
+        },
+        {
+          id: "row-level-security-helpers",
+          title: "Helpers for row-level security",
+          description:
+            "Enable row-level security on a table and create its policies with helpers that roll back.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Write SQL steps.",
+              href: "/migrations/writing#sql-steps",
+              plan: backlog("migration-helpers-of-other-objects.md#row-level-security"),
+            },
+          },
+        },
       ],
     },
     {
@@ -261,6 +451,19 @@ export const migrationsMatrix = defineMatrix({
             "Apply migrations by a call from the application, such as when it starts or in a deploy script.",
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
+          },
+        },
+        {
+          id: "callbacks",
+          title: "Callbacks before and after migrating",
+          description:
+            "Run code of the application before and after the migrations of a run, such as in their transaction.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Run your code around `migrate`, in a transaction with it when the code must commit with the migrations.",
+              href: "/migrations/applying",
+            },
           },
         },
         {
@@ -292,6 +495,19 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "named-target",
+          title: "Migrating to a named migration",
+          description:
+            "Apply or roll back migrations until a migration given by its name is the last applied one.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Pass the number of migrations to `migrate` or `rollback`.",
+              href: "/migrations/applying",
+            },
+          },
+        },
+        {
           id: "rollbacks",
           title: "Rolling back migrations",
           description: "Undo the last applied migration, several of them, or all of them.",
@@ -306,6 +522,17 @@ export const migrationsMatrix = defineMatrix({
             "Undo the last applied migration and apply it again, such as while you write it.",
           cells: {
             kern: { status: "supported", href: "/migrations/applying#roll-back" },
+          },
+        },
+        {
+          id: "dry-runs",
+          title: "Dry runs",
+          description: "Print the SQL that the pending migrations would run, without running it.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              plan: backlog("dry-runs-of-migrations.md"),
+            },
           },
         },
         {
@@ -594,6 +821,45 @@ export const migrationsMatrix = defineMatrix({
             kern: { status: "supported", href: "/migrations/applying" },
           },
         },
+        {
+          id: "out-of-order-applied",
+          title: "Applying out-of-order migrations",
+          description:
+            "Apply a pending migration numbered before an applied one, such as one merged from another branch, rather than reject it.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Give a migration that you merge a number after the migrations already applied anywhere.",
+              href: "/migrations/applying",
+            },
+          },
+        },
+        {
+          id: "changed-migrations",
+          title: "Detection of changed applied migrations",
+          description:
+            "Reject or report an applied migration that has changed since it was applied.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              plan: backlog("checking-applied-migrations.md#changed-migrations"),
+            },
+          },
+        },
+        {
+          id: "drift",
+          title: "Detection of schema drift",
+          description:
+            "Check that a database has the structure that its applied migrations build, such as after a change by hand.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Check the tables of the database against the tables of your `Db` with `findTableMismatches`.",
+              href: "/orm/testing#tables-that-match-the-database",
+              plan: backlog("checking-applied-migrations.md#drift-of-the-database"),
+            },
+          },
+        },
       ],
     },
     {
@@ -663,6 +929,14 @@ export const migrationsMatrix = defineMatrix({
             "Keep several histories in one schema, such as of the application and of a package, each in a table of its own.",
           cells: {
             kern: { status: "supported", href: "/migrations/package-migrations" },
+          },
+        },
+        {
+          id: "history-table",
+          title: "History table of a chosen name",
+          description: "Name the table that keeps the applied migrations of a history.",
+          cells: {
+            kern: { status: "supported", href: "/migrations/writing#list-the-migrations" },
           },
         },
       ],
@@ -900,6 +1174,18 @@ export const migrationsMatrix = defineMatrix({
               status: "supported",
               note: "Its commands create, drop, and reset a database.",
               href: `${orchid}/docs/src/guide/migration-commands.md#create-and-drop-a-database`,
+            },
+          },
+        },
+        {
+          id: "seeding",
+          title: "Seed commands",
+          description:
+            "Fill a database with initial or development data by a command of the migrator.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "Run a seed script of your own.",
             },
           },
         },
