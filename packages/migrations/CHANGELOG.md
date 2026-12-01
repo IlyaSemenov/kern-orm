@@ -1,5 +1,15 @@
 # kern-migrations
 
+## 0.13.0
+
+### Minor Changes
+
+- 4139de7: Replace `quoteIdentifier` and `quoteLiteral` with the `script` tag and the `identifier` and `literal` fragments from `kern-db`.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.21.0
+
 ## 0.12.1
 
 ### Patch Changes

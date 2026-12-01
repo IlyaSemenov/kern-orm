@@ -1,5 +1,16 @@
 # kern-orm
 
+## 0.37.0
+
+### Minor Changes
+
+- 4139de7: Export the `script` tag from `kern-orm/db` to build migration SQL with `identifier` and `literal`.
+- 5d2ccd5: Add `listen` to the drivers to subscribe to PostgreSQL notifications on a connection that reconnects after it is lost.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.21.0
+
 ## 0.36.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # kern-db
 
+## 0.21.0
+
+### Minor Changes
+
+- 4139de7: Add the `script` tag to build SQL text for later execution from fragments such as `identifier` and `literal`.
+- 5d2ccd5: Add `listen` to the drivers to subscribe to PostgreSQL notifications on a connection that reconnects after it is lost.
+
 ## 0.20.0
 
 ### Minor Changes
