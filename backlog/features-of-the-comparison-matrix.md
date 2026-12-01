@@ -14,11 +14,9 @@ Start with the matrix of migrations, whose domain is smaller.
 
 ## Rows
 
-The rows of both matrices are complete; continue with step 4.
-
-Review first, for every migrator, the rows where kern-migrations may differ from rake-db: `schemas-at-once`, `separate-histories`, `package-migrations`, `outside-transaction-inside-one`, `custom-helpers`, and `verifying-rollbacks`.
-
-Check in the listed versions the past issues of rake-db, Drizzle ORM, and Kysely that [comparison/migrations.md](../comparison/migrations.md) records, such as of locks and of migrating inside a transaction, for the cells of their rows.
+The rows of both matrices are complete.
+The group "Writing migrations" of the migrations matrix has every cell.
+Continue step 4 with the other groups of the migrations matrix.
 
 ## Other work
 

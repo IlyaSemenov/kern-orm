@@ -11,8 +11,9 @@ const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6"
 const kysely = "https://github.com/kysely-org/kysely/blob/v0.29.8"
 const prismaClient = "https://github.com/prisma/prisma/blob/7.10.1"
 const prismaEngines = "https://github.com/prisma/prisma-engines/blob/7.10.1"
-const prismaDocs =
-  "https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7"
+const prismaDocsRoot =
+  "https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs"
+const prismaDocs = `${prismaDocsRoot}/orm/v7`
 const prismaSquashing = `${prismaDocs}/prisma-migrate/workflows/squashing-migrations.mdx#L72-L116`
 const orchid =
   "https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd"
@@ -53,19 +54,71 @@ export const migrationsMatrix = defineMatrix({
           title: "SQL migrations",
           description:
             "Write a migration, or a step of it, as SQL that applies the change and SQL that undoes it.",
+          research: research("migrations.md#sql-of-a-migration"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#sql-steps" },
+            drizzle: {
+              status: "limited",
+              note: "A migration is a file of SQL without a rollback.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L50-L67`,
+            },
+            kysely: {
+              status: "supported",
+              note: "The `up` and `down` functions of a migration run SQL with `sql` templates.",
+              href: `${kysely}/src/raw-builder/sql.ts#L72-L80`,
+            },
+            prisma: {
+              status: "limited",
+              note: "A migration is a file of SQL without a rollback; after a failed migration, you can run SQL that undoes its changes of the schema, which `migrate diff` generates, with `db execute`.",
+              href: `${prismaDocs}/prisma-migrate/workflows/generating-down-migrations.mdx#L9-L11`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`db.query` in `change`, which checks `up` for the direction.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L10-L22`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "`pgm.sql` in `up` and `down`.",
+              href: `${nodePgMigrate}/docs/src/migrations/misc.md#L3-L16`,
+            },
           },
         },
         {
           id: "sql-files",
           title: "Migrations in SQL files",
           description: "Keep each migration in files of SQL, rather than in a module of code.",
+          research: research("migrations.md#sql-of-a-migration"),
           cells: {
             kern: {
               status: "unsupported",
               note: "Write SQL as steps of a migration module.",
               href: "/migrations/writing#sql-steps",
+            },
+            drizzle: {
+              status: "supported",
+              note: "A migration is a folder with `migration.sql`, without a rollback.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L50-L67`,
+            },
+            kysely: {
+              status: "limited",
+              note: "Its `FileMigrationProvider` loads modules of code, and a `MigrationProvider` of your own can read other files.",
+              href: `${kysely}/site/docs/migrations.mdx#L50-L52`,
+            },
+            prisma: {
+              status: "supported",
+              note: "A migration is a folder with `migration.sql`, without a rollback.",
+              href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/migration-histories.mdx#L9-L11`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "It rejects migration files other than `.ts`, `.js`, and `.mjs`.",
+              href: `${orchid}/packages/rake-db/src/migration/migrations-set.ts#L242-L250`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "A SQL file with `-- Up Migration` and `-- Down Migration` sections, or, with the loader `sql`, files `.up.sql` and `.down.sql`.",
+              href: `${nodePgMigrate}/docs/src/migration-loading-strategies.md#L28-L49`,
             },
           },
         },
@@ -73,8 +126,34 @@ export const migrationsMatrix = defineMatrix({
           id: "code-steps",
           title: "Code in migrations",
           description: "Run code in a migration, such as to compute new values from existing rows.",
+          research: research("migrations.md#code-in-a-migration"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#code-in-a-migration" },
+            drizzle: {
+              status: "unsupported",
+              note: "`migrate` runs the SQL of `migration.sql` alone.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228`,
+            },
+            kysely: {
+              status: "supported",
+              note: "The `up` and `down` functions of a migration take a `Kysely` instance.",
+              href: `${kysely}/site/docs/migrations.mdx#L24-L28`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Its guide shows how to run a separate script that uses Prisma Client between two migrations.",
+              href: `${prismaDocsRoot}/guides/v7/database/data-migration.mdx#L130-L190`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`change` takes `db`, a query builder with `db.query`.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L48-L80`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`pgm.db.query` runs at once, even when an operation of `pgm` called earlier is still queued; queued operations run after `up` returns. Without `singleTransaction`, these queries run outside a transaction.",
+              href: `${nodePgMigrate}/src/migration.ts#L339-L378`,
+            },
           },
         },
         {
@@ -82,8 +161,34 @@ export const migrationsMatrix = defineMatrix({
           title: "Irreversible steps skipped on rollback",
           description:
             "Leave out the rollback of a step that cannot be undone, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
+          research: research("migrations.md#steps-without-a-rollback"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#sql-steps" },
+            drizzle: {
+              status: "unsupported",
+              note: "A migration has no rollback.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L50-L67`,
+            },
+            kysely: {
+              status: "limited",
+              note: "Leave the step out of the `down` function that you write; a migration without `down` is skipped on rollback and stays recorded as executed.",
+              href: `${kysely}/src/migration/migrator.ts#L694-L720`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "A migration is a file of SQL without a rollback.",
+              href: `${prismaDocs}/prisma-migrate/workflows/generating-down-migrations.mdx#L21-L22`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "A statement that `change` runs only when `up` is true.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L55-L80`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "Leave the step out of the `down` function that you write; without `down`, rolling back reverses the operations of `up`, and rejects `pgm.sql`, which has no reverse.",
+              href: `${nodePgMigrate}/src/migrationBuilder.ts#L834-L852`,
+            },
           },
         },
         {
@@ -152,6 +257,11 @@ export const migrationsMatrix = defineMatrix({
               note: "`db g` generates migrations from the tables of Orchid ORM.",
               href: `${orchid}/docs/src/guide/generate-migrations.md`,
             },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "`create` writes a migration from a template.",
+              href: `${nodePgMigrate}/docs/src/cli.md#L64-L66`,
+            },
           },
         },
         {
@@ -159,11 +269,37 @@ export const migrationsMatrix = defineMatrix({
           title: "Tables pushed to the database without migrations",
           description:
             "Apply the changes of the table definitions to a database directly, without a migration, such as while prototyping.",
+          research: research("migrations.md#tables-pushed-to-the-database"),
           cells: {
             kern: {
               status: "unsupported",
               note: "Write migrations with schema helpers, SQL, or TypeScript.",
               href: "/migrations/writing",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`drizzle-kit push`.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/push-postgres.ts#L122-L185`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Its `Migrator` applies migrations written by hand.",
+              href: `${kysely}/site/docs/migrations.mdx#L24-L28`,
+            },
+            prisma: {
+              status: "supported",
+              note: "`prisma db push`.",
+              href: `${prismaDocs}/prisma-migrate/workflows/prototyping-your-schema.mdx#L9-L20`,
+            },
+            rakeDb: {
+              status: "unsupported",
+              note: "Its commands apply migrations.",
+              href: `${orchid}/docs/src/guide/migration-commands.md`,
+            },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "Its commands apply migrations.",
+              href: `${nodePgMigrate}/docs/src/cli.md#L62-L72`,
             },
           },
         },
@@ -179,10 +315,30 @@ export const migrationsMatrix = defineMatrix({
               note: "Helpers take each column as SQL text, such as `text NOT NULL`.",
               href: "/migrations/helpers/tables",
             },
+            drizzle: {
+              status: "unsupported",
+              note: "A migration is a file of SQL, which `drizzle-kit generate` writes from the column types of the tables.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/generate-postgres.ts#L43-L111`,
+            },
+            kysely: {
+              status: "limited",
+              note: "`addColumn` takes the type as a string, such as `'varchar(50)'`, and its constraints as calls, such as `notNull()`.",
+              href: `${kysely}/src/schema/create-table-builder.ts#L112-L127`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "A migration is a file of SQL, which `prisma migrate dev` generates from the models.",
+              href: `${prismaDocsRoot}/cli/v7/migrate/dev.mdx#L27-L32`,
+            },
             rakeDb: {
               status: "supported",
               note: "`createTable` and `changeTable` take column types.",
               href: `${orchid}/docs/src/guide/migration-writing.md#createtable-droptable`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`createTable` takes each column as its type, which it passes to PostgreSQL as it is, or as an object of its type and options, such as `notNull`.",
+              href: `${nodePgMigrate}/docs/src/migrations/columns.md#L32-L58`,
             },
           },
         },
@@ -191,11 +347,37 @@ export const migrationsMatrix = defineMatrix({
           title: "Names converted by a naming convention",
           description:
             "Write the names of tables and columns in migrations as in the application, such as `formId`, and convert them to the names of the database, such as `form_id`.",
+          research: research("migrations.md#names-in-migrations"),
           cells: {
             kern: {
               status: "unsupported",
               note: "Write the names of the database in migrations, and check them against the tables of your `Db` with `findTableMismatches`.",
               href: "/migrations/writing",
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "A migration is a file of SQL, which `drizzle-kit generate` writes with the names of the tables, such as those that `snakeCase` converts.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/casing.ts#L5-L12`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`CamelCasePlugin` of the `Kysely` instance of the `Migrator` converts the names of the schema builder, but not those in `sql` text.",
+              href: `${kysely}/test/node/src/camel-case.test.ts#L225-L236`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "A migration is a file of SQL, which `prisma migrate dev` generates with the names that `@map` and `@@map` give.",
+              href: `${prismaDocs}/prisma-schema/data-model/database-mapping.mdx#L16-L20`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "`snakeCase` converts the column names of `createTable` and `changeTable`, but neither the names of tables nor those in SQL text.",
+              href: `${orchid}/docs/src/guide/migration-setup-and-overview.md#L354-L358`,
+            },
+            nodePgMigrate: {
+              status: "supported",
+              note: "`decamelize` converts the names that its operations take, but not those in SQL text.",
+              href: `${nodePgMigrate}/docs/src/cli.md#L106`,
             },
           },
         },
@@ -211,10 +393,30 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/helpers/",
               plan: backlog("recurrent-sql-of-migrations.md"),
             },
+            drizzle: {
+              status: "unsupported",
+              note: "`migrate` has no option that runs SQL of your own after migrating.",
+              href: `${drizzle}/drizzle-orm/src/migrator.ts#L12-L18`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Its `Migrator` has no option that runs SQL of your own after migrating.",
+              href: `${kysely}/src/migration/migrator.ts#L811-L884`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Its seed runs only by an explicit `prisma db seed`.",
+              href: `${prismaDocs}/prisma-migrate/workflows/seeding.mdx#L39-L45`,
+            },
             rakeDb: {
               status: "supported",
               note: "Recurrent migrations.",
               href: `${orchid}/docs/src/guide/migration-setup-and-overview.md#recurrent-migrations`,
+            },
+            nodePgMigrate: {
+              status: "unsupported",
+              note: "No option runs SQL of your own after migrating.",
+              href: `${nodePgMigrate}/docs/src/cli.md#L83-L109`,
             },
           },
         },

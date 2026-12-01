@@ -170,6 +170,42 @@ The migrator records a migration outside a transaction after its change in a sta
 
 - node-pg-migrate, fails: `createFunction` with `replace: true` builds `CREATE OR REPLACE FUNCTION` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/functions/createFunction.ts#L82-L86)), and its reverse is `dropFunction` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/functions/createFunction.ts#L92)), so rolling back a migration that replaces a function drops it.
 
+## SQL of a migration
+
+A migration is a module of code, whose steps take SQL that applies a change and optional SQL that undoes it, beside the steps of helpers.
+
+- Drizzle ORM, differs: a migration is a folder with `migration.sql`, which `migrate` reads and splits at `--> statement-breakpoint`, without SQL that undoes it ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L50-L67)), and `drizzle-kit generate --custom` writes an empty one for SQL of your own ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/generate-common.ts#L89-L94)).
+- Prisma ORM, differs: a migration is a folder with `migration.sql` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/migration-histories.mdx#L9-L11)), and `migrate dev --create-only` writes one to edit before it applies ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/customizing-migrations.mdx#L63-L69)).
+  After a failed migration, you can generate SQL that undoes its changes of the schema with `migrate diff`, but not SQL added by hand, and run it with `db execute` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx#L9-L23)).
+  To revert a migration that succeeded, you create a new migration instead ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx#L21)).
+- Kysely, differs: a migration is a module of an `up` function and an optional `down` function ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L16-L26)), which run SQL with `sql` templates ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts#L72-L80)).
+  Its `FileMigrationProvider` loads only modules of JavaScript and TypeScript ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/file-migration-provider.ts#L61-L70)), and a `MigrationProvider` of your own can build migrations from other files ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx#L50-L52)).
+- rake-db, differs: a migration is a module whose `change` callbacks run SQL with `db.query` and check `up` for the direction ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L10-L22)), and it rejects migration files other than `.ts`, `.js`, and `.mjs` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migrations-set.ts#L242-L250)).
+- node-pg-migrate, has: a migration is a module whose `up` and `down` run SQL with `pgm.sql` ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/misc.md#L3-L16)), or a SQL file whose comments `-- Up Migration` and `-- Down Migration` start its sections, and whose rollback rejects without the down section ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/sqlMigration.ts#L5-L50)).
+  With the loader `sql` in `migrationLoaderStrategies`, files `.up.sql` and `.down.sql` make a migration instead ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migration-loading-strategies.md#L28-L49)).
+
+## Code in a migration
+
+The `up` and `down` of a step can be functions, which take the database of the migration and run in its transaction, in order with the other steps.
+
+- Kysely, same: `up` and `down` take a `Kysely` instance ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx#L24-L28)), which on PostgreSQL is the transaction of the call, unless `disableTransactions` is set ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L552-L579)).
+- rake-db, same: `db` of `change` is a query builder on the transaction of the run, with `db.query` for SQL ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L48-L80), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
+- node-pg-migrate, differs: `pgm.db.query` and `pgm.db.select` run at once on the connection of the migration ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/misc.md#L32-L40)), while the operations of `pgm` queue their SQL ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L49-L51)), which runs after `up` returns ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migration.ts#L339-L378)).
+  So a query runs even when operations queued before it still wait.
+  These queries run outside a transaction unless the run has `singleTransaction` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L492-L507)), which the command line sets by default ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/cli.md#L102)).
+- Drizzle ORM, lacks: `migrate` runs only the SQL of `migration.sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228)).
+- Prisma ORM, lacks: a migration is a file of SQL, and its guide of data migrations shows how to run a separate script that uses Prisma Client between two migrations, in a transaction of its own ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/guides/v7/database/data-migration.mdx#L130-L190)).
+
+## Steps without a rollback
+
+Rolling back a migration skips a step without `down`, such as a change of data, and undoes its other steps.
+
+- rake-db, same: rolling back skips a statement that a `change` runs only when `up` is true ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L55-L80)), while the reversible methods of `db` undo the other calls ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
+- Kysely, differs: a migration has one `down` written by hand, which can leave out a change that cannot be undone, and a migration without `down` is skipped on rollback and stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L694-L720)).
+- node-pg-migrate, differs: a `down` written by hand can leave out a change that cannot be undone, and without `down`, rolling back reverses the operations of `up` and rejects when one has no reverse, such as `pgm.sql` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L834-L852)); `down = false` rejects a rollback of the migration ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L53-L58)).
+- Drizzle ORM, lacks: a migration is a file of SQL without a rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L50-L67)).
+- Prisma ORM, lacks: a migration is a file of SQL without a rollback, and you can run SQL that undoes a migration by hand only after the migration failed ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx#L21-L22)).
+
 ## Helpers of steps
 
 A step is a plain value of a change and its optional rollback, so a function that returns a step is a helper whose rollback comes with it, and `invertStep` and `combineSteps` build a step from the steps that other helpers return.
@@ -204,13 +240,38 @@ The migrator applies migrations of SQL text, and generates neither migrations fr
 - Prisma ORM, has: `prisma migrate dev` generates SQL migrations from the models ([docs](https://www.prisma.io/docs/cli/v7/migrate/dev)).
 - Kysely, same: its `Migrator` applies migrations written by hand ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
 - kysely-codegen, has: it generates TypeScript types for Kysely from the database ([docs](https://github.com/RobinBlomberg/kysely-codegen/blob/0.20.0/README.md)).
+- node-pg-migrate, same: `create` writes a migration from a template ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/cli.md#L64-L66)).
 - Orchid ORM, has: `db g` generates migrations from tables ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/generate-migrations.md)), and `db pull` tables from the database ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#pull)).
+
+## Tables pushed to the database
+
+The migrator changes a database only by migrations.
+
+- Drizzle ORM, has: `drizzle-kit push` compares the tables with the database and applies the difference to the database, and asks in a terminal before statements that lose data unless `--force` is set ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/push-postgres.ts#L122-L185)).
+- Prisma ORM, has: `prisma db push` applies the models to the database without migrations and without `_prisma_migrations`, and rejects a change that loses data without `--accept-data-loss` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/prototyping-your-schema.mdx#L9-L20)).
+- Kysely, same: its `Migrator` applies migrations written by hand ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx#L24-L28)).
+- rake-db, same: its commands create and drop databases, and create, apply, and roll back migrations ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md)).
+- node-pg-migrate, same: its commands create, apply, and roll back migrations ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/cli.md#L62-L72)).
 
 ## Column types of migrations
 
 Migrations and their helpers take SQL text.
 
 - rake-db, has: `createTable` and `changeTable` take column types ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#createtable-droptable)).
+- Kysely, differs: `addColumn` of its schema builder takes the type as a string, such as `'varchar(50)'`, or as `sql` of another type, and its constraints as calls of a builder, such as `notNull()` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/create-table-builder.ts#L112-L127)).
+- node-pg-migrate, differs: `createTable` takes each column as its type, which it passes to PostgreSQL as it is, or as an object of its type and options, such as `notNull` ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/columns.md#L32-L58)), and the `shorthands` of a migration name such objects for later migrations ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L23-L47)).
+- Drizzle ORM, differs: a migration is a file of SQL, which `drizzle-kit generate` writes from the column types of the tables ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/generate-postgres.ts#L43-L111)).
+- Prisma ORM, differs: a migration is a file of SQL, which `prisma migrate dev` generates from the models ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/cli/v7/migrate/dev.mdx#L27-L32)).
+
+## Names in migrations
+
+Migrations take the names of the database, such as `form_id`, and `findTableMismatches` checks the database after migrating against the tables of a `Db`.
+
+- rake-db, has: `snakeCase` converts the column names of `createTable` and `changeTable` to snake case ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#L354-L358), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.utils.ts#L48-L54)), but neither the names of tables nor those in SQL of `db.query`.
+- node-pg-migrate, has: `decamelize` converts the names of tables, columns, and other objects that its operations take, such as `formId` to `form_id` ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/cli.md#L106), [source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L854-L857)), but not the SQL of `pgm.sql`.
+- Kysely, has: `CamelCasePlugin` of the `Kysely` instance of a `Migrator` converts the names of the schema builder too, such as `camelPerson` to `camel_person` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/test/node/src/camel-case.test.ts#L225-L236)), but not those in `sql` text.
+- Drizzle ORM, differs: a migration is a file of SQL with the names of the database, which `drizzle-kit generate` takes from the tables, such as from the keys of columns that `snakeCase` converts ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/casing.ts#L5-L12)).
+- Prisma ORM, differs: a migration is a file of SQL with the names of the database, which `prisma migrate dev` takes from `@map` and `@@map` of the models ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-schema/data-model/database-mapping.mdx#L16-L20)).
 
 ## Commands around migrating
 
