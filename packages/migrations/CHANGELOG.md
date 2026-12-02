@@ -1,5 +1,12 @@
 # kern-migrations
 
+## 0.16.0
+
+### Minor Changes
+
+- 1848c18: Add `readTriggerModes` to read the modes of the triggers of a table, such as in application code that changes them with `buildTriggerModesSql`.
+- cffce97: Rename the exported options type of `buildTriggerModesSql` from `TriggerModesSqlOptions` to `TriggerModesOptions`.
+
 ## 0.15.0
 
 ### Minor Changes
