@@ -123,6 +123,15 @@ it("sends a statement without parameters with the extended protocol", async () =
   expect(options).toEqual([{ simple: false }])
 })
 
+it("asks postgres.js to prepare only a statement marked by prepare", async () => {
+  const { driver, options } = createFakeClient()
+
+  await driver.execute(createStatement("SELECT 1", [], { prepare: true }))
+  await driver.execute(createStatement("SELECT 1", [], { prepare: false }))
+
+  expect(options).toEqual([{ simple: false, prepare: true }, { simple: false }])
+})
+
 it("executes a script with the simple protocol, which takes several statements", async () => {
   const { driver, sent, scripts } = createFakeClient()
 

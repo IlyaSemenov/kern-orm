@@ -341,8 +341,8 @@ test("finds the published forms without a sequential scan", async () => {
 })
 ```
 
-`plan: "generic"` explains the generic plan, which PostgreSQL makes without the values of the parameters and, under the default `plan_cache_mode`, may switch to after a few executions of a named prepared statement with parameters, such as of a driver that prepares its statements.
-The drivers of kern-db send unnamed statements, which PostgreSQL plans under the default `plan_cache_mode` for the values of each execution: pass `plan: "custom"` to explain such a plan.
+`plan: "generic"` explains the generic plan, which PostgreSQL makes without the values of the parameters and, under the default `plan_cache_mode`, may switch to after a few executions of a [prepared](./sql#prepared-statements) statement with parameters.
+PostgreSQL plans a statement that is not prepared for the values of each execution: pass `plan: "custom"` to explain such a plan.
 
 `explainStatement` executes the statement once with `EXPLAIN ANALYZE` in a transaction and then rolls it back.
 This undoes row changes, such as of an `UPDATE`; values of sequences that `nextval` consumed stay consumed.

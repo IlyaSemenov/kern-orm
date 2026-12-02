@@ -10,6 +10,8 @@
   A statement without a command, such as an empty text or only a comment, which PostgreSQL completes with `EmptyQueryResponse` instead of a command tag, gives `command: null`, `count: 0`, and empty `columns` and `rows`; `execute` does not reject it, since telling it apart takes parsing the SQL.
   It also executes a script of several statements without parameters, which a statement with parameters cannot hold, since PostgreSQL takes several statements only in a query of its simple protocol; it ignores the results of a script.
   A connection runs its statements and scripts one at a time in the order of calls, so a statement sent before `COMMIT` or `ROLLBACK` completes before it.
+  It may run a statement whose `prepare` is `true` as a prepared statement of its connection, which later statements of the same text on the connection reuse; the flag is a hint that a driver may ignore, so that code that marks a statement runs on every driver ([decision](../decisions/drivers/prepared-statements-as-a-hint.md)).
+  A prepared statement gives the results and errors of an unprepared one: the driver prepares it again when PostgreSQL no longer has it or rejects its cached plan because the types of its result columns changed, and, outside a transaction, runs it again when PostgreSQL rejected it so before running it; in a transaction, which the rejection aborts, the statement rejects with that `QueryError`.
   It rejects a statement or script with the [errors](#errors) of `driver-error.ts`: with `QueryError` when PostgreSQL rejected it, and the connection stays usable, and with `ConnectionError` after any other failure, after which the connection may be lost or in an unknown state of its transaction.
   It sets `unsent` of a `ConnectionError` only when it knows that the statement was not sent: after a failure to get a connection, after closing, and after a refusal of its client before sending.
   A reserved connection that is lost rejects every later statement on it with `ConnectionError`, also outside a transaction, so that no statement of a transaction runs outside it on a new connection, and none of a [session](transactions.md#sessions) without its settings.
@@ -136,6 +138,10 @@ A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `Con
   When it returns `undefined`, the driver sends the text parameters.
   The driver chooses the parameter conversion once at creation.
 - It sends a statement with the extended protocol also without parameters, `simple: false` of `unsafe`, since postgres.js would send it with the simple protocol, which runs several statements of one text, such as of `$query`; the extended protocol rejects them before running any.
+- It passes `prepare: true` to `unsafe` for a statement whose `prepare` is `true`, and leaves its prepared statements to postgres.js, which keeps the [contract](#drivers) of a prepared statement:
+  - postgres.js prepares the statement only on a client with its default `prepare: true`, so a client with `prepare: false` runs every statement unprepared, such as behind a pooler without prepared statements;
+  - it keeps at most 1000 prepared statements on each connection and closes the least recently used one;
+  - it runs a statement again unprepared on an idle connection, outside a transaction, when PostgreSQL rejected it before binding its parameters, such as one that PostgreSQL no longer has or whose plan changed its result types, and prepares it again at its next run.
 - It executes a script with `.simple()` of `unsafe` without parameters, and reads its results through `.raw()`, so that the parsers of the client never run on them.
 - It throws a `TypeError` at creation for a client with `transform.column.from` or `transform.row.from`, such as of `postgres.camel`: postgres.js applies them also to the results of `.raw()`, which would rename the result columns that kern-db reads values by, or replace the rows.
   It accepts a client with `transform.value.from`, which postgres.js skips for `.raw()`.
@@ -202,6 +208,7 @@ It sends statements and reads results as follows:
 - It maps each result field's `name` and `dataTypeID` to the `name` and `type` of a `DriverColumn`.
 - It executes a script as a query without `values`, which `pg` sends with the simple protocol, with the same `types`, so that the parsers of the client never run on its ignored results.
 - It gives only the first word of a command tag as `command`, such as `CREATE` of `CREATE TABLE`, as `pg` parses it.
+- It runs a statement whose `prepare` is `true` unprepared: `pg` keeps the prepared statements of a client without a bound, and neither prepares a statement again nor retries it when PostgreSQL rejects its plan ([backlog](../backlog/prepared-statements-of-node-postgres.md)).
 
 ## Bun SQL
 
@@ -209,6 +216,7 @@ It sends statements and reads results as follows:
 It requires `prepare: false` for [text results](../decisions/drivers/bun-sql-results.md).
 It requires original result column names because Bun applies its column transform to raw result metadata.
 It sends text parameters with `unsafe` and wraps a parameterless `unsafe` fragment in a tagged query to use the extended protocol even without parameters.
+It runs a statement whose `prepare` is `true` unprepared, since Bun SQL prepares statements only for a whole client.
 Scripts use the simple protocol.
 
 The driver reserves a connection even for a single pooled operation so that it can detect a transaction left open.

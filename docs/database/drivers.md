@@ -135,6 +135,23 @@ await database.transaction(async () => {
 If you write `BEGIN; …; COMMIT` inside a script sent directly to the pool, the Bun SQL driver sends an extra `SAVEPOINT kern_pool_probe` to check that the transaction ended.
 PostgreSQL can log error `25P01` for this check even when the script committed successfully.
 
+## Prepared statements
+
+The postgres.js driver runs a statement marked with [`prepare`](./sql#prepared-statements) as a prepared statement of its connection.
+The node-postgres and Bun SQL drivers run it unprepared.
+
+If your application connects to PostgreSQL through a pooler that does not keep prepared statements between transactions, such as PgBouncer in transaction mode without support for them, create the postgres.js client with `prepare: false`, which runs every statement unprepared:
+
+```ts
+import { createDatabase } from "kern-db"
+import { postgresJsDriver } from "kern-db/postgres-js"
+import postgres from "postgres"
+
+export const database = createDatabase({
+  driver: postgresJsDriver(postgres(process.env.DATABASE_URL!, { prepare: false })),
+})
+```
+
 ## Notifications
 
 To wake code when another connection commits a change, such as a worker that waits for jobs, subscribe to a PostgreSQL channel with `listen` of the driver:

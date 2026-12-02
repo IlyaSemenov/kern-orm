@@ -654,6 +654,82 @@ describe("comments", () => {
   })
 })
 
+describe("prepare", () => {
+  it("marks the statement that executes and that toSQL compiles, with its comment and the fields that a builder adds to it", async () => {
+    const values = Symbol("values")
+    interface NativeStatement extends SqlStatement {
+      readonly [values]?: readonly unknown[]
+    }
+    const executed: NativeStatement[] = []
+    const executor: StatementExecutor = {
+      async execute(statement) {
+        executed.push(statement)
+        return { command: "SELECT", count: 0, columns: [], rows: [] }
+      },
+    }
+    const query = startSqlQuery(
+      () => ({ text: "SELECT $1", parameters: ["1"], [values]: [42] }),
+      executor,
+    )
+
+    expect(query.prepare().toSQL() as NativeStatement).toStrictEqual({
+      text: "SELECT $1",
+      parameters: ["1"],
+      [values]: [42],
+      prepare: true,
+    })
+    await query.prepare()
+    await query.prepare().comment("native")
+    await query
+
+    expect(
+      executed.map(statement => [statement.text, statement.prepare, statement[values]]),
+    ).toEqual([
+      ["SELECT $1", true, [42]],
+      ["/* native */ SELECT $1", true, [42]],
+      ["SELECT $1", undefined, [42]],
+    ])
+  })
+
+  it("stays through select, get, pluck, take, optional, nullable, and comment, before or after them", () => {
+    const query = createRecordedDatabase().database.query`SELECT 1`
+
+    for (const derived of [
+      query.prepare().select({ id: integer }).take().nullable(),
+      query.select({ id: integer }).take().prepare().optional(),
+      query.take().prepare().select({ id: integer }),
+      query.prepare().get(integer).optional(),
+      query.get(integer).prepare(),
+      query.prepare().pluck(integer),
+      query.prepare().comment("c").comment(null),
+    ]) {
+      expect(derived.toSQL().prepare).toBe(true)
+    }
+  })
+
+  it("is removed by prepare(false), leaving the query it derives from unchanged", () => {
+    const query = createRecordedDatabase().database.query`SELECT 1`
+    const prepared = query.prepare()
+
+    expect(prepared.select({ id: integer }).prepare(false).toSQL()).toStrictEqual({
+      text: "SELECT 1",
+      parameters: [],
+    })
+    expect(prepared.prepare(true).toSQL().prepare).toBe(true)
+    expect(prepared.toSQL().prepare).toBe(true)
+    expect(query.toSQL()).toStrictEqual({ text: "SELECT 1", parameters: [] })
+  })
+
+  it("rejects a value other than a Boolean", () => {
+    const query = createRecordedDatabase().database.query`SELECT 1`
+
+    // @ts-expect-error prepare takes a Boolean.
+    expect(getThrownError(() => query.prepare("false"))).toEqual(
+      new TypeError("prepare takes a Boolean, or no argument to prepare the statement"),
+    )
+  })
+})
+
 describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
   it("runs DDL and returns the rows of an upsert, decoded by the names of their columns", () =>
     testTransaction(async () => {

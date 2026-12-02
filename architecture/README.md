@@ -49,7 +49,7 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 - [Tables, schemas, and Db](schemas.md): `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
 - [Queries](queries.md): `query/` and `execution/db.ts`, and `selected-columns.ts` and `sql/comment.ts` of `kern-db`.
 - [Mutations](mutations.md): `query/mutation.ts` and `query/values.ts`.
-- [Queries of SQL text](sql-queries.md): `sql/query.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts` of `kern-db`, and `$query`, `$queryOn`, and the scripts of `execution/db.ts` and `query/columns-of.ts` of `kern-orm`.
+- [Queries of SQL text](sql-queries.md): `sql/query.ts`, `sql/prepare.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts` of `kern-db`, and `$query`, `$queryOn`, and the scripts of `execution/db.ts` and `query/columns-of.ts` of `kern-orm`.
 - [SQL generation](sql.md): `ast/`, `lowering/`, `compiler/`, and `result/` of `kern-orm`, and `result.ts`, `identifier.ts`, and `builder.ts` of `kern-db`.
 - [Transactions](transactions.md): `database.ts` and `transaction/` of `kern-db`.
 - [Testing](testing.md): `test-helpers.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/` of `kern-db`, the test harness in `testing/` of the repository, and the package test in `packages/orm/tests/package/`.

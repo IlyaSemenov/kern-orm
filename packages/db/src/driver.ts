@@ -9,11 +9,28 @@ export interface SqlStatement {
   readonly text: string
   /** Text representations of the parameters; PostgreSQL infers their types from the statement text. */
   readonly parameters: readonly TextValue[]
+  /**
+   * Whether a driver may run the statement as a prepared statement of its connection, which later executions of the same text reuse without parsing and planning it again.
+   *
+   * It is a hint: a driver that does not prepare statements, or whose client is configured not to, runs the statement unprepared.
+   */
+  readonly prepare?: boolean
+}
+
+/** Options of `createStatement`. */
+export interface StatementOptions {
+  /** Whether a driver may run the statement as a prepared statement of its connection, as `prepare` of `SqlStatement` describes. */
+  readonly prepare?: boolean
 }
 
 /** Creates a statement from SQL text and the text representations of its parameters, such as `createStatement("BEGIN")`. */
-export function createStatement(text: string, parameters: readonly TextValue[] = []): SqlStatement {
-  return { text, parameters }
+export function createStatement(
+  text: string,
+  parameters: readonly TextValue[] = [],
+  options?: StatementOptions,
+): SqlStatement {
+  // An unprepared statement has no field, so that it equals a statement written as `{ text, parameters }`.
+  return options?.prepare === true ? { text, parameters, prepare: true } : { text, parameters }
 }
 
 /** Metadata of a result column, as PostgreSQL reports it, also when the statement returns no rows. */

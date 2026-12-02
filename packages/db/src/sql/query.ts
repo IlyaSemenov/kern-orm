@@ -19,6 +19,7 @@ import { SqlColumns } from "./columns"
 import { addComment, createComment } from "./comment"
 import type { SqlValue } from "./fragment"
 import { compileFragment, sql } from "./fragment"
+import { checkPrepareFlag } from "./prepare"
 
 /** Compiles the statement of a query of SQL text, each time the query executes or compiles, so that what it reads when it compiles, such as a PostgreSQL schema of the current tenant, is current. */
 export type StatementSource = () => SqlStatement
@@ -122,7 +123,7 @@ const countPlan: FlatResultPlan = /* @__PURE__ */ Object.freeze({
  *
  * Without a selection, it resolves to the number of the rows of the command tag of its statement, such as the rows that an `UPDATE` changes; `select`, `get`, and `pluck` return the fields of the rows of the statement instead, decoded by types.
  */
-// It holds the source of its statement apart from the plan of its result and its comment, so that the methods that change them share the statement, which compiles each time the query executes.
+// It holds the source of its statement apart from the plan of its result, its comment, and its flag of `prepare`, so that the methods that change them share the statement, which compiles each time the query executes.
 export class SqlQuery<out S extends SqlQueryState> {
   declare readonly types: S
 
@@ -134,7 +135,9 @@ export class SqlQuery<out S extends SqlQueryState> {
     /** How the result of the statement is decoded. */
     private readonly plan: FlatResultPlan,
     /** Label of `comment`, which the text of the statement starts with. */
-    private readonly label?: string,
+    private readonly label: string | undefined,
+    /** Whether the statement is marked for a driver to prepare it, by `prepare`. */
+    private readonly prepared: boolean,
   ) {
     Object.freeze(this)
   }
@@ -307,7 +310,25 @@ export class SqlQuery<out S extends SqlQueryState> {
    * It rejects a label that contains the start or the end of a block comment, or a NUL character.
    */
   comment(label: string | null): SqlQuery<S> {
-    return new SqlQuery(this.source, this.executor, this.plan, createComment(label))
+    return new SqlQuery(this.source, this.executor, this.plan, createComment(label), this.prepared)
+  }
+
+  /**
+   * Lets the driver run the statement of the query as a prepared statement of its connection, which later executions of the same SQL text reuse without parsing and planning it again; `prepare(false)` runs it unprepared again.
+   *
+   * Each SQL text is prepared on its own, so prepare a statement whose text stays the same from one execution to the next, with its values in parameters.
+   * After a few executions, PostgreSQL may run a prepared statement by a generic plan, made without the values of its parameters, so prepare only a statement whose generic plan is good, such as one that `explainStatement` of `kern-db/testing` explains with `plan: "generic"`.
+   * A driver that does not prepare statements runs it unprepared; the results and errors are the same either way, except that PostgreSQL rejects a prepared statement in a transaction that changed the types of its result columns.
+   * The queries derived from it, such as of `select` and `take`, keep it.
+   */
+  prepare(enabled: boolean = true): SqlQuery<S> {
+    return new SqlQuery(
+      this.source,
+      this.executor,
+      this.plan,
+      this.label,
+      checkPrepareFlag(enabled),
+    )
   }
 
   /** Compiles the query into SQL text and parameters, as it executes. */
@@ -322,20 +343,21 @@ export class SqlQuery<out S extends SqlQueryState> {
     return decodeFlatResult(this.plan, await this.executor.execute(statement))
   }
 
-  /** Compiles the statement with the source, starting its text with the comment of the query, if any. */
+  /** Compiles the statement with the source, starting its text with the comment of the query, if any, and marking it to be prepared by `prepare`. */
   private compile(): SqlStatement {
     const statement = this.source()
-    const { label } = this
-    if (label === undefined) {
+    const { label, prepared } = this
+    if (label === undefined && !prepared) {
       return statement
     }
     // A spread keeps the fields that a builder adds to its statement, such as the values of `getNativeParameters` of the postgres.js driver.
-    return { ...statement, text: addComment(statement.text, label) }
+    const text = addComment(statement.text, label)
+    return prepared ? { ...statement, text, prepare: true } : { ...statement, text }
   }
 
-  /** Creates the query of the same statement and comment with result plan `plan`. */
+  /** Creates the query of the same statement, comment, and flag of `prepare` with result plan `plan`. */
   private derive(plan: FlatResultPlan): AnySqlQuery {
-    return new SqlQuery(this.source, this.executor, Object.freeze(plan), this.label)
+    return new SqlQuery(this.source, this.executor, Object.freeze(plan), this.label, this.prepared)
   }
 
   /** Creates the query of the same fields in rows mode `rows`. */
@@ -378,7 +400,7 @@ export function startSqlQuery(
   source: StatementSource,
   executor: StatementExecutor,
 ): SqlQuery<InitialSqlQueryState> {
-  return new SqlQuery(source, executor, countPlan)
+  return new SqlQuery(source, executor, countPlan, undefined, false)
 }
 
 /**

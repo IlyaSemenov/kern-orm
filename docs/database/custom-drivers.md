@@ -86,6 +86,8 @@ Follow these rules in the driver:
 - Return `null` as the `command` of a statement that PostgreSQL completes without a command tag, such as an empty text.
 - Send a statement with the extended protocol also without parameters, so that PostgreSQL rejects a text of several statements, and a script with the simple protocol.
 - Run the statements and scripts of a reserved connection one at a time in the order of calls.
+- Run a statement whose `prepare` is `true` either unprepared or as a prepared statement of its connection that later statements of the same text reuse.
+  A prepared statement must give the results and errors of an unprepared one: when PostgreSQL no longer has it or rejects its plan because the types of its result columns changed, prepare it again, and outside a transaction run the statement again rather than reject it.
 - Reject a statement or script with `QueryError` when PostgreSQL rejected it, and with `ConnectionError` after any other failure, by passing the error of your client and the fields of its PostgreSQL error to `toDriverError`.
   Pass the severity in English when your client gives it beside the translated one.
 - Reject a failure to get a connection with `ConnectionError` whose `unsent` is `true`, by passing the error to `toDriverError` with `{ unsent: true }`.

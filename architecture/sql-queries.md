@@ -1,7 +1,7 @@
 # Queries of SQL text
 
 - **Query of SQL text** (`sql/query.ts`): immutable query of a statement of the database layer, a `SqlQuery`, which `query` of a `Database`, the template of `queryOn`, and `$query` and the template of `$queryOn` of a `Db` start.
-  It holds the source of its statement, the executor of the statement, the plan of its result, which `select`, `get`, `pluck`, `take`, `optional`, and `nullable` change, and the label of its [comment](#comments).
+  It holds the source of its statement, the executor of the statement, the plan of its result, which `select`, `get`, `pluck`, `take`, `optional`, and `nullable` change, the label of its [comment](#comments), and its flag of [`prepare`](#prepared-statements).
   - The source compiles the statement each time the query executes or `toSQL` compiles it; awaiting the query executes the statement with `execute` of its executor, called as its method, and decodes the result by the plan.
   - A statement that fails to compile rejects the promise of the query without executing.
   - `catch` and `finally` execute the query as `then` does, once for each call, and settle as those of a Promise of its result.
@@ -45,6 +45,13 @@
 - It applies in every state of the query and keeps the state; `select`, `get`, `pluck`, `take`, `optional`, and `nullable` keep the label, a later `comment` replaces it, and `null` removes it.
 - The query writes the comment before the text that its source compiles, each time it executes or `toSQL` compiles it, so the source of a builder, such as of `$query`, compiles without it.
 - The statement with a comment is a spread of the statement of the source, so a field that a builder adds to its statement, such as one that it reads in `getNativeParameters` of the postgres.js driver, must be an own enumerable property to stay in it.
+
+## Prepared statements
+
+- `prepare` of a query of SQL text sets `prepare: true` on its statement, which lets the driver run it as a prepared statement of its connection, as the [contract of drivers](drivers.md#drivers) describes; `prepare(false)` clears the flag.
+- It applies in every state of the query and keeps the state; `select`, `get`, `pluck`, `take`, `optional`, `nullable`, and `comment` keep the flag.
+- `checkPrepareFlag` of `sql/prepare.ts` rejects with `TypeError` an argument other than a Boolean, such as the string `"false"`, which a test of truthiness would read as `true`.
+- The query sets the flag on the statement that its source compiles, as it writes its comment, so `toSQL` gives it too; the statement of an unprepared query has no `prepare`, as one of `createStatement` without the option has none.
 
 ## Columns of records
 

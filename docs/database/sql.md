@@ -72,6 +72,32 @@ const total = await database.query`SELECT count(*) FROM form`.comment("forms:cou
 Pass a label from your code to `comment`: interpolated into the template, it would become a parameter.
 A later `comment` replaces the label, and `comment(null)` removes it.
 
+## Prepared statements
+
+To save PostgreSQL the parsing and planning of a statement that runs often with other values, such as the poll of a worker, mark it with `prepare`:
+
+```ts
+const nextJobId = await database.query`
+  SELECT id FROM job WHERE queue = ${queue} AND run_at <= now() ORDER BY run_at LIMIT 1
+`
+  .comment("jobs:next")
+  .prepare()
+  .get(t.integer)
+  .optional()
+```
+
+The [postgres.js driver](./drivers#prepared-statements) prepares the statement on a connection the first time it runs there, and the later runs of its SQL text on that connection reuse it.
+The other drivers run it unprepared, with the same results.
+
+After five runs of a prepared statement, PostgreSQL may switch to a generic plan, made without the values of the parameters, when it does not expect that plan to cost more.
+Prepare only a statement whose generic plan is good, which [`explainStatement`](./testing#plans-of-statements) shows with `plan: "generic"`.
+
+Each SQL text is prepared on its own, so prepare a statement whose text stays the same from one run to the next, with its values as parameters.
+
+In a transaction that changed the types of the columns that a prepared statement returns, such as by `ALTER TABLE`, PostgreSQL rejects the statement with a [`QueryError`](./errors); outside a transaction, the driver prepares it again.
+
+The queries that you derive from a prepared query keep `prepare`, and `prepare(false)` runs the statement unprepared.
+
 ## SQL fragments
 
 To build a part of a statement separately, such as the condition of an optional filter, write it with the `sql` template and interpolate it into the statement:

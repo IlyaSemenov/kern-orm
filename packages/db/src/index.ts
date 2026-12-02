@@ -37,6 +37,7 @@ export type {
   ListenSubscription,
   SqlStatement,
   StatementExecutor,
+  StatementOptions,
   TextValue,
 } from "./driver"
 export { createStatement, isDriver } from "./driver"

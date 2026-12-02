@@ -3,7 +3,22 @@ import { describe, expect, it } from "bun:test"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
 import { createDatabase } from "./database"
-import { isDriver } from "./driver"
+import { createStatement, isDriver } from "./driver"
+
+describe("createStatement", () => {
+  it("marks a statement to be prepared only when prepare is true", () => {
+    expect(createStatement("SELECT $1", ["1"], { prepare: true })).toStrictEqual({
+      text: "SELECT $1",
+      parameters: ["1"],
+      prepare: true,
+    })
+    expect(createStatement("SELECT 1", [], { prepare: false })).toStrictEqual({
+      text: "SELECT 1",
+      parameters: [],
+    })
+    expect(createStatement("BEGIN")).toStrictEqual({ text: "BEGIN", parameters: [] })
+  })
+})
 
 describe("isDriver", () => {
   it("recognizes an object with the methods of a driver, also one written by hand", () => {

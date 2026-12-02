@@ -70,6 +70,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Orchid transaction interoperability](orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
 - [Native savepoints of external transactions](native-savepoints-of-external-transactions.md): nested levels in `sql.savepoint` of postgres.js, which recover from a failed statement.
 - [Native parameters of `postgresJsConnection`](native-parameters-of-postgres-js-connection.md): queries of Orchid with values in an external transaction.
+- [Prepared statements of node-postgres](prepared-statements-of-node-postgres.md): statements marked with `prepare` prepared by the node-postgres driver, which runs them unprepared.
 - [External connection of node-postgres](external-connection-of-node-postgres.md): `externalTransaction` over a client of node-postgres in a transaction.
 - [External transactions of Drizzle](drizzle-external-transactions.md): code of kern-db in a transaction that Drizzle owns.
 - [Literals and SQL text in other projects](literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.

@@ -95,6 +95,52 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     }
   })
 
+  describe("prepared statements", () => {
+    /** Returns the texts of the prepared statements of the connection that runs the query. */
+    const selectPrepared = createStatement(
+      "SELECT coalesce(array_agg(statement ORDER BY statement), '{}') FROM pg_prepared_statements",
+    )
+
+    it("prepares a statement marked by prepare once on its connection, and no other statement", async () => {
+      const driver = postgresJsDriver(postgres(DATABASE_URL!))
+      try {
+        const connection = await driver.acquire()
+        try {
+          for (const value of ["1", "2"]) {
+            await connection.execute(
+              createStatement("SELECT $1::integer AS prepared", [value], { prepare: true }),
+            )
+            await connection.execute(createStatement("SELECT $1::integer AS unprepared", [value]))
+          }
+
+          const { rows } = await connection.execute(selectPrepared)
+          expect(rows).toEqual([['{"SELECT $1::integer AS prepared"}']])
+        } finally {
+          await connection.release()
+        }
+      } finally {
+        await driver.close()
+      }
+    })
+
+    it("prepares no statement of a client with prepare: false", async () => {
+      const driver = postgresJsDriver(postgres(DATABASE_URL!, { prepare: false }))
+      try {
+        const connection = await driver.acquire()
+        try {
+          await connection.execute(createStatement("SELECT $1::integer", ["1"], { prepare: true }))
+
+          const { rows } = await connection.execute(selectPrepared)
+          expect(rows).toEqual([["{}"]])
+        } finally {
+          await connection.release()
+        }
+      } finally {
+        await driver.close()
+      }
+    })
+  })
+
   describe("listen", () => {
     it("listens on a client of its own with the options of the client, without its custom types and the limits of its pool", async () => {
       const applicationName = `kern_listen_${crypto.randomUUID().slice(0, 8)}`

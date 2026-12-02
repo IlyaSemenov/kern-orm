@@ -135,6 +135,15 @@ function createTextParameterConversion(sql: ISql): ParameterConversion {
   return statement => statement.parameters.map(value => sql.typed(value as never, unknownType))
 }
 
+// postgres.js sends a statement without parameters with the simple protocol, which runs several statements of one text; the extended protocol rejects them before running any.
+// postgres.js copies the options of a query, so each statement can share them.
+/** Options of `unsafe` of an unprepared statement. */
+const unpreparedOptions = /* @__PURE__ */ Object.freeze({ simple: false })
+
+// postgres.js prepares the statement only when the client has its default `prepare: true`, and keeps at most 1000 prepared statements on each connection, closing the least recently used one; it prepares again a statement that PostgreSQL no longer has or whose plan changed the types of its result columns, retrying it unprepared outside a transaction.
+/** Options of `unsafe` of a statement that the driver may prepare. */
+const preparedOptions = /* @__PURE__ */ Object.freeze({ simple: false, prepare: true })
+
 /** Executes `statement` with the parameters of `toParameters` on `client`, a postgres.js client of a pool, a reserved connection, or a transaction, by the contract of a driver. */
 async function execute(
   client: ISql,
@@ -145,9 +154,12 @@ async function execute(
   const rows: TextValue[][] = []
   let result
   try {
-    // postgres.js sends a statement without parameters with the simple protocol, which runs several statements of one text; the extended protocol rejects them before running any.
     result = await client
-      .unsafe(statement.text, parameters as never[], { simple: false })
+      .unsafe(
+        statement.text,
+        parameters as never[],
+        statement.prepare === true ? preparedOptions : unpreparedOptions,
+      )
       // Keeps the values as PostgreSQL returns them, without the parsers of postgres.js by their types, such as of timestamps into Date.
       .raw()
       .forEach(source => {

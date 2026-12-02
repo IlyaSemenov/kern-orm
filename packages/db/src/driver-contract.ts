@@ -276,6 +276,66 @@ export function describeDriverContract(
       }
     })
 
+    it("gives a statement marked by prepare the results and errors of an unprepared one on every execution, on the pool and on a reserved connection", async () => {
+      const select = (value: string) =>
+        createStatement("SELECT $1::integer + 1 AS value", [value], { prepare: true })
+      const connection = await driver.acquire()
+      try {
+        for (const executor of [driver, connection]) {
+          // PostgreSQL may switch a prepared statement to its generic plan after five executions.
+          for (let value = 1; value <= 7; value++) {
+            const result = await executor.execute(select(String(value)))
+            assert.deepEqual(
+              result.columns.map(column => column.type),
+              [23],
+            )
+            assert.deepEqual(result.rows, [[String(value + 1)]])
+          }
+          await assert.rejects(executor.execute(select("one")), (error: unknown) => {
+            assert.ok(error instanceof QueryError, `Expected QueryError, got ${String(error)}`)
+            assert.equal(error.code, "22P02")
+            return true
+          })
+        }
+      } finally {
+        await connection.release()
+      }
+    })
+
+    it("runs a statement marked by prepare outside a transaction after the types of its result columns change and after DEALLOCATE ALL", async () => {
+      const connection = await driver.acquire()
+      const { runStatement } = createStatementRunners(connection)
+      try {
+        await runStatement("CREATE TEMP TABLE pg_prepare_test (value integer)")
+        await runStatement("INSERT INTO pg_prepare_test VALUES (1)")
+        const statement = createStatement(
+          "SELECT * FROM pg_prepare_test WHERE value::text = $1",
+          ["1"],
+          { prepare: true },
+        )
+        for (let run = 0; run < 2; run++) {
+          assert.deepEqual((await connection.execute(statement)).rows, [["1"]])
+        }
+
+        await runStatement("ALTER TABLE pg_prepare_test ALTER COLUMN value TYPE text")
+        const changed = await connection.execute(statement)
+        assert.deepEqual(
+          changed.columns.map(column => column.type),
+          [25],
+        )
+        assert.deepEqual(changed.rows, [["1"]])
+
+        await runStatement("DEALLOCATE ALL")
+        assert.deepEqual((await connection.execute(statement)).rows, [["1"]])
+      } finally {
+        try {
+          await runStatement("DROP TABLE IF EXISTS pg_prepare_test")
+        } finally {
+          await connection.release()
+        }
+      }
+    })
+
     it("reports database-assigned OIDs for a composite type and its array without rows", async () => {
       await database.transaction(async () => {
         // A temporary table owns both types, so dropping it at commit removes them too.

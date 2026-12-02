@@ -153,6 +153,7 @@ The SQL that loads nested queries and relations.
 - [Orchid values serialized by postgres.js](drivers/orchid-values.md): JavaScript values in a field of the statement, rather than an operation of kern-db that encodes by the server types with a patch of postgres.js.
 - [Reusing Orchid's postgres.js codecs](drivers/orchid-codecs.md): the configured registries of the client, rather than handwritten codecs.
 - [Text results of Bun SQL](drivers/bun-sql-results.md): raw fields of unnamed statements preserve text that native decoding can lose.
+- [Prepared statements as a hint of a statement](drivers/prepared-statements-as-a-hint.md): a mark of each statement that a driver may ignore, rather than an error of a driver that cannot prepare, every statement prepared, or an option of the database that turns preparing off.
 - [Listening connections of the drivers](drivers/listening-connections.md): a client of the driver's own, outside the pool, whose statements the listener of kern-db decides, rather than `sql.listen` of postgres.js or a client of the pool of node-postgres, and errors of `onNotification` and `onListening` passed to `onError` rather than thrown as uncaught.
 
 ## Migrations
