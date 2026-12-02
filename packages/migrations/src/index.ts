@@ -51,6 +51,7 @@ export {
   createTrigger,
   defineTrigger,
   dropTrigger,
+  readTriggerModes,
 } from "./helpers/triggers"
 export type { ReplaceViewOptions, ViewDefinition, ViewOptions } from "./helpers/views"
 export { createView, defineView, dropView, replaceView } from "./helpers/views"

@@ -1,4 +1,4 @@
-import type { SqlFragment } from "kern-db"
+import type { Database, SqlFragment } from "kern-db"
 import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
@@ -238,10 +238,10 @@ function formatArguments(
 }
 
 /** Gives the keyword of `value` in `keywords`, or `undefined` for a value that it lacks, such as `"toString"`. */
-function lookUpKeyword(
-  keywords: Readonly<Record<string, string>>,
+function lookUpKeyword<T extends string>(
+  keywords: Readonly<Record<string, T>>,
   value: unknown,
-): string | undefined {
+): T | undefined {
   return typeof value === "string" && Object.hasOwn(keywords, value) ? keywords[value] : undefined
 }
 
@@ -260,9 +260,9 @@ const modeActions: Readonly<Record<string, string>> = {
   disabled: "DISABLE",
 }
 
-/** Options of `buildTriggerModesSql`. */
+/** Options of `buildTriggerModesSql` and `readTriggerModes`. */
 export interface TriggerModesSqlOptions {
-  /** PostgreSQL schema that qualifies the name of the table, for SQL that runs outside the search path of a migration. */
+  /** PostgreSQL schema that qualifies the name of the table, for code that runs outside the search path of a migration; without it, the table resolves by the search path. */
   readonly schema?: string
 }
 
@@ -297,6 +297,90 @@ export function buildTriggerModesSql(
     throw describe("the modes are empty")
   }
   return sqlText`ALTER TABLE ${tableName} ${joinSql(actions)}`
+}
+
+// Modes of a trigger by the letters of `pg_trigger.tgenabled`.
+const modesOfLetters: Readonly<Record<string, TriggerMode>> = {
+  O: "enabled",
+  R: "replica",
+  A: "always",
+  D: "disabled",
+}
+
+// Reads the kind of the relation of a name and its triggers: no row when the name does not resolve, and one row without a trigger when the relation has none.
+// It takes the first relation with that name, regardless of its kind, as PostgreSQL resolves the name of `ALTER TABLE`, so that an index that hides a table of a later schema is not skipped.
+// It names the functions and types of `pg_catalog` with their schema, so that a function or a type of the same name in a schema that the search path lists before `pg_catalog`, such as the type of a table `name`, does not replace them.
+// `current_schemas(true)` gives the search path in the order of PostgreSQL, with `pg_catalog` and the temporary schema of the session where it searches them, and `pg_temp` names the temporary schema of the session.
+// The casts to `name` truncate a long name as PostgreSQL truncates an identifier.
+const readTriggerModesText = `SELECT relation.relkind::pg_catalog.text, trigger.tgname, trigger.tgenabled::pg_catalog.text
+FROM (
+  SELECT class.oid, class.relkind
+  FROM (
+    SELECT CASE
+      WHEN $1::pg_catalog.name IS NULL THEN pg_catalog.current_schemas(true)
+      WHEN $1::pg_catalog.name = 'pg_temp' THEN ARRAY(SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = pg_catalog.pg_my_temp_schema())
+      ELSE ARRAY[$1::pg_catalog.name]
+    END AS names
+  ) AS path
+  JOIN pg_catalog.pg_namespace AS namespace ON namespace.nspname = ANY (path.names)
+  JOIN pg_catalog.pg_class AS class ON class.relnamespace = namespace.oid AND class.relname = $2::pg_catalog.name
+  ORDER BY pg_catalog.array_position(path.names, namespace.nspname)
+  LIMIT 1
+) AS relation
+LEFT JOIN pg_catalog.pg_trigger AS trigger ON trigger.tgrelid = relation.oid AND NOT trigger.tgisinternal`
+
+// Kinds of the relations that can have triggers: tables, partitioned tables, views, and foreign tables.
+const triggerRelationKinds: readonly string[] = ["r", "p", "v", "f"]
+
+/**
+ * Reads the modes of the triggers of table `table` by their names, such as `{ job_inserted: "disabled", job_updated: "enabled" }`, in the shape that `buildTriggerModesSql` takes.
+ *
+ * It runs in the current transaction of the database, if any, also on a database of another copy of `kern-db`.
+ * It reads the catalog of PostgreSQL alone, so the role needs no privilege on the table, and it waits for no lock of the table, also while an `ALTER TABLE` of another session waits for one.
+ * It leaves out the internal triggers of PostgreSQL, such as those of foreign keys, and on a partitioned table, the clones of its triggers on the partitions.
+ * The record has no prototype, so it keeps a trigger named `__proto__` and gives `undefined` for a name that no trigger has, such as `toString`.
+ * Check whether the record has a trigger with `Object.hasOwn(modes, trigger)` or `trigger in modes`: it has no `hasOwnProperty` method.
+ * It throws when the table does not exist, or when its name resolves to a relation of another kind, such as an index, after a statement that succeeds, so that an enclosing transaction stays usable.
+ */
+export async function readTriggerModes(
+  database: Database,
+  table: string,
+  options: TriggerModesSqlOptions = {},
+): Promise<Record<string, TriggerMode>> {
+  const { schema } = options
+  // `execute` gives the values as text and runs on a database of any copy of `kern-db`, as the statements of the migrator do.
+  const { rows } = await database.execute({
+    text: readTriggerModesText,
+    parameters: [schema ?? null, table],
+  })
+  const tableName = schema === undefined ? table : `${schema}.${table}`
+  if (rows.length === 0) {
+    throw new Error(
+      `Cannot read the modes of the triggers of table ${tableName}: the table does not exist`,
+    )
+  }
+  if (!triggerRelationKinds.includes(rows[0]![0]!)) {
+    throw new Error(
+      `Cannot read the modes of the triggers of table ${tableName}: the name does not resolve to a table, view, or foreign table`,
+    )
+  }
+  const modes: Record<string, TriggerMode> = Object.create(null)
+  for (const row of rows) {
+    const name = row[1]!
+    // The row of a relation without triggers.
+    if (name === null) {
+      continue
+    }
+    const letter = row[2]
+    const mode = lookUpKeyword(modesOfLetters, letter)
+    if (mode === undefined) {
+      throw new Error(
+        `Cannot read the mode of trigger ${name} of table ${tableName}: unknown mode ${String(letter)}`,
+      )
+    }
+    modes[name] = mode
+  }
+  return modes
 }
 
 /** Change of the mode of a trigger that `changeTriggerModes` makes: its mode before and after the change. */

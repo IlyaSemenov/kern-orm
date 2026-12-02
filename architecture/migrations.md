@@ -184,8 +184,8 @@ A call on a history with a [baseline](#histories) checks that the history has wh
   - `invertStep` and `combineSteps` reject a value that is not a step, as loading a migration does, since the step they return would hide a problem such as a misspelled `down`.
 - The SQL that a helper builds never changes, except to fix SQL that fails or does other than its arguments describe: applied migrations call the same helper on new targets, and a change of its SQL would change what they do there.
   A new behavior requires a new helper or option; the helpers of a project must follow the same rule.
-- Helpers quote the names they take as arguments or keys and never qualify them with a schema, which the search path of the migration gives.
-  `buildTriggerModesSql`, which builds SQL text for code outside a migration rather than a step, qualifies the table with its `schema` option.
+- Helpers that build the SQL of steps quote the names they take as arguments or keys and never qualify them with a schema, which the search path of the migration gives.
+  `buildTriggerModesSql` and `readTriggerModes`, which serve code outside a migration, take the schema of the table as their `schema` option.
   They quote enum labels with `literal`.
   They insert SQL text, such as definitions, conditions, defaults, and the elements of an index, as it is.
   They end SQL text that contains `--` with a line break when they write SQL after it on its line, such as a comma, `USING`, `DEFAULT`, or `)`, so that a line comment at its end does not comment that out; they leave other SQL on its line, which keeps the usual statements as they read.
@@ -279,6 +279,13 @@ A call on a history with a [baseline](#histories) checks that the history has wh
   - `buildTriggerModesSql` builds the SQL text of such an `ALTER TABLE` for code that runs outside a migration, such as a package that enables its triggers by a setting of the application, and `changeTriggerModes` builds both of its directions with it.
     It returns SQL text rather than a fragment, which a database of another copy of `kern-db` rejects, so that the code runs it with `script` of its own database, in its transaction.
   - The helpers reject empty modes and an unknown mode, and `changeTriggerModes` a change to the same mode.
+  - `readTriggerModes` reads the modes of the triggers of a table by their names, in the shape that `buildTriggerModesSql` takes, so that code that changes modes by a setting skips the `ALTER TABLE` when nothing changes and keeps a trigger that is `"always"`.
+    - It runs one statement on `pg_catalog` alone with `execute` of the database, which gives text values on a database of any copy of `kern-db`, in its current transaction; reading the catalog takes no lock of the table and requires no privilege on it, so that a role that only writes rows reads the modes while an `ALTER TABLE` waits for the lock of the table.
+    - It resolves a table without `schema` by `current_schemas(true)` in its order, and `pg_temp` of `schema` by `pg_my_temp_schema()`, as `ALTER TABLE` resolves them, rather than by a cast to `regclass`, which fails for a missing table, or `to_regclass`, which fails for a schema without `USAGE`: a failed statement would abort an enclosing transaction.
+      It names its functions and the types of its casts with `pg_catalog`, since a search path may list a schema of the application before `pg_catalog`, whose functions and types of the same names, such as the type of a table `name`, would replace them.
+      It takes the first relation with that name, regardless of its kind, as `ALTER TABLE` does, and throws after the statement for a missing table and for a relation that cannot have triggers, such as an index, which would otherwise read as a table without triggers.
+    - It leaves out internal triggers, such as those of foreign keys, which code must not change by name, and reads the triggers of the table itself, not their clones on partitions.
+    - It returns a record without a prototype, which keeps a trigger named `__proto__` and gives `undefined` for a name that it lacks, such as `toString`.
 - `createExtension` has no `down`, since an extension belongs to the whole database, such as to every tenant.
   - It checks `pg_extension` in a `DO` block rather than running `CREATE EXTENSION IF NOT EXISTS`, which sends a notice of an existing extension that postgres.js logs, at every new tenant of a history that creates one.
   - When the extension is missing, it takes a transaction-level advisory lock and checks again, so that migrations of different targets that create one extension at once wait for each other instead of failing on the unique index of `pg_extension`.

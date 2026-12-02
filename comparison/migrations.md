@@ -229,7 +229,7 @@ Helpers build the changes of tables, columns, constraints, indexes, sequences, e
 
 ## Helpers of triggers
 
-`createTrigger` creates a trigger of a definition that names its function and drops the trigger alone on rollback, `dropTrigger` creates the trigger again from its definition on rollback, and `changeTriggerModes` enables and disables triggers of a table in one `ALTER TABLE` and restores their modes on rollback.
+`createTrigger` creates a trigger of a definition that names its function and drops the trigger alone on rollback, `dropTrigger` creates the trigger again from its definition on rollback, and `changeTriggerModes` enables and disables triggers of a table in one `ALTER TABLE` and restores their modes on rollback; application code reads the modes with `readTriggerModes` and changes them with the statement of `buildTriggerModesSql`.
 
 - node-pg-migrate, differs: `createTrigger` and `renameTrigger` roll back, and `dropTrigger` builds no rollback ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/triggers.md)).
   Given only the name of a function, rolling back `createTrigger` drops only the trigger; given the definition of a function, `createTrigger` also creates the function, or replaces it with `replace`, and rolling back drops the function too ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/triggers/createTrigger.ts#L94-L117)).

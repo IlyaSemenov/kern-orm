@@ -1,7 +1,7 @@
 # Modes of triggers apart from their definitions
 
 A trigger definition has no mode: `createTrigger` creates the trigger enabled, as `CREATE TRIGGER` does, and `changeTriggerModes` changes the modes of named triggers of one table from the modes before the change, which its rollback restores.
-`buildTriggerModesSql` builds the same `ALTER TABLE` as SQL text for code that runs outside a migration, such as a package that enables its triggers by a setting of the application:
+`buildTriggerModesSql` builds the same `ALTER TABLE` as SQL text for code that runs outside a migration, such as a package that enables its triggers by a setting of the application, and `readTriggerModes` reads the modes that such code compares with the setting:
 
 ```ts
 export default defineMigration([
@@ -47,7 +47,8 @@ A mode would then be expressed both by the definition and by `changeTriggerModes
 
 Application code could call a function of the migrator that takes a target, such as `setTriggerModes(target, "job", modes, { schemaName })`, which would resolve the schema of the target as `migrate` does and run the statement.
 The code would neither build nor run SQL itself.
-Code that changes modes by a setting reads the modes first and decides which to change, such as to keep a trigger that fires `"always"`, in a transaction of its own database; a statement that it runs itself joins that transaction, and the function would duplicate the resolution of the target and of its schema that the code has already done.
+Code that changes modes by a setting reads the modes first with `readTriggerModes` and decides which to change, such as to keep a trigger that fires `"always"`, in a transaction of its own database; a statement that it runs itself joins that transaction, and the function would duplicate the resolution of the target and of its schema that the code has already done.
+`readTriggerModes` takes a database rather than a target for the same reason.
 
 ## A fragment of `kern-db` rather than SQL text
 

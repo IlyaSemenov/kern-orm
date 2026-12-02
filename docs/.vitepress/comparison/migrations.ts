@@ -586,7 +586,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              note: "`changeTriggerModes` in a migration, and `buildTriggerModesSql` for application code.",
+              note: "`changeTriggerModes` in a migration, and `readTriggerModes` and `buildTriggerModesSql` for application code.",
               href: "/migrations/helpers/triggers#change-the-mode-of-a-trigger",
             },
             drizzle: {

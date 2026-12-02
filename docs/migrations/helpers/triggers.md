@@ -78,48 +78,48 @@ The mode tells when a trigger fires, by the setting `session_replication_role` o
 
 On a partitioned table, the change of a trigger also changes its clones on the partitions, and rolling back gives them the mode before the change of the trigger.
 
-## Change the modes from application code
+## Read and change the modes from application code
 
-To enable or disable triggers after the migrations have run, such as by a setting of your application or package, build the statement with `buildTriggerModesSql` and run it with `script` of the database:
+To read the modes of the triggers of a table, such as to decide whether to rely on them, call `readTriggerModes` of a database.
+To enable or disable triggers after the migrations have run, such as by a setting of your application or package, also build the statement that changes them with `buildTriggerModesSql` and run it with `script` of the database:
 
 ```ts [src/notifications.ts]
-import { queryOn } from "kern-db"
-import * as t from "kern-db/types"
 import type { MigrationTarget, TriggerMode } from "kern-migrations"
-import { buildTriggerModesSql, getTargetDatabase } from "kern-migrations"
+import { buildTriggerModesSql, getTargetDatabase, readTriggerModes } from "kern-migrations"
 
 export async function enableJobNotifications(target: MigrationTarget) {
   const database = getTargetDatabase(target)
   await database.ensureTransaction(async () => {
-    // Triggers that ordinary writes do not fire: disabled, or enabled only for replication.
-    const triggersToEnable = await queryOn(database)`
-      SELECT tgname::text FROM pg_catalog.pg_trigger
-      WHERE tgrelid = 'jobs.job'::regclass
-        AND tgname IN ('job_inserted', 'job_updated')
-        AND tgenabled IN ('D', 'R')
-    `.pluck(t.text)
-    if (triggersToEnable.length === 0) {
+    const modes = await readTriggerModes(database, "job", { schema: "jobs" })
+    const changes: Record<string, TriggerMode> = {}
+    for (const trigger of ["job_inserted", "job_updated"]) {
+      // Triggers that ordinary writes do not fire: disabled, or enabled only for replication.
+      if (modes[trigger] === "disabled" || modes[trigger] === "replica") {
+        changes[trigger] = "enabled"
+      }
+    }
+    if (Object.keys(changes).length === 0) {
       return
     }
-    const modes: Record<string, TriggerMode> = {}
-    for (const trigger of triggersToEnable) {
-      modes[trigger] = "enabled"
-    }
-    await database.script(buildTriggerModesSql("job", modes, { schema: "jobs" }))
+    await database.script(buildTriggerModesSql("job", changes, { schema: "jobs" }))
   })
 }
 ```
 
-The statement sets the modes of the named triggers in one `ALTER TABLE`, and keeps the modes of the other triggers of the table.
-`schema` qualifies the name of the table, since the statement runs outside a migration, whose search path gives the schema of the table.
-The statement runs in the current transaction of the database, if any, so the change commits or rolls back with it.
-[`queryOn`](../../database/sql#statements-on-a-connection-or-a-driver) decodes the rows with the types of the `kern-db` that your code imports, also when the database of the target comes from another copy of `kern-db`.
+`readTriggerModes` gives the mode of each trigger of the table by its name, in the shape that `buildTriggerModesSql` takes.
+`schema` qualifies the name of the table, since the code runs outside a migration, whose search path gives the schema of the table; without it, the table resolves by the search path of the session.
+`readTriggerModes` and `database.script` run in the current transaction of the database, if any, so the change commits or rolls back with it, and a later `readTriggerModes` in the transaction gives the modes that it set.
 See [Run statements of your own](../package-migrations#run-statements-of-your-own) for the database that `getTargetDatabase` gives.
 
+`readTriggerModes` reads the catalog of PostgreSQL alone, so it needs no privilege on the table, such as for a role that only reads and writes its rows, and it waits for no lock of the table, also while an `ALTER TABLE` of another session waits for one.
+It gives the triggers that you create, but not the internal triggers of PostgreSQL, such as those of foreign keys; on a partitioned table, it gives the triggers of the table itself, not their clones on the partitions.
+It throws when the table does not exist or its name resolves to a relation that cannot have triggers, such as an index, without aborting the transaction.
+The record has no prototype, so `modes[trigger]` gives `undefined` for a trigger that the table lacks, also for a name such as `toString`.
+Check whether the record has a trigger with `Object.hasOwn(modes, trigger)` or `trigger in modes`: it has no `hasOwnProperty` method.
+
+The statement of `buildTriggerModesSql` sets the modes of the named triggers in one `ALTER TABLE`, and keeps the modes of the other triggers of the table.
 `ALTER TABLE` locks the table until the end of its transaction and blocks writes to it meanwhile, also when the triggers already have the modes that it sets, so skip the statement when nothing changes, as the example does, and keep its transaction short.
 The role that runs the statement must own the table.
-
-`pg_trigger.tgenabled` gives the modes `"enabled"`, `"replica"`, `"always"`, and `"disabled"` as `O`, `R`, `A`, and `D`.
 
 ## Drop a trigger
 

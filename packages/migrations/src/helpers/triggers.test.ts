@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
-import type { Database } from "kern-db"
+import { waitForLockedStatement } from "kern-db/testing"
 
-import { describePostgres } from "../../testing/postgres"
+import { describePooledPostgres, describePostgres } from "../../testing/postgres"
 import { defineMigrations } from "../history"
 import { migrate, rollback } from "../migrate"
 import { verifyMigrations } from "../verification/verify"
@@ -17,6 +17,7 @@ import {
   createTrigger,
   defineTrigger,
   dropTrigger,
+  readTriggerModes,
 } from "./triggers"
 import { createView, defineView } from "./views"
 
@@ -326,23 +327,6 @@ describe("changeTriggerModes", () => {
   })
 })
 
-/** Gives the modes of the triggers of table `table` of schema `schema` as `pg_trigger.tgenabled` gives them, by the names of the triggers. */
-async function readTriggerModes(
-  database: Database,
-  schema: string,
-  table: string,
-): Promise<Record<string, string>> {
-  const { rows } = await database.execute({
-    text: `SELECT trigger.tgname, trigger.tgenabled::text
-FROM pg_catalog.pg_trigger AS trigger
-JOIN pg_catalog.pg_class AS class ON class.oid = trigger.tgrelid
-JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = class.relnamespace
-WHERE namespace.nspname = $1 AND class.relname = $2 AND NOT trigger.tgisinternal`,
-    parameters: [schema, table],
-  })
-  return Object.fromEntries(rows.map(row => [row[0]!, row[1]!]))
-}
-
 describePostgres("trigger helpers in PostgreSQL", ({ database, testTransaction }) => {
   // Schema of a consumer that chooses it when it migrates, with a name that requires quotes.
   const schemaName = "Job Schema"
@@ -383,15 +367,17 @@ describePostgres("trigger helpers in PostgreSQL", ({ database, testTransaction }
   it("migrate creates the triggers disabled in a schema chosen when it migrates, beside an unrelated trigger, and rollback drops only them", async () => {
     await testTransaction(async () => {
       await migrate(database, history, { schemaName })
-      expect(await readTriggerModes(database, schemaName, "Job")).toEqual({
-        "Job Deleted": "O",
-        "Job Inserted": "D",
-        "Job Updated": "D",
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
       })
       expect(await write(`INSERT INTO "Job" VALUES (1, 'pending', 10, 'default')`)).toEqual([])
 
       await rollback(database, history, { schemaName })
-      expect(await readTriggerModes(database, schemaName, "Job")).toEqual({ "Job Deleted": "O" })
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+      })
       expect(await write(`DELETE FROM "Job"`)).toEqual(["Job Deleted"])
     })
   })
@@ -405,10 +391,10 @@ describePostgres("trigger helpers in PostgreSQL", ({ database, testTransaction }
         { schema: schemaName },
       )
       await database.script(statement)
-      expect(await readTriggerModes(database, schemaName, "Job")).toEqual({
-        "Job Deleted": "O",
-        "Job Inserted": "O",
-        "Job Updated": "O",
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "enabled",
+        "Job Updated": "enabled",
       })
 
       expect(
@@ -458,14 +444,244 @@ describePostgres("trigger helpers in PostgreSQL", ({ database, testTransaction }
           throw rolledBack
         }),
       ).rejects.toBe(rolledBack)
-      expect(await readTriggerModes(database, schemaName, "Job")).toEqual({
-        "Job Deleted": "O",
-        "Job Inserted": "A",
-        "Job Updated": "O",
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "always",
+        "Job Updated": "enabled",
       })
       expect(await write(`INSERT INTO "Job" VALUES (1, 'pending', 10, 'default')`)).toEqual([
         "Job Inserted it's inserted",
       ])
+    })
+  })
+
+  it("readTriggerModes gives every mode of the triggers of a table qualified with its schema, without its internal triggers, also of a trigger named __proto__", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(`
+        SET LOCAL search_path TO "${schemaName}";
+        CREATE TABLE queue (name text PRIMARY KEY);
+        ALTER TABLE "Job" ADD FOREIGN KEY (queue) REFERENCES queue;
+        CREATE TRIGGER "__proto__" AFTER TRUNCATE ON "Job" FOR EACH STATEMENT EXECUTE FUNCTION "record fired"();
+        ALTER TABLE "Job" ENABLE REPLICA TRIGGER "Job Inserted", ENABLE ALWAYS TRIGGER "Job Updated", DISABLE TRIGGER "__proto__";
+        RESET search_path;
+      `)
+      const modes = await readTriggerModes(database, "Job", { schema: schemaName })
+      expect(Object.entries(modes).toSorted()).toEqual([
+        ["Job Deleted", "enabled"],
+        ["Job Inserted", "replica"],
+        ["Job Updated", "always"],
+        ["__proto__", "disabled"],
+      ])
+      expect(modes["toString"]).toBeUndefined()
+      // The foreign key gives the referenced table internal triggers alone.
+      expect(await readTriggerModes(database, "queue", { schema: schemaName })).toEqual({})
+    })
+  })
+
+  it("readTriggerModes resolves a table without a schema by the search path, in its order", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(
+        `CREATE SCHEMA migrations_other; CREATE TABLE migrations_other."Job" (id integer)`,
+      )
+      expect(
+        await database.transaction(() => readTriggerModes(database, "Job"), {
+          searchPath: [schemaName, "migrations_other"],
+        }),
+      ).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
+      })
+      expect(
+        await database.transaction(() => readTriggerModes(database, "Job"), {
+          searchPath: ["migrations_other", schemaName],
+        }),
+      ).toEqual({})
+    })
+  })
+
+  it("readTriggerModes resolves a name by the functions and types of pg_catalog, also when the search path lists a schema of functions and types of the same names before it", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      // Functions that hide every table and reverse the order of the search path, and tables whose types hide the types of the casts.
+      await database.script(`
+        CREATE SCHEMA migrations_app;
+        CREATE FUNCTION migrations_app.current_schemas(boolean) RETURNS name[] LANGUAGE sql RETURN '{}'::name[];
+        CREATE FUNCTION migrations_app.array_position(anycompatiblearray, anycompatible) RETURNS integer LANGUAGE sql AS 'SELECT -pg_catalog.array_position($1, $2)';
+        CREATE TABLE migrations_app.name (id integer);
+        CREATE TABLE migrations_app.text (id integer);
+        CREATE SCHEMA migrations_other;
+        CREATE TABLE migrations_other."Job" (id integer);
+      `)
+      expect(
+        await database.transaction(() => readTriggerModes(database, "Job"), {
+          searchPath: ["migrations_app", "pg_catalog", schemaName, "migrations_other"],
+        }),
+      ).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
+      })
+    })
+  })
+
+  it("readTriggerModes resolves schema pg_temp to the temporary table of the session, and a name without a schema by the place of pg_temp in the search path, as ALTER TABLE does", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(`
+        CREATE TEMPORARY TABLE "Job" (id integer) ON COMMIT DROP;
+        CREATE TRIGGER "Job Inserted" AFTER INSERT ON pg_temp."Job" FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."record fired"();
+      `)
+      expect(await readTriggerModes(database, "Job", { schema: "pg_temp" })).toEqual({
+        "Job Inserted": "enabled",
+      })
+      await database.script(
+        buildTriggerModesSql("Job", { "Job Inserted": "replica" }, { schema: "pg_temp" }),
+      )
+      expect(
+        await database.transaction(() => readTriggerModes(database, "Job"), {
+          searchPath: [schemaName],
+        }),
+      ).toEqual({ "Job Inserted": "replica" })
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
+      })
+      // The order of the search path of migrations, which lists pg_temp last.
+      expect(
+        await database.transaction(() => readTriggerModes(database, "Job"), {
+          searchPath: [schemaName, "pg_temp"],
+        }),
+      ).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
+      })
+    })
+  })
+
+  it("readTriggerModes gives the triggers of a partitioned table, not those of its partitions", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(`
+        SET LOCAL search_path TO "${schemaName}";
+        CREATE TABLE "Partitioned Job" (id integer) PARTITION BY LIST (id);
+        CREATE TABLE "Partitioned Job 1" PARTITION OF "Partitioned Job" FOR VALUES IN (1);
+        CREATE TRIGGER "Job Inserted" AFTER INSERT ON "Partitioned Job" FOR EACH ROW EXECUTE FUNCTION "record fired"();
+        CREATE TRIGGER "Job 1 Inserted" AFTER INSERT ON "Partitioned Job 1" FOR EACH ROW EXECUTE FUNCTION "record fired"();
+        ALTER TABLE "Partitioned Job 1" DISABLE TRIGGER "Job Inserted";
+        RESET search_path;
+      `)
+      expect(await readTriggerModes(database, "Partitioned Job", { schema: schemaName })).toEqual({
+        "Job Inserted": "enabled",
+      })
+      expect(await readTriggerModes(database, "Partitioned Job 1", { schema: schemaName })).toEqual(
+        {
+          "Job 1 Inserted": "enabled",
+          "Job Inserted": "disabled",
+        },
+      )
+    })
+  })
+
+  it("readTriggerModes throws for a missing table or schema and for a name of another kind of relation without aborting the transaction", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(`
+        CREATE SCHEMA migrations_other;
+        CREATE TABLE migrations_other.queue (id integer);
+        CREATE INDEX "Job" ON migrations_other.queue (id);
+      `)
+      // One transaction, in which a later statement fails if a failed read aborted it.
+      await database.transaction(
+        async () => {
+          await expect(
+            readTriggerModes(database, "Missing", { schema: schemaName }),
+          ).rejects.toEqual(
+            new Error(
+              "Cannot read the modes of the triggers of table Job Schema.Missing: the table does not exist",
+            ),
+          )
+          await expect(
+            readTriggerModes(database, "Job", { schema: "Missing Schema" }),
+          ).rejects.toEqual(
+            new Error(
+              "Cannot read the modes of the triggers of table Missing Schema.Job: the table does not exist",
+            ),
+          )
+          await expect(readTriggerModes(database, "Missing")).rejects.toEqual(
+            new Error(
+              "Cannot read the modes of the triggers of table Missing: the table does not exist",
+            ),
+          )
+          // The index hides the table of the later schema, as in ALTER TABLE.
+          await expect(readTriggerModes(database, "Job")).rejects.toEqual(
+            new Error(
+              "Cannot read the modes of the triggers of table Job: the name does not resolve to a table, view, or foreign table",
+            ),
+          )
+          expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+            "Job Deleted": "enabled",
+            "Job Inserted": "disabled",
+            "Job Updated": "disabled",
+          })
+        },
+        { searchPath: ["migrations_other", schemaName] },
+      )
+    })
+  })
+
+  it("readTriggerModes reads the triggers of a view and of a foreign table, and gives no modes for a table without triggers", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      await database.script(`
+        SET LOCAL search_path TO "${schemaName}";
+        CREATE VIEW "Public Job" AS SELECT id, state FROM "Job";
+        CREATE FUNCTION "update public job"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+        CREATE TRIGGER "Public Job Updated" INSTEAD OF UPDATE ON "Public Job" FOR EACH ROW EXECUTE FUNCTION "update public job"();
+        CREATE FOREIGN DATA WRAPPER migrations_wrapper;
+        CREATE SERVER migrations_server FOREIGN DATA WRAPPER migrations_wrapper;
+        CREATE FOREIGN TABLE "Remote Job" (id integer) SERVER migrations_server;
+        CREATE TRIGGER "Remote Job Inserted" AFTER INSERT ON "Remote Job" FOR EACH ROW EXECUTE FUNCTION "record fired"();
+        RESET search_path;
+      `)
+      expect(await readTriggerModes(database, "Public Job", { schema: schemaName })).toEqual({
+        "Public Job Updated": "enabled",
+      })
+      expect(await readTriggerModes(database, "Remote Job", { schema: schemaName })).toEqual({
+        "Remote Job Inserted": "enabled",
+      })
+      expect(await readTriggerModes(database, "fired", { schema: schemaName })).toEqual({})
+    })
+  })
+
+  it("readTriggerModes sees the changes of modes in the current transaction and their rollback", async () => {
+    await testTransaction(async () => {
+      await migrate(database, history, { schemaName })
+      const rolledBack = new Error("Roll back")
+      await expect(
+        database.transaction(async () => {
+          const modes = await readTriggerModes(database, "Job", {
+            schema: schemaName,
+          })
+          await database.script(
+            buildTriggerModesSql("Job", { "Job Inserted": "enabled" }, { schema: schemaName }),
+          )
+          expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+            ...modes,
+            "Job Inserted": "enabled",
+          })
+          throw rolledBack
+        }),
+      ).rejects.toBe(rolledBack)
+      expect(await readTriggerModes(database, "Job", { schema: schemaName })).toEqual({
+        "Job Deleted": "enabled",
+        "Job Inserted": "disabled",
+        "Job Updated": "disabled",
+      })
     })
   })
 
@@ -592,5 +808,83 @@ describePostgres("trigger helpers in PostgreSQL", ({ database, testTransaction }
         }),
       ),
     )
+  })
+})
+
+describePooledPostgres("readTriggerModes beside other sessions", ({ database }) => {
+  const schema = "migrations_trigger_modes"
+
+  it("reads the modes under a role without privileges on the table while an ALTER TABLE of another session waits for its lock", async () => {
+    const released = Promise.withResolvers<void>()
+    const locked = Promise.withResolvers<void>()
+    const operations: Promise<unknown>[] = []
+    try {
+      await database.script(`
+        CREATE SCHEMA ${schema};
+        CREATE TABLE ${schema}.job (id integer);
+        CREATE FUNCTION ${schema}.notify_job() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER job_inserted AFTER INSERT ON ${schema}.job FOR EACH ROW EXECUTE FUNCTION ${schema}.notify_job();
+      `)
+      const { rows } = await database.execute({
+        text: `SELECT '${schema}.job'::regclass::oid`,
+        parameters: [],
+      })
+      const tableOid = rows[0]![0]!
+      // A transaction that writes rows, whose lock the ALTER TABLE waits for.
+      const holding = database.transaction(async () => {
+        await database.script(`LOCK TABLE ${schema}.job IN ROW EXCLUSIVE MODE`)
+        locked.resolve()
+        await released.promise
+      })
+      operations.push(holding)
+      // A failure of the transaction before it locks the table ends the wait.
+      await Promise.race([locked.promise, holding])
+      const altered = database.script(
+        buildTriggerModesSql("job", { job_inserted: "disabled" }, { schema }),
+      )
+      operations.push(altered)
+      await waitForLockedStatement(database, 'DISABLE TRIGGER "job_inserted"')
+
+      // The transaction rolls back the role; a failed assertion in it rejects with its own error.
+      const rolledBack = new Error("Roll back")
+      await database
+        .transaction(async () => {
+          // A lock of the table that waits would fail the read at the timeout rather than wait for the ALTER TABLE.
+          await database.script(`
+            CREATE ROLE migrations_trigger_reader;
+            SET LOCAL ROLE migrations_trigger_reader;
+            SET LOCAL lock_timeout = '1s';
+          `)
+          expect(await readTriggerModes(database, "job", { schema })).toEqual({
+            job_inserted: "enabled",
+          })
+          // A lock that the read took and that does not wait, such as ACCESS SHARE, lasts until the transaction ends.
+          const { rows } = await database.execute({
+            text: "SELECT count(*) FROM pg_catalog.pg_locks WHERE pid = pg_backend_pid() AND locktype = 'relation' AND relation = $1::oid",
+            parameters: [tableOid],
+          })
+          expect(rows[0]![0]).toBe("0")
+          throw rolledBack
+        })
+        .catch((error: unknown) => {
+          if (error !== rolledBack) {
+            throw error
+          }
+        })
+
+      released.resolve()
+      await altered
+      expect(await readTriggerModes(database, "job", { schema })).toEqual({
+        job_inserted: "disabled",
+      })
+    } finally {
+      released.resolve()
+      await Promise.allSettled(operations)
+      // Keeps PostgreSQL from sending a notice of each object that the drop cascades to.
+      await database.script(`
+        SET LOCAL client_min_messages = warning;
+        DROP SCHEMA IF EXISTS ${schema} CASCADE;
+      `)
+    }
   })
 })

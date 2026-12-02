@@ -25,7 +25,7 @@ For a change that no helper covers, write a [step of SQL](../writing#sql-steps),
 - [Enum Types](./enum-types): create and drop enum types.
 - [Views](./views): create, replace, and drop views.
 - [Functions](./functions): create, replace, and drop functions, and change their parameters.
-- [Triggers](./triggers): create and drop triggers, and enable and disable them, also from application code.
+- [Triggers](./triggers): create and drop triggers, read their modes, and enable and disable them, also from application code.
 - [Extensions](./extensions): create extensions, also in a schema of their own.
 
 ## Drop an object
