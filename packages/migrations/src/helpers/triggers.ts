@@ -261,7 +261,7 @@ const modeActions: Readonly<Record<string, string>> = {
 }
 
 /** Options of `buildTriggerModesSql` and `readTriggerModes`. */
-export interface TriggerModesSqlOptions {
+export interface TriggerModesOptions {
   /** PostgreSQL schema that qualifies the name of the table, for code that runs outside the search path of a migration; without it, the table resolves by the search path. */
   readonly schema?: string
 }
@@ -277,7 +277,7 @@ export interface TriggerModesSqlOptions {
 export function buildTriggerModesSql(
   table: string,
   modes: Readonly<Record<string, TriggerMode>>,
-  options: TriggerModesSqlOptions = {},
+  options: TriggerModesOptions = {},
 ): string {
   const describe = (problem: string) =>
     new Error(`Cannot set the modes of the triggers of table ${table}: ${problem}`)
@@ -345,7 +345,7 @@ const triggerRelationKinds: readonly string[] = ["r", "p", "v", "f"]
 export async function readTriggerModes(
   database: Database,
   table: string,
-  options: TriggerModesSqlOptions = {},
+  options: TriggerModesOptions = {},
 ): Promise<Record<string, TriggerMode>> {
   const { schema } = options
   // `execute` gives the values as text and runs on a database of any copy of `kern-db`, as the statements of the migrator do.

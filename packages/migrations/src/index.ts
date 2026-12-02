@@ -42,7 +42,7 @@ export type {
   TriggerEvent,
   TriggerMode,
   TriggerModeChange,
-  TriggerModesSqlOptions,
+  TriggerModesOptions,
   TriggerOptions,
 } from "./helpers/triggers"
 export {
