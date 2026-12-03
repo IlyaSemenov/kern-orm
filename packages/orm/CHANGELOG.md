@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.39.0
+
+### Minor Changes
+
+- e9c8773: Add `defaultOnUpdate()` to fill a column that an update omits, such as `updatedAt`, when the update sets other columns.
+
 ## 0.38.0
 
 ### Minor Changes
