@@ -24,7 +24,7 @@ Build values and write SQL:
 - [Operators](./operators): see which operators each type has for conditions and computed values.
 - [Expressions](./expressions): replace `NULL`, take the largest or the smallest of several values, choose a value by conditions, select a constant, use the value of another query, or define an expression once and reuse it across queries.
 - [SQL Fragments](./sql-fragments): write a condition, a value, or an order in SQL inside a query, and share such parts of SQL.
-- [SQL Statements](./sql-statements): run SQL that queries do not cover, such as an upsert, get its rows, or run a script of several statements.
+- [SQL Statements](./sql-statements): run SQL that queries do not cover, such as a common table expression, get its rows, or run a script of several statements.
 - [Tables in SQL Statements](./sql-tables): refer to the columns of tables and common table expressions by their keys, and get the rows of tables as records.
 
 ## Execution
