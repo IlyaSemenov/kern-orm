@@ -317,11 +317,8 @@ export const email = defineType({ sqlType: "citext" }).withOperators({
 export const id = uuid.primaryKey()
 
 export const timestamps = {
-  createdAt: timestamptz.columnName("created_at").hasDefault(),
-  updatedAt: timestamptz
-    .columnName("updated_at")
-    .hasDefault()
-    .defaultOnUpdate(sql`now()`),
+  createdAt: timestamptz.hasDefault(),
+  updatedAt: timestamptz.hasDefault().defaultOnUpdate(sql`now()`),
 }
 ```
 
