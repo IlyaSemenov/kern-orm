@@ -23,7 +23,7 @@ Records of other projects, here and in [decisions](../decisions/README.md), desc
 - [rake-db-testing](https://github.com/IlyaSemenov/rake-db-testing) 0.3.0.
 - [jest-prisma](https://github.com/Quramy/jest-prisma) 1.8.2, tests of Prisma ORM in transactions.
 - [kysely-codegen](https://github.com/RobinBlomberg/kysely-codegen) 0.20.0, TypeScript types for Kysely generated from the database.
-- [kysely-ctl](https://github.com/kysely-org/kysely-ctl) 0.22.0, the command line of Kysely for migrations and seeds.
+- [kysely-ctl](https://github.com/kysely-org/kysely-ctl) 0.22.0, a separate command line of Kysely for migrations and seeds.
 - [Slonik](https://github.com/gajus/slonik) 49.13.0.
 - [Bun SQL](https://bun.com/docs/runtime/sql) 1.4.4.
 - [Postgres.js](https://github.com/porsager/postgres) 4.1.0.

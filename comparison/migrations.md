@@ -18,7 +18,7 @@ Histories with the same keys never share migrations, since the cache of loaded m
 
 - Drizzle ORM, same: `migrate(db, config)` applies the SQL migrations of a folder with a database of Drizzle ORM ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/postgres/migrator.ts#L7-L13)).
 - Kysely, same: `migrateToLatest` of a `Migrator` applies the migrations of its provider ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts)).
-- Prisma ORM, lacks: Prisma Client has no migrator, and `prisma migrate deploy` applies migrations as a command ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
+- Prisma ORM, lacks: Prisma Client has no migrator, so an application runs `prisma migrate deploy` as a command ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
 - rake-db, same: `migrate(db, config)` applies the migrations of a configuration ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#programmatic-migrations)).
 - node-pg-migrate, same: `runner(options)` applies migrations over a connection URL or a client of node-postgres ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts)).
 
@@ -26,7 +26,7 @@ Histories with the same keys never share migrations, since the cache of loaded m
 
 `migrate` takes a `Database` of kern-db or a driver, for an application that queries the database with another library.
 
-- Drizzle ORM, differs: `drizzle-kit migrate` applies migrations from the command line, and `migrate` of code takes a database of Drizzle ORM ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/index.ts#L110-L119)).
+- Drizzle ORM, differs: `drizzle-kit migrate` applies migrations from the command line, and the `migrate` function takes a database of Drizzle ORM ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/index.ts#L110-L119)).
 - Kysely, same: a `Migrator` runs on a `Kysely` instance, without declarations of tables ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts)).
 - Prisma ORM, same: `prisma migrate deploy` applies the SQL files without Prisma Client ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
 - rake-db, same: it runs on an adapter of pqb, without the tables of Orchid ORM ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#programmatic-migrations)).
@@ -41,11 +41,11 @@ Histories with the same keys never share migrations, since the cache of loaded m
 - kysely-ctl, same: its `migrate` commands, which follow those of knex, create, apply, and roll back the migrations of Kysely ([docs](https://github.com/kysely-org/kysely-ctl/blob/v0.22.0/README.md#migrate)).
 - Prisma ORM, differs: `migrate dev` writes and applies migrations and `migrate deploy` applies them, and `migrate reset` applies the history again to an empty database instead of rolling back ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#prisma-migrate)).
 - rake-db, same: `new`, `up`, and `down` create, apply, and roll back migrations ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md)).
-- node-pg-migrate, same: `create`, `up`, `down`, and `redo` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
+- node-pg-migrate, same: `create`, `up`, `down`, and `redo` create, apply, roll back, and redo migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
 
 ## Callbacks before and after migrating
 
-The application runs its own code around `migrate`, also in a transaction with it, so that the code commits with the migrations.
+`migrate` has no callbacks before and after migrating: the application runs its own code around it, also in a transaction with it.
 
 - rake-db, has: `beforeMigrate` and `afterMigrate` run around the migrations of a call, and `afterChangeCommit` after they commit ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#L279-L301), [docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#before-and-after-callbacks)).
 - Drizzle ORM, same: the configuration of `migrate` has no callbacks ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/postgres/migrator.ts#L7-L13)).
@@ -70,48 +70,38 @@ The application runs its own code around `migrate`, also in a transaction with i
 - Drizzle ORM, lacks: `migrate` applies every pending migration ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
 - Kysely, differs: `migrateUp` applies one pending migration ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L245-L312)).
 - Prisma ORM, lacks: `migrate deploy` applies every pending migration ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
-- rake-db, same: `up` takes a count, and `migrate` takes `count` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#up-or-migrate)).
-- node-pg-migrate, same: `count` of the runner, and the argument of `up` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L358-L365)).
+- rake-db, same: the count of `up` and `count` of `migrate` limit the number of pending migrations ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#up-or-migrate)).
+- node-pg-migrate, same: `count` of the runner and the argument of `up` limit the number of pending migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L358-L365)).
 
 ## Migrating to a named migration
 
 `migrate`, `rollback`, and `redo` take a count rather than the name of the last migration to keep applied.
 
 - Kysely, has: `migrateTo(name)` applies or rolls back the migrations up to the named one ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
-- node-pg-migrate, has: `file` applies or rolls back only the named file, and `timestamp` makes the count a time up to which the migrations apply ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
+- node-pg-migrate, differs: `file` applies or rolls back only the named file, and `timestamp` makes the count a time up to which the migrations apply ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
 - Drizzle ORM, same: `migrate` applies every pending migration and rolls none back ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
 - Prisma ORM, same: `migrate deploy` applies every pending migration ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
 - rake-db, same: `migrate` and `rollback` take a count ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L194-L218)).
 
 ## Rolling back migrations
 
-`rollback` undoes the last applied migration, a count of them, or all of them.
+`rollback` undoes the last applied migration, several of the last ones, or all of them.
 
 - Drizzle ORM, lacks: its migrations have no rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
 - Kysely, same: `migrateDown` undoes the last migration, and `migrateTo` undoes those after a named one, or all of them with `NO_MIGRATIONS`; a migration without `down` stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
 - Prisma ORM, lacks: its migrations have no rollback, and `migrate resolve --rolled-back` marks a failed migration as rolled back without changing the database ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx)).
-- rake-db, same: `down` undoes the last migration, a count of them, or all of them ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#down-or-rollback)).
+- rake-db, same: `down` undoes the last migration, several of the last ones, or all of them ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#down-or-rollback)).
 - node-pg-migrate, same: `down` undoes a count of migrations, or those after a time, by their `down` or by the reverses of their operations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
 
 ## Redoing a migration
 
-`redo` undoes the last applied migration, or a count of them, and applies it again.
+`redo` undoes the last applied migration, or several of the last ones, and applies them again.
 
 - Drizzle ORM, lacks: its migrations have no rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
 - Kysely, differs: `migrateDown` and then `migrateUp` undo the last migration and apply it again ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L245-L312)).
-- Prisma ORM, differs: `migrate reset` drops the database or its schema and applies the whole history again ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-reset)).
-- rake-db, same: `redo` undoes the last migration, or a count of them, and applies it again ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#redo)).
-- node-pg-migrate, same: `redo` runs `down` and then `up`, whose run can also apply other pending migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
-
-## Dry runs
-
-`migrate` runs the migrations that it applies, and nothing prints their SQL without running it.
-
-- node-pg-migrate, has: `dryRun` logs the SQL of the operations without running it, but creates the table of the history, and the queries of `pgm.db` still run ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L464), [source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migration.ts#L339-L390)).
-- Prisma ORM, has: `migrate diff --script` prints the SQL of the difference between two states, such as a database and its migrations, rather than the SQL of the pending migrations ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-diff)).
-- Drizzle ORM, same: `migrate` runs the SQL of the pending migrations ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
-- Kysely, same: its `Migrator` runs the functions of the migrations ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts)).
-- rake-db, same: its commands have no mode that prints SQL without running it ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md)).
+- Prisma ORM, lacks: `migrate reset` drops the database or its schema and applies the whole history again ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-reset)).
+- rake-db, same: `redo` undoes the last migration, or several of the last ones, and applies them again ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#redo)).
+- node-pg-migrate, differs: `redo` runs `down` and then `up`, whose run can also apply other pending migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
 
 ## State of a target
 
@@ -138,7 +128,7 @@ The table of versions of a target has a row for every key whose changes its sche
 
 ## Applying out-of-order migrations
 
-A migration merged from another branch needs a number after the migrations already applied anywhere.
+`migrate` rejects a pending migration that sorts before an applied one, rather than applying it.
 
 - Drizzle ORM, has: the migrator applies each migration whose name has no row, also one before an applied migration ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.utils.ts#L21-L30)).
 - Kysely, has: `allowUnorderedMigrations` turns the check of the order off, and the `Migrator` applies the pending migrations ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
@@ -148,33 +138,13 @@ A migration merged from another branch needs a number after the migrations alrea
 
 ## Renumbering migrations
 
-The author gives a migration merged from another branch a number after the migrations already applied anywhere, by hand.
+No command renumbers migrations: the author gives a migration merged from another branch a number after the migrations already applied anywhere.
 
 - rake-db, has: `rebase` renumbers the local migrations that a pull gave the numbers of others ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#rebase)), and `change-ids` switches the numbers of the migrations between serial and timestamp prefixes ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#change-ids)).
 - Drizzle ORM, same: no command renumbers migrations, which the migrator identifies by the names of their folders ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/index.ts#L110-L119)).
 - Kysely, same: its `Migrator` has no command line, and sorts the migrations of its provider by name ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
 - Prisma ORM, same: no command renumbers migrations ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#prisma-migrate)).
 - node-pg-migrate, same: no command renumbers migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
-
-## Detection of changed applied migrations
-
-`migrate` does not compare an applied migration with its module.
-
-- Prisma ORM, has: `migrate dev` reports a migration whose checksum differs from that of its row, and `migrate deploy` does not ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/commands/src/commands/diagnose_migration_history.rs#L91-L104)).
-- Drizzle ORM, same: its table keeps a hash of each migration, which the migrator does not compare ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.utils.ts#L21-L30)).
-- Kysely, same: it compares the names and the order of the migrations, not their code ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
-- rake-db, same: it skips applied versions without comparing their modules ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L409-L485)).
-- node-pg-migrate, same: its table keeps the names of the migrations and the times when they ran ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L261-L314)).
-
-## Detection of schema drift
-
-Nothing compares a database with the structure that its migrations build; `findTableMismatches` compares the tables of a database with those of a `Db`.
-
-- Prisma ORM, has: `migrate dev` applies the history to a shadow database and compares its structure with the development database, and `migrate deploy` does not ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48)).
-- Drizzle ORM, same: `drizzle-kit check` compares the tables with the snapshots of the migrations, not with a database ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/check-postgres.ts#L11-L30)).
-- Kysely, same: its `Migrator` checks the names of the migrations, not the structure of the database ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
-- rake-db, same: `db g` compares the database with the tables of Orchid ORM, not with the structure that the migrations build ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/generate-migrations.md)).
-- node-pg-migrate, same: the runner checks the names of the migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
 
 ## Replacing a history
 
@@ -205,36 +175,6 @@ A call that undoes every migration of a target undoes the replaced migrations to
 - Prisma ORM, lacks: its migrations, also one that replaces others, have no rollback ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx)).
 - rake-db, lacks: nothing replaces the migrations of a history ([orchid-orm#659](https://github.com/romeerez/orchid-orm/issues/659)), so no rollback undoes them together.
 - node-pg-migrate, lacks: rolling back takes the files of the applied migrations, and rejects when they are deleted ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
-
-## Baselines written by a command
-
-A baseline is a migration written like any other.
-
-- Drizzle ORM, has: `drizzle-kit pull --init` writes a migration of a database and records it as applied ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L995-L1028)).
-- Prisma ORM, has: `migrate diff` writes the SQL of a baseline, such as from an empty database to the models ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/squashing-migrations.mdx#L72-L116)).
-- rake-db, has: `pull` writes a migration of a database ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/generate/pull.ts#L27-L34)).
-- Kysely, same: a baseline is a migration of its provider ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
-- node-pg-migrate, same: `create` writes a migration from a template ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
-
-## Baselines checked against their migrations
-
-`verifyMigrations` checks a baseline as any migration, but does not compare the structure that it builds with that of the migrations that it replaces.
-
-- Prisma ORM, has: `migrate diff` compares the structures that two directories of migrations build in a shadow database, which its squashing workflow does not run ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-diff)).
-- Drizzle ORM, same: `drizzle-kit check` compares snapshots, not the structures that migrations build ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L606-L631)).
-- Kysely, same: its `Migrator` checks the names of the migrations ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
-- rake-db, same: `pull` writes a migration of the database without comparing it with the history ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#pull)).
-- node-pg-migrate, same: the runner checks the names of the migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
-
-## Marking migrations as applied
-
-No call records a migration as applied without running it.
-
-- Drizzle ORM, has: `drizzle-kit pull --init` writes a migration of the database and records it as applied without running it, only on a database without applied migrations ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L995-L1028), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L211-L219)).
-- Prisma ORM, has: `migrate resolve --applied` records a migration as applied ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-resolve)).
-- rake-db, has: `pull` writes a migration of the database and records it as applied ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/generate/pull.ts#L27-L34)).
-- node-pg-migrate, has: `fake` records migrations without running them ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L116-L119)).
-- Kysely, same: its `Migrator` records a migration after running its `up` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
 
 ## Atomic migration runs
 
@@ -305,18 +245,8 @@ Each history records its migrations in a table of versions of its own, which `ta
 - Drizzle ORM, differs: `migrationsSchema` creates and names the schema of its table, and the SQL of the migrations applies to the schemas that it names or to the search path of the connection ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
 - Kysely, differs: `migrationTableSchema` creates and names the schema of its table, and the migrations apply to the schemas that they name or to the search path of the connection ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L810-L861)).
 - Prisma ORM, differs: the connection URL names the default schema, and SQL that names a schema does not follow it ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L297-L330)).
-- rake-db, same: `transactionSearchPath` sets the search path of the migrations, such as to the schema of a tenant, and a table of versions in that schema is created when missing ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#L86-L112)).
+- rake-db, same: `transactionSearchPath` sets the search path of the migrations, such as to the schema of a tenant, and `migrationsTable` names a table of versions in that schema, which is created when missing ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#L86-L112)).
 - node-pg-migrate, same: `schema` sets the search path of the migrations, and `createSchema` creates the schema ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts)).
-
-## A built-in command that migrates every tenant
-
-`migrate` applies a history to one schema; the application calls it for each tenant.
-
-- rake-db, differs: its documentation migrates tenant schemas in a loop of the application, and its command line migrates the databases of several configurations, not the tenants that it finds ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-programmatic-use.md#L303-L344), [docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#L236-L246)).
-- Drizzle ORM, same: `migrate` applies the migrations of a configuration to one database ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/postgres/migrator.ts#L7-L13)).
-- Kysely, same: a `Migrator` applies its migrations to one database ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L810-L861)).
-- Prisma ORM, same: `migrate deploy` applies the migrations to the database of its configuration ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
-- node-pg-migrate, same: a run applies the migrations with one search path ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts)).
 
 ## Migrations of a package
 
@@ -380,8 +310,8 @@ The migrator records a migration outside a transaction after its change in a sta
 `createIndex` and `dropIndex` with `concurrently` build and drop an index with `CONCURRENTLY`, outside a transaction.
 
 - node-pg-migrate, same: `createIndex` and `dropIndex` take `concurrently`, in a migration with `noTransaction()` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/indexes/createIndex.ts)).
-- Kysely, lacks: `createIndex` has no concurrent build, so a migration runs `CREATE INDEX CONCURRENTLY` with `sql` in a call with `disableTransactions` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/create-index-builder.ts)).
-- Prisma ORM, lacks: a migration edited by hand builds an index with `CONCURRENTLY`, which runs since each statement runs on its own ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L150-L161)).
+- Kysely, lacks: `createIndex` has no concurrent build, so a migration runs `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY` with `sql` in a call with `disableTransactions` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/create-index-builder.ts)).
+- Prisma ORM, lacks: a migration edited by hand runs `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY`, outside the transactions that its SQL begins ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L150-L161)).
 - Drizzle ORM, lacks: Drizzle Kit builds every index without `CONCURRENTLY` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/dialects/postgres/convertor.ts#L512-L549)), and `migrate` runs the migrations in a transaction ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228)).
 - rake-db, lacks: it runs every migration in a transaction, of the whole call or of each migration ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#transaction-per-migration)).
 
@@ -535,21 +465,11 @@ A drop helper takes the definition of what it drops, from which rolling back cre
 
 Helpers have no option of `IF EXISTS` or `IF NOT EXISTS`, which a SQL step writes.
 
-- Kysely, has: `ifNotExists()` and `ifExists()` of its builders, such as of tables ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/create-table-builder.ts)).
+- Kysely, has: its builders of tables and other objects have the methods `ifNotExists()` and `ifExists()` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/create-table-builder.ts)).
 - rake-db, has: `createTable` takes `createIfNotExists` and `dropIfExists` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.ts#L74-L79)), and `addEnumValues` takes `ifNotExists` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.ts#L1040-L1066)).
-- node-pg-migrate, has: `ifNotExists` of the operations that create and `ifExists` of those that drop, such as `createIndex` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/indexes/createIndex.ts)).
+- node-pg-migrate, has: the operations that create, such as `createIndex`, take `ifNotExists`, and those that drop take `ifExists` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/indexes/createIndex.ts)).
 - Drizzle ORM, same: Drizzle Kit writes `CREATE SCHEMA` without `IF NOT EXISTS` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/dialects/postgres/convertor.ts#L22-L24)), which a migration edited by hand adds.
 - Prisma ORM, same: `IF NOT EXISTS` and `IF EXISTS` go into a migration edited by hand ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/customizing-migrations.mdx#L63-L69)).
-
-## Reversible helpers that change enum values
-
-`createEnum` and `dropEnum` create and drop an enum type, and a SQL step changes its values.
-
-- rake-db, has: `changeEnumValues` takes the values before and after the change, and changes them back on rollback ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.ts#L1127-L1156)).
-- Kysely, differs: its builder of `ALTER TYPE` adds and renames values, and the `down` written by hand reverses them ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/alter-type-builder.ts)).
-- node-pg-migrate, differs: `addTypeValue` adds a value without a reverse ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/types/addTypeValue.ts)).
-- Drizzle ORM, differs: Drizzle Kit writes the changes of the values of an enum type into a migration without a rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
-- Prisma ORM, differs: Prisma Migrate writes the changes of the values of an enum type into a migration without a rollback ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx)).
 
 ## Helpers of triggers
 
@@ -596,26 +516,6 @@ Verification applies each migration, rolls it back and requires the structure th
 - Prisma ORM, differs: `migrate dev` applies the history to a shadow database, which it creates again for each run ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48)).
 - node-pg-migrate, lacks: the runner applies the migrations to the database of its connection, on which it begins and commits its transactions ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L492-L507)).
 
-## Verifying irreversible migrations
-
-`verifyMigrations` fails on a migration whose rollback cannot restore the structure, such as one that adds a value to an enum type.
-
-- rake-db-testing, same: its verification runs `down` and `up` of each migration, and has no mode without them ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69)).
-- Prisma ORM, differs: `migrate dev` applies the history to a shadow database without rolling it back ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48)).
-- Drizzle ORM, lacks: it has no verification of migrations, which have no rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
-- Kysely, lacks: its `Migrator` has no verification of migrations ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
-- node-pg-migrate, lacks: it has no verification of migrations, and `redo` runs `down` and `up` of the last migration ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts#L655-L659)).
-
-## Verification that runs the changes outside a transaction
-
-`verifyMigrations` runs `up` and `down` of a step with `outsideTransaction` instead of its change, so the application tests the change outside a transaction on a database of its own.
-
-- Prisma ORM, has: `migrate dev` applies the history to a shadow database, running each statement on its own as `migrate deploy` does ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres.rs#L698-L710), [source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L150-L161)).
-- rake-db-testing, same: its verification runs in a transaction ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69)), as rake-db runs every migration.
-- Drizzle ORM, same: it has no verification of migrations, and `migrate` runs them in a transaction ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L207-L228)).
-- Kysely, same: its `Migrator` has no verification of migrations ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
-- node-pg-migrate, same: it has no verification of migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts#L655-L659)).
-
 ## Tables in migration tests
 
 The callbacks of a migration test take the database of the migration, so their SQL names tables without a schema.
@@ -627,20 +527,20 @@ The callbacks of a migration test take the database of the migration, so their S
 A migration test inserts rows before its migration applies, and checks them after it applies and after it rolls back.
 
 - rake-db-testing, same: a scenario inserts rows in `setup` and checks them in `assertUp` and `assertDown` ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/migration-scenario.ts#L17-L40)).
-- Kysely, differs: `migrateTo` stops before a migration, so a test of the application can insert rows, apply the migration, and check them ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
+- Kysely, differs: `migrateTo` applies the migrations up to the one before a migration, so a test of the application can insert rows, apply the migration, and check them ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
 - node-pg-migrate, differs: `count` stops a run before a migration, so a test of the application can insert rows, apply the migration, and check them ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L358-L365)).
-- Drizzle ORM, lacks: `migrate` applies every pending migration, so no test can insert rows before a given one ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
-- Prisma ORM, lacks: `migrate deploy` applies every pending migration, so no test can insert rows before a given one ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
+- Drizzle ORM, lacks: `migrate` applies every pending migration, so a test can insert rows only before the first pending one ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
+- Prisma ORM, lacks: `migrate deploy` applies every pending migration, so a test can insert rows only before the first pending one ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
 
 ## Tests of migrations that fail
 
 A migration test with `assertUpError` inserts rows that its migration rejects, and checks the error.
 
 - rake-db-testing, same: a scenario with `assertUpError` checks the error of applying its migration ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/migration-scenario.ts#L34-L40)).
-- Kysely, differs: `migrateTo` stops before a migration, so a test of the application can insert rows and check the error of applying the migration ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
+- Kysely, differs: `migrateTo` applies the migrations up to the one before a migration, so a test of the application can insert rows and check the error of applying the migration ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L154-L241)).
 - node-pg-migrate, differs: `count` stops a run before a migration, so a test of the application can insert rows and check the error of applying the migration ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L358-L365)).
-- Drizzle ORM, lacks: `migrate` applies every pending migration, so no test can insert rows before a given one ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
-- Prisma ORM, lacks: `migrate deploy` applies every pending migration, so no test can insert rows before a given one ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
+- Drizzle ORM, lacks: `migrate` applies every pending migration, so a test can insert rows only before the first pending one ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228)).
+- Prisma ORM, lacks: `migrate deploy` applies every pending migration, so a test can insert rows only before the first pending one ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
 
 ## Generating migrations and tables
 
@@ -696,7 +596,7 @@ A new migration changes the definition of a function, a trigger, or a view, such
 
 ## Commands that create and drop databases
 
-The application creates and drops its databases with the tools of PostgreSQL, such as `createdb`.
+No command creates or drops a database: the application uses the tools of PostgreSQL, such as `createdb`.
 
 - rake-db, has: commands that create, drop, or reset a database ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#create-and-drop-a-database)).
 - Prisma ORM, has: `migrate reset` drops and creates the development database or its schema ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-reset)), and `migrate deploy` creates the database when it does not exist ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-deploy)).
@@ -706,11 +606,11 @@ The application creates and drops its databases with the tools of PostgreSQL, su
 
 ## Seed commands
 
-The application runs seeds of its own.
+No command runs seeds: the application runs seeds of its own.
 
 - Prisma ORM, has: `prisma db seed` runs the seed command of the configuration ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#db-seed)).
 - kysely-ctl, has: its `seed` commands create and run seeds of Kysely ([docs](https://github.com/kysely-org/kysely-ctl/blob/v0.22.0/README.md#seed)).
-- rake-db, has: its documentation adds a seed command to its command line ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#seeds)).
+- rake-db, differs: an application registers a seed function as a command of the rake-db command line ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#seeds)).
 - Drizzle ORM, same: Drizzle Kit has no seed command ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/index.ts#L110-L119)).
 - Kysely, same: its `Migrator` has no seeds ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
 - node-pg-migrate, same: it has no seed command ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
@@ -721,6 +621,6 @@ The migrator supports PostgreSQL alone.
 
 - Drizzle ORM, has: Drizzle Kit also migrates MySQL, SQLite, and other databases ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/index.ts#L110-L119)).
 - Kysely, has: its `Migrator` runs on the dialect of its `Kysely` instance, such as of MySQL or SQLite ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L502-L580)).
-- Prisma ORM, has: Prisma Migrate also migrates MySQL, SQLite, and SQL Server, and MongoDB only with `db push` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/supported-databases.mdx)).
+- Prisma ORM, has: Prisma Migrate also migrates MySQL, SQLite, and SQL Server ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/supported-databases.mdx)).
 - rake-db, same: its adapters connect to PostgreSQL ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#setup)).
 - node-pg-migrate, same: it runs over node-postgres ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts)).
