@@ -52,7 +52,8 @@ To update records, choose them with `where`, `find`, or `findBy`, and pass the n
 await db.form.find(formId).update({ published: true })
 ```
 
-Omitted columns, and columns given as `undefined`, keep their values, so you can pass a partial object, such as the fields that a request changes.
+For a partial update, pass the fields that a request changes.
+Omitted columns, and columns given as `undefined`, keep their values, apart from those with a [default of updates](../tables#defaults-of-updates), such as the time of the last change.
 A value is anything that [`insert`](#inserting) takes, such as a query of one value.
 
 Values without a column to set, such as of a request that changes nothing, change no record: `update` reads the records it chooses instead and resolves to their number or the fields that you select.
@@ -187,7 +188,7 @@ await db.answer.findBy({ submissionId, fieldId }).upsert({ value })
 
 `upsert` inserts the record of the key with the values, or sets the values of the existing record, in one statement, so that a concurrent request that inserts the same record does not make it fail on a duplicate key.
 Pass the values that [`insert`](#inserting) takes, apart from the columns of the key, since a missing record is inserted.
-A column that you omit, or give as `undefined`, gets its default in a new record and keeps its value in an existing one.
+A column that you omit, or give as `undefined`, gets its default in a new record and keeps its value in an existing one, unless it has a [default of updates](../tables#defaults-of-updates).
 `upsert` takes at least one value other than `undefined`.
 
 Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
@@ -223,8 +224,8 @@ To update the existing record instead, call `merge` with the columns to take fro
 await db.field.insertMany(fields).onConflict("id").merge("label", "position")
 ```
 
-Give each column that `merge` sets in every record, since a record that omits it would set its default.
-Without columns, `merge` sets every column that the records give, apart from the key.
+Give each column that `merge` takes from the records in every record, since a record that omits it would set its default.
+Without columns, `merge` takes every column that the records give, apart from the key.
 
 To set other values on the existing record than on a new one, pass them to `update`, as to an [update](#updating) of records; its callback also receives the columns of the inserted record, such as to add a count to the existing one:
 

@@ -5,6 +5,7 @@ import type { AnyExpression } from "../expression/expression"
 import { toValueNode } from "../expression/expression"
 import type { NoRelations, SchemaContext } from "../schema/relation"
 import type { AnyColumn, columnDefault } from "../table/column"
+import { getColumnName } from "../table/column"
 import type { AnyRowSource, AnyTable, ColumnValues, Selectable } from "../table/table"
 import { requireColumn } from "../table/table"
 
@@ -52,7 +53,7 @@ export type UpsertValues<T extends AnyTable, K extends string> = {
   readonly [C in Exclude<OptionalColumnKey<T>, K>]?: ColumnValue<T, C> | undefined
 }
 
-/** Values of the columns of table `T` that an update sets; a column omitted or given as `undefined` keeps its value. */
+/** Values of the columns of table `T` that an update sets; a column omitted or given as `undefined` keeps its value, unless it has a default of updates and the update sets other columns. */
 export type UpdateValues<T extends AnyTable> = {
   readonly [K in keyof T["columns"]]?: ColumnValue<T, K> | undefined
 }
@@ -132,24 +133,40 @@ interface DefaultedColumn {
   readonly column: AnyColumn
 }
 
-/** Columns of each table with a default of kern-orm, which an insert reads each time it runs. */
-const defaultedColumns = new WeakMap<AnyRowSource, readonly DefaultedColumn[]>()
+/** Columns of a table with defaults of kern-orm, in the order of its columns: of `default` for inserts, and of `defaultOnUpdate` for updates. */
+interface DefaultedColumns {
+  readonly insert: readonly DefaultedColumn[]
+  readonly update: readonly DefaultedColumn[]
+}
 
-/** Returns the columns of `table` with a default of kern-orm, in the order of its columns. */
-function findDefaultedColumns(table: AnyRowSource): readonly DefaultedColumn[] {
+/** Columns of each table with defaults of kern-orm, which a mutation reads each time it runs. */
+const defaultedColumns = new WeakMap<AnyRowSource, DefaultedColumns>()
+
+/** Returns the columns of `table` with defaults of kern-orm. */
+function findDefaultedColumns(table: AnyRowSource): DefaultedColumns {
   let found = defaultedColumns.get(table)
   if (found === undefined) {
-    const columns: DefaultedColumn[] = []
+    const insert: DefaultedColumn[] = []
+    const update: DefaultedColumn[] = []
     for (const key of Object.keys(table.columns)) {
       const column = table.columns[key]!
       if (column.attributes.default !== undefined) {
-        columns.push({ key, column })
+        insert.push({ key, column })
+      }
+      if (column.attributes.defaultOnUpdate !== undefined) {
+        update.push({ key, column })
       }
     }
-    found = columns
+    found = { insert, update }
     defaultedColumns.set(table, found)
   }
   return found
+}
+
+/** Returns the node of a default `value` of `column`, calling a function to get it, or `undefined` for a function that returns `undefined`, which types reject. */
+function resolveDefault(column: AnyColumn, value: unknown): ExpressionNode | undefined {
+  const resolved: unknown = typeof value === "function" ? value() : value
+  return resolved === undefined ? undefined : toValueNode(resolved, column.type)
 }
 
 /**
@@ -162,7 +179,7 @@ function findDefaultedColumns(table: AnyRowSource): readonly DefaultedColumn[] {
  * A function that returns `undefined`, which types reject, leaves `DEFAULT` of the database.
  */
 export function addColumnDefaults(table: AnyRowSource, rows: InsertRows): InsertRows {
-  const defaulted = findDefaultedColumns(table)
+  const defaulted = findDefaultedColumns(table).insert
   if (defaulted.length === 0) {
     return rows
   }
@@ -182,16 +199,53 @@ export function addColumnDefaults(table: AnyRowSource, rows: InsertRows): Insert
       const position = indexes[index]!
       if (filled[position] === undefined) {
         const { column } = defaulted[index]!
-        const value = column.attributes.default
-        const resolved: unknown = typeof value === "function" ? value() : value
-        if (resolved !== undefined) {
-          filled[position] = toValueNode(resolved, column.type)
-        }
+        filled[position] = resolveDefault(column, column.attributes.default)
       }
     }
     values.push(filled)
   }
   return { columns, values }
+}
+
+/**
+ * Adds the defaults of kern-orm for updates of the columns of `table` to `set` of an update of it, or of `DO UPDATE` of a conflict of an insert into it, whose conflict is on the columns of `keyColumns`, if any.
+ *
+ * A column that `set` omits gets its default, after the assignments of `set`, in the order of the columns of the table; a function is called once for each such column each time the statement is built.
+ * A column counts as set when an assignment or an earlier default sets its physical name under any key, since a table may give one physical column several keys, and PostgreSQL rejects two assignments of one column.
+ * A column of `keyColumns`, by its physical name, gets no default, so that `DO UPDATE` keeps the key on which it found the record, as `merge` and `upsert` keep it; an assignment may still set it.
+ * Without such defaults, or without assignments, which change no row, `set` is returned as it is.
+ * A function that returns `undefined`, which types reject, adds no assignment.
+ */
+export function addUpdateDefaults(
+  table: AnyRowSource,
+  set: readonly AssignmentNode[],
+  keyColumns?: readonly string[],
+): readonly AssignmentNode[] {
+  const defaulted = findDefaultedColumns(table).update
+  if (defaulted.length === 0 || set.length === 0) {
+    return set
+  }
+  let added: AssignmentNode[] | undefined
+  for (const { key, column } of defaulted) {
+    const name = getColumnName(column, key)
+    if (
+      (added ?? set).some(assignment => namesColumn(table, assignment.key, name)) ||
+      keyColumns?.some(keyColumn => namesColumn(table, keyColumn, name))
+    ) {
+      continue
+    }
+    const value = resolveDefault(column, column.attributes.defaultOnUpdate)
+    if (value !== undefined) {
+      added ??= set.slice()
+      added.push(Object.freeze({ key, value }))
+    }
+  }
+  return added ?? set
+}
+
+/** Tells whether the column of `table` under `key` has the physical name `name`. */
+function namesColumn(table: AnyRowSource, key: string, name: string): boolean {
+  return getColumnName(table.columns[key]!, key) === name
 }
 
 /**

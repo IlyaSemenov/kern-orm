@@ -272,7 +272,7 @@ const payloads = await db.job.pluck("payload")
 ```
 
 Queries return the value that the function of `nullableAs` returns for each `NULL` of the column, also in related records and in the records of [`columnsOf`](./queries/sql-tables#rows-of-tables); the function must return it synchronously, since decoding does not wait for a Promise.
-They pass `null` as `NULL`, as for every nullable column, and `undefined` keeps its meaning: an insert that omits the column gives it its default, and an update keeps it.
+They pass `null` as `NULL`, as for every nullable column, and `undefined` keeps its meaning: an insert that omits the column gives it its default, and an update keeps it or sets its [default of updates](./tables#defaults-of-updates).
 Pass a JSON `null` value as SQL:
 
 ```ts
@@ -304,7 +304,7 @@ To share custom types and column presets, create a project module that re-export
 
 ```ts
 // db/types.ts
-import { defineType, orderingOperators, textOperators } from "kern-orm"
+import { defineType, orderingOperators, sql, textOperators } from "kern-orm"
 import { timestamptz, uuid } from "kern-orm/types"
 
 export * from "kern-orm/types"
@@ -317,8 +317,11 @@ export const email = defineType({ sqlType: "citext" }).withOperators({
 export const id = uuid.primaryKey()
 
 export const timestamps = {
-  createdAt: timestamptz.columnName("created_at"),
-  updatedAt: timestamptz.columnName("updated_at"),
+  createdAt: timestamptz.columnName("created_at").hasDefault(),
+  updatedAt: timestamptz
+    .columnName("updated_at")
+    .hasDefault()
+    .defaultOnUpdate(sql`now()`),
 }
 ```
 

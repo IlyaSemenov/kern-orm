@@ -53,6 +53,13 @@
     The values of a callback annotated with `UpdateValues` may hold a query of any relation, as a `Selection` may, so types reject them on a `Db` of known relations.
   - `update` has an overload that infers the type of a callback for the relations of its values, and then one of a value of `UpdateSet`, which takes an object or a callback, so that a call that matches no overload reports the error of its own form and a value of `UpdateSet` applies, whose relations stay out of the state ([decision](../decisions/mutations/update-overloads.md)).
     The overload infers the callback rather than its values, so that the constraint of the callback types its body by the columns of the table.
+- An update sets the default of updates of a column that its assignments omit, of `defaultOnUpdate`, which lowering adds after them each time it builds the statement, such as when the update runs or by `toSQL`, calling a function once for each such column, also when no row matches ([decision](../decisions/mutations/defaults-of-updates.md)).
+  - It applies to `SET` of `update` of a query, and to `DO UPDATE SET` of `merge`, `update` of `onConflict`, and `upsert`; a default of kern-orm of an insert never adds a column to `merge`, which reads only the columns that the records give.
+  - `DO UPDATE SET` gets no default of updates of a column of the key of its conflict, by its physical name, so that it keeps the key on which it found the record, as `merge` and `upsert` do, and a repeated upsert finds the same record; an assignment of `update` of `onConflict` still sets such a column.
+  - An assignment of the column wins, also of `EXCLUDED` by `merge`, and a function that returns `undefined`, which types reject, adds no assignment.
+  - A column is set by its physical name, so an assignment under another key of the same physical column wins too, and of several defaults of one physical column only the first that gives a value, in the order of the columns, applies, since PostgreSQL rejects two assignments of one column.
+  - An update without assignments gets no defaults of updates, so it stays a select of its rows.
+  - The node of the mutation keeps the assignments as given, as it keeps the records of an insert.
 
 ## Conflicts
 
@@ -82,7 +89,7 @@
   - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, the row locks, and `use`.
   - At runtime, it rejects a query whose node keeps no values of the key, such as with `where` before or after `find`, `optional`, a relation, selected fields, an order, or a row lock, also on a singleton table, such as after `take` or `where`.
 - Its values are those of an insert without the columns of the key, `UpsertValues`, a mapped type of its own ([decision](../decisions/mutations/upsert-types.md)).
-  - A column that they omit or give as `undefined` gets its default in an inserted record, also a default of kern-orm, and keeps its value in an updated one.
+  - A column that they omit or give as `undefined` gets its default in an inserted record, also a default of kern-orm, and keeps its value in an updated one, unless it has a default of updates.
   - At runtime, it rejects values that are no object, a value of a column of the key, and values without a value other than `undefined` ([backlog](../backlog/empty-changes-and-none.md)).
 - It changes rows `one`, since the statement inserts or updates the record, so it resolves to `1`, and the fields selected after it are those of the record, inserted or updated.
 

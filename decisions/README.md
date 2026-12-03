@@ -65,6 +65,7 @@ Filters, queries in expressions, and SQL fragments.
 - [Types of `upsert`](mutations/upsert-types.md): the state of `find` as an interface, and values of a mapped type of their own.
 - [Update without values as a select without a lock](mutations/update-without-values.md).
 - [Defaults of kern-orm added when the insert runs](mutations/runtime-defaults-when-the-insert-runs.md).
+- [Defaults of updates only beside other assignments](mutations/defaults-of-updates.md): an update without values touches no record, and an explicit value wins.
 - [An increment as an operator](mutations/increment-as-an-operator.md): `add` in the callback of `update` rather than `increment`.
 
 ## Queries of SQL text

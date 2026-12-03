@@ -495,8 +495,13 @@ function createColumns(
       )
     }
     if (kind === "view") {
-      const { keyKind, hasDefault, default: defaultValue } = column.attributes
-      if (keyKind !== undefined || hasDefault || defaultValue !== undefined) {
+      const { keyKind, hasDefault, default: defaultValue, defaultOnUpdate } = column.attributes
+      if (
+        keyKind !== undefined ||
+        hasDefault ||
+        defaultValue !== undefined ||
+        defaultOnUpdate !== undefined
+      ) {
         throw new Error(`Column "${key}" of ${subject} cannot declare a key or a default`)
       }
     }
@@ -510,7 +515,7 @@ function createColumns(
  * Gives each column of a declaration of `kind` its physical name, recorded as a name of a declaration, without changing a column definition that it takes; `subject` names the declaration in errors.
  *
  * A column of a table or view keeps a name that `columnName` gives it for this declaration, and takes any other name from its key, also a column of another declaration, whatever its physical name there.
- * A column of declared rows keeps any name that it has, also one of another declaration, takes a name from its key only without one, and loses its key and default.
+ * A column of declared rows keeps any name that it has, also one of another declaration, takes a name from its key only without one, and loses its key and defaults.
  * A name from a key is the key itself without `deriveColumnName`, and otherwise what `deriveColumnName`, which an application gives, returns for the key; it is called once for each such column.
  * It rejects a result of `deriveColumnName` that is not a non-empty string, and one that another column has as its name, since two keys would silently read one column.
  * Two columns may have one name that `deriveColumnName` returned for neither: names that the columns keep, and such a name that is the key of another column of a declaration without `deriveColumnName`.
@@ -545,6 +550,7 @@ function nameColumns(
         keyKind: undefined,
         hasDefault: false,
         default: undefined,
+        defaultOnUpdate: undefined,
       })
     } else if (attributes.name !== columnName || !attributes.nameDeclared) {
       // A name of `columnName` is also recorded as a name of the declaration, though the name itself stays, so that a table or view that reuses the column replaces it.

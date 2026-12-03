@@ -58,7 +58,7 @@ await db.license.upsert({ token, expiresAt })
 
 `upsert` inserts the row with the values, or sets the values of the existing row, in one statement, so that a concurrent request that inserts the row does not make it fail on a duplicate key.
 Pass the values that [`insert`](./queries/mutations#inserting) takes, since a missing row is inserted.
-A column that you omit, or give as `undefined`, gets its default in a new row and keeps its value in an existing one.
+A column that you omit, or give as `undefined`, gets its default in a new row and keeps its value in an existing one, unless it has a [default of updates](./tables#defaults-of-updates).
 `upsert` takes at least one value other than `undefined`.
 
 Call `upsert` on the query of the table without clauses, such as `where`, and select the fields of the row after it:

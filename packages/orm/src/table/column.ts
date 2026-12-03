@@ -36,6 +36,8 @@ export interface ColumnAttributes<Key extends KeyKind | undefined = KeyKind | un
   readonly hasDefault: boolean
   /** Value or expression that kern-orm inserts when an insert omits the column, or a function that returns it for each inserted record, as `default` gives it; `undefined` for none. */
   readonly default: unknown
+  /** Value or expression that kern-orm sets when an update of other columns omits the column, or a function that returns it for each statement, as `defaultOnUpdate` gives it; `undefined` for none. */
+  readonly defaultOnUpdate: unknown
 }
 
 /** Attributes of a column of a type without attributes. */
@@ -45,6 +47,7 @@ export const noColumnAttributes: ColumnAttributes<undefined> = /* @__PURE__ */ O
   keyKind: undefined,
   hasDefault: false,
   default: undefined,
+  defaultOnUpdate: undefined,
 })
 
 declare const columnDefault: unique symbol
@@ -107,21 +110,44 @@ export class Column<
    * The default is inserted as a value of the record, so the database needs no default of its own.
    */
   default(value: ColumnDefault<TypeOutput<T>, TypeInput<T>>): Column<T, Key, true> {
-    return new Column(this.type, { ...this.attributes, default: checkDefault(value) })
+    return new Column(this.type, { ...this.attributes, default: checkDefault(value, "default") })
+  }
+
+  /**
+   * Gives the column a default of kern-orm for updates, such as the time of the last change, which an update sets when it sets other columns but not this one.
+   *
+   * `value` is a value of the type of the column, an expression of its values, such as a `sql` fragment, or a function that returns one.
+   * Conflict updates skip this default when the column is part of the conflict key.
+   * An update that uses the default calls the function once while building its statement, also when no row matches.
+   * An update without values to set, which changes no row, does not set it.
+   * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
+   */
+  defaultOnUpdate(value: ColumnDefault<TypeOutput<T>, TypeInput<T>>): Column<T, Key, Default> {
+    return new Column(this.type, {
+      ...this.attributes,
+      defaultOnUpdate: checkDefault(value, "defaultOnUpdate"),
+    })
   }
 }
 
-/** Default of kern-orm of a column of values `Output` that accepts values `Input`: a value or an expression of the values, or a function that returns one for each inserted record. */
+/** Default of kern-orm of a column of values `Output` that accepts values `Input`, for inserts or for updates: a value or an expression of the values, or a function that returns one each time it applies. */
 export type ColumnDefault<Output, Input> =
   | Input
   | AnyExpression<Output>
   | (() => Input | AnyExpression<Output>)
 
-/** Returns `value` of `default`, rejecting `undefined`, which gives no default. */
-export function checkDefault(value: unknown): unknown {
+/** Returns the physical name of `column` under `key`: its name, or the key for a column without one. */
+export function getColumnName(column: AnyColumn, key: string): string {
+  return column.attributes.name ?? key
+}
+
+/** Returns `value` of `method`, `default` or `defaultOnUpdate`, rejecting `undefined`, which gives no default. */
+export function checkDefault(value: unknown, method: "default" | "defaultOnUpdate"): unknown {
   if (value === undefined) {
     throw new TypeError(
-      "default takes a value or a function that returns it, not undefined; omit default to insert the default of the database",
+      method === "default"
+        ? "default takes a value or a function that returns it, not undefined; omit default to insert the default of the database"
+        : "defaultOnUpdate takes a value or a function that returns it, not undefined; omit defaultOnUpdate to keep the value of a column that an update omits",
     )
   }
   return value

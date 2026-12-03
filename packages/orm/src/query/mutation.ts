@@ -576,7 +576,7 @@ export class ConflictTarget<
   /**
    * Updates the existing record of each row that conflicts with the values of `columns` of the row, as `DO UPDATE SET column = EXCLUDED.column`, or with every column that the insert gives, apart from the key, without columns, and returns the mutation of the inserted and the updated rows.
    *
-   * Every record must give each column that it sets.
+   * Every record must give each column that it takes from the inserted row; a column with a default of updates that it does not take gets that default, unless it is a column of the key.
    * After `onConflict()` without columns, it updates the row of a singleton table.
    */
   merge<

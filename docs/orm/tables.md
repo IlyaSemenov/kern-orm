@@ -48,6 +48,7 @@ Column attributes set what belongs to the table:
 - `.primaryKey()` and `.unique()` mark a [key](#keys) of the table.
 - `.hasDefault()` lets [inserts](./queries/mutations#inserting) omit a column that the database fills in, such as by `DEFAULT` or an identity.
 - `.default(value)` lets inserts omit the column and inserts `value` instead; see [Defaults in code](#defaults-in-code).
+- `.defaultOnUpdate(value)` sets the column in each update that sets other columns but not this one; see [Defaults of updates](#defaults-of-updates).
 
 Changes of the type, such as [`nullable`](./types#nullable-values) and [`transform`](./types#deriving-types), come before column attributes: `t.text.nullable().columnName("note")`.
 Types and columns are immutable, so you can reuse them across tables, such as with [presets](./types#presets).
@@ -73,6 +74,34 @@ export const task = declareTable("task", {
 
 kern-orm calls the function for each record that omits the column, each time the insert runs.
 The database needs no default of its own for such a column.
+
+### Defaults of updates
+
+To keep a column up to date on every change of a record, such as the time of its last change, pass its value to `.defaultOnUpdate()`: a value, a [`sql` fragment](./queries/sql-fragments), or a function that returns one.
+
+```ts
+import { declareTable, sql } from "kern-orm"
+import * as t from "kern-orm/types"
+
+export const form = declareTable("form", {
+  id: t.uuid.primaryKey().hasDefault(),
+  name: t.text,
+  createdAt: t.timestamptz.hasDefault(),
+  updatedAt: t.timestamptz.hasDefault().defaultOnUpdate(sql`now()`),
+})
+```
+
+kern-orm sets the column in each [update](./queries/mutations#updating) that sets other columns but not this one.
+`upsert`, `merge`, and `onConflict(...).update()` also set it when they [update an existing record](./queries/mutations#records-that-already-exist), unless the column is part of the conflict key.
+A value that the update gives for the column takes precedence.
+When an update uses the default, kern-orm calls the function once while building the statement, also when no record matches.
+
+An update without values to set, such as of a request that changes nothing, does not set the column either: it changes no record.
+To mark a record as changed without other changes, set the column explicitly, such as ``update({ updatedAt: sql<string>`now()` })``.
+
+`.defaultOnUpdate()` does not let inserts omit the column: mark it with `.hasDefault()` when the database declares a default, such as `DEFAULT now()`, or give it ``.default(sql`now()`)`` to insert it from kern-orm.
+
+To declare such columns once for every table, make them a [preset](./types#presets), such as `timestamps`.
 
 ## Keys
 

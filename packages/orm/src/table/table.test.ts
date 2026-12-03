@@ -81,6 +81,7 @@ describe("declareTable", () => {
       keyKind: "unique",
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
     expect(form.columns.title.attributes.name).toBe("title")
     expect(submission.columns.authorId.attributes.name).toBe("authorId")
@@ -138,6 +139,7 @@ describe("declareTable", () => {
       keyKind: "unique",
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
     expect(copy.columns.label.attributes.name).toBe("label")
     expect(copy.columns.name.attributes.name).toBe("name")
@@ -398,6 +400,7 @@ describe("createTableFactory", () => {
       keyKind: "primaryKey",
       hasDefault: true,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
     expect(field.columns.formId.attributes).toEqual({
       name: "form_id",
@@ -405,6 +408,7 @@ describe("createTableFactory", () => {
       keyKind: undefined,
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
     expect(field.columns.createdAt.attributes).toEqual({
       name: "created_at",
@@ -412,6 +416,7 @@ describe("createTableFactory", () => {
       keyKind: "unique",
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
   })
 
@@ -728,6 +733,7 @@ describe("declareView", () => {
       t.uuid.unique(),
       t.uuid.hasDefault(),
       t.uuid.default("id"),
+      t.uuid.defaultOnUpdate("id"),
     ]) {
       // @ts-expect-error View columns accept only a physical name.
       expect(() => declareView("published_form", { id })).toThrow(
@@ -761,11 +767,11 @@ describe("declareRows", () => {
     expect(Object.isFrozen(rows.columns)).toBe(true)
   })
 
-  it("drops the key and the default of a column, leaving the column that it takes unchanged", () => {
+  it("drops the key and the defaults of a column, leaving the column that it takes unchanged", () => {
     const id = t.integer.primaryKey().hasDefault()
     const rows = declareRows({
       id,
-      code: t.text.unique().default("none"),
+      code: t.text.unique().default("none").defaultOnUpdate("changed"),
     })
 
     expect(rows.columns.id.type).toBe(t.integer)
@@ -775,13 +781,15 @@ describe("declareRows", () => {
       keyKind: undefined,
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
-    expect(rows.columns.code.attributes).toEqual({
+    expect(rows.columns.code.attributes).toStrictEqual({
       name: "code",
       nameDeclared: true,
       keyKind: undefined,
       hasDefault: false,
       default: undefined,
+      defaultOnUpdate: undefined,
     })
     expect(id.attributes.keyKind).toBe("primaryKey")
   })

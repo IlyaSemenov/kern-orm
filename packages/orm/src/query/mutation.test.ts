@@ -626,6 +626,112 @@ describe("update", () => {
   })
 })
 
+describe("defaults of updates", () => {
+  let revisions = 0
+  const post = declareTable("post", {
+    id: t.integer.primaryKey().hasDefault(),
+    title: t.text.unique(),
+    updatedAt: t.timestamptz
+      .columnName("updated_at")
+      .hasDefault()
+      .defaultOnUpdate(sql`now()`),
+    revision: t.integer.default(0).defaultOnUpdate(() => ++revisions),
+  })
+
+  beforeEach(() => {
+    revisions = 0
+  })
+
+  it("set the columns that an update omits, calling a function each time it runs", () => {
+    const update = from(post).find(1).update({ title: "Draft" })
+
+    expect(update.toSQL()).toEqual({
+      text: 'UPDATE "post" AS "post" SET "title" = $1, "updated_at" = now(), "revision" = $2 WHERE "post"."id" = $3',
+      parameters: ["Draft", "1", "1"],
+    })
+    expect(update.toSQL().parameters).toEqual(["Draft", "2", "1"])
+    expect(
+      from(post)
+        .find(1)
+        .update(columns => ({ revision: columns.revision.add(1), updatedAt: undefined }))
+        .toSQL().text,
+    ).toBe(
+      'UPDATE "post" AS "post" SET "revision" = "post"."revision" + $1, "updated_at" = now() WHERE "post"."id" = $2',
+    )
+  })
+
+  it("leave an update without a column to set a select of its rows", () => {
+    expect(from(post).find(1).update({ title: undefined }).toSQL()).toEqual({
+      text: 'SELECT FROM "post" AS "post" WHERE "post"."id" = $1',
+      parameters: ["1"],
+    })
+    expect(revisions).toBe(0)
+  })
+
+  it("set the columns that the update of a conflict omits, once for the statement", () => {
+    expect(
+      from(post)
+        .insertMany([
+          { title: "Draft", revision: 1 },
+          { title: "Final", revision: 2 },
+        ])
+        .onConflict("title")
+        .merge()
+        .toSQL().text,
+    ).toBe(
+      'INSERT INTO "post" AS "post" ("title", "revision") VALUES ($1, $2), ($3, $4) ON CONFLICT ("title") DO UPDATE SET "revision" = "excluded"."revision", "updated_at" = now()',
+    )
+    expect(from(post).findBy({ title: "Draft" }).upsert({ revision: 5 }).toSQL()).toEqual({
+      text: 'INSERT INTO "post" AS "post" ("title", "revision") VALUES ($1, $2) ON CONFLICT ("title") DO UPDATE SET "revision" = "excluded"."revision", "updated_at" = now()',
+      parameters: ["Draft", "5"],
+    })
+    expect(
+      from(post)
+        .insertMany([
+          { title: "Draft", updatedAt: "2026-01-01T00:00:00Z" },
+          { title: "Final", updatedAt: "2026-01-02T00:00:00Z" },
+        ])
+        .onConflict("title")
+        .update((_, excluded) => ({ updatedAt: excluded.updatedAt }))
+        .toSQL(),
+    ).toEqual({
+      text: 'INSERT INTO "post" AS "post" ("title", "updated_at", "revision") VALUES ($1, $2, $3), ($4, $5, $6) ON CONFLICT ("title") DO UPDATE SET "updated_at" = "excluded"."updated_at", "revision" = $7',
+      parameters: ["Draft", "2026-01-01T00:00:00Z", "0", "Final", "2026-01-02T00:00:00Z", "0", "1"],
+    })
+    expect(from(post).insert({ title: "Draft" }).onConflict("title").doNothing().toSQL().text).toBe(
+      'INSERT INTO "post" AS "post" ("title", "revision") VALUES ($1, $2) ON CONFLICT ("title") DO NOTHING',
+    )
+  })
+
+  it("leave out the columns of the key of a conflict, which an assignment still sets", () => {
+    const page = declareTable("page", {
+      id: t.integer.primaryKey().hasDefault().defaultOnUpdate(0),
+      path: t.text.unique().hasDefault().defaultOnUpdate("moved"),
+      title: t.text,
+    })
+
+    expect(from(page).find(1).upsert({ title: "Home" }).toSQL()).toEqual({
+      text: 'INSERT INTO "page" AS "page" ("id", "title") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "title" = "excluded"."title", "path" = $3',
+      parameters: ["1", "Home", "moved"],
+    })
+    expect(
+      from(page).insert({ path: "/", title: "Home" }).onConflict("path").merge("title").toSQL()
+        .text,
+    ).toBe(
+      'INSERT INTO "page" AS "page" ("path", "title") VALUES ($1, $2) ON CONFLICT ("path") DO UPDATE SET "title" = "excluded"."title", "id" = $3',
+    )
+    expect(
+      from(page)
+        .insert({ path: "/", title: "Home" })
+        .onConflict("path")
+        .update({ path: "/home" })
+        .toSQL().text,
+    ).toBe(
+      'INSERT INTO "page" AS "page" ("path", "title") VALUES ($1, $2) ON CONFLICT ("path") DO UPDATE SET "path" = $3, "id" = $4',
+    )
+  })
+})
+
 describe("delete", () => {
   it("deletes the rows of the filters of the query", () => {
     expect(schema.form.where({ name: "Survey" }).delete().toSQL()).toEqual({
@@ -1442,6 +1548,11 @@ describePostgres(
           UNIQUE (name, state)
         );
         CREATE TABLE reminder (id integer PRIMARY KEY, due_at timestamptz NOT NULL);
+        CREATE TABLE post (
+          id integer PRIMARY KEY,
+          title text NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        );
       `),
     )
 
@@ -1452,7 +1563,15 @@ describePostgres(
         .columnName("due_at")
         .default(() => (urgent ? sql`now()` : sql`now() + interval '1 day'`)),
     })
-    const db = bindSchema(defineSchema({ task, reminder }), database)
+    const post = declareTable("post", {
+      id: t.integer.primaryKey(),
+      title: t.text,
+      updatedAt: t.timestamptz
+        .columnName("updated_at")
+        .hasDefault()
+        .defaultOnUpdate(sql`now()`),
+    })
+    const db = bindSchema(defineSchema({ task, reminder, post }), database)
 
     it("inserts the defaults of the columns that records omit, keeping them out of the update of upsert", async () => {
       tokens = 0
@@ -1498,6 +1617,25 @@ describePostgres(
         later: { later: true, now: false },
         urgent: { later: false, now: true },
       })
+    })
+
+    it("sets a default of updates in an update and the update of upsert, but not in an update without values", async () => {
+      const result = await testTransaction(async () => {
+        await db.post.insert({ id: 1, title: "Draft", updatedAt: "2000-01-01T00:00:00Z" })
+        // `now()` is the start of the transaction, so a comparison with it tells whether the update set the column.
+        const updated = db.post.find(1).get(columns => sql(t.boolean)`${columns.updatedAt} = now()`)
+        const reset = db.post.find(1).update({ updatedAt: "2000-01-01T00:00:00Z" })
+        await db.post.find(1).update({ title: undefined })
+        const empty = await updated
+        await db.post.find(1).update({ title: "Final" })
+        const changed = await updated
+        await reset
+        const explicit = await updated
+        await db.post.find(1).upsert({ title: "Upserted" })
+        return { empty, changed, explicit, upserted: await updated }
+      })
+
+      expect(result).toEqual({ empty: false, changed: true, explicit: false, upserted: true })
     })
   },
 )

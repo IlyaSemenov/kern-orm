@@ -7,6 +7,18 @@
 - Orchid ORM, differs: it takes a value or a `sql` fragment of `.default` as a default of the database, which its migrations declare, and only a callback as a default at runtime ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/common-column-methods.md#default)).
 - Drizzle ORM, same: it calls `$defaultFn` for each record that omits the column when it builds the statement of the insert, and the callback returns a value or a SQL fragment ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L678-L698)).
 
+## Defaults of updates
+
+An update that sets other columns fills a column that it omits with the value of its `defaultOnUpdate`, a value, an expression, or a function that returns one, also in `DO UPDATE SET` of `merge`, `update` of `onConflict`, and `upsert`, apart from the columns of the conflict key; an update without values sets nothing, and an explicit value wins.
+
+- Orchid ORM, differs: `timestamps()` gives both columns a database default of `now()`, and adds `updatedAt = now()` to an ordinary update, including an empty one, unless the update supplies the timestamp ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/common-column-methods.md#timestamps), [tests](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/timestamps.test.ts#L24-L52)).
+  Its `onConflict(key).set()` and `onConflict(key).merge()` build their own assignments and omit the automatic timestamp ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/insert.sql.ts#L367-L410)).
+  `setOnUpdate` of a column ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/common-column-methods.md#setonupdate)) also replaces a value that the update sets, unless its function returns `undefined` for it ([tests](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/column.test.ts)).
+- Drizzle ORM, differs: `$onUpdate` of a column gives a value for an update that does not set the column, also in `onConflictDoUpdate`, which builds its `SET` as an update does, and an explicit value wins ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/insert.ts#L531-L543)).
+  An update and `onConflictDoUpdate` reject a `set` without values, before `$onUpdate` adds its columns ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/utils.ts#L511-L516)).
+  An insert also gives the value of `$onUpdate` to a column that a record omits and that has no `$defaultFn` or `default` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L678-L698)).
+- Prisma ORM, differs: `@updatedAt` of a field of `DateTime` sets the time of the update unless the update gives it, and gives no other value ([docs](https://www.prisma.io/docs/orm/v7/reference/prisma-schema-reference)).
+
 ## Increment of a column
 
 An update increments a column with `add` in its callback, such as `update(form => ({ viewCount: form.viewCount.add(1) }))`.

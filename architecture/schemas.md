@@ -2,15 +2,18 @@
 
 `declareTable`, `declareView`, and `declareSequence` declare what queries rely on of a named PostgreSQL object, such as its columns and keys, rather than how the object is created, so the object need not exist when they are called ([decision](../decisions/schemas/declarations-of-database-objects.md)).
 
-- **Column** (`table/column.ts`): a type with column attributes: its physical name, whether the name comes from a declaration, `nameDeclared`, which calling `columnName()` sets to `false` on the returned column, the key that it forms alone, the primary key or a unique key, whether the database gives it a value when an insert omits it, as `hasDefault` marks it, and its default of kern-orm, as `default` gives it.
+- **Column** (`table/column.ts`): a type with column attributes: its physical name, whether the name comes from a declaration, `nameDeclared`, which calling `columnName()` sets to `false` on the returned column, the key that it forms alone, the primary key or a unique key, whether the database gives it a value when an insert omits it, as `hasDefault` marks it, its default of kern-orm, as `default` gives it, and its default of updates, as `defaultOnUpdate` gives it.
   A column is not a type: SQL fragments and parameters accept only types, and type changes such as `nullable` and `transform` precede column attributes.
   Its type tells the kind of that key: `"primaryKey"` after `primaryKey`, `"unique"` after `unique`, `undefined` for a type without attributes or after `columnName` of a type, and a union where the type does not tell, such as `Column<T>`.
   A column forms one key at most: `primaryKey` and `unique` reject a column that forms a key, in types and at runtime, and in types also a column whose type does not tell its key.
-  Its type tells whether it has a default of either kind: `true` after `hasDefault` or `default`, `false` for a type without attributes, and `boolean` where the type does not tell, such as `Column<T>`, which an insert requires unless the column is nullable.
+  Its type tells whether it has a default of an insert, of the database or of kern-orm: `true` after `hasDefault` or `default`, `false` for a type without attributes, and `boolean` where the type does not tell, such as `Column<T>`, which an insert requires unless the column is nullable.
   The type tells it by a member of its own, absent at runtime, since the attribute `hasDefault` tells only a default of the database, which [the table check](#table-check) verifies.
   - A default of kern-orm is a value of the type of the column or an expression of its values, or a function that returns one, which [an insert](mutations.md#values) calls for each record that omits the column; a function is always called, also for a type whose values may be functions.
   - `default` rejects `undefined`, in types and at runtime, since it would give no default; a later `default` replaces an earlier one.
-  - A column may have both kinds; an insert then gives the default of kern-orm.
+  - A column may have both defaults of an insert; an insert then gives the default of kern-orm.
+  - A default of updates takes what a default of kern-orm takes, which [an update](mutations.md#values) sets in a column that it omits, and `defaultOnUpdate` rejects `undefined` as `default` does.
+    It keeps whether an insert may omit the column, in its attributes and in its type, since an insert does not give it: a column requires `hasDefault`, `default`, or a nullable type for that.
+    The type of a column does not tell it, so that no column costs types more for it.
 - **Table** (`table/`): immutable descriptor of a physical table name, its columns, and its keys, with no relations, PostgreSQL schema, or database connection.
   `declareTable` accepts types and columns and turns each type into a column without a key or a default.
   A column is found only under an own key of the columns: a lookup ignores properties inherited from the object prototype, such as `toString`.
@@ -47,10 +50,11 @@
   It is not a `RowSource`: only [`rowsOf`](types.md#parameters-and-sql-fragments) takes it, for the name that the text gives the rows, and the functions that take a table or view, and `defineSchema` as a part, reject it at runtime with a message that names `rowsOf`, by `isDeclaredRows`, which tells it by its kind.
   - A column keeps the physical name that it has, of a declaration or of `columnName`, since rows of SQL text most often carry the columns of a table under their names, such as those of `RETURNING *`; a column without a name is named by its key, or by the convention of `createTableFactory`, whose function is called only for such a column, and a name that the function returns and another column has is rejected, as in a table.
     Every column records its name as a name of a declaration, so other declared rows keep it and a table or view that reuses the column replaces it.
-  - A column loses its key and default, in its attributes and in its type, `Column<T, undefined, false>`, since such rows have none.
+  - A column loses its key and defaults, in its attributes and in its type, `Column<T, undefined, false>`, since such rows have none.
   - Column keys are checked as those of a table.
   - Nothing checks the columns against the SQL text that gives the rows.
 - **View** (`table/table.ts`): `declareView` describes an ordinary or materialized PostgreSQL view with named, typed columns and no keys, defaults, or singleton guarantee.
+  It rejects a column with a key or a default, in types, apart from a default of updates, which the type of a column does not tell, and at runtime.
   A view participates in schemas and reads like a table, including correlated queries.
   Mutation entry points require a table in types and reject a view at runtime ([decision](../decisions/schemas/read-only-views.md)).
 - **Schema** (`schema/`): immutable collection of tables, their relations, and sequences with query entry points.

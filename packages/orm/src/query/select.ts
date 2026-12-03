@@ -1079,7 +1079,7 @@ export class SelectQuery<
   /**
    * Inserts the record of the key of `find` or `findBy` with `values`, or updates `values` of the existing record of the key, in one statement, and resolves to the number of the inserted or updated rows, `1`.
    *
-   * `values` takes what `insert` takes, apart from the columns of the key, and at least one value other than `undefined`; a column omitted or given as `undefined` gets its default when the record is inserted and keeps its value when the record is updated.
+   * `values` takes what `insert` takes, apart from the columns of the key, and at least one value other than `undefined`; a column omitted or given as `undefined` gets its default when the record is inserted, and keeps its value when the record is updated, unless it has a default of updates.
    * Call it right after `find` or `findBy` of a query of a table without other clauses, such as filters, or on a query of a singleton table without clauses, such as `db.settings.upsert(values)`, to insert or update its row.
    * Select the fields that it returns after it, such as `upsert(values).get("id")`.
    * To update the existing record with other values than the inserted ones, such as to increment a counter, call `onConflict` after `insert` instead.
@@ -1100,7 +1100,7 @@ export class SelectQuery<
   /**
    * Updates the rows that the filters of the query choose with the values that `callback` returns, and resolves to the number of the updated rows.
    *
-   * `callback` receives the columns and the queries of the relations of the changed rows, such as to set a column from another one or from related records, and returns the values of the columns to update; a column omitted or given as `undefined` keeps its value.
+   * `callback` receives the columns and the queries of the relations of the changed rows, such as to set a column from another one or from related records, and returns the values of the columns to update; a column omitted or given as `undefined` keeps its value, unless it has a default of updates and the update sets other columns.
    * A value is what `insert` takes as a value, such as a query of an aggregate of related records.
    * A query of `find` or `findBy` rejects with `NotFoundError` without its row, unless `optional` or `nullable` allows it.
    * A query without a filter must call `all` to update every row, unless it is a query of a singleton table, which updates its row.
@@ -1129,7 +1129,7 @@ export class SelectQuery<
   /**
    * Updates the rows that the filters of the query choose with the values of `set`, and resolves to the number of the updated rows.
    *
-   * `set` gives the values of the columns to update, or is a callback that returns them; a column omitted or given as `undefined` keeps its value.
+   * `set` gives the values of the columns to update, or is a callback that returns them; a column omitted or given as `undefined` keeps its value, unless it has a default of updates and the update sets other columns.
    * A value is what `insert` takes as a value.
    * A query of `find` or `findBy` rejects with `NotFoundError` without its row, unless `optional` or `nullable` allows it.
    * A query without a filter must call `all` to update every row, unless it is a query of a singleton table, which updates its row.

@@ -101,7 +101,7 @@
     The type of a sum of `smallint` and `integer` values keeps `decodeNull` of its argument, so that a sum decodes `NULL` as the other aggregates of its values do.
   - A missing row is told apart from the type: nested rows of rows `nullable` are `null` and of rows `optional` `undefined` without their row, whatever their value decodes `NULL` to.
     A query of `get` of rows `optional` of a type that decodes `NULL` to `undefined` resolves to `undefined` for both, which a record of the row tells apart.
-  - Queries pass `NULL` as `null`: an insert, an update, an object condition, `param`, and the plain `null` of `caseWhen`; `undefined` keeps its meaning, a column that an insert omits and an update keeps, and no parameter.
+  - Queries pass `NULL` as `null`: an insert, an update, an object condition, `param`, and the plain `null` of `caseWhen`; `undefined` keeps its meaning, a column that an insert or an update omits, and no parameter.
     So a query cannot pass the value that such a type returns for `NULL` back as `NULL`.
     A query passes `null` to `json` and `jsonb` as `NULL` too, so a JSON `null` value is written on purpose by a `sql` fragment, or by `jsonNull` of `jsonWithJsonNull` and `jsonbWithJsonNull`.
 - Types tell that an expression can be `NULL` by `null` among its values, so `nullableAs` of a type of the ORM applies only when the values of the type include `null` beside that of `NULL`, such as the `unknown` values of `json` and `jsonb` without a shape of `of`, which keep `null` beside the value of `decodeNull`.

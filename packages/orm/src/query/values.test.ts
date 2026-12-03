@@ -6,13 +6,15 @@ import { toNode } from "../expression/expression"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
+import { Column, noColumnAttributes } from "../table/column"
+import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
 import type { AnyType } from "../type/type"
 import * as t from "../types"
 
 import { noContext } from "./column-refs"
 import { from, SelectQuery } from "./select"
-import { addColumnDefaults, toAssignments, toInsertRows } from "./values"
+import { addColumnDefaults, addUpdateDefaults, toAssignments, toInsertRows } from "./values"
 
 const form = declareTable("form", {
   id: t.uuid.primaryKey().hasDefault(),
@@ -165,6 +167,99 @@ describe("addColumnDefaults", () => {
       columns: ["createdAt", "dueAt"],
       values: [[toNode(createdAt), toNode(createdAt)]],
     })
+  })
+})
+
+describe("addUpdateDefaults", () => {
+  it("returns the assignments as they are for a table without defaults of updates, and without assignments", () => {
+    const set = toAssignments(from(form).node.from, { name: "Survey" }, noContext)
+    const task = declareTable("task", {
+      name: t.text,
+      revision: t.integer.defaultOnUpdate(() => 1),
+    })
+
+    expect(addUpdateDefaults(form, set)).toBe(set)
+    const empty = toAssignments(from(task).node.from, { name: undefined }, noContext)
+    expect(addUpdateDefaults(task, empty)).toBe(empty)
+  })
+
+  it("assigns the defaults of the columns that the assignments omit after them, in the order of the columns, calling each function once", () => {
+    const calls: string[] = []
+    const updatedAt = sql<string>`now()`
+    const task = declareTable("task", {
+      name: t.text,
+      revision: t.integer.default(0).defaultOnUpdate(() => {
+        calls.push("revision")
+        return calls.length
+      }),
+      updatedAt: t.timestamptz.defaultOnUpdate(updatedAt),
+      label: t.text.defaultOnUpdate(() => undefined as unknown as string),
+      state: t.text.defaultOnUpdate("changed"),
+    })
+    const source = from(task).node.from
+    const set = toAssignments(source, { state: "done", name: "Write" }, noContext)
+
+    expect(addUpdateDefaults(task, set)).toEqual([
+      { key: "state", value: createValue("done", t.text) },
+      { key: "name", value: createValue("Write", t.text) },
+      { key: "revision", value: createValue(1, t.integer) },
+      { key: "updatedAt", value: toNode(updatedAt) },
+    ])
+    expect(calls).toEqual(["revision"])
+    expect(set).toHaveLength(2)
+  })
+
+  it("treats a column as set by its physical name under any key, assigning one default of a column of several keys", () => {
+    const task = declareTable("task", {
+      title: t.text,
+      titleDraft: t.text.columnName("title").defaultOnUpdate("draft"),
+      state: t.text.defaultOnUpdate("changed"),
+      stateLabel: t.text.columnName("state").defaultOnUpdate("label"),
+    })
+    const source = from(task).node.from
+
+    expect(addUpdateDefaults(task, toAssignments(source, { title: "Write" }, noContext))).toEqual([
+      { key: "title", value: createValue("Write", t.text) },
+      { key: "state", value: createValue("changed", t.text) },
+    ])
+  })
+
+  it("gives no default to a column of the key of a conflict, by its physical name, without calling its function", () => {
+    let calls = 0
+    const call = () => `call-${++calls}`
+    const task = declareTable("task", {
+      name: t.text,
+      code: t.text.defaultOnUpdate(call),
+      codeLabel: t.text.columnName("code").defaultOnUpdate(call),
+      state: t.text.defaultOnUpdate(call),
+    })
+    const set = toAssignments(from(task).node.from, { name: "Write" }, noContext)
+
+    expect(addUpdateDefaults(task, set, ["codeLabel", "state"])).toBe(set)
+    expect(calls).toBe(0)
+  })
+
+  it("tells the physical name of a column without a name by its key", () => {
+    const declared = declareTable("task", {
+      title: t.text,
+      state: t.text,
+      label: t.text,
+    })
+    // A row source built without `declareTable` may have columns without names.
+    const task: AnyRowSource = {
+      ...declared,
+      columns: {
+        title: new Column(t.text, noColumnAttributes),
+        state: t.text.defaultOnUpdate("changed"),
+        label: t.text.columnName("title").defaultOnUpdate("label"),
+      },
+    }
+    const source = from(declared).node.from
+
+    expect(addUpdateDefaults(task, toAssignments(source, { title: "Write" }, noContext))).toEqual([
+      { key: "title", value: createValue("Write", t.text) },
+      { key: "state", value: createValue("changed", t.text) },
+    ])
   })
 })
 

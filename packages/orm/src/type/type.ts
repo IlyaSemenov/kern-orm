@@ -29,7 +29,7 @@ const typeBrand = Symbol("kern-orm.type")
  * SQL type: a PostgreSQL type, the JavaScript representation of its values, and the operators of its expressions.
  *
  * A type is a type of kern-db, shared by columns, parameters, and SQL expressions, so the same value is encoded and decoded identically everywhere.
- * In a table, a type is a column; `columnName`, `primaryKey`, `unique`, `hasDefault`, and `default` create a column of the type with these attributes.
+ * In a table, a type is a column; `columnName`, `primaryKey`, `unique`, `hasDefault`, `default`, and `defaultOnUpdate` create a column of the type with these attributes.
  * A type with PostgreSQL type parameters, such as the length of `varchar(255)`, has `with`.
  */
 export type Type<
@@ -172,6 +172,18 @@ export interface BaseType<
   default(
     value: ColumnDefault<Output, Input>,
   ): Column<Type<Output, Input, Operators, Parameters>, undefined, true>
+  /**
+   * Creates a column of this type with a default of kern-orm for updates, such as the time of the last change, which an update sets when it sets other columns but not this one.
+   *
+   * `value` is a value of this type, an expression of its values, such as a `sql` fragment, or a function that returns one.
+   * Conflict updates skip this default when the column is part of the conflict key.
+   * An update that uses the default calls the function once while building its statement, also when no row matches.
+   * An update without values to set, which changes no row, does not set it.
+   * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
+   */
+  defaultOnUpdate(
+    value: ColumnDefault<Output, Input>,
+  ): Column<Type<Output, Input, Operators, Parameters>, undefined, false>
 }
 
 /** Members of a type with PostgreSQL type parameters; see `Type`. */
@@ -319,7 +331,12 @@ function createType(dbType: AnyDerivableType, operators: OperatorDefinitions): A
     unique: () => new Column(type, { ...noColumnAttributes, keyKind: "unique" }),
     hasDefault: () => new Column(type, { ...noColumnAttributes, hasDefault: true }),
     default: (value: unknown) =>
-      new Column(type, { ...noColumnAttributes, default: checkDefault(value) }),
+      new Column(type, { ...noColumnAttributes, default: checkDefault(value, "default") }),
+    defaultOnUpdate: (value: unknown) =>
+      new Column(type, {
+        ...noColumnAttributes,
+        defaultOnUpdate: checkDefault(value, "defaultOnUpdate"),
+      }),
   }) as unknown as AnyType
   return type
 }

@@ -8,7 +8,7 @@ import type { AnyDb } from "../execution/db"
 import type { RelationDefinition } from "../schema/relation"
 import { collectDefinitions, formatRelationName } from "../schema/relation"
 import { schemaRelations } from "../schema/schema"
-import type { AnyColumn } from "../table/column"
+import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
@@ -523,11 +523,6 @@ function findRelationProblem(definition: RelationDefinition, catalog: Catalog): 
     flaws.push("of a period")
   }
   return `${subject} has no usable foreign key of its columns: "${foreignKey.name}" is ${flaws.join(" and ")}`
-}
-
-/** Returns the physical name of `column` under `key`. */
-function getColumnName(column: AnyColumn, key: string): string {
-  return column.attributes.name ?? key
 }
 
 /** Returns the subject of a message of the column of `key`, with its physical name when it differs. */

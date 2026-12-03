@@ -92,7 +92,6 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Checking applied migrations](checking-applied-migrations.md): detecting applied migrations that have changed and a database whose structure has drifted from its migrations.
 - [Conditions of relations](conditions-of-relations.md): a condition declared once on a relation, which every query through it applies, such as for the published posts of a user.
 - [Operators of arrays and of full-text search](operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
-- [Defaults of updates](defaults-of-updates.md): a default of a column that an update omits, such as the time of the last change.
 - [Hooks of mutations](hooks-of-mutations.md): code of a table that runs before or after each insert, update, or delete.
 - [`MERGE` statements](merge-statements.md): the rows of a source merged into a table.
 - [Validation schemas of tables](validation-schemas-of-tables.md): schemas of a validation library, such as Zod, for the records of a table.

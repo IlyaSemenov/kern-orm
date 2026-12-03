@@ -7,7 +7,8 @@ import type {
   MutationStatementNode,
 } from "../ast/nodes"
 import type { MutationNode } from "../query/node"
-import { addColumnDefaults } from "../query/values"
+import { addColumnDefaults, addUpdateDefaults } from "../query/values"
+import type { AnyRowSource } from "../table/table"
 
 import type { LoweringContext } from "./context"
 import { lowerEach, lowerExpression, lowerFilters, lowerValue } from "./expression"
@@ -31,7 +32,7 @@ export function lowerMutation(node: MutationNode, context: LoweringContext): Mut
       // Defaults of kern-orm are added when the insert runs, as the database adds its own, so that the mutation keeps the records as given, which `merge` reads.
       const inserted = addColumnDefaults(target.table, node)
       const values = lowerEach(inserted.values, context, lowerRow)
-      const conflict = lowerConflict(node.conflict, context)
+      const conflict = lowerConflict(node.conflict, target.table, context)
       // Without defaults of kern-orm, queries, and fixed fields, the fields are already projections and the node is the statement.
       if (lowered === returning && values === node.values && conflict === node.conflict) {
         return node as MutationStatementNode
@@ -50,7 +51,8 @@ export function lowerMutation(node: MutationNode, context: LoweringContext): Mut
       })
     }
     case "update": {
-      const set = lowerEach(node.set, context, lowerAssignment)
+      // Defaults of updates are added when the update runs, as those of an insert are.
+      const set = lowerEach(addUpdateDefaults(target.table, node.set), context, lowerAssignment)
       const filters = lowerFilters(node.filters, context)
       if (lowered === returning && set === node.set && filters === node.filters) {
         return node as MutationStatementNode
@@ -96,16 +98,18 @@ function lowerRow(
   return lowerEach(row, context, lowerValue)
 }
 
-/** Lowers the values of `DO UPDATE` of `ON CONFLICT` of an insert, keeping a conflict without queries in them as it is. */
+/** Lowers the values of `DO UPDATE` of `ON CONFLICT` of an insert into `table`, adding the defaults of its updates apart from the columns of the key of the conflict, and keeping a conflict without such defaults and queries as it is. */
 function lowerConflict(
   conflict: ConflictNode | undefined,
+  table: AnyRowSource,
   context: LoweringContext,
 ): ConflictNode | undefined {
   if (conflict?.update === undefined) {
     return conflict
   }
   const { target, update } = conflict
-  const set = lowerEach(update.set, context, lowerAssignment)
+  const keyColumns = target === "singleton" ? undefined : target
+  const set = lowerEach(addUpdateDefaults(table, update.set, keyColumns), context, lowerAssignment)
   return set === update.set
     ? conflict
     : Object.freeze({ target, update: Object.freeze({ set, excluded: update.excluded }) })

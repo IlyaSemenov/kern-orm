@@ -37,6 +37,18 @@ test("types a column with a default of kern-orm, keeping its key", () => {
   >()
 })
 
+test("types a column with a default of updates, keeping its key and whether inserts may omit it", () => {
+  expectTypeOf(t.timestamptz.defaultOnUpdate(sql`now()`)).toEqualTypeOf<
+    Column<typeof t.timestamptz, undefined, false>
+  >()
+  expectTypeOf(t.timestamptz.hasDefault().defaultOnUpdate(() => sql`now()`)).toEqualTypeOf<
+    Column<typeof t.timestamptz, undefined, true>
+  >()
+  expectTypeOf(t.integer.unique().defaultOnUpdate(0)).toEqualTypeOf<
+    Column<typeof t.integer, "unique", false>
+  >()
+})
+
 test("rejects a default that the type of the column does not take", () => {
   // @ts-expect-error A default is a value of the type of the column.
   t.integer.default("1")
@@ -44,6 +56,10 @@ test("rejects a default that the type of the column does not take", () => {
   t.integer.columnName("count").default(() => "1")
   // @ts-expect-error An expression of a column that is not nullable is not NULL.
   t.text.default(sql<string | null>`NULL`)
+  // @ts-expect-error A default of updates is a value of the type of the column.
+  t.integer.defaultOnUpdate("1")
+  // @ts-expect-error A function returns a value of the type of the column.
+  t.integer.hasDefault().defaultOnUpdate(() => "1")
 })
 
 test("rejects marking a column that forms a key or whose type does not tell its key", () => {

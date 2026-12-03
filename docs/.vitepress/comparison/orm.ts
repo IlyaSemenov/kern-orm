@@ -869,11 +869,23 @@ export const ormMatrix = defineMatrix({
           title: "Defaults of updates",
           description:
             "Fill a column that an update does not set, such as the time of the last change, with a value computed for each update.",
+          research: research("mutations.md#defaults-of-updates"),
           cells: {
-            kern: {
-              status: "unsupported",
-              note: "Pass the value in each update, or set it with a trigger.",
-              plan: backlog("defaults-of-updates.md"),
+            kern: { status: "supported", href: "/orm/tables#defaults-of-updates" },
+            drizzle: {
+              status: "supported",
+              note: "`$onUpdate`.",
+              href: "https://orm.drizzle.team/docs/column-types",
+            },
+            prisma: {
+              status: "limited",
+              note: "`@updatedAt` sets the time of the update; other values need a value in each update.",
+              href: `${prisma}/reference/prisma-schema-reference`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`setOnUpdate`, and `timestamps()` for the time of the last change.",
+              href: `${orchid}/docs/src/guide/common-column-methods.md#setonupdate`,
             },
           },
         },
