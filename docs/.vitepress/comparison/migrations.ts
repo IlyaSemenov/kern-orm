@@ -9,6 +9,7 @@ import { backlog, research } from "./links"
 
 const drizzle = "https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6"
 const kysely = "https://github.com/kysely-org/kysely/blob/v0.29.8"
+const kyselyCtl = "https://github.com/kysely-org/kysely-ctl/blob/v0.22.0"
 const prismaClient = "https://github.com/prisma/prisma/blob/7.10.1"
 const prismaEngines = "https://github.com/prisma/prisma-engines/blob/7.10.1"
 const prismaDocsRoot =
@@ -867,7 +868,7 @@ export const migrationsMatrix = defineMatrix({
             },
             drizzle: {
               status: "unsupported",
-              note: "The PostgreSQL converter emits separate statements for the generated column and constraint changes.",
+              note: "Drizzle Kit writes an `ALTER TABLE` for each change of a column or a constraint.",
               href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L292-L319`,
             },
             kysely: {
@@ -1029,8 +1030,8 @@ export const migrationsMatrix = defineMatrix({
             },
             rakeDb: {
               status: "supported",
-              note: "Some helpers take an existence option, such as `ifNotExists` when adding an enum value.",
-              href: `${orchid}/packages/rake-db/src/migration/migration.ts#L1040-L1066`,
+              note: "`createTable` takes `createIfNotExists` and `dropIfExists`, and `addEnumValues` takes `ifNotExists`.",
+              href: `${orchid}/packages/rake-db/src/migration/migration.ts#L74-L79`,
             },
             nodePgMigrate: {
               status: "supported",
@@ -1094,8 +1095,8 @@ export const migrationsMatrix = defineMatrix({
               href: `${drizzle}/drizzle-orm/src/migrator.ts#L41-L67`,
             },
             kysely: {
-              status: "limited",
-              note: "Use SQL in `up` and `down`; the schema module has no function builder.",
+              status: "unsupported",
+              note: "Run SQL with `sql` in `up` and `down`, since the schema builder has no builder of functions.",
               href: `${kysely}/src/schema/schema-module.ts`,
             },
             prisma: {
@@ -1104,8 +1105,8 @@ export const migrationsMatrix = defineMatrix({
               href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
             },
             rakeDb: {
-              status: "limited",
-              note: "Run the replacement and its reverse as SQL in the two directions of `change`.",
+              status: "unsupported",
+              note: "Run SQL with `db.query`, checking `up` for its rollback.",
               href: `${orchid}/docs/src/guide/migration-writing.md`,
             },
             nodePgMigrate: {
@@ -1292,9 +1293,9 @@ export const migrationsMatrix = defineMatrix({
               href: `${drizzle}/drizzle-kit/src/cli/index.ts#L110-L119`,
             },
             kysely: {
-              status: "unsupported",
-              note: "Kysely exposes a programmatic migrator; a migration CLI is separate.",
-              href: `${kysely}/site/docs/migrations.mdx`,
+              status: "external",
+              note: "The separate library kysely-ctl creates, applies, and rolls back migrations.",
+              href: `${kyselyCtl}/README.md#migrate`,
             },
             prisma: {
               status: "limited",
@@ -1321,8 +1322,8 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/migrations/applying#status" },
             drizzle: {
-              status: "limited",
-              note: "The history table records applied names; compare them with local folders yourself.",
+              status: "unsupported",
+              note: "No command lists the pending migrations; the table of the history has a row for each applied one.",
               href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228`,
             },
             kysely: {
@@ -1500,8 +1501,8 @@ export const migrationsMatrix = defineMatrix({
               plan: backlog("dry-runs-of-migrations.md"),
             },
             drizzle: {
-              status: "limited",
-              note: "Review the SQL files before running them; the migrator has no pending-only dry run.",
+              status: "unsupported",
+              note: "No command prints the SQL of the pending migrations without running it.",
               href: `${drizzle}/drizzle-orm/src/migrator.ts#L41-L67`,
             },
             kysely: {
@@ -1836,7 +1837,7 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "limited",
-              note: "Repair the failed migration, mark it rolled back, and retry; handle the invalid index in the repair SQL yourself.",
+              note: "After a failed build, `migrate resolve --rolled-back` lets `migrate deploy` run the migration again, whose SQL must drop the index that is not valid.",
               href: `${prismaDocs}/prisma-migrate/workflows/patching-and-hotfixing.mdx#option-1-mark-the-migration-as-rolled-back-and-re-deploy`,
             },
             rakeDb: {
@@ -1906,7 +1907,7 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "limited",
-              note: "Deploy waits in a blocking advisory lock and times out after 10 seconds rather than polling without a held snapshot.",
+              note: "A second `migrate deploy` waits in `pg_advisory_lock`, which the concurrent build of the first waits for, and fails after 10 seconds.",
               href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/flavour/postgres.rs#L363-L388`,
             },
             rakeDb: {
@@ -2082,9 +2083,9 @@ export const migrationsMatrix = defineMatrix({
               plan: backlog("checking-applied-migrations.md#drift-of-the-database"),
             },
             drizzle: {
-              status: "limited",
-              note: "`check` compares the migration snapshots and can compare declarations with them; it does not replay the SQL against a live database's structure.",
-              href: `${drizzle}/drizzle-kit/src/cli/schema.ts#L606-L631`,
+              status: "unsupported",
+              note: "`drizzle-kit check` compares the tables with the snapshots of the migrations, not with a database.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/check-postgres.ts#L11-L30`,
             },
             kysely: {
               status: "unsupported",
@@ -2097,8 +2098,8 @@ export const migrationsMatrix = defineMatrix({
               href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48`,
             },
             rakeDb: {
-              status: "limited",
-              note: "Generation compares the live schema to Orchid table declarations, not to the result of replaying migration files.",
+              status: "unsupported",
+              note: "`db g` compares the database with the tables of Orchid ORM, not with the structure that the migrations build.",
               href: `${orchid}/docs/src/guide/generate-migrations.md`,
             },
             nodePgMigrate: {
@@ -2347,8 +2348,8 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/migrations/squashing" },
             drizzle: {
-              status: "limited",
-              note: "A single baseline can be marked applied only on an empty history; replacing an existing history needs manual reconciliation.",
+              status: "unsupported",
+              note: "`migrate` applies a baseline whose name has no row, also on a database that has its changes, and `drizzle-kit pull --init` records it only on a database without applied migrations.",
               href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L207-L220`,
             },
             kysely: {
@@ -2496,13 +2497,13 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: { status: "unsupported", plan: backlog("moving-from-rake-db.md") },
             drizzle: {
-              status: "supported",
-              note: "`init` records a single local migration without executing its SQL if the history is empty.",
-              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L207-L220`,
+              status: "limited",
+              note: "`drizzle-kit pull --init` writes a migration of the database and records it as applied, only on a database without applied migrations.",
+              href: `${drizzle}/drizzle-kit/src/cli/schema.ts#L995-L1028`,
             },
             kysely: {
-              status: "limited",
-              note: "Apply a no-op baseline yourself; no command marks existing changes as applied.",
+              status: "unsupported",
+              note: "No call records a migration without running its `up`.",
               href: `${kysely}/src/migration/migrator.ts#L154-L241`,
             },
             prisma: {
@@ -2622,7 +2623,7 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "limited",
-              note: "`migrate dev` replays migrations in a shadow database for drift detection, not as rollback or data verification.",
+              note: "`migrate dev` applies the history to a shadow database, which it creates again for each run, and checks only the structure that the history builds.",
               href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48`,
             },
             rakeDb: {
@@ -2631,8 +2632,8 @@ export const migrationsMatrix = defineMatrix({
               href: `${rakeDbTesting}/src/verify-migrations.ts#L39-L69`,
             },
             nodePgMigrate: {
-              status: "limited",
-              note: "Run in a disposable schema or database and arrange cleanup yourself.",
+              status: "unsupported",
+              note: "The runner applies migrations to the database of its connection.",
               href: `${nodePgMigrate}/src/runner.ts`,
             },
           },
@@ -2648,18 +2649,18 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/testing#check-how-a-migration-changes-data",
             },
             drizzle: {
-              status: "limited",
-              note: "Run the migrator against a fixture database and assert the resulting rows from your test code.",
+              status: "unsupported",
+              note: "`migrate` applies every pending migration, so no test can insert rows before a given one.",
               href: `${drizzle}/drizzle-orm/src/postgres/migrator.ts#L7-L13`,
             },
             kysely: {
               status: "limited",
-              note: "Seed a fixture and run `migrateTo(name)` from your own test, then assert rows.",
+              note: "`migrateTo` stops before a migration, so a test of your own can insert rows, apply the migration, and check them.",
               href: `${kysely}/src/migration/migrator.ts#L154-L241`,
             },
             prisma: {
-              status: "limited",
-              note: "Seed and assert against a disposable database in your own test around `migrate deploy`.",
+              status: "unsupported",
+              note: "`migrate deploy` applies every pending migration, so no test can insert rows before a given one.",
               href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-deploy`,
             },
             rakeDb: {
@@ -2669,8 +2670,8 @@ export const migrationsMatrix = defineMatrix({
             },
             nodePgMigrate: {
               status: "limited",
-              note: "Use the runner against a fixture database and assert the resulting rows from your test.",
-              href: `${nodePgMigrate}/src/runner.ts`,
+              note: "`count` stops a run before a migration, so a test of your own can insert rows, apply the migration, and check them.",
+              href: `${nodePgMigrate}/src/runner.ts#L358-L365`,
             },
           },
         },
@@ -2686,18 +2687,18 @@ export const migrationsMatrix = defineMatrix({
               href: "/migrations/testing#check-how-a-migration-changes-data",
             },
             drizzle: {
-              status: "limited",
-              note: "Run the migrator against a fixture database and assert its failure from your test code.",
+              status: "unsupported",
+              note: "`migrate` applies every pending migration, so no test can insert rows before a given one.",
               href: `${drizzle}/drizzle-orm/src/postgres/migrator.ts#L7-L13`,
             },
             kysely: {
               status: "limited",
-              note: "Seed invalid data in your own test and assert the migrator's error result.",
+              note: "`migrateTo` stops before a migration, so a test of your own can insert invalid rows and check the error of applying the migration.",
               href: `${kysely}/src/migration/migrator.ts#L154-L241`,
             },
             prisma: {
-              status: "limited",
-              note: "Run deploy against invalid fixture data and assert the CLI failure in your own test.",
+              status: "unsupported",
+              note: "`migrate deploy` applies every pending migration, so no test can insert rows before a given one.",
               href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-deploy`,
             },
             rakeDb: {
@@ -2707,8 +2708,8 @@ export const migrationsMatrix = defineMatrix({
             },
             nodePgMigrate: {
               status: "limited",
-              note: "Use the runner with invalid fixture rows and assert its error from your test.",
-              href: `${nodePgMigrate}/src/runner.ts`,
+              note: "`count` stops a run before a migration, so a test of your own can insert invalid rows and check the error of applying the migration.",
+              href: `${nodePgMigrate}/src/runner.ts#L358-L365`,
             },
           },
         },
@@ -2726,18 +2727,18 @@ export const migrationsMatrix = defineMatrix({
               plan: backlog("irreversible-migrations-in-verification.md"),
             },
             drizzle: {
-              status: "limited",
-              note: "Apply and inspect the forward SQL on a disposable database; there is no dedicated verification runner.",
+              status: "unsupported",
+              note: "Neither Drizzle Kit nor the migrator verifies migrations.",
               href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228`,
             },
             kysely: {
-              status: "limited",
-              note: "Run forward migrations on your fixture; a missing `down` is not verified.",
+              status: "unsupported",
+              note: "Its `Migrator` has no verification of migrations.",
               href: `${kysely}/src/migration/migrator.ts#L154-L241`,
             },
             prisma: {
               status: "limited",
-              note: "Shadow replay checks forward schema construction without requiring a down direction.",
+              note: "`migrate dev` applies the history to a shadow database, which needs no rollback.",
               href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48`,
             },
             rakeDb: {
@@ -2746,9 +2747,9 @@ export const migrationsMatrix = defineMatrix({
               href: `${rakeDbTesting}/src/verify-migrations.ts#L39-L69`,
             },
             nodePgMigrate: {
-              status: "limited",
-              note: "Test the forward run on a disposable database; `down = false` disables rollback, not a verification mode.",
-              href: `${nodePgMigrate}/src/migration.ts#L339-L390`,
+              status: "unsupported",
+              note: "It has no verification of migrations, and `redo` runs `down` and `up` of the last migration.",
+              href: `${nodePgMigrate}/bin/node-pg-migrate.ts#L655-L659`,
             },
           },
         },
@@ -2773,14 +2774,14 @@ export const migrationsMatrix = defineMatrix({
               href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L207-L228`,
             },
             kysely: {
-              status: "limited",
-              note: "Use a disposable database and `disableTransactions` in your own test.",
+              status: "unsupported",
+              note: "Its `Migrator` has no verification of migrations.",
               href: `${kysely}/src/migration/migrator.ts#L502-L580`,
             },
             prisma: {
               status: "limited",
-              note: "Test deployment against a disposable PostgreSQL database to exercise statements outside a transaction.",
-              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L150-L161`,
+              note: "`migrate dev` applies the history to a shadow database, running each statement on its own as `migrate deploy` does.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/flavour/postgres.rs#L698-L710`,
             },
             rakeDb: {
               status: "unsupported",
@@ -2788,9 +2789,9 @@ export const migrationsMatrix = defineMatrix({
               href: `${rakeDbTesting}/src/verify-migrations.ts#L39-L69`,
             },
             nodePgMigrate: {
-              status: "limited",
-              note: "Use `noTransaction()` in a disposable database to exercise a production-style run from your tests.",
-              href: `${nodePgMigrate}/src/migration.ts#L339-L390`,
+              status: "unsupported",
+              note: "It has no verification of migrations.",
+              href: `${nodePgMigrate}/bin/node-pg-migrate.ts#L655-L659`,
             },
           },
         },
@@ -2854,9 +2855,9 @@ export const migrationsMatrix = defineMatrix({
               href: `${drizzle}/drizzle-kit/src/cli/index.ts#L110-L119`,
             },
             kysely: {
-              status: "unsupported",
-              note: "Run application seed code separately; `Migrator` has no seed command.",
-              href: `${kysely}/site/docs/migrations.mdx`,
+              status: "external",
+              note: "The separate library kysely-ctl creates and runs seeds.",
+              href: `${kyselyCtl}/README.md#seed`,
             },
             prisma: {
               status: "supported",
