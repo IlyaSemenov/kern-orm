@@ -1,6 +1,7 @@
 import type { AliasColumnNode, AliasNode, NameNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import { toExpression } from "../expression/expression"
+import { getColumnName } from "../table/column"
 import type { ColumnShape } from "../table/table"
 
 /** Node that SQL text interpolates for a source that it names by an alias: the name of a table with the alias, or the alias alone. */
@@ -25,7 +26,7 @@ export class AliasedSource<out Node extends AliasedSourceNode> {
         createNode<AliasColumnNode>({
           kind: "aliasColumn",
           alias,
-          name: column.attributes.name ?? key,
+          name: getColumnName(column, key),
         }),
         column.type,
       )

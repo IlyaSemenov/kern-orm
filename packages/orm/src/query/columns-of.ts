@@ -4,6 +4,7 @@ import type { GuaranteedColumnKeys, PickSelectedColumns, SqlColumns } from "kern
 import type { SqlColumn } from "kern-db/builder"
 import { createSqlColumns } from "kern-db/builder"
 
+import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns, TableKeys } from "../table/table"
 import { findColumn } from "../table/table"
 import type { TypeOutput } from "../type/type"
@@ -89,7 +90,7 @@ export function columnsOf(
     }
     sqlColumns.push({
       key: key as string,
-      name: column.attributes.name ?? (key as string),
+      name: getColumnName(column, key as string),
       type: column.type,
     })
   }

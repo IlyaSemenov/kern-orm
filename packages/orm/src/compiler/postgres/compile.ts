@@ -23,6 +23,7 @@ import { findValueProjection } from "../../ast/projections"
 import type { AnyDb } from "../../execution/db"
 import type { StatementPlan } from "../../result/result"
 import type { SchemaObject } from "../../schema/schema"
+import { getColumnName } from "../../table/column"
 import { requireColumn } from "../../table/table"
 import { capitalize } from "../../utils/capitalize"
 
@@ -240,7 +241,7 @@ function compileAssignments(
 
 /** Compiles the physical name of the column of the table of `target` under `key`, as `SET`, the column list of an insert, and the target of `ON CONFLICT` name it, without an alias. */
 function compileColumnName(target: TableSourceNode, key: string): string {
-  return quoteIdentifier(requireColumn(target.table, key).attributes.name ?? key)
+  return quoteIdentifier(getColumnName(requireColumn(target.table, key), key))
 }
 
 /** Compiles a query at a position of the statement where the sources of `outer` are visible. */
@@ -439,7 +440,7 @@ function compileColumn(scope: Scope | undefined, node: ColumnRefNode): string {
   const { source } = declared
   let name: string
   if (source.kind === "table") {
-    name = requireColumn(source.table, key).attributes.name ?? key
+    name = getColumnName(requireColumn(source.table, key), key)
   } else {
     const index = source.query.projections.findIndex(projection => projection.key === key)
     if (index === -1) {
