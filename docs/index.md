@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: kern-orm
-  text: Fully typed query builder for PostgreSQL
-  tagline: Load related records in one SQL statement, run transactions without passing them around, and reuse tables across tenant schemas.
+  text: Fully typed<br>query builder<br>for PostgreSQL
+  tagline: Load related records in one SQL statement.<br>Run transactions without passing them around.<br>Reuse tables across tenant schemas.
   actions:
     - theme: brand
       text: Get Started
