@@ -15,8 +15,8 @@ Start with the matrix of migrations, whose domain is smaller.
 ## Rows
 
 The rows of both matrices are complete.
-The groups "Writing migrations" and "Migration helpers" of the migrations matrix have every cell.
-Continue step 4 with the other groups of the migrations matrix.
+Every cell of the migrations matrix is reviewed.
+Continue step 4 with the matrix of the ORM.
 
 ## Other work
 

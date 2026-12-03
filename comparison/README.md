@@ -23,6 +23,7 @@ Records of other projects, here and in [decisions](../decisions/README.md), desc
 - [rake-db-testing](https://github.com/IlyaSemenov/rake-db-testing) 0.3.0.
 - [jest-prisma](https://github.com/Quramy/jest-prisma) 1.8.2, tests of Prisma ORM in transactions.
 - [kysely-codegen](https://github.com/RobinBlomberg/kysely-codegen) 0.20.0, TypeScript types for Kysely generated from the database.
+- [kysely-ctl](https://github.com/kysely-org/kysely-ctl) 0.22.0, a separate command line of Kysely for migrations and seeds.
 - [Slonik](https://github.com/gajus/slonik) 49.13.0.
 - [Bun SQL](https://bun.com/docs/runtime/sql) 1.4.4.
 - [Postgres.js](https://github.com/porsager/postgres) 4.1.0.
@@ -71,7 +72,7 @@ Scenarios worth comparing that the topics do not cover yet:
 - Record a scenario in the file of its topic, under a heading of the scenario.
   - Open the scenario with a sentence of what kern-orm does.
   - Give each project an item with its name, a link to its issue, documentation, or source, and a verdict.
-  - State what the project does in the scenario, such as the SQL that it builds or the rows that a query returns, rather than a judgment such as a loss of data.
+  - State what the project does in the scenario, such as the SQL that it builds or the rows that a query returns, rather than a judgment such as a loss of data, or an instruction to users such as "write the reverse in `down` yourself".
   - Cite an issue or a pull request only for behavior of the listed version, such as a missing feature, never for a defect that the listed version fixes.
 - Name another project, here and in decisions/, as [Projects](#projects) lists it, without a link to the project and without a version unless it differs from the listed one; write a record of an issue or a pull request in the past tense.
   List a new project there with its link and the version you checked.

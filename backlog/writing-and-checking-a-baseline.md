@@ -12,6 +12,14 @@ Writing the [baseline](../architecture/migrations.md#histories) of a history, an
 - Decide whether anything writes the SQL of the baseline from a schema that the replaced migrations built.
   The migrator leaves generating migrations to the application ([decision](../decisions/migrations/migrator-scope.md)), and `pg_dump --schema-only` names the schema of every object, while migrations rely on the search path.
 
+Other projects:
+
+- Drizzle ORM, has: `drizzle-kit pull --init` writes a migration of a database and records it as applied ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L995-L1028)).
+- Prisma ORM, has: `migrate diff` writes the SQL of a baseline, such as from an empty database to the models ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/squashing-migrations.mdx#L72-L116)).
+- rake-db, has: `pull` writes a migration of a database ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/generate/pull.ts#L27-L34)).
+- Kysely, same: a baseline is a migration of its provider ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
+- node-pg-migrate, same: `create` writes a migration from a template ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts)).
+
 ## Checking
 
 - Preliminary decision: `verifyMigrations` of a history that keeps the modules of all keys of `replaces` compares the baseline with them, with no call of its own and no database of its own.
@@ -32,6 +40,14 @@ Writing the [baseline](../architecture/migrations.md#histories) of a history, an
 - The documentation must list what the comparison covers rather than claim that the databases are equal.
   It does not cover the [changes outside a transaction](changes-outside-a-transaction-in-verification.md) of the replaced migrations, whose `up` it runs instead, or objects outside the schema, such as roles.
   Comparing two databases that the project gives would cover them, at the cost of a setup that `verifyMigrations` does not need.
+
+Other projects:
+
+- Prisma ORM, has: `migrate diff` compares the structures that two directories of migrations build in a shadow database, which its squashing workflow does not run ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/reference/prisma-cli-reference.mdx#migrate-diff)).
+- Drizzle ORM, same: `drizzle-kit check` compares snapshots, not the structures that migrations build ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L606-L631)).
+- Kysely, same: its `Migrator` checks the names of the migrations ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L582-L678)).
+- rake-db, same: `pull` writes a migration of the database without comparing it with the history ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-commands.md#pull)).
+- node-pg-migrate, same: the runner checks the names of the migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
 
 ## Documentation
 
