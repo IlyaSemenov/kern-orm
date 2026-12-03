@@ -1,5 +1,4 @@
-// The matrix of docs/orm/comparison.md: kern-orm against other TypeScript ORMs and query builders for PostgreSQL.
-// Each status of another project rests on a record of comparison/, which the row links, and the cell links its source.
+// The matrix of docs/orm/comparison.md: kern-orm against other TypeScript ORMs and query builders for PostgreSQL, maintained as development/user-documentation.md describes.
 
 import { defineMatrix } from "vitepress-comparison"
 

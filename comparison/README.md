@@ -14,7 +14,8 @@ A record that a row of a matrix links states what each project does for the task
 
 ## Projects
 
-Records of other projects, here and in [decisions](../decisions/README.md), describe these versions unless a record names another one, and a record of an issue or a pull request tells what the project did then.
+Records of other projects, here and in [decisions](../decisions/README.md), and the cells of the matrices of the site describe these versions unless they name another one, and a record of an issue or a pull request tells what the project did then.
+When changing the version of a project, recheck against it the records and cells of the project that name no other version, and update the links to their sources.
 
 - [Orchid ORM](https://github.com/romeerez/orchid-orm) 1.78.47, with its query builder pqb 0.73.36 and its migrator rake-db 2.37.48.
 - [Drizzle ORM](https://github.com/drizzle-team/drizzle-orm) 1.0.0-rc.6, with its migrator Drizzle Kit 1.0.0-rc.6.

@@ -1,5 +1,4 @@
-// The matrix of docs/migrations/comparison.md: kern-migrations against other migrators of PostgreSQL schemas for TypeScript.
-// Each status of another project rests on a record of comparison/, which the row links, or on the item of backlog/ of a feature that kern-migrations lacks, and the cell links its source.
+// The matrix of docs/migrations/comparison.md: kern-migrations against other migrators of PostgreSQL schemas for TypeScript, maintained as development/user-documentation.md describes.
 
 import { defineMatrix } from "vitepress-comparison"
 
