@@ -869,7 +869,7 @@ export const migrationsMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "Drizzle Kit writes an `ALTER TABLE` for each change of a column or a constraint.",
-              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L292-L319`,
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L309-L319`,
             },
             kysely: {
               status: "limited",
@@ -913,8 +913,8 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Edit generated SQL for a custom conversion; Prisma Migrate does not automatically roll it back.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "A conversion of values goes into a migration edited by hand, and migrations have no rollback.",
+              href: `${prismaDocs}/prisma-migrate/workflows/customizing-migrations.mdx#L63-L69`,
             },
             rakeDb: {
               status: "supported",
@@ -948,8 +948,8 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Edit a generated drop/add into a rename; there is no down direction.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "It writes a renamed column as a drop and an add, which a migration edited by hand renames instead, and migrations have no rollback.",
+              href: `${prismaDocs}/prisma-migrate/workflows/customizing-migrations.mdx#L30-L36`,
             },
             rakeDb: {
               status: "supported",
@@ -1016,7 +1016,7 @@ export const migrationsMatrix = defineMatrix({
             drizzle: {
               status: "unsupported",
               note: "Write existence clauses in custom SQL; generated schema creation has no such option.",
-              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L17-L25`,
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L22-L24`,
             },
             kysely: {
               status: "supported",
@@ -1025,8 +1025,8 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Edit the generated SQL to add existence clauses; there is no migration builder option.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "Write `IF NOT EXISTS` or `IF EXISTS` in a migration edited by hand.",
+              href: `${prismaDocs}/prisma-migrate/workflows/customizing-migrations.mdx#L63-L69`,
             },
             rakeDb: {
               status: "supported",
@@ -1063,18 +1063,18 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Write view replacement SQL yourself and use a later migration to restore the previous definition.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "Prisma Migrate does not change views, and its migrations have no rollback.",
+              href: `${prismaDocs}/prisma-schema/data-model/views.mdx#L112-L116`,
             },
             rakeDb: {
-              status: "limited",
-              note: "`createView` with `createOrReplace` does not restore the old query; use directional SQL to restore it.",
-              href: `${orchid}/packages/rake-db/src/migration/create-view.ts`,
+              status: "unsupported",
+              note: "`createView` with `createOrReplace` builds `CREATE OR REPLACE VIEW`, and its rollback drops the view.",
+              href: `${orchid}/packages/rake-db/src/migration/create-view.ts#L40-L61`,
             },
             nodePgMigrate: {
-              status: "limited",
-              note: "`createView` with `replace` reverses to a drop; supply your own `down` to restore the previous query.",
-              href: `${nodePgMigrate}/src/operations/views/createView.ts`,
+              status: "unsupported",
+              note: "`createView` with `replace` builds `CREATE OR REPLACE VIEW`, and its rollback drops the view.",
+              href: `${nodePgMigrate}/src/operations/views/createView.ts#L47-L60`,
             },
           },
         },
@@ -1101,8 +1101,8 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Write function replacement SQL yourself and use a later migration to restore the previous definition.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "Prisma Migrate does not change functions, and its migrations have no rollback.",
+              href: `${prismaDocs}/prisma-migrate/workflows/unsupported-database-features.mdx#L9-L15`,
             },
             rakeDb: {
               status: "unsupported",
@@ -1131,8 +1131,8 @@ export const migrationsMatrix = defineMatrix({
             },
             drizzle: {
               status: "unsupported",
-              note: "Preserve the owner and grants yourself in a custom SQL migration.",
-              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L17-L25`,
+              note: "A schema declares no functions, so their SQL, with the owner and the grants, goes into a migration that `drizzle-kit generate --custom` creates.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/drizzle.ts#L833-L878`,
             },
             kysely: {
               status: "unsupported",
@@ -1141,8 +1141,8 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "unsupported",
-              note: "Write the recreation, ownership and grant SQL yourself.",
-              href: `${prismaDocs}/reference/prisma-cli-reference.mdx#migrate-dev`,
+              note: "Prisma Migrate does not change functions, so their SQL, with the owner and the grants, goes into a migration edited by hand.",
+              href: `${prismaDocs}/prisma-migrate/workflows/unsupported-database-features.mdx#L9-L15`,
             },
             rakeDb: {
               status: "unsupported",
@@ -2612,9 +2612,9 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: { status: "supported", href: "/migrations/testing" },
             drizzle: {
-              status: "unsupported",
-              note: "The migrator applies SQL to its configured database; arrange a disposable database yourself.",
-              href: `${drizzle}/drizzle-orm/src/up-migrations/pg-program.ts#L163-L228`,
+              status: "limited",
+              note: "`migrate` given a transaction applies the migrations in a savepoint of it, which the caller can roll back.",
+              href: `${drizzle}/drizzle-orm/src/up-migrations/pg.ts#L11-L20`,
             },
             kysely: {
               status: "limited",
@@ -2623,7 +2623,7 @@ export const migrationsMatrix = defineMatrix({
             },
             prisma: {
               status: "limited",
-              note: "`migrate dev` applies the history to a shadow database, which it creates again for each run, and checks only the structure that the history builds.",
+              note: "`migrate dev` applies the history to a shadow database, which it creates again for each run.",
               href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48`,
             },
             rakeDb: {
