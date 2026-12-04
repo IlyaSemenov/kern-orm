@@ -1,5 +1,17 @@
 # kern-orm
 
+## 0.40.0
+
+### Minor Changes
+
+- 788e9bc: Add `assumeNotNull()` to SQL fragments without a type so comparisons, the `coalesce` function, and the query method `.coalesce()` can infer a result without `null` when the SQL guarantees a value.
+- 008f88d: Remove the type arguments of `sql` and `joinSql`, use fragments directly in assignments, conditions, comparisons, and counts, and select their values with `sql(type)`.
+  Use `ScalarOperand` for an expression or a query of one value, including the grouping keys previously typed as `GroupTerm`.
+
+### Patch Changes
+
+- b85e763: Fix invalid TypeScript declarations when a library exports a bound generic operator such as `column.eq.bind(column)`.
+
 ## 0.39.0
 
 ### Minor Changes
