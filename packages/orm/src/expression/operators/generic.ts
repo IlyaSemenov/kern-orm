@@ -20,6 +20,7 @@ export interface OperatorSignature {
   readonly method: (...args: any[]) => unknown
 }
 
+// Intersecting with `object` keeps the alias in emitted declarations of bound methods, where inlining the signature can leave its constraints with an unbound `this`.
 /**
  * Method of signature `S` on an expression of values `T` accepting values `I`, of a type with operators `O`.
  *
@@ -34,7 +35,8 @@ export type ApplySignature<
   readonly T: T
   readonly I: I
   readonly O: O
-})["method"]
+})["method"] &
+  object
 
 /** Implementation of a generic operator of signature `S`: the expression it is called on, followed by the call arguments. */
 export type GenericOperatorImplementation<

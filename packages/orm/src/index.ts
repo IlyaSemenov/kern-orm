@@ -20,6 +20,7 @@ export type {
 } from "./expression/operators/definitions"
 export { compare } from "./expression/operators/comparison"
 export type {
+  ApplySignature,
   GenericOperator,
   GenericOperatorImplementation,
   OperatorSignature,

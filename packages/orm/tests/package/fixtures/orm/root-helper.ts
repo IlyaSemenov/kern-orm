@@ -1,4 +1,4 @@
-// Exports custom types, queries of SQL text, the alias, the name of a column, and the columns of a table, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
+// Exports custom types, queries of SQL text, a table alias and its columns, bound operators of a column and a SQL fragment, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
 
 import type { AnyDb, Database, RecordOf } from "kern-orm"
@@ -54,8 +54,20 @@ const job = declareTable("job", {
 /** Alias of a table for a statement of SQL text, whose declaration names the references to its columns; see the file header. */
 export const jobAlias = aliasOf(job, "j")
 
+/** Bound comparison with a typed column of the alias; see the file header. */
+export const matchesJobId = jobAlias.id.eq.bind(jobAlias.id)
+
+/** Bound list membership test for the job ID. */
+export const jobIdIn = jobAlias.id.in.bind(jobAlias.id)
+
+/** Bound addition that retains the integer operators of the job ID. */
+export const addToJobId = jobAlias.id.add.bind(jobAlias.id)
+
 /** Name of a column of the alias without the alias, whose declaration names an expression; see the file header. */
 export const lockedByName = columnNameOf(jobAlias.lockedBy)
+
+/** Bound comparison with the unqualified column name, a SQL fragment without a runtime type; see the file header. */
+export const matchesLockedBy = lockedByName.eq.bind(lockedByName)
 
 const claimedJob = declareRows({
   ...job.columns,

@@ -348,7 +348,7 @@ bench("case of two branches", async () => {
       "b",
     ),
   )
-}).types([574, "instantiations"])
+}).types([580, "instantiations"])
 
 bench("count function", async () => {
   await tenantDb.form.select(() => ({
@@ -378,7 +378,7 @@ bench("operator of an aggregate function of an operator", async () => {
   await tenantDb.form.select(form => ({
     positive: sum(form.name.length()).gt(0),
   }))
-}).types([475, "instantiations"])
+}).types([477, "instantiations"])
 
 bench("aggregate function of an aggregate of a relation", async () => {
   await tenantDb.form.select(form => ({
@@ -397,7 +397,7 @@ bench("groupBy of a selected field", async () => {
       total: count(),
     }))
     .groupBy((_form, selected) => selected.bucket)
-}).types([635, "instantiations"])
+}).types([636, "instantiations"])
 
 bench("having of an aggregate", async () => {
   await tenantDb.form
@@ -422,7 +422,7 @@ bench("aggregate functions after groupBy", async () => {
     total: sum(form.name.length()),
     last: max(form.name),
   }))
-}).types([528, "instantiations"])
+}).types([529, "instantiations"])
 
 bench("groupBy after a select of aggregate functions", async () => {
   await tenantDb.form
@@ -432,11 +432,11 @@ bench("groupBy after a select of aggregate functions", async () => {
       last: max(form.name),
     }))
     .groupBy("name")
-}).types([660, "instantiations"])
+}).types([661, "instantiations"])
 
 bench("pluck of an aggregate function after groupBy", async () => {
   await tenantDb.form.groupBy("name").pluck(form => sum(form.name.length()))
-}).types([391, "instantiations"])
+}).types([392, "instantiations"])
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
@@ -449,7 +449,7 @@ bench("distinctOn of a selected field", async () => {
       id: form.id,
     }))
     .distinctOn((_form, selected) => selected.bucket)
-}).types([534, "instantiations"])
+}).types([535, "instantiations"])
 
 bench("exists", async () => {
   await tenantDb.form.where({ name: "x" }).exists()
@@ -708,7 +708,7 @@ bench("update of an increment", async () => {
   await tenantDb.field.find("x").update(field => ({
     position: field.position.add(1),
   }))
-}).types([164, "instantiations"])
+}).types([165, "instantiations"])
 
 bench("update of an aggregate of a relation", async () => {
   await tenantDb.form.find("x").update(form => ({

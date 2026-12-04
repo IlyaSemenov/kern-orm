@@ -178,6 +178,7 @@ await db.event.where(event => event.day.between("2026-01-01", "2026-01-31")).sel
 ```
 
 `ComparisonSignature`, `InSignature`, `PatternSignature`, and `ArithmeticSignature` are the signatures of the built-in operators, such as `lt`, `in`, `like`, and `add`.
+When exporting a bound operator from a library, such as `column.eq.bind(column)`, its inferred declaration keeps the operand and result types of the column.
 The second type argument of `defineGenericOperator` restricts the types it can be added to, such as `AnyExpression<string | null>` for the types of strings.
 
 ## Types defined without the ORM
