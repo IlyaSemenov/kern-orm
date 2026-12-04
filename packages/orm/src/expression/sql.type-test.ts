@@ -27,17 +27,25 @@ describe("sql", () => {
     from(account).where(columns => sql`length(${columns.email}) > ${10}`)
   })
 
-  test("needs a type argument to be a condition outside `where`", () => {
-    const unknownFragment = sql`length(email) > 10`
-    // @ts-expect-error A fragment outside `where` needs a type argument to be a condition.
-    from(account).where(unknownFragment)
+  test("is a condition in `where` when stored in a variable", () => {
+    const condition = sql`length(email) > 10`
+    from(account).where(condition)
   })
 
-  test("has the equality operators when typed by a TypeScript type", () => {
-    sql<string>`lower(email)`.eq("a")
+  test("takes untyped parameter values with its equality operators", () => {
+    sql`lower(email)`.eq("a")
+    const payload = declareTable("payload", {
+      data: t.jsonb,
+    })
+    const json = sql`'{}'::jsonb`
+    json.eq(param(t.jsonb, {}))
+    json.eq(from(payload).get("data"))
+    json.in(from(payload).pluck("data"))
+    // @ts-expect-error A JSON object needs an encoder.
+    sql`settings`.eq({ theme: "dark" })
 
-    // @ts-expect-error A fragment typed only by its TypeScript type has the equality operators only.
-    from(account).where(columns => sql<string>`lower(${columns.email})`.ilike("a%"))
+    // @ts-expect-error A raw fragment has the equality operators only.
+    from(account).where(columns => sql`lower(${columns.email})`.ilike("a%"))
   })
 
   test("has the operators of a type it is given", () => {
@@ -57,13 +65,10 @@ describe("joinSql", () => {
     from(account).where(columns => joinSql([columns.email, "a"], sqlFragment` = `))
   })
 
-  test("needs a type argument to be a condition outside `where`", () => {
-    const unknownList = joinSql([sql`a`, sql`b`], sql` OR `)
-    const conditionList = joinSql<boolean>([sql`a`, sql`b`], sql` OR `)
+  test("is a condition in `where` when stored in a variable", () => {
+    const condition = joinSql([sql`a`, sql`b`], sql` OR `)
 
-    // @ts-expect-error A list outside `where` needs a type argument to be a condition.
-    from(account).where(unknownList)
-    from(account).where(conditionList)
+    from(account).where(condition)
   })
 
   test("rejects a string separator", () => {
@@ -77,8 +82,8 @@ describe("SqlPart", () => {
     runAt: t.timestamptz,
   })
   const row = aliasOf(job, "j")
-  const isDue = (runAt: SqlPart, now: SqlPart) => sql<boolean>`${runAt} <= ${now}`
-  const isAny = (conditions: SqlPart[]) => joinSql<boolean>(conditions, sql` OR `)
+  const isDue = (runAt: SqlPart, now: SqlPart) => sql`${runAt} <= ${now}`
+  const isAny = (conditions: SqlPart[]) => joinSql(conditions, sql` OR `)
   const selectFrom = (columns: SqlPart, source: SqlPart) => sql`SELECT ${columns} FROM ${source}`
 
   test("is an expression, of sql, joinSql, identifier, unsafeSql, or param, or a reference to a column", () => {
@@ -110,7 +115,7 @@ describe("SqlPart", () => {
     selectFrom(identifier("runAt"), sql`${from(job)}`)
   })
 
-  test("makes a condition of a query when its template declares a Boolean", () => {
+  test("builds a condition from a helper that returns a fragment without a type", () => {
     from(job).where(columns => and(isDue(columns.runAt, sql`now()`), columns.runAt.isNull()))
   })
 })
@@ -132,7 +137,7 @@ describe("sql of the database layer", () => {
 
 describe("param", () => {
   const numericCode = defineType({ sqlType: "text" }).withOperators({
-    eq: (self, value: number) => sql<boolean>`${self} = ${value.toFixed(0)}`,
+    eq: (self, value: number) => sql`${self} = ${value.toFixed(0)}`,
   })
   const coded = declareTable("coded", {
     code: numericCode,
@@ -172,10 +177,13 @@ describe("param", () => {
     expectTypeOf<ResultOf<typeof fallback>>().toEqualTypeOf<number | null>()
   })
 
-  test("keeps null of an operand that may be an expression", () => {
+  test("of a raw expression keeps a query operand raw", () => {
+    const raw = sql`42`
+    expectTypeOf(param(raw, from(coded).count())).toEqualTypeOf(raw)
+  })
+
+  test("has unknown output when the operand may be raw SQL", () => {
     const createParameter = (value: Operand<number>) => param(param(t.integer, 1), value)
-    expectTypeOf<ExpressionValue<ReturnType<typeof createParameter>>>().toEqualTypeOf<
-      number | null
-    >()
+    expectTypeOf<ExpressionValue<ReturnType<typeof createParameter>>>().toEqualTypeOf<unknown>()
   })
 })

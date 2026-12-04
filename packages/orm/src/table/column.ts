@@ -1,4 +1,4 @@
-import type { AnyExpression } from "../expression/expression"
+import type { AnyExpression, UntypedExpression } from "../expression/expression"
 import type { AnyType, TypeInput, TypeOutput } from "../type/type"
 
 /** Kind of a key of a table: its primary key, or a unique key. */
@@ -130,11 +130,12 @@ export class Column<
   }
 }
 
-/** Default of kern-orm of a column of values `Output` that accepts values `Input`, for inserts or for updates: a value or an expression of the values, or a function that returns one each time it applies. */
+/** Default of kern-orm of a column of values `Output` that accepts values `Input`, for inserts or updates: a value, a compatible expression, a SQL fragment without a type, or a function that returns one each time it applies. */
 export type ColumnDefault<Output, Input> =
   | Input
+  | UntypedExpression
   | AnyExpression<Output>
-  | (() => Input | AnyExpression<Output>)
+  | (() => Input | UntypedExpression | AnyExpression<Output>)
 
 /** Returns the physical name of `column` under `key`: its name, or the key for a column without one. */
 export function getColumnName(column: AnyColumn, key: string): string {

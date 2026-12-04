@@ -201,9 +201,9 @@ describe("alias", () => {
     const ready = aliasOf(db.job, "job")
     const now = sql`coalesce(${param(t.timestamptz.nullable(), null)}, statement_timestamp())`
     const worker = sqlFragment`locked_by = ${paramFragment(t.text, "worker-1")}`
-    const isDue = (runAt: SqlPart) => sql<boolean>`${runAt} <= ${now}`
-    const isFree = (condition: SqlPart) => sql<boolean>`(locked_by IS NULL OR ${condition})`
-    const isSame = (left: SqlPart, right: SqlPart) => sql<boolean>`${left} = ${right}`
+    const isDue = (runAt: SqlPart) => sql`${runAt} <= ${now}`
+    const isFree = (condition: SqlPart) => sql`(locked_by IS NULL OR ${condition})`
+    const isSame = (left: SqlPart, right: SqlPart) => sql`${left} = ${right}`
     const earlier = db.job.where(row =>
       and(isSame(row.queueName, ready.queueName), isDue(row.runAt), isFree(worker)),
     )

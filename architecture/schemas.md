@@ -8,7 +8,7 @@
   A column forms one key at most: `primaryKey` and `unique` reject a column that forms a key, in types and at runtime, and in types also a column whose type does not tell its key.
   Its type tells whether it has a default of an insert, of the database or of kern-orm: `true` after `hasDefault` or `default`, `false` for a type without attributes, and `boolean` where the type does not tell, such as `Column<T>`, which an insert requires unless the column is nullable.
   The type tells it by a member of its own, absent at runtime, since the attribute `hasDefault` tells only a default of the database, which [the table check](#table-check) verifies.
-  - A default of kern-orm is a value of the type of the column or an expression of its values, or a function that returns one, which [an insert](mutations.md#values) calls for each record that omits the column; a function is always called, also for a type whose values may be functions.
+  - A default of kern-orm is a value of the type of the column or an expression of its values, raw SQL, or a function that returns one, which [an insert](mutations.md#values) calls for each record that omits the column; a function is always called, also for a type whose values may be functions.
   - `default` rejects `undefined`, in types and at runtime, since it would give no default; a later `default` replaces an earlier one.
   - A column may have both defaults of an insert; an insert then gives the default of kern-orm.
   - A default of updates takes what a default of kern-orm takes, which [an update](mutations.md#values) sets in a column that it omits, and `defaultOnUpdate` rejects `undefined` as `default` does.

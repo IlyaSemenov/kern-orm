@@ -67,7 +67,7 @@ describe("toInsertRows", () => {
   })
 
   it("keeps an expression as its node", () => {
-    const name = sql<string>`upper(${"survey"})`
+    const name = sql`upper(${"survey"})`
 
     expect(toInsertRows(form, [{ name }], "insert").values).toEqual([[toNode(name)]])
   })
@@ -157,7 +157,7 @@ describe("addColumnDefaults", () => {
   })
 
   it("keeps an expression as its node", () => {
-    const createdAt = sql<string>`now()`
+    const createdAt = sql`now()`
     const task = declareTable("task", {
       createdAt: t.timestamptz.default(createdAt),
       dueAt: t.timestamptz.default(() => createdAt),
@@ -185,7 +185,7 @@ describe("addUpdateDefaults", () => {
 
   it("assigns the defaults of the columns that the assignments omit after them, in the order of the columns, calling each function once", () => {
     const calls: string[] = []
-    const updatedAt = sql<string>`now()`
+    const updatedAt = sql`now()`
     const task = declareTable("task", {
       name: t.text,
       revision: t.integer.default(0).defaultOnUpdate(() => {

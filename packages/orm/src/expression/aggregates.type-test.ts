@@ -145,11 +145,9 @@ describe("the argument of an aggregate function", () => {
     // @ts-expect-error A column key is not an expression.
     max("position")
     // @ts-expect-error A fragment without a type does not decode the value.
-    max(sql<number>`1`)
-    // @ts-expect-error A fragment without a type does not decode the value.
-    count(sql<number>`1`)
-    // @ts-expect-error A fragment without a type does not decode the value.
-    countDistinct(sql<number>`1`)
+    max(sql`1`)
+    count(sql`1`)
+    countDistinct(sql`1`)
     // @ts-expect-error A query of rows `many` has no value.
     max(from(field).pluck("position"))
     // @ts-expect-error A query of records has no value.

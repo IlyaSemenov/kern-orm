@@ -83,9 +83,9 @@ describe("query with a row lock", () => {
     expect(compile(schema.field.orderBy(() => lockedForm))).toBe(
       `SELECT FROM "form_field" AS "form_field" ORDER BY ${subquery}`,
     )
-    expect(
-      compile(schema.field.where(field => sql<boolean>`${field.formId} = ${lockedForm}`)),
-    ).toBe(`SELECT FROM "form_field" AS "form_field" WHERE "form_field"."formId" = ${subquery}`)
+    expect(compile(schema.field.where(field => sql`${field.formId} = ${lockedForm}`))).toBe(
+      `SELECT FROM "form_field" AS "form_field" WHERE "form_field"."formId" = ${subquery}`,
+    )
   })
 
   it("locks the rows of the query of the values of in", () => {
@@ -121,7 +121,7 @@ describe("query of groups", () => {
       `WHERE "form"."id" = (${statement} LIMIT 1)`,
     )
     expect(
-      compile(schema.form.where(form => sql<boolean>`${form.id} IN ${residues}`).select("id")),
+      compile(schema.form.where(form => sql`${form.id} IN ${residues}`).select("id")),
     ).toEndWith(`WHERE "form"."id" IN (${statement})`)
   })
 
@@ -174,7 +174,7 @@ describe("query of distinct", () => {
     expect(compile(schema.form.where(form => form.id.eq(shifted.take())))).toBe(
       `SELECT FROM "form" AS "form" WHERE "form"."id" = (${subquery.replace("LIMIT $2", "LIMIT 1")})`,
     )
-    expect(compile(schema.form.where(form => sql<boolean>`${form.id} IN ${shifted}`))).toBe(
+    expect(compile(schema.form.where(form => sql`${form.id} IN ${shifted}`))).toBe(
       `SELECT FROM "form" AS "form" WHERE "form"."id" IN (${subquery})`,
     )
   })

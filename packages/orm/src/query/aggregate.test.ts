@@ -115,7 +115,7 @@ it("rejects a sum of integer values of a type with a read expression, whose resu
 
 it("gives a sum of integer values the operators of their type", () => {
   const near = t.integer.withOperators({
-    near: (self, value: number) => sql<boolean>`abs(${self} - ${param(self, value)}) < 10`,
+    near: (self, value: number) => sql`abs(${self} - ${param(self, value)}) < 10`,
   })
   const rated = declareTable("rated", {
     views: near,

@@ -1,3 +1,4 @@
+import type { UntypedValue } from "kern-db"
 import { SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode } from "../ast/nodes"
@@ -11,6 +12,7 @@ import { equalityOperators } from "./operators/equality"
 
 declare const valueType: unique symbol
 declare const inputType: unique symbol
+declare const untyped: unique symbol
 declare const typed: unique symbol
 
 // Symbol keys keep the internals of an expression apart from the operators of its type, whatever their names.
@@ -26,7 +28,11 @@ export interface OperandSource {
   [operandNode](): ExpressionNode
 }
 
-/** Expression of TypeScript type `T` accepting compared values of type `I`, whatever its operators. */
+/**
+ * Expression with result type `T` and comparison input `I`, regardless of its operators or whether it has a runtime type.
+ * A helper taking `AnyExpression<unknown>` accepts both typed columns and raw SQL fragments without knowing their result type.
+ * Use `UntypedExpression` when the helper requires a raw fragment.
+ */
 export interface AnyExpression<T = unknown, I = unknown> {
   readonly [valueType]: T
   readonly [inputType]: I
@@ -38,7 +44,7 @@ type ExpressionWithOperators<T, O extends OperatorDefinitions, I> = AnyExpressio
   BoundOperators<O, T, I>
 
 /**
- * Expression with a type, evaluating to a SQL value of TypeScript type `T`.
+ * Expression with a runtime type that decodes its result to `T`.
  *
  * Compared plain values are of type `I`, which differs from `T` when the type of the expression accepts other values than it returns, such as a `Date` for `timestamptz`.
  * It has `isNull` and the operators `O` of its type, which also decodes its values, so it can be selected.
@@ -51,15 +57,17 @@ export type Expression<
 > = ExpressionWithOperators<T, O, I> & TypedExpression<T, O>
 
 /**
- * Expression of TypeScript type `T` without a type, such as a fragment of `sql<T>`, with the operators of `equalityOperators`.
- *
- * Nothing decodes its values to `T`, so it cannot be selected.
+ * Expression without a runtime type, such as a fragment of `sql`, with `isNull` and the equality operators.
+ * Selecting its value requires a type supplied by `sql(type)`.
  */
-export type UntypedExpression<T = unknown> = ExpressionWithOperators<
-  T,
+export interface UntypedExpression extends ExpressionWithOperators<
+  unknown,
   EqualityOperators,
-  NoInfer<T>
->
+  UntypedValue
+> {
+  // Only an explicitly untyped expression can bypass operand compatibility checks.
+  readonly [untyped]: true
+}
 
 // The mark states that a type exists, so that widening an expression to `AnyExpression`, which may lack a type, loses it.
 // It holds the operators of the type, so that a query of the value of an expression reads them; `any` spares comparing them where an expression of any operators is expected.
@@ -133,8 +141,10 @@ export function toNode(expression: AnyExpression): ExpressionNode {
 
 /** Exposes a node as a public expression of type `T`, with the operators of `type`. */
 export function toExpression<T>(node: ExpressionNode, type: AnyType): Expression<T>
-/** Exposes a node as a public expression of type `T`, without a type when `type` is missing, which has the operators of `equalityOperators`. */
-export function toExpression<T>(node: ExpressionNode, type?: AnyType): AnyExpression<T>
+/** Exposes a node as a raw expression. */
+export function toExpression(node: ExpressionNode): UntypedExpression
+/** Exposes a node with the supplied type and its operators, or as a raw expression when the type is absent. */
+export function toExpression(node: ExpressionNode, type: AnyType | undefined): AnyExpression
 export function toExpression(node: ExpressionNode, type?: AnyType): AnyExpression {
   const expression = Object.create(
     type ? getPrototype(type) : (untypedPrototype ??= createPrototype(equalityOperators)),

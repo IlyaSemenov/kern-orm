@@ -2,21 +2,23 @@ import type { ComparisonNode, ExpressionNode } from "../../ast/nodes"
 import { createNode } from "../../ast/nodes"
 import type { ScalarQuery, ScalarQueryValue } from "../../query/operand"
 import type { AnyType } from "../../type/type"
-import type { AnyExpression, Expression } from "../expression"
+import type { AnyExpression, Expression, UntypedExpression } from "../expression"
 import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
 
 import type { OperatorSignature } from "./generic"
 
 /**
- * Value compared with an expression of type `T` accepting values of type `I`: a value, an expression, or a query of one value, such as of `get` or of an aggregate; `null` is matched with `isNull` instead.
+ * Value compared with an expression of type `T` accepting values of type `I`: a raw fragment, a plain value, a compatible expression, or a query of one value, such as of `get` or of an aggregate; `null` is matched with `isNull` instead.
+ * An expression can yield any value its type decodes, while a plain parameter cannot be `null` or `undefined`.
  */
 export type Operand<T, I = T> =
+  | UntypedExpression
   | NonNullable<I>
-  | AnyExpression<NonNullable<T> | null>
-  | ScalarQuery<NonNullable<T> | null>
+  | AnyExpression<T | null>
+  | ScalarQuery<T | null>
 
 // The value of a query is read rather than inferred from `ScalarQuery<infer T>`, which would instantiate it for each operand.
-/** SQL value of an operand, unwrapping an expression or a query. */
+/** JavaScript value of an operand, unwrapping an expression or scalar query, or `unknown` for raw SQL. */
 export type OperandValue<V> =
   V extends AnyExpression<infer T> ? T : V extends ScalarQuery ? ScalarQueryValue<V> : V
 

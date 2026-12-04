@@ -1,9 +1,8 @@
-import type { AnyExpression } from "../expression/expression"
 import type { NoRelations, SchemaContext } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 
 import type { ColumnRefs, RelationRefs } from "./column-refs"
-import type { ScalarQuery } from "./operand"
+import type { ScalarOperand } from "./operand"
 import type { TableOrQuery } from "./select"
 
 /**
@@ -15,7 +14,7 @@ import type { TableOrQuery } from "./select"
  */
 export function defineExpression<
   T extends AnyRowSource,
-  R extends AnyExpression | ScalarQuery,
+  R extends ScalarOperand,
   A extends unknown[],
   C extends SchemaContext = NoRelations,
 >(

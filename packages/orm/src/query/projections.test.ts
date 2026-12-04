@@ -245,7 +245,7 @@ describe("mergeProjections", () => {
         source,
         [
           () => ({
-            length: sql<number>`length(title)`,
+            length: sql`length(title)`,
           }),
         ],
         noContext,
@@ -304,7 +304,7 @@ describe("projectValue", () => {
   })
 
   it("rejects an expression without a type", () => {
-    expect(() => projectValue(source, () => sql<number>`length(title)`, "get", noContext)).toThrow(
+    expect(() => projectValue(source, () => sql`length(title)`, "get", noContext)).toThrow(
       "The expression of get has no type to decode its values",
     )
   })

@@ -37,7 +37,7 @@ test("and, or, and not are Boolean expressions without objects outside `where`",
   const prebuilt = or(and(), not(and()))
   const predicate: Predicate = prebuilt
   from(form).where(predicate)
-  from(form).where(sql<boolean>`${prebuilt} OR TRUE`)
+  from(form).where(sql`${prebuilt} OR TRUE`)
 })
 
 test("an instance of a class is an object of column values by its fields", () => {
@@ -86,6 +86,10 @@ test("and, or, and not are nullable when any operand is", () => {
     Expression<boolean | null>
   >()
   expectTypeOf(and(optional, or())).toEqualTypeOf<Expression<boolean | null>>()
+  const raw = sql`NULL`
+  expectTypeOf(not(raw)).toEqualTypeOf<Expression<boolean | null>>()
+  expectTypeOf(and(required, raw)).toEqualTypeOf<Expression<boolean | null>>()
+  expectTypeOf(or(raw, required)).toEqualTypeOf<Expression<boolean | null>>()
   const predicates: Predicate[] = []
   expectTypeOf(and(...predicates)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(or(...predicates)).toEqualTypeOf<Expression<boolean | null>>()

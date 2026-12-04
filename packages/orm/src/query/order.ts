@@ -21,7 +21,7 @@ import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
 import type { NestedSelectionNode, QueryNode } from "./node"
 import { isFixedSelection, isNestedSelection } from "./node"
-import type { ScalarQuery } from "./operand"
+import type { ScalarOperand } from "./operand"
 
 /**
  * Direction of a sort key, optionally with the placement of `NULL`.
@@ -52,7 +52,7 @@ export interface Ordering {
 }
 
 /** Sort key returned by the callback of `orderBy`: an expression or a query of one value, such as of an aggregate of related records, sorted in ascending order, or one with a direction. */
-export type OrderTerm = AnyExpression | ScalarQuery | Ordering
+export type OrderTerm = ScalarOperand | Ordering
 
 // A conditional type of the query state here would keep a query from being assigned to a query of a wider state, such as one that a `Db` executes, so queries of records and of values get their references from overloads of `orderBy`.
 /**
@@ -96,17 +96,17 @@ class OrderingObject implements Ordering {
 }
 
 /** Sorts by `value`, an expression or a query of one value, in ascending order, in the callback of `orderBy`. */
-export function asc(value: AnyExpression | ScalarQuery): Ordering {
+export function asc(value: ScalarOperand): Ordering {
   return orderBy(value, "asc")
 }
 
 /** Sorts by `value`, an expression or a query of one value, in descending order, in the callback of `orderBy`. */
-export function desc(value: AnyExpression | ScalarQuery): Ordering {
+export function desc(value: ScalarOperand): Ordering {
   return orderBy(value, "desc")
 }
 
 /** Sorts by `value`, an expression or a query of one value, in `direction`, such as `"desc nulls last"`, in the callback of `orderBy`. */
-export function orderBy(value: AnyExpression | ScalarQuery, direction: OrderDirection): Ordering {
+export function orderBy(value: ScalarOperand, direction: OrderDirection): Ordering {
   if (!isOperandSource(value)) {
     throw new TypeError("A sort key must be an expression or a query of one value")
   }

@@ -47,12 +47,11 @@ export type SqlTemplate<T, O extends OperatorDefinitions, I = T> = (
  * A table of `aliasOf` becomes the name of the table followed by `AS` and the alias, and rows of `rowsOf` become their name alone.
  * Another query of a table becomes a subquery in parentheses, and a query of one value, such as of an aggregate or of `exists`, its value, as in a condition.
  * A parameter takes a string, a number, a bigint, a Boolean, `null` for `NULL`, a `Date`, or a `Uint8Array`: pass any other value, such as JSON or an array, with `param` and its type.
- * The type argument declares the TypeScript type of the fragment and does not convert values at runtime, so the fragment cannot be selected; the fragment has `isNull` and the operators of `equalityOperators` only.
+ * Use a raw fragment in a condition, an assignment, or another expression.
+ * It has `isNull` and the operators of `equalityOperators` only.
+ * To select its value, wrap it in a fragment of `sql(type)`.
  */
-export function sql<T = unknown>(
-  strings: TemplateStringsArray,
-  ...values: unknown[]
-): UntypedExpression<T>
+export function sql(strings: TemplateStringsArray, ...values: unknown[]): UntypedExpression
 /**
  * Creates a template building SQL fragments of `type`.
  *
@@ -88,12 +87,8 @@ const listSeparator = /* @__PURE__ */ createNode<RawSqlNode>({
  *
  * An item is what the template of `sql` interpolates, such as an expression, a SQL fragment, or a value, which becomes a parameter.
  * It rejects an empty array, since PostgreSQL rejects an empty list in most places of a list, such as `VALUES` and `IN`.
- * As for `sql`, the type argument declares the TypeScript type of the fragment and does not convert values at runtime.
  */
-export function joinSql<T = unknown>(
-  items: readonly unknown[],
-  separator?: SqlPart,
-): UntypedExpression<T> {
+export function joinSql(items: readonly unknown[], separator?: SqlPart): UntypedExpression {
   if (!Array.isArray(items)) {
     throw new TypeError("joinSql() takes an array of expressions, fragments, and values")
   }
@@ -118,7 +113,7 @@ export function joinSql<T = unknown>(
     }
     appendNode(fragments, values, toInterpolatedNode(items[index]))
   }
-  return toExpression(createNode({ kind: "raw", fragments, values })) as UntypedExpression<T>
+  return toExpression(createNode({ kind: "raw", fragments, values }))
 }
 
 /** Appends an interpolated `node` to the text and the values of a raw node being built, copying those of a raw node, which an interpolation leaves without parentheses. */
@@ -143,9 +138,7 @@ function appendNode(fragments: string[], values: ExpressionNode[], node: Express
  * The name is not qualified by the PostgreSQL schema of the statement.
  */
 export function identifier(...names: [string, ...string[]]): UntypedExpression {
-  return toExpression(
-    createNode({ kind: "fragment", fragment: createIdentifier(...names) }),
-  ) as UntypedExpression
+  return toExpression(createNode({ kind: "fragment", fragment: createIdentifier(...names) }))
 }
 
 /**
@@ -157,9 +150,7 @@ export function identifier(...names: [string, ...string[]]): UntypedExpression {
  * Interpolate a value as a parameter, a name with `identifier`, and a keyword chosen among a few as a fragment of `sql`, such as `` descending ? sql`DESC` : sql`ASC` ``, whenever one fits.
  */
 export function unsafeSql(text: string): UntypedExpression {
-  return toExpression(
-    createNode({ kind: "fragment", fragment: createUnsafeSql(text) }),
-  ) as UntypedExpression
+  return toExpression(createNode({ kind: "fragment", fragment: createUnsafeSql(text) }))
 }
 
 /**
@@ -170,7 +161,7 @@ export function unsafeSql(text: string): UntypedExpression {
  *
  * With an expression, such as `param(self, other)` in an operator definition, the type of the expression encodes the value, and the parameter is not cast: PostgreSQL types it by the expression it is used with.
  * `value` may then also be an expression, such as an operand of a generic operator, which is returned as it is, with its own type and nullability.
- * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query, typed as an `AnyExpression` of its value.
+ * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query, and stays raw when the first argument is raw.
  */
 export function param<Output, Input, O extends OperatorDefinitions>(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
@@ -183,7 +174,13 @@ export function param<
 >(
   type: E,
   value: V,
-): V extends AnyExpression ? V : V extends ScalarQuery ? AnyExpression<ScalarQueryValue<V>> : E
+): V extends AnyExpression
+  ? V
+  : E extends UntypedExpression
+    ? E
+    : V extends ScalarQuery
+      ? AnyExpression<ScalarQueryValue<V>>
+      : E
 export function param(type: AnyType | AnyExpression, value: unknown): AnyExpression {
   if (!isType(type) && !isExpression(type)) {
     throw new TypeError(

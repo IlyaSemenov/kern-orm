@@ -56,6 +56,9 @@ const stats = await db.field
 
 `count`, `countDistinct`, `min`, `max`, `sum`, `avg`, `every`, and `some` take an expression or a query of one value, such as a column or an aggregate of related records, and give the values that the methods give.
 `count()` without an argument counts the rows.
+To count distinct labels regardless of case, count their lowercase values with ``countDistinct(sql`lower(${field.label})`)`` or ``db.field.countDistinct(field => sql`lower(${field.label})`)``.
+PostgreSQL returns only the count, so the fragment needs no type.
+For a helper that passes its argument to `count` or `countDistinct`, use the `ScalarOperand` type from `kern-orm` to accept a column, a SQL fragment, or a query of one value.
 
 To aggregate only some of the rows, such as to count the published forms beside the total, pass a condition as `filter`:
 

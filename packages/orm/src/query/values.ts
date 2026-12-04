@@ -1,7 +1,7 @@
 // Values of the columns of a table that mutations set: the records of an insert and the values of an update.
 
 import type { AssignmentNode, ExpressionNode, TableSourceNode } from "../ast/nodes"
-import type { AnyExpression } from "../expression/expression"
+import type { AnyExpression, UntypedExpression } from "../expression/expression"
 import { toValueNode } from "../expression/expression"
 import type { NoRelations, SchemaContext } from "../schema/relation"
 import type { AnyColumn, columnDefault } from "../table/column"
@@ -14,11 +14,12 @@ import { createSelectionRefs, noContext } from "./column-refs"
 import type { ScalarQuery } from "./operand"
 
 /**
- * Value of column `K` of table `T` that an insert or an update sets: a value that its type encodes, `null` for a nullable column, an expression of its values, or a query of one such value.
+ * Value of column `K` of table `T` that an insert or an update sets: a value that its type encodes, `null` for a nullable column, raw SQL, an expression of its values, or a query of one such value.
  *
  * A query may be `NULL` without its row, which PostgreSQL rejects for a column that is not nullable.
  */
 export type ColumnValue<T extends AnyTable, K extends keyof T["columns"]> =
+  | UntypedExpression
   | ColumnValues<T>[K]
   | AnyExpression<Selectable<T>[K]>
   | ScalarQuery<Selectable<T>[K] | null>

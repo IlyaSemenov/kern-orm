@@ -123,7 +123,7 @@ describe("rejected operands", () => {
 
     expect(() => coalesce(0 as never, 1 as never)).toThrow(message)
     expect(() => coalesce(null as never, 1 as never)).toThrow(message)
-    expect(() => coalesce(sql<number>`1` as never, 1 as never)).toThrow(message)
+    expect(() => coalesce(sql`1` as never, 1 as never)).toThrow(message)
     expect(() => coalesce(t.integer as never, 1 as never)).toThrow(message)
     expect(() => coalesce(schema.$select({ a: from(form).count() }) as never, 1 as never)).toThrow(
       message,
@@ -259,7 +259,7 @@ describe("caseWhen", () => {
   })
 
   it("has its type, which gives its operators", () => {
-    const value = caseWhen(t.text, [[sql<boolean>`TRUE`, "a"]], "b")
+    const value = caseWhen(t.text, [[sql`TRUE`, "a"]], "b")
 
     expect(getType(value)).toBe(t.text)
     expect(toNode(value.like("a%")).kind).toBe("comparison")
@@ -291,7 +291,7 @@ describe("caseWhen", () => {
     const positions = from(field).pluck("position") as never
 
     expect(() => caseWhen(t.integer, [[positions, 1]])).toThrow(message)
-    expect(() => caseWhen(t.integer, [[sql<boolean>`TRUE`, positions]])).toThrow(message)
+    expect(() => caseWhen(t.integer, [[sql`TRUE`, positions]])).toThrow(message)
     expect(() => caseWhen(t.integer, [], positions)).toThrow(message)
   })
 

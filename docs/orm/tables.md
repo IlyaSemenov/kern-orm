@@ -97,7 +97,7 @@ A value that the update gives for the column takes precedence.
 When an update uses the default, kern-orm calls the function once while building the statement, also when no record matches.
 
 An update without values to set, such as of a request that changes nothing, does not set the column either: it changes no record.
-To mark a record as changed without other changes, set the column explicitly, such as ``update({ updatedAt: sql<string>`now()` })``.
+To mark a record as changed without other changes, set the column explicitly, such as ``update({ updatedAt: sql`now()` })``.
 
 `.defaultOnUpdate()` does not let inserts omit the column: mark it with `.hasDefault()` when the database declares a default, such as `DEFAULT now()`, or give it ``.default(sql`now()`)`` to insert it from kern-orm.
 

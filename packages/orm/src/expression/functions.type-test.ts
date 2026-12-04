@@ -52,6 +52,8 @@ describe("the value of a function", () => {
       value: coalesce(form.limit, 0),
       nullableBeforeColumn: greatest(form.limit, form.position),
       columnBeforeNullable: least(form.position, form.limit),
+      rawFallback: coalesce(form.limit, sql`NULL`),
+      rawAfterRequired: coalesce(form.position, sql`NULL`),
       nullableColumns: coalesce(form.limit, form.limit),
       nullableColumnAlone: coalesce(form.limit),
       columnAlone: coalesce(form.position),
@@ -61,6 +63,8 @@ describe("the value of a function", () => {
       value: number
       nullableBeforeColumn: number
       columnBeforeNullable: number
+      rawFallback: number | null
+      rawAfterRequired: number
       nullableColumns: number | null
       nullableColumnAlone: number | null
       columnAlone: number
@@ -220,9 +224,9 @@ describe("rejected operands", () => {
     // @ts-expect-error A plain value has no type to decode the result.
     coalesce(0, 1)
     // @ts-expect-error A fragment without a type does not decode the result.
-    coalesce(sql<number>`1`, 1)
+    coalesce(sql`1`, 1)
 
-    coalesce(sql(t.integer)`1`, sql<number>`1`)
+    coalesce(sql(t.integer)`1`, sql`1`)
   })
 
   test("the following operands have the values of the first operand", () => {
@@ -269,6 +273,7 @@ describe("caseWhen", () => {
     const query = from(form).select(form => ({
       nullBranch: caseWhen(t.integer, [[form.name.eq("x"), null]], 0),
       nullFallback: caseWhen(t.integer, [[form.name.eq("x"), 1]], null),
+      rawBranch: caseWhen(t.integer, [[form.position.eq(0), sql`NULL`]], 1),
       nullableBranch: caseWhen(t.integer, [[form.name.eq("x"), form.limit]], 0),
       nullableFallback: caseWhen(t.integer, [[form.name.eq("x"), 1]], form.limit),
       nullableQuery: caseWhen(t.integer, [[form.name.eq("x"), from(field).max("position")]], 0),
@@ -285,6 +290,7 @@ describe("caseWhen", () => {
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
       nullBranch: number | null
       nullFallback: number | null
+      rawBranch: number | null
       nullableBranch: number | null
       nullableFallback: number | null
       nullableQuery: number | null
@@ -341,7 +347,7 @@ describe("caseWhen", () => {
       aggregate: caseWhen(t.integer, [[form.fields.some(field => field.position.gt(1)), 1]], 0),
       value: caseWhen(t.integer, [[from(field).take().get("position").expr().gt(1), 1]], 0),
       combined: caseWhen(t.integer, [[and(form.name.eq("x"), or(form.name.eq("y"))), 1]], 0),
-      fragment: caseWhen(t.integer, [[sql<boolean>`TRUE`, 1]], 0),
+      fragment: caseWhen(t.integer, [[sql`TRUE`, 1]], 0),
     }))
   })
 

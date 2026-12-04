@@ -3,16 +3,12 @@
 import type { OneRow } from "kern-db"
 
 import type { GroupValue } from "../expression/aggregates"
-import type {
-  TypedOperand,
-  TypedOperandInput,
-  TypedOperandOperators,
-} from "../expression/functions"
+import type { TypedOperandInput, TypedOperandOperators } from "../expression/functions"
 import type { OperandValue } from "../expression/operators/comparison"
 import type { AnyRowSource, ColumnOperators, ColumnValues, Selectable } from "../table/table"
 
 import type { CountValueType } from "./aggregate"
-import type { OperandUses } from "./operand"
+import type { OperandUses, TypedOperand } from "./operand"
 import type { FilteredRows } from "./rows"
 import type { ChangeState } from "./select"
 import type { GroupedField, GroupedRecord, HelperFields, SelectedFieldTypes } from "./selection"
@@ -169,7 +165,9 @@ export type OperandValueAggregateState<
 // `null` among the values of a type stands for `NULL`, so `coalesce` removes only `null`: `undefined` that a decoder returns stays.
 // A fallback expression or query whose value can be `NULL` keeps `null`, while its other values are decoded by the type of the value.
 /** Value `V` of a query of values whose `NULL` `coalesce` replaces with fallback `F`. */
-export type CoalescedValue<V, F> = Exclude<V, null> | Extract<OperandValue<F>, null>
+export type CoalescedValue<V, F> =
+  | Exclude<V, null>
+  | (null extends V & OperandValue<F> ? null : never)
 
 /** State of a query of many rows, which `limit` and `offset` apply to. */
 export type ManyRowsQueryState = SelectQueryState & { readonly rows: "many" }

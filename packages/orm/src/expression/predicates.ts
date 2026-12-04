@@ -5,7 +5,7 @@ import type { ExpressionNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { ScalarQuery } from "../query/operand"
 
-import type { AnyExpression, Expression } from "./expression"
+import type { AnyExpression, Expression, UntypedExpression } from "./expression"
 import {
   isOperandSource,
   operandNode,
@@ -17,7 +17,7 @@ import type { BooleanResult } from "./operators/comparison"
 declare const conditionValues: unique symbol
 
 /** Predicate accepted by `where`, `and`, `or`, and `not`; SQL treats a `NULL` predicate as not satisfied. */
-export type Predicate = AnyExpression<boolean | null>
+export type Predicate = AnyExpression<boolean | null> | UntypedExpression
 
 /**
  * Condition combining expressions with objects of column values, such as `or({ published: true }, form.id.in(ids))`.
@@ -31,11 +31,12 @@ export interface Condition<V> {
 /**
  * Operand of `and`, `or`, and `not`: a predicate, a query of one Boolean value, such as of `exists`, a condition, or an object of column values.
  *
+ * `Predicate` accepts a Boolean expression or raw SQL, and `T` carries its value type for nullability, `unknown` for a raw fragment.
  * Column values `V` are never inferred from an object, so that object keys are checked against the table instead of determining `V`.
  */
-export type ConditionOperand<V, T extends boolean | null = boolean | null> =
-  | AnyExpression<T>
-  | ScalarQuery<T>
+export type ConditionOperand<V, T = unknown> =
+  | (Predicate & AnyExpression<T>)
+  | ScalarQuery<T & (boolean | null)>
   | Condition<V>
   | NoInfer<V>
 
@@ -76,33 +77,30 @@ export function isColumnValues(value: unknown): boolean {
 /**
  * Result of `and`, `or`, and `not`: a condition checked against the table inside `where`, a Boolean expression without a table.
  */
-export type CombinedCondition<V, T extends boolean | null = boolean | null> = [V] extends [never]
+export type CombinedCondition<V, T = unknown> = [V] extends [never]
   ? Expression<BooleanResult<T>>
   : Condition<V>
 
 /** Combines predicates with `AND`; no operands yield `TRUE`. */
-export function and<
-  V = never,
-  T extends boolean | null = [V] extends [never] ? boolean : boolean | null,
->(...operands: ConditionOperand<V, T>[]): CombinedCondition<V, T>
+export function and<V = never, T = [V] extends [never] ? boolean : unknown>(
+  ...operands: ConditionOperand<V, T>[]
+): CombinedCondition<V, T>
 export function and(...operands: unknown[]): unknown {
   return combineConditions("and", operands)
 }
 
 /** Combines predicates with `OR`; no operands yield `FALSE`. */
-export function or<
-  V = never,
-  T extends boolean | null = [V] extends [never] ? boolean : boolean | null,
->(...operands: ConditionOperand<V, T>[]): CombinedCondition<V, T>
+export function or<V = never, T = [V] extends [never] ? boolean : unknown>(
+  ...operands: ConditionOperand<V, T>[]
+): CombinedCondition<V, T>
 export function or(...operands: unknown[]): unknown {
   return combineConditions("or", operands)
 }
 
 /** Negates a predicate. */
-export function not<
-  V = never,
-  T extends boolean | null = [V] extends [never] ? boolean : boolean | null,
->(operand: ConditionOperand<V, T>): CombinedCondition<V, T>
+export function not<V = never, T = [V] extends [never] ? boolean : unknown>(
+  operand: ConditionOperand<V, T>,
+): CombinedCondition<V, T>
 export function not(operand: unknown): unknown {
   return toBooleanExpression(negateNode(toConditionNode(operand)))
 }

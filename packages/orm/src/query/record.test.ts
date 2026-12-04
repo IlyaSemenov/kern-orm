@@ -5,6 +5,7 @@ import { createDatabase, NotFoundError } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
+import { caseWhen } from "../expression/functions"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
@@ -137,6 +138,20 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       noLabels: [],
       number: 2,
     })
+  })
+
+  it("reads a SQL fragment with the selected type and keeps SQL NULL in operator results", async () => {
+    const value = sql`123`
+    const missing = sql`NULL`
+    const query = db.$select({
+      integer: sql(t.integer)`${value}`,
+      bigint: sql(t.bigint)`${value}`,
+      comparison: sql(t.integer)`1`.eq(missing),
+      branch: caseWhen(t.integer, [[sql`TRUE`, missing]], 1),
+    })
+    expect(query.toSQL().text).toStartWith('SELECT 123 AS "integer", 123 AS "bigint"')
+    const result = await testTransaction(async () => await query)
+    expect(result).toEqual({ integer: 123, bigint: 123n, comparison: null, branch: null })
   })
 
   it("selects a record without fields from an empty selection", async () => {

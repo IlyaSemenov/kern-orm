@@ -552,7 +552,7 @@ describe("aggregates", () => {
   })
 
   it("reject an expression without a type, as get does", () => {
-    expect(() => from(visit).max(() => sql<number>`1` as never)).toThrow(
+    expect(() => from(visit).max(() => sql`1` as never)).toThrow(
       "The expression of max has no type to decode its values; build a sql fragment with a type, such as sql(t.integer)",
     )
   })

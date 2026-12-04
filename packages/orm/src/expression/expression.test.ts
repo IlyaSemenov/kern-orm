@@ -80,7 +80,7 @@ describe("operators of a type", () => {
       })
       .withOperators({
         isWithin: (self, other: number[], distance: number) =>
-          sql<boolean>`${self} <-> ${param(self, other)} < ${distance}`,
+          sql`${self} <-> ${param(self, other)} < ${distance}`,
       })
       .withParameters((dimensions: number) => `vector(${dimensions})`)
     const doc = declareTable("doc", {
@@ -118,7 +118,7 @@ describe("operators of a type", () => {
       .withOperators(equalityOperators)
       .withOperators({
         eq: (self, value: string) => self.ne(value),
-        ne: (self, value: number) => sql<boolean>`${self} <> ${value.toFixed(0)}`,
+        ne: (self, value: number) => sql`${self} <> ${value.toFixed(0)}`,
       })
     const item = declareTable("item", {
       code,
@@ -139,7 +139,7 @@ describe("operators of a type", () => {
     const amount = t.numeric.withOperators({
       isAbove: (self, limit: number) => {
         received.push(getType(self))
-        return sql<boolean>`${self} > ${param(self, limit)}`
+        return sql`${self} > ${param(self, limit)}`
       },
     })
     const cents = amount.transform({
@@ -177,9 +177,9 @@ describe("operators of a type", () => {
   it("may use the names of expression internals and of Object.prototype", () => {
     const tagged = defineType({ sqlType: "text" }).withOperators({
       ...equalityOperators,
-      node: (self, value: string) => sql<boolean>`${self} = ${value}`,
-      type: (self, value: string) => sql<boolean>`${self} <> ${value}`,
-      ["__proto__"]: (self, value: string) => sql<boolean>`${self} > ${value}`,
+      node: (self, value: string) => sql`${self} = ${value}`,
+      type: (self, value: string) => sql`${self} <> ${value}`,
+      ["__proto__"]: (self, value: string) => sql`${self} > ${value}`,
     })
     const account = declareTable("account", {
       email: tagged,
@@ -209,7 +209,7 @@ describe("operators of a type", () => {
   it("replace an earlier operator of the same name", () => {
     const caseless = defineType({ sqlType: "text" }).withOperators({
       ...equalityOperators,
-      eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
+      eq: (self, value: string) => sql`lower(${self}) = lower(${value})`,
     })
     const account = declareTable("account", {
       email: caseless,

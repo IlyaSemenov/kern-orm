@@ -13,9 +13,9 @@ test("isNull is non-nullable", () => {
   expectTypeOf(param(t.integer.nullable(), null).isNull()).toEqualTypeOf<Expression<boolean>>()
 })
 
-test("sql<T> is not assignable to Expression<T>", () => {
-  // @ts-expect-error `sql<T>` has no type to decode its values.
-  const length: Expression<number> = sql<number>`length(name)`
+test("raw sql is not assignable to Expression<T>", () => {
+  // @ts-expect-error `sql` has no type to decode its values.
+  const length: Expression<number> = sql`length(name)`
   void length
 })
 
@@ -23,7 +23,7 @@ test("toExpression without a type gives an expression that cannot be selected", 
   const account = declareTable("account", {
     name: t.text,
   })
-  const length = toExpression<number>(toNode(sql`length(name)`))
+  const length = toExpression(toNode(sql`length(name)`))
   // @ts-expect-error An expression built without a type has no type to decode its values.
   from(account).get(() => length)
 })
@@ -36,7 +36,7 @@ describe("custom operators", () => {
     })
     .withOperators({
       isWithin: (self, other: number[], distance: number) =>
-        sql<boolean>`${self} <-> ${param(self, other)} < ${distance}`,
+        sql`${self} <-> ${param(self, other)} < ${distance}`,
     })
   const doc = declareTable("doc", {
     embedding: vector.nullable(),
@@ -51,10 +51,10 @@ describe("custom operators", () => {
 
   test("named eq type the values of object conditions", () => {
     const caseless = t.text.withOperators({
-      eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
+      eq: (self, value: string) => sql`lower(${self}) = lower(${value})`,
     })
     const jsonWithEq = t.json.withOperators({
-      eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
+      eq: (self, value: object) => sql`${self}::jsonb = ${param(t.jsonb, value)}`,
     })
     const account = declareTable("account", {
       email: caseless,
@@ -93,7 +93,7 @@ describe("custom operators", () => {
 
   test("named eq with several operands limit object conditions to null", () => {
     const text = t.text.withOperators({
-      eq: (self, value: string, other: string) => sql<boolean>`${self} IN (${value}, ${other})`,
+      eq: (self, value: string, other: string) => sql`${self} IN (${value}, ${other})`,
     })
     const account = declareTable("account", {
       email: text.nullable(),

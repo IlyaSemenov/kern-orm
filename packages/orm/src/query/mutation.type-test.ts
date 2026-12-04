@@ -82,7 +82,7 @@ describe("values", () => {
   })
 
   test("take expressions of the values of their columns", () => {
-    blog.post.insert({ title: sql<string>`'Hello'`, subtitle: sql<string | null>`NULL` })
+    blog.post.insert({ title: sql`'Hello'`, subtitle: sql`NULL` })
     blog.post.find("post-id").update(columns => ({
       subtitle: columns.title,
       title: sql(t.text)`upper(${columns.title})`,
@@ -90,7 +90,21 @@ describe("values", () => {
     // @ts-expect-error A column that is not nullable rejects an expression that may be `NULL`.
     blog.post.find("post-id").update(columns => ({ title: columns.subtitle }))
     // @ts-expect-error An expression of other values is rejected.
-    blog.post.insert({ title: sql<number>`1` })
+    blog.post.insert({ title: sql(t.integer)`1` })
+  })
+
+  test("take the same SQL timestamp for string and Date columns, including as a default", () => {
+    const now = sql`now()`
+    const asDate = t.timestamptz.transform({ decode: text => new Date(text) })
+    const event = declareTable("event", {
+      createdAt: t.timestamptz.default(now),
+      updatedAt: asDate.defaultOnUpdate(() => now),
+    })
+    const { event: events } = defineSchema({ event })
+    events.insert({ createdAt: now, updatedAt: now })
+    events.all().update({ createdAt: now, updatedAt: now })
+    // @ts-expect-error The timestamp column takes timestamp inputs.
+    events.insert({ updatedAt: 123 })
   })
 
   test("take literals of the values of their columns in a callback", () => {
@@ -460,7 +474,7 @@ describe("upsert", () => {
   })
 
   test("takes the values of an insert without the columns of the key", () => {
-    votes.vote.findBy(key).upsert({ votes: sql<number>`1`, note: undefined })
+    votes.vote.findBy(key).upsert({ votes: sql`1`, note: undefined })
     // @ts-expect-error A column of the key.
     votes.vote.findBy(key).upsert({ userId: "user-id", votes: 1 })
     // @ts-expect-error A column of the key.

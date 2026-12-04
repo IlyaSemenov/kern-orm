@@ -30,13 +30,26 @@ await db.field
 
 A selected fragment needs such a type, such as `slug` of [Fields](./selecting#fields).
 
-A fragment built outside `where`, such as in a variable, needs `sql<boolean>` to be a condition:
+Conditions, comparisons, and values of an insert or update accept a fragment without a type, including one stored in a variable:
 
 ```ts
-const numberedDraft = sql<boolean>`name ~ '^draft [0-9]+$'`
+const numberedDraft = sql`name ~ '^draft [0-9]+$'`
+const now = sql`now()`
+
+await db.form.where(numberedDraft).update({ updatedAt: now })
 ```
 
-A type argument exists only in TypeScript, so such a fragment has only `eq`, `ne`, `in`, and `isNull`.
+A fragment without a type has `eq`, `ne`, `in`, and `isNull`.
+A comparison with it can return `null`, since the fragment may evaluate to SQL `NULL`.
+
+To read the database time in JavaScript, wrap the same `now` fragment in `sql(t.timestamptz)`:
+
+```ts
+const { databaseTime } = await db.$select({
+  databaseTime: sql(t.timestamptz)`${now}`,
+})
+// databaseTime: string
+```
 
 ## Tables and queries in fragments
 
@@ -63,7 +76,7 @@ import type { SqlPart } from "kern-orm"
 
 /** Condition of a time earlier than `days` days ago. */
 function isOlderThan(time: SqlPart, days: number) {
-  return sql<boolean>`${time} < now() - make_interval(days => ${days})`
+  return sql`${time} < now() - make_interval(days => ${days})`
 }
 
 await db.submission.where(submission => isOlderThan(submission.createdAt, 90)).delete()

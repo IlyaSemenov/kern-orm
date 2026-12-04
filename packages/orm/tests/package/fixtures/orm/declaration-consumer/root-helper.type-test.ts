@@ -1,7 +1,7 @@
 import { expectTypeOf, test } from "bun:test"
 
 import type { Expression } from "kern-orm"
-import { param } from "kern-orm"
+import { param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { addToJobId, jobIdIn, matchesJobId, matchesLockedBy } from "../declarations/root-helper.js"
@@ -11,9 +11,12 @@ test("keeps the operand and result types of bound comparisons in emitted declara
   expectTypeOf(matchesJobId(param(t.integer.nullable(), null))).toEqualTypeOf<
     Expression<boolean | null>
   >()
+  expectTypeOf(matchesJobId(sql`NULL`)).toEqualTypeOf<Expression<boolean | null>>()
   // @ts-expect-error The job ID is an integer.
   matchesJobId("worker")
   expectTypeOf(matchesLockedBy("worker")).toEqualTypeOf<Expression<boolean | null>>()
+  // @ts-expect-error A plain object needs an explicit parameter encoder.
+  matchesLockedBy({ worker: "alice" })
 })
 
 test("a bound in operator infers nullability from the list elements", () => {

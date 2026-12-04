@@ -16,16 +16,13 @@ import { isExistsQuery } from "./exists"
 import type { WhereCondition, WhereFilter } from "./filters"
 import { toFilterNode } from "./filters"
 import type { QueryNode } from "./node"
-import type { ScalarQuery } from "./operand"
+import type { ScalarOperand } from "./operand"
 import { createColumnNode, createSelectedRefs } from "./order"
 import type { SelectedFieldTypesOf } from "./selection"
 import type { QueryValueType, SelectQueryState } from "./state"
 
-/** Key of a group returned by the callback of `groupBy` or `distinctOn`: an expression or a query of one value, such as of a value of a related record. */
-export type GroupTerm = AnyExpression | ScalarQuery
-
 /** Keys of a group returned by the callback of `groupBy` or `distinctOn`: one or an array of them. */
-export type GroupTerms = GroupTerm | readonly GroupTerm[]
+export type GroupTerms = ScalarOperand | readonly ScalarOperand[]
 
 /** Method that takes the keys of groups, and the phrase of what it does with a field that cannot be a key, for its errors. */
 const keyMethods = {

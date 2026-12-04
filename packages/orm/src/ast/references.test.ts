@@ -67,7 +67,7 @@ it("collects the keys of the columns of a source at any depth of the queries nes
               { key: "rank", expression: createRef(outer, "rank"), type: t.integer },
             ]),
           ),
-          sql<boolean>`EXISTS ${createTextSubquery(
+          sql`EXISTS ${createTextSubquery(
             createSelectNode(from(form).node.from, [
               { key: "status", expression: createRef(outer, "status"), type: t.text },
             ]),

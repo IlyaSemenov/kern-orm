@@ -370,7 +370,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           .pluck("id"),
         scalar: await db.form.where(form => form.id.eq(residues.take())).pluck("id"),
         text: await db.form
-          .where(form => sql<boolean>`${form.id} IN ${residues}`)
+          .where(form => sql`${form.id} IN ${residues}`)
           .orderBy("id")
           .pluck("id"),
       }))
@@ -530,9 +530,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           .pluck("id"),
         page: await db.form.where(form => form.id.in(residues.limit(1))).pluck("id"),
         scalar: await db.form.where(form => form.id.eq(residues.take())).pluck("id"),
-        text: await db.form
-          .where(form => sql<boolean>`${form.id} IN ${residues.limit(1)}`)
-          .pluck("id"),
+        text: await db.form.where(form => sql`${form.id} IN ${residues.limit(1)}`).pluck("id"),
       }))
 
       expect(results).toEqual({ in: [1, 2], page: [2], scalar: [2], text: [2] })
@@ -742,7 +740,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         executed: await residues,
         nested: await db.$select({ rows: residues }),
         text: await db.form
-          .where(form => sql<boolean>`${form.id} IN (SELECT r.id FROM ${residues} AS r)`)
+          .where(form => sql`${form.id} IN (SELECT r.id FROM ${residues} AS r)`)
           .orderBy("id")
           .pluck("id"),
       }))

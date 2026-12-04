@@ -1,13 +1,13 @@
 import { isRecordKey, SqlQuery } from "kern-db/builder"
 
-import type { ScalarProjection, TableSourceNode } from "../ast/nodes"
+import type { ExpressionNode, ScalarProjection, TableSourceNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
-import type { AnyExpression } from "../expression/expression"
 import { getType, isExpression, toFunctionOperandNode, toNode } from "../expression/expression"
 import { requireColumn } from "../table/table"
 import type { AnyType } from "../type/type"
 
-import { addFallback, isAggregateProjection } from "./aggregate"
+import type { AggregateMethod } from "./aggregate"
+import { addFallback, isAggregateProjection, projectAggregate } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
 import { TransformedQuery } from "./conversion"
@@ -15,6 +15,7 @@ import { isExistsProjection } from "./exists"
 import { Fixed } from "./fixed"
 import { MutationQuery } from "./mutation"
 import type { SelectedNode } from "./node"
+import { getScalarExpression } from "./operand"
 import { RecordQuery } from "./record"
 import { SelectQuery } from "./select"
 
@@ -41,7 +42,7 @@ export function mergeProjections(
   } else {
     const keys = first === "*" ? Object.keys(source.table.columns) : (args as string[])
     for (const key of keys) {
-      setProjection(result, projectColumn(source, key))
+      setProjection(result, projectValue(source, key, "select", context))
     }
   }
   return result
@@ -62,38 +63,47 @@ export function addSelection(
 }
 
 /**
- * Creates the projection of the value of `get` or `pluck`, or of the argument of an aggregate method, such as `max`, over `source`.
- *
- * `arg` is the argument of `method`: a column key, or a callback that receives the references of `source` with the relations of `context` and returns an expression or a query of one value.
- * The value of such a query is that of `expr`, `NULL` without its row, since the projection holds one scalar rather than nested rows.
+ * Builds a scalar projection from a column key or a callback returning an expression or a query of one value.
+ * A scalar query supplies its `expr` value, which is `NULL` without a row.
+ * An aggregate method projects the aggregate result and takes its type from the aggregate, so counts accept a raw argument.
+ * `delimiter` is the delimiter of `stringAgg`.
  */
 export function projectValue(
   source: TableSourceNode,
   arg: unknown,
-  method: string,
+  method: "select" | "get" | "pluck" | AggregateMethod,
   context: QueryContext,
+  delimiter?: string,
 ): ScalarProjection {
-  if (typeof arg !== "function") {
-    return projectColumn(source, arg as string)
+  let key: string
+  let expression: ExpressionNode
+  let type: AnyType | undefined
+  if (typeof arg === "function") {
+    const value = getScalarExpression(arg(createSelectionRefs(source, context)))
+    if (!value) {
+      throw new TypeError(
+        `The callback of ${method} must return an expression or a query of one value`,
+      )
+    }
+    // The key names this scalar in SQL and decoding errors, even though it has no record field.
+    key = "value"
+    expression = toNode(value)
+    type = getType(value)
+  } else {
+    key = arg as string
+    type = requireColumn(source.table, key).type
+    expression = createNode({ kind: "column", source, key })
   }
-  const result: unknown = (arg as (columns: unknown) => unknown)(
-    createSelectionRefs(source, context),
-  )
-  // `expr` rejects a query other than of one value.
-  const value = result instanceof SelectQuery ? result.expr() : result
-  if (!isExpression(value)) {
-    throw new TypeError(
-      `The callback of ${method} must return an expression or a query of one value`,
-    )
+
+  if (method !== "select" && method !== "get" && method !== "pluck") {
+    return projectAggregate(method, expression, type, delimiter)
   }
-  const type = getType(value)
   if (!type) {
     throw new TypeError(
       `The expression of ${method} has no type to decode its values; build a sql fragment with a type, such as sql(t.integer)`,
     )
   }
-  // The key names no record field: it only names the projection in SQL and in decoding errors.
-  return projectExpression("value", value, type)
+  return Object.freeze({ key, expression, type })
 }
 
 // The fallback is encoded by the type of the value without a cast, so PostgreSQL types it by the value, such as `bigint` for the sum of `integer` values.
@@ -148,17 +158,6 @@ function selectValue(key: string, value: unknown): SelectedNode {
       `Selected field "${key}" has no type to decode its values; build a sql fragment with a type, such as sql(t.integer)`,
     )
   }
-  return projectExpression(key, value, type)
-}
-
-/** Creates the projection of a column of the table of `source` under its key. */
-function projectColumn(source: TableSourceNode, key: string): ScalarProjection {
-  const { type } = requireColumn(source.table, key)
-  return Object.freeze({ key, expression: createNode({ kind: "column", source, key }), type })
-}
-
-/** Creates the projection of an expression under `key`, decoded with `type`, the type of the expression. */
-function projectExpression(key: string, value: AnyExpression, type: AnyType): ScalarProjection {
   return Object.freeze({ key, expression: toNode(value), type })
 }
 

@@ -65,6 +65,10 @@ await db.form.where(form => coalesce(form.fields.max("position"), 0).gt(3)).sele
 
 A [`sql` fragment](./sql-fragments#types-of-fragments) needs a type to come first, such as ``coalesce(sql(t.integer)`array_length(${form.tags}, 1)`, 0)``.
 
+To use the current time when a form has no fields, pass `now()` as the fallback, as in ``coalesce(form.fields.max("updatedAt"), sql(t.timestamptz)`now()`)``.
+The result has type `string`.
+With `` sql`now()` `` as the fallback, TypeScript includes `null` in the result because it cannot tell whether the fragment returns SQL `NULL`.
+
 PostgreSQL computes the result in the wider of the types of the values, so pass the wider one first when they have different formats, such as a `timestamptz` before a `timestamp`.
 
 ## Values by conditions

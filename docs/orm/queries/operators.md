@@ -50,7 +50,7 @@ The result has the type of the column or expression you call the operator on.
 The operator takes an operand of the values of that type: a number for `integer`, a `bigint` or a number for `bigint`, and a string or a number for `numeric`.
 PostgreSQL computes it as for the SQL operators `+`, `-`, `*`, `/`, and `%`, so dividing an integer by an integer drops the fraction: call `div` on a column of `numeric` or `doublePrecision` for a fractional quotient.
 The result is read by the type you call the operator on, so call it on the wider type, such as on a `doublePrecision` column beside an `integer` one.
-An operand cannot be an expression of other values, such as a `bigint` column beside an `integer` one; write a [`sql` fragment](./sql-fragments) of the wider type for it.
+To add an `integer` column to a `bigint` column, wrap the `integer` operand in a [`sql` fragment](./sql-fragments) of the wider type, as in ``total.add(sql(t.bigint)`${quantity}`)``.
 
 To increment a column, see [Updating](./mutations#updating).
 

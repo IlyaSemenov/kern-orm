@@ -90,4 +90,4 @@ bench("custom type with an operator", () => {
     .withOperators({
       isAncestorOf: (self, other: string) => sql(t.boolean)`${self} @> ${param(self, other)}`,
     })
-}).types([157, "instantiations"])
+}).types([163, "instantiations"])

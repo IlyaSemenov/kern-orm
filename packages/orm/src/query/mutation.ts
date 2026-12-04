@@ -16,7 +16,6 @@ import { createNode } from "../ast/nodes"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import { operandNode } from "../expression/expression"
-import type { TypedOperand } from "../expression/functions"
 import type { OperandValue } from "../expression/operators/comparison"
 import type { SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
@@ -45,7 +44,7 @@ import {
 } from "./kind"
 import type { MutationNode, QueryNode, SelectedNode } from "./node"
 import { isTableQuery } from "./node"
-import type { OperandUses } from "./operand"
+import type { OperandUses, TypedOperand } from "./operand"
 import { mergeProjections, projectValue } from "./projections"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery } from "./select"
@@ -515,7 +514,7 @@ export class MutationQuery<
   }
 
   /** Creates the mutation that returns the value of `arg` of `method`, a column key or a callback that receives the columns and the relations and returns an expression or a query of one value, of each changed row. */
-  private deriveValue(arg: unknown, method: string): AnyMutationQuery {
+  private deriveValue(arg: unknown, method: "get" | "pluck"): AnyMutationQuery {
     this.rejectConverted(method)
     const { node } = this
     return this.derive({

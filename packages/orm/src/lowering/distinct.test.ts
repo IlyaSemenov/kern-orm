@@ -285,7 +285,7 @@ describe("query of distinctOn", () => {
       'SELECT DISTINCT ON (1) "form_field"."id" % $1 AS "bucket", "form_field"."id" AS "id" FROM "form_field" AS "form_field" ORDER BY 1, 2 DESC'
 
     expect(compile(buckets)).toBe(text)
-    expect(compile(schema.form.where(form => sql<boolean>`${form.id} IN ${buckets}`))).toBe(
+    expect(compile(schema.form.where(form => sql`${form.id} IN ${buckets}`))).toBe(
       `SELECT FROM "form" AS "form" WHERE "form"."id" IN (${text})`,
     )
     for (const query of [

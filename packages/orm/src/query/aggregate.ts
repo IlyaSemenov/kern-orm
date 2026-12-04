@@ -67,16 +67,16 @@ interface AggregateDefinition {
   readonly name: string
   readonly distinct: boolean
   readonly ordered: boolean
-  /** Returns the type that decodes the value of the aggregate, by the type of its argument. */
-  readonly type: (argument: AnyType) => AnyType
+  /** Result type, fixed for counts or derived from the argument for other aggregates. */
+  readonly type: AnyType | ((argument: AnyType) => AnyType)
 }
 
 // PostgreSQL writes the values of `min`, `max`, `sum`, `bool_and`, `bool_or`, and `string_agg` as it writes the values of their argument, also where their SQL type differs, such as the `bigint` sum of `integer` values or the `text` maximum of `varchar` values, so the type of the argument decodes them.
 /** Definitions of the aggregate methods that take a column or an expression. */
 const aggregateDefinitions: Readonly<Record<AggregateMethod, AggregateDefinition>> =
   /* @__PURE__ */ Object.freeze({
-    count: { name: "count", distinct: false, ordered: false, type: toCountType },
-    countDistinct: { name: "count", distinct: true, ordered: false, type: toCountType },
+    count: { name: "count", distinct: false, ordered: false, type: countType },
+    countDistinct: { name: "count", distinct: true, ordered: false, type: countType },
     min: { name: "min", distinct: false, ordered: false, type: toArgumentType },
     max: { name: "max", distinct: false, ordered: false, type: toArgumentType },
     sum: { name: "sum", distinct: false, ordered: false, type: toSumType },
@@ -110,19 +110,20 @@ export const countProjection: AggregateProjection = /* @__PURE__ */ Object.freez
 })
 
 /**
- * Creates the projection of the aggregate of `method` over the values of `argument`, the projection of a column or an expression of each row.
+ * Creates the projection of the aggregate of `method` over the values of `argument`, a column or an expression of each row.
  *
  * `delimiter` is the delimiter of `stringAgg`, sent as a parameter.
  */
 export function projectAggregate(
   method: AggregateMethod,
-  argument: ScalarProjection,
+  argument: ExpressionNode,
+  argumentType: AnyType | undefined,
   delimiter?: string,
 ): AggregateProjection {
   return Object.freeze({
     key: method,
-    expression: createAggregateCall(method, argument.expression, delimiter),
-    type: toAggregateType(method, argument.type),
+    expression: createAggregateCall(method, argument, delimiter),
+    type: toAggregateType(method, argumentType),
     ordered: aggregateDefinitions[method].ordered,
     fallbacks: noFallbacks,
   })
@@ -167,9 +168,22 @@ export function createCountCall(filter: ExpressionNode): AggregateNode {
   })
 }
 
-/** Returns the type that decodes the value of the aggregate of `method` over the values of type `argument`, rejecting what `method` cannot decode, such as `avg` of a type of the SQL type `bigint`. */
-export function toAggregateType(method: AggregateMethod, argument: AnyType): AnyType {
-  return aggregateDefinitions[method].type(argument)
+/**
+ * Returns the type that decodes the result of the aggregate.
+ * Counts have a fixed type and accept a raw argument.
+ * Other aggregates require an argument with a type that can decode their result, so `avg` rejects a `bigint` argument.
+ */
+export function toAggregateType(method: AggregateMethod, argument: AnyType | undefined): AnyType {
+  const type = aggregateDefinitions[method].type
+  if (typeof type !== "function") {
+    return type
+  }
+  if (!argument) {
+    throw new TypeError(
+      `The expression of ${method} has no type to decode its values; build a sql fragment with a type, such as sql(t.integer)`,
+    )
+  }
+  return type(argument)
 }
 
 /** Creates the projection of the aggregate of `field` whose `NULL` `fallback` replaces after its earlier fallbacks. */
@@ -202,10 +216,6 @@ export function isSelectedAsValue(node: QueryNode): boolean {
 /** Tells whether a selected field is the projection of an aggregate, which only the aggregate methods select. */
 export function isAggregateProjection(field: SelectedNode): field is AggregateProjection {
   return "ordered" in field
-}
-
-function toCountType(): AnyType {
-  return countType
 }
 
 function toArgumentType(argument: AnyType): AnyType {

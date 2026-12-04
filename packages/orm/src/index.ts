@@ -74,7 +74,6 @@ export type {
   CaseValue,
   FollowingOperand,
   NullSkippingResult,
-  TypedOperand,
   TypedOperandInput,
   TypedOperandOperators,
 } from "./expression/functions"
@@ -171,7 +170,14 @@ export type { DriverErrorFields } from "kern-db"
 export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "kern-db"
 export { isQueryError, isUniqueViolation } from "kern-db"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-db"
-export type { OperandUses, ScalarQuery, TypedScalarQuery, ValuesQuery } from "./query/operand"
+export type {
+  OperandUses,
+  ScalarOperand,
+  ScalarQuery,
+  TypedOperand,
+  TypedScalarQuery,
+  ValuesQuery,
+} from "./query/operand"
 export type {
   AnySelectQuery,
   BoundSelectQuery,
@@ -275,7 +281,7 @@ export type {
   SelectedRefs,
 } from "./query/order"
 export { asc, desc, orderBy } from "./query/order"
-export type { GroupTerm, GroupTerms } from "./query/group"
+export type { GroupTerms } from "./query/group"
 export type { AnyHelper, Helper, HelperEffect } from "./query/helper"
 export { defineHelper } from "./query/helper"
 export type {
@@ -345,6 +351,7 @@ export type {
   UsedRelation,
 } from "./schema/relation"
 export { many, one } from "./schema/relation"
+export type { UntypedValue } from "kern-db"
 export type { SqlPart, SqlTemplate } from "./expression/sql"
 export { identifier, joinSql, param, sql, unsafeSql } from "./expression/sql"
 export type {

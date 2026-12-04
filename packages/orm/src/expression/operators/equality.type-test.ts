@@ -62,7 +62,7 @@ test("object conditions accept only null for columns without eq", () => {
 
 test("equality operators are kept after eq is replaced", () => {
   const caseless = t.text.withOperators({
-    eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
+    eq: (self, value: string) => sql`lower(${self}) = lower(${value})`,
   })
   const account = declareTable("account", {
     email: caseless,
@@ -75,7 +75,7 @@ test("equality operators are kept after eq is replaced", () => {
 
 test("equality operators are not given by another operator named eq", () => {
   const jsonWithEq = t.json.withOperators({
-    eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
+    eq: (self, value: object) => sql`${self}::jsonb = ${param(t.jsonb, value)}`,
   })
   const log = declareTable("log", {
     parts: t.array(jsonWithEq),
@@ -93,6 +93,8 @@ test("in is nullable when the expression or a list item is, except for an empty 
   expectTypeOf(value.in([1, nullable])).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(nullable.in([1])).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(nullable.in([])).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(sql`value`.in([])).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(sql`value`.in([1])).toEqualTypeOf<Expression<boolean | null>>()
   const empty = [] as const
   expectTypeOf(nullable.in(empty)).toEqualTypeOf<Expression<boolean>>()
   const dynamic: number[] = []

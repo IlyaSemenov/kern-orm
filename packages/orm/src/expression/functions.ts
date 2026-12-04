@@ -2,8 +2,8 @@
 
 import type { ExpressionNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
-import type { ScalarQuery, TypedScalarQuery } from "../query/operand"
-import { SelectQuery } from "../query/select"
+import type { ScalarQuery, TypedOperand, TypedScalarQuery } from "../query/operand"
+import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput } from "../query/selection"
 import type { AnyType, Type } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
@@ -11,7 +11,6 @@ import { describeRejectedDbType, isType } from "../type/type"
 import type { AnyExpression, Expression, ExpressionOperators, TypedExpression } from "./expression"
 import {
   getType,
-  isExpression,
   isOperandSource,
   operandNode,
   toCastValueNode,
@@ -22,9 +21,6 @@ import {
 import type { Operand, OperandValue } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
 import type { Predicate } from "./predicates"
-
-/** First operand of `coalesce`, `greatest`, and `least`: an expression with a type, or a query of one value, such as of an aggregate, whose type decodes the result and gives it its operators. */
-export type TypedOperand = TypedExpression | TypedScalarQuery
 
 /** Values that the type of the first operand `F` encodes. */
 export type TypedOperandInput<F> = F extends TypedScalarQuery
@@ -112,7 +108,7 @@ export type CaseBranch<T, I> = readonly [condition: CaseCondition, value: CaseVa
 
 // `null` among the values of a type stands for `NULL`, so only `null` is removed, and the values of the branches tell whether the result can be `NULL`: a nullable type alone does not make the result nullable.
 /** Value of `caseWhen` of a type of values `T` whose branches and fallback have the values `V`, of which one gives the result. */
-type CaseResult<T, V> = Exclude<T, null> | Extract<OperandValue<V>, null>
+type CaseResult<T, V> = Exclude<T, null> | (null extends OperandValue<V> ? null : never)
 
 /**
  * Returns the value of the first branch whose condition holds, as a SQL `CASE` expression, or `NULL` when none holds.
@@ -180,23 +176,16 @@ function toCaseConditionNode(condition: unknown): ExpressionNode {
 // A plain value takes no cast: PostgreSQL types its parameter by the other operands, and the first operand is never a parameter without a type.
 /** Creates the expression of the call of the SQL function `name`, of the type of its first operand. */
 function callFunction(name: string, first: unknown, rest: readonly unknown[]): AnyExpression {
-  const expression = toTypedExpression(first, `The first operand of ${name}`)
-  const type = getType(expression)!
+  const expression = getScalarExpression(first)
+  const type = expression && getType(expression)
+  if (!expression || !type) {
+    throw new TypeError(
+      `The first operand of ${name} must be a query of one value of a table or an expression with a type to decode the result; build a sql fragment with a type, such as sql(t.integer)`,
+    )
+  }
   const operands: ExpressionNode[] = [toNode(expression)]
   for (const value of rest) {
     operands.push(toFunctionOperandNode(value, type, name))
   }
   return toExpression(createList(`${name}(`, operands, ")"), type)
-}
-
-/** Converts an operand, which the error names as `subject`, into an expression with a type, rejecting any other value. */
-export function toTypedExpression(value: unknown, subject: string): AnyExpression {
-  // `expr` rejects a query other than of one value.
-  const expression = value instanceof SelectQuery ? value.expr() : value
-  if (!isExpression(expression) || getType(expression) === undefined) {
-    throw new TypeError(
-      `${subject} must be a query of one value of a table or an expression with a type to decode the result; build a sql fragment with a type, such as sql(t.integer)`,
-    )
-  }
-  return expression
 }

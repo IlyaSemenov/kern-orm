@@ -20,10 +20,9 @@ const user = declareTable("user", {
   id: t.uuid,
   name: t.text,
 })
-const predicate = (name: string) =>
-  toExpression<boolean>(from(user).where({ name }).node.filters.user!)
-const trueExpression = toExpression<boolean>(trueNode)
-const falseExpression = toExpression<boolean>(falseNode)
+const predicate = (name: string) => toExpression(from(user).where({ name }).node.filters.user!)
+const trueExpression = toExpression(trueNode)
+const falseExpression = toExpression(falseNode)
 
 describe("and", () => {
   it("yields TRUE without operands", () => {
@@ -185,7 +184,7 @@ describe("object conditions", () => {
 
   it("match a column with the eq of its type, including a replaced one", () => {
     const caseless = t.text.withOperators({
-      eq: (self, value: string) => sql<boolean>`lower(${self}) = lower(${value})`,
+      eq: (self, value: string) => sql`lower(${self}) = lower(${value})`,
     })
     const account = declareTable("account", {
       email: caseless,
@@ -210,7 +209,7 @@ describe("object conditions", () => {
 
   it("match a column with an eq of a type without SQL equality, and null with IS NULL", () => {
     const jsonWithEq = t.json.withOperators({
-      eq: (self, value: object) => sql<boolean>`${self}::jsonb = ${param(t.jsonb, value)}`,
+      eq: (self, value: object) => sql`${self}::jsonb = ${param(t.jsonb, value)}`,
     })
     const account = declareTable("account", {
       settings: jsonWithEq.nullable(),

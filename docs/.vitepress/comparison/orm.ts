@@ -1730,8 +1730,19 @@ export const ormMatrix = defineMatrix({
           title: "Typed SQL fragments",
           description:
             "Write a condition or a value as SQL inside a query, typed and decoded by a declared type.",
+          research: research("expressions.md#types-of-sql-fragments"),
           cells: {
             kern: { status: "supported", href: "/orm/queries/sql-fragments" },
+            drizzle: {
+              status: "supported",
+              note: "`sql<T>` types the result and `.mapWith()` sets its decoder.",
+              href: `${drizzle}/drizzle-orm/src/sql/sql.ts`,
+            },
+            kysely: {
+              status: "limited",
+              note: "`sql<T>` types the value returned by the driver. The fragment supplies no decoder.",
+              href: `${kysely}/src/raw-builder/sql.ts`,
+            },
           },
         },
         {

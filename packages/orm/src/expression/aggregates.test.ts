@@ -163,7 +163,7 @@ describe("the SQL of an aggregate function", () => {
 
     expect(() => sum(1 as never)).toThrow(message)
     expect(() => sum(null as never)).toThrow(message)
-    expect(() => sum(sql<number>`1` as never)).toThrow(message)
+    expect(() => sum(sql`1` as never)).toThrow("The expression of sum has no type")
     expect(() => sum(t.integer as never)).toThrow(message)
     expect(() => count(undefined as never)).toThrow("The argument of count")
     expect(() => countDistinct(undefined as never)).toThrow("The argument of countDistinct")
@@ -355,6 +355,20 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       optionalPositions: 6,
       none: 0,
       noPositions: null,
+    })
+  })
+
+  it("counts a fragment without a type with the functions and methods count and countDistinct", async () => {
+    const value = sql`42`
+    await testTransaction(async () => {
+      expect(await db.form.count(() => value)).toBe(2)
+      expect(await db.form.countDistinct(() => value)).toBe(1)
+      expect(
+        await db.form.select(() => ({
+          rows: count(value, { filter: sql`TRUE` }),
+          distinct: countDistinct(value),
+        })),
+      ).toEqual([{ rows: 2, distinct: 1 }])
     })
   })
 

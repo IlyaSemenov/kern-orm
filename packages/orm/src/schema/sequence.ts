@@ -81,7 +81,7 @@ export class SequenceReference<S extends AnySequence = AnySequence> {
   setval<V extends Operand<bigint, bigint | number>>(
     value: V,
     isCalled?: boolean,
-  ): SequenceValue<bigint | Extract<OperandValue<V>, null>> {
+  ): SequenceValue<bigint | (null extends OperandValue<V> ? null : never)> {
     const operands = [toFunctionOperandNode(value, bigint, "setval")]
     if (isCalled !== undefined) {
       if (typeof isCalled !== "boolean") {

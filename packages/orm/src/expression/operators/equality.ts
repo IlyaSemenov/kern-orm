@@ -32,9 +32,7 @@ interface ValuesQuerySource {
 /** Signature of `in`: membership in a list of operands of the expression type, or in the values of a query, such as of `pluck`; an empty list or query yields `FALSE`. */
 export interface InSignature extends OperatorSignature {
   readonly method: <
-    const L extends
-      | readonly Operand<this["T"], this["I"]>[]
-      | ValuesQuery<NonNullable<this["T"]> | null>,
+    const L extends readonly Operand<this["T"], this["I"]>[] | ValuesQuery<this["T"] | null>,
   >(
     list: L,
   ) => Expression<

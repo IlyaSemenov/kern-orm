@@ -119,9 +119,23 @@ it("rejects a value that a parameter does not take without a type when the templ
   expect(() => sql`SELECT ${undefined}`).toThrow("Query parameter is undefined; use null for NULL")
 })
 
+it("compares raw SQL with parameters that can be encoded without a type", () => {
+  const expression = sql`'{}'::jsonb`
+  expect(
+    from(form)
+      .where(expression.eq(param(t.jsonb, {})))
+      .toSQL().parameters,
+  ).toEqual(["{}"])
+  expect(() =>
+    from(form)
+      .where(expression.eq({} as never))
+      .toSQL(),
+  ).toThrow("A parameter without a type takes")
+})
+
 it("interpolates JSON and an array through param with a type", () => {
   const query = from(form).where(
-    () => sql<boolean>`${param(t.jsonb, { a: 1 })} @> ${param(t.array(t.integer), [1, 2])}`,
+    () => sql`${param(t.jsonb, { a: 1 })} @> ${param(t.array(t.integer), [1, 2])}`,
   )
 
   expect(query.toSQL()).toEqual({
@@ -132,7 +146,7 @@ it("interpolates JSON and an array through param with a type", () => {
 
 it("interpolates a fragment of the database layer as SQL, numbering its parameters with those of the statement", () => {
   const condition = sqlFragment`${identifierFragment("data")} @> ${paramFragment(jsonb, { a: 1 })} AND size > ${3}`
-  const query = from(form).where(() => sql<boolean>`${1} = ${1} AND ${condition} AND ${2} = ${2}`)
+  const query = from(form).where(() => sql`${1} = ${1} AND ${condition} AND ${2} = ${2}`)
 
   expect(toNode(sql`SELECT ${condition}`)).toEqual({
     kind: "raw",
@@ -146,7 +160,7 @@ it("interpolates a fragment of the database layer as SQL, numbering its paramete
 })
 
 it("joins items with commas in one raw node, copying the text and the values of each fragment of sql", () => {
-  const query = from(form).where(() => sql<boolean>`id IN (${joinSql([1, 2])})`)
+  const query = from(form).where(() => sql`id IN (${joinSql([1, 2])})`)
   const data = paramFragment(jsonb, { a: 1 })
   const rows = joinSql([sql`(${1}, ${data})`, sqlFragment`(${2}, ${data})`])
 
@@ -168,7 +182,7 @@ it("joins items with commas in one raw node, copying the text and the values of 
 it("joins expressions with a separator of its own: a fragment of sql or of the database layer, or another expression", () => {
   const query = from(form).where(
     form =>
-      sql<boolean>`${joinSql([form.id.eq(1), sql`${form.id} < ${5}`], sql` OR `)} AND ${joinSql([form.id, 2], sqlFragment` <> `)}`,
+      sql`${joinSql([form.id.eq(1), sql`${form.id} < ${5}`], sql` OR `)} AND ${joinSql([form.id, 2], sqlFragment` <> `)}`,
   )
 
   expect(query.toSQL()).toEqual({
@@ -177,7 +191,7 @@ it("joins expressions with a separator of its own: a fragment of sql or of the d
   })
   expect(
     from(form)
-      .where(() => joinSql<boolean>([sql`id BETWEEN `, sql` AND `, sql``], param(t.integer, 4)))
+      .where(() => joinSql([sql`id BETWEEN `, sql` AND `, sql``], param(t.integer, 4)))
       .toSQL(),
   ).toEqual({
     text: 'SELECT FROM "form" AS "form" WHERE id BETWEEN ($1::integer) AND ($1::integer)',

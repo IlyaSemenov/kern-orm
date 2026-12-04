@@ -132,7 +132,7 @@ describe("describeRejectedDbType", () => {
 describe("operators", () => {
   it("stay the same on a type derived from the type they were added to", () => {
     const amount = numeric.withOperators({
-      isZero: self => sql<boolean>`${self} = 0`,
+      isZero: self => sql`${self} = 0`,
     })
     const { operators } = amount
 

@@ -57,7 +57,9 @@ type MatchNull<E, V> = V extends null
 
 /** `null` of the result of a custom `eq` of expression `E`. */
 type CustomEqNull<E> = E extends { eq: (...args: never[]) => AnyExpression<infer O> }
-  ? Extract<O, null>
+  ? null extends O
+    ? null
+    : never
   : never
 
 /** Value of `matches` of object `V` over references `R`: `boolean`, or also `null` when a comparison of a column can be `NULL`. */

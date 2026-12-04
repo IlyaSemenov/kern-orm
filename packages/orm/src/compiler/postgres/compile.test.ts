@@ -202,7 +202,7 @@ describe("compileStatement", () => {
   it("names a table interpolated into a fragment, qualified with the PostgreSQL schema", () => {
     const query = from(post)
       .select("id")
-      .where(() => sql<boolean>`EXISTS (SELECT FROM ${from(form)})`)
+      .where(() => sql`EXISTS (SELECT FROM ${from(form)})`)
 
     expect(compileStatement(lower(query), { schemaName: "tenant_1" }).text).toBe(
       'SELECT "post"."id" AS "id" FROM "tenant_1"."post" AS "post" WHERE EXISTS (SELECT FROM "tenant_1"."form")',
@@ -214,7 +214,7 @@ describe("compileStatement", () => {
     const query = from(post)
       .select("id")
       .where({ title: "First" })
-      .where(columns => sql<boolean>`${columns.createdAt} > ${after}`)
+      .where(columns => sql`${columns.createdAt} > ${after}`)
 
     expect(compileStatement(lower(query))).toMatchObject({
       text: 'SELECT "post"."id" AS "id" FROM "post" AS "post" WHERE "post"."title" = $1 AND ("post"."created_at" > $2)',
@@ -238,7 +238,7 @@ describe("compileStatement", () => {
       or(
         or(columns.title.eq("First"), columns.title.eq("Draft")).eq(false),
         columns.title.eq("First").isNull(),
-        sql<string>`lower(${columns.title})`.in(["first"]),
+        sql`lower(${columns.title})`.in(["first"]),
       ),
     )
 
@@ -408,7 +408,7 @@ describe("nested queries", () => {
       .select("id")
       .where(
         () =>
-          sql<boolean>`EXISTS ${createTextSubquery(lower(formFields))} AND (${formColumns.id}, ${formColumns.name}) IN ${createTextSubquery(lower(fields.select("formId", "label")))}`,
+          sql`EXISTS ${createTextSubquery(lower(formFields))} AND (${formColumns.id}, ${formColumns.name}) IN ${createTextSubquery(lower(fields.select("formId", "label")))}`,
       )
 
     expect(compileStatement(lower(query)).text).toBe(
@@ -807,7 +807,7 @@ describe("ordering and pagination", () => {
               createOrder(fallback, "desc", "last"),
               createOrder(createRef(postSource, "id")),
             ],
-            filter: toNode(sql<boolean>`${toExpression(createRef(postSource, "title"))} <> ${""}`),
+            filter: toNode(sql`${toExpression(createRef(postSource, "title"))} <> ${""}`),
           }),
           type: t.text,
         },
@@ -913,7 +913,7 @@ describe("groups", () => {
     const node: SelectNode = {
       ...createSelectNode(source, [{ key: "nested", expression: toNode(nested), type: t.text }]),
       groupBy: [toNode(day), toNode(shifted)],
-      having: toNode(sql<boolean>`${day} > ${zone} OR ${shifted} > ${"y"}`),
+      having: toNode(sql`${day} > ${zone} OR ${shifted} > ${"y"}`),
       orderBy: [createOrder(toNode(day)), createOrder(toNode(shifted))],
     }
 
@@ -924,7 +924,7 @@ describe("groups", () => {
     expect(
       compileStatement({
         ...createSelectNode(source),
-        filters: { user: toNode(sql<boolean>`${day} = ${day}`) },
+        filters: { user: toNode(sql`${day} = ${day}`) },
       }),
     ).toMatchObject({
       text: 'SELECT FROM "post" AS "post" WHERE "post"."created_at" at time zone ($1::text) = "post"."created_at" at time zone ($1::text)',
@@ -938,7 +938,7 @@ describe("groups", () => {
     const node: SelectNode = {
       ...createSelectNode(source, [{ key: "day", expression: toNode(day), type: t.text }]),
       groupBy: [toNode(sql`${columns.createdAt} at time zone ${zone}`)],
-      having: toNode(sql<boolean>`${day} > ${sqlFragment`${zone} || ${"x"}`}`),
+      having: toNode(sql`${day} > ${sqlFragment`${zone} || ${"x"}`}`),
     }
 
     expect(compileStatement(node)).toMatchObject({
@@ -948,7 +948,7 @@ describe("groups", () => {
     expect(
       compileStatement({
         ...createSelectNode(source),
-        filters: { user: toNode(sql<boolean>`${day} = ${day}`) },
+        filters: { user: toNode(sql`${day} = ${day}`) },
       }).parameters,
     ).toEqual(["UTC"])
   })
@@ -960,7 +960,7 @@ describe("groups", () => {
       ]),
       filters: { user: toNode(columns.title.eq("where")) },
       groupBy: [toNode(sql`${columns.title} || ${"group"}`)],
-      having: toNode(sql<boolean>`${columns.title} = ${"having"}`),
+      having: toNode(sql`${columns.title} = ${"having"}`),
       orderBy: [createOrder(toNode(sql`${columns.title} || ${"order"}`))],
       limit: createParameter(1),
     }

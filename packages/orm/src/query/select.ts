@@ -16,7 +16,6 @@ import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import type { AnyExpression, Expression } from "../expression/expression"
 import { operandNode, toExpression } from "../expression/expression"
-import type { TypedOperand } from "../expression/functions"
 import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
 import type { SchemaContext } from "../schema/relation"
@@ -31,7 +30,7 @@ import type {
 import { isDeclaredRows, isRowSource } from "../table/table"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
-import { countProjection, isAggregateQuery, projectAggregate } from "./aggregate"
+import { countProjection, isAggregateQuery } from "./aggregate"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { noContext } from "./column-refs"
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
@@ -72,9 +71,11 @@ import { addNoneFilter } from "./none"
 import type {
   ExpressionQueryState,
   OperandUses,
+  ScalarOperand,
   ScalarQueryValue,
   ScalarValue,
   scalarValue,
+  TypedOperand,
 } from "./operand"
 import type { OrderKey, OrderTerms, SelectedRefs } from "./order"
 import { addOrder } from "./order"
@@ -251,7 +252,7 @@ export class SelectQuery<
    * Selects the expressions and nested queries returned by `callback`, replacing fields under their keys.
    *
    * `callback` receives the columns and the queries of the relations of the table.
-   * Each expression is decoded with its type, so it must have one: a column, an operator result, or a fragment of `sql(type)`, but not of `sql<T>`.
+   * Each expression is decoded with its type, so it must have one: a column, an operator result, or a fragment of `sql(type)`.
    * A nested query is unbound, such as a query of a relation, or bound to the `Db` that runs the query; its rows become the value of its field as they become the result of an executed query.
    */
   select<S extends RecordQueryState, Kind extends SelectQueryKind, Sel extends Selection>(
@@ -473,7 +474,7 @@ export class SelectQuery<
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  count<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
+  count<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends ScalarOperand>(
     this: SelectQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
   ): SelectQuery<OperandAggregateState<S, number, CountValueType, E>, Kind>
@@ -499,7 +500,7 @@ export class SelectQuery<
   countDistinct<
     S extends UnaggregatedQueryState,
     Kind extends SelectQueryKind,
-    E extends TypedOperand,
+    E extends ScalarOperand,
   >(
     this: SelectQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
@@ -1351,9 +1352,7 @@ export class SelectQuery<
   /** Creates the query of the aggregate of `method` over `arg`, a column key or a callback that receives the columns and the relations and returns an expression or a query of one value; `delimiter` is the delimiter of `stringAgg`. */
   private aggregateBy(method: AggregateMethod, arg: unknown, delimiter?: string): AnySelectQuery {
     this.rejectAggregation(method)
-    return this.deriveAggregate(
-      projectAggregate(method, projectValue(this.node.from, arg, method, this.context), delimiter),
-    )
+    return this.deriveAggregate(projectValue(this.node.from, arg, method, this.context, delimiter))
   }
 
   /** Returns the changes of the node that add `filter` with `AND`, ending the guarantee of the row as `FilteredState` does in types. */

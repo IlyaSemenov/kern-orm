@@ -302,7 +302,7 @@ describe("select", () => {
     }))
     from(post).select((columns): Selection => ({
       // @ts-expect-error A selected expression has a type to decode its values.
-      length: sql<number>`length(${columns.title})`,
+      length: sql`length(${columns.title})`,
     }))
     const key = Symbol("id")
     from(post).select((columns): Selection => ({
@@ -715,9 +715,9 @@ describe("get", () => {
     // @ts-expect-error A value is an expression.
     from(post).get(() => "id")
     // @ts-expect-error An expression has a type to decode its value.
-    from(post).get(columns => sql<number>`length(${columns.title})`)
+    from(post).get(columns => sql`length(${columns.title})`)
 
-    const widened: AnyExpression<number> = sql<number>`1`
+    const widened: AnyExpression<number> = sql(t.integer)`1`
     // @ts-expect-error An expression widened to AnyExpression may have no type.
     from(post).get(() => widened)
     const getParameter = (value: Operand<string>) =>
@@ -774,7 +774,7 @@ describe("pluck", () => {
     // @ts-expect-error A value is an expression.
     from(post).pluck(() => "id")
     // @ts-expect-error An expression has a type to decode its values.
-    from(post).pluck(columns => sql<number>`length(${columns.title})`)
+    from(post).pluck(columns => sql`length(${columns.title})`)
   })
 })
 
@@ -874,7 +874,7 @@ describe("aggregates", () => {
     // @ts-expect-error A value is a column of the table.
     from(stat).max("missing")
     // @ts-expect-error An expression has a type to decode its values.
-    from(stat).max(columns => sql<number>`${columns.views}`)
+    from(stat).max(columns => sql`${columns.views}`)
     // @ts-expect-error stringAgg takes a delimiter.
     from(stat).stringAgg("page")
 

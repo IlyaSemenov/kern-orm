@@ -35,7 +35,7 @@ const event = declareTable("event", {
 test("generic operators enforce the result types of their signatures", () => {
   defineGenericOperator<Between>(
     // @ts-expect-error Between requires a result with a type.
-    (self, low, high) => sql<boolean>`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
+    (self, low, high) => sql`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
   )
 })
 

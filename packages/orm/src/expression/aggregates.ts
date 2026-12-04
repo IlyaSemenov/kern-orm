@@ -10,15 +10,16 @@ import {
   createCountCall,
   toAggregateType,
 } from "../query/aggregate"
-import type { ScalarQuery } from "../query/operand"
+import type { ScalarOperand, ScalarQuery, TypedOperand } from "../query/operand"
+import { getScalarExpression } from "../query/operand"
 import type { OrderTerms } from "../query/order"
 import { addTerms } from "../query/order"
 
 import type { AnyExpression, Expression } from "./expression"
 import { getType, isOperandSource, operandNode, toExpression, toNode } from "./expression"
-import type { TypedOperand, TypedOperandInput, TypedOperandOperators } from "./functions"
-import { toTypedExpression } from "./functions"
+import type { TypedOperandInput, TypedOperandOperators } from "./functions"
 import type { OperandValue } from "./operators/comparison"
+import type { Predicate } from "./predicates"
 
 /** Expression of a count: a number, with the operators of `orderingOperators`. */
 export type CountExpression = Expression<
@@ -48,7 +49,7 @@ export type GroupAggregateExpression<E extends TypedOperand> = AggregateExpressi
 /** Options of an aggregate function. */
 export interface AggregateOptions {
   /** Condition of the rows that the function aggregates, as `FILTER (WHERE ...)`: a Boolean expression or a query of one Boolean value. */
-  readonly filter?: AnyExpression<boolean | null> | ScalarQuery<boolean | null>
+  readonly filter?: Predicate | ScalarQuery<boolean | null>
 }
 
 /** Options of `stringAgg`. */
@@ -73,8 +74,8 @@ export interface UnfilteredStringAggOptions extends UnfilteredAggregateOptions {
 export function count(): CountExpression
 /** Returns the number of the rows of the query that selects it, or of each of its groups, as `count(*)`; `options.filter` chooses the rows that it counts. */
 export function count(options: AggregateOptions): CountExpression
-/** Returns the number of the values of `value`, an expression with a type or a query of one value, other than `NULL`; `options.filter` chooses the rows that it takes. */
-export function count(value: TypedOperand, options?: AggregateOptions): CountExpression
+/** Returns the number of the values of `value`, an expression or a query of one value, other than `NULL`; `options.filter` chooses the rows that it takes. */
+export function count(value: ScalarOperand, options?: AggregateOptions): CountExpression
 export function count(...values: readonly unknown[]): unknown {
   // Rest parameters tell a call without an argument from an argument of `undefined`, which would count the rows silently.
   if (values.length === 0) {
@@ -91,8 +92,8 @@ export function count(...values: readonly unknown[]): unknown {
   return callAggregate("count", first, values[1])
 }
 
-/** Returns the number of the distinct values of `value`, an expression with a type or a query of one value, other than `NULL`; `options.filter` chooses the rows that it takes. */
-export function countDistinct(value: TypedOperand, options?: AggregateOptions): CountExpression
+/** Returns the number of the distinct values of `value`, an expression or a query of one value, other than `NULL`; `options.filter` chooses the rows that it takes. */
+export function countDistinct(value: ScalarOperand, options?: AggregateOptions): CountExpression
 export function countDistinct(value: unknown, options?: unknown): unknown {
   return callAggregate("countDistinct", value, options)
 }
@@ -257,7 +258,12 @@ function callAggregate(
   options: unknown,
   delimiter?: string,
 ): AnyExpression {
-  const expression = toTypedExpression(value, `The argument of ${method}`)
+  const expression = getScalarExpression(value)
+  if (!expression) {
+    throw new TypeError(
+      `The argument of ${method} must be a query of one value of a table or an expression`,
+    )
+  }
   const filter = readFilter(options, method)
   let orderBy = noOrder
   const terms =
@@ -269,7 +275,7 @@ function callAggregate(
   }
   return toExpression(
     createAggregateCall(method, toNode(expression), delimiter, orderBy, filter),
-    toAggregateType(method, getType(expression)!),
+    toAggregateType(method, getType(expression)),
   )
 }
 

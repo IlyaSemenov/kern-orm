@@ -11,7 +11,7 @@ const form = declareTable("form", {
 
 await db.form.find(formId).update({ name }) // sets "updatedAt" = now()
 await db.form.find(formId).update({ name: undefined }) // SELECT, no write
-await db.form.find(formId).update({ updatedAt: sql<string>`now()` }) // touches the record
+await db.form.find(formId).update({ updatedAt: sql`now()` }) // touches the record
 ```
 
 It gives up:

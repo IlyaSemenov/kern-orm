@@ -35,6 +35,13 @@ Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` als
 - Prisma ORM, lacks: a column of `vector` is `Unsupported("vector(3)")`, which the client leaves out, so queries of it are SQL text ([issue](https://github.com/prisma/orm/issues/18442)).
 - Orchid ORM pqb 0.73.49, lacks: a column of `vector` is a custom type, `t.type('vector(3)')`, of `unknown` values without operators ([source](https://github.com/romeerez/orchid-orm/blob/69c1e00283a9c08d1422d1dae6e6ef9caa52fd38/packages/pqb/src/columns/column-types/custom-type.ts)).
 
+## Types of SQL fragments
+
+A fragment can supply a SQL operand directly, and selecting its value requires a type that decodes it, such as `` sql(t.integer)`42` ``.
+
+- Kysely, differs: `sql<T>` returns a `RawBuilder<T>` whose type argument describes the result without converting the value from the driver ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts)).
+- Drizzle ORM, differs: `sql<T>` declares the result type, and `.mapWith()` sets the decoder of the fragment ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/sql.ts)).
+
 ## Identifiers in SQL fragments
 
 `identifier` is a function of its own, as `sql` and `param` are.

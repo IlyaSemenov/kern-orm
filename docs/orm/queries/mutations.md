@@ -29,7 +29,7 @@ A value is what the type of its column takes, `null` for `NULL`, or a [`sql` fra
 ```ts
 import { sql } from "kern-orm"
 
-await db.form.insert({ name: sql<string>`initcap(${name})`, published: false })
+await db.form.insert({ name: sql`initcap(${name})`, published: false })
 ```
 
 A value can also be a [query of one value](./expressions#values-of-other-queries), which reads it in the same statement:

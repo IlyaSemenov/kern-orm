@@ -124,7 +124,7 @@ describe("insert", () => {
   })
 
   it("takes an expression as a value", () => {
-    expect(schema.form.insert({ name: sql<string>`upper(${"survey"})` }).toSQL().text).toBe(
+    expect(schema.form.insert({ name: sql`upper(${"survey"})` }).toSQL().text).toBe(
       'INSERT INTO "form" AS "form" ("name") VALUES (upper($1))',
     )
   })
@@ -571,10 +571,10 @@ describe("values of queries", () => {
     const { driver } = createRecordingDriver()
     const other = bindSchema(schema, createDatabase({ driver }))
     const draft = declareTable("draft", {
-      name: t.text.default(sql<string>`upper(${value})`),
+      name: t.text.default(sql`upper(${value})`),
     })
     const copy = declareTable("copy", {
-      note: t.text.nullable().default(() => sql<string | null>`${other.form.get("note")}`),
+      note: t.text.nullable().default(() => sql`${other.form.get("note")}`),
     })
     const db = bindSchema(defineSchema({ copy }), createDatabase({ driver }))
 
@@ -592,7 +592,7 @@ describe("update", () => {
   it("updates the rows of the filters of the query with values or the expressions of a callback", () => {
     const query = schema.form
       .where({ note: null })
-      .update(columns => ({ name: sql<string>`upper(${columns.name})`, note: "upper" }))
+      .update(columns => ({ name: sql`upper(${columns.name})`, note: "upper" }))
 
     expect(query.toSQL()).toEqual({
       text: 'UPDATE "form" AS "form" SET "name" = upper("form"."name"), "note" = $1 WHERE "form"."note" IS NULL',
@@ -1616,6 +1616,26 @@ describePostgres(
       expect(result).toEqual({
         later: { later: true, now: false },
         urgent: { later: false, now: true },
+      })
+    })
+
+    it("uses the same SQL timestamp in assignments and as an insert default for a Date", async () => {
+      const now = sql`now()`
+      const asDate = declareTable("reminder", {
+        id: t.integer.primaryKey(),
+        dueAt: t.timestamptz
+          .transform({ decode: text => new Date(text) })
+          .columnName("due_at")
+          .default(now),
+      })
+      const dates = bindSchema(defineSchema({ reminder: asDate }), database)
+      await testTransaction(async () => {
+        const insert = db.reminder.insert({ id: 1, dueAt: now })
+        expect(dates.reminder.insert({ id: 1, dueAt: now }).toSQL()).toEqual(insert.toSQL())
+        const text = await insert.get("dueAt")
+        const date = await dates.reminder.find(1).update({ dueAt: now }).get("dueAt")
+        expect(date).toEqual(new Date(text))
+        expect(await dates.reminder.insert({ id: 2 }).get("dueAt")).toEqual(date)
       })
     })
 

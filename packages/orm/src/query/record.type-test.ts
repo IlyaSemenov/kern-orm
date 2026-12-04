@@ -57,6 +57,15 @@ describe("$select", () => {
     }>()
   })
 
+  test("reads one SQL fragment with the type selected for each field", () => {
+    const value = sql`123`
+    const query = db.$select({
+      integer: sql(t.integer)`${value}`,
+      bigint: sql(t.bigint)`${value}`,
+    })
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ integer: number; bigint: bigint }>()
+  })
+
   test("executes a query of a Db when awaited, and a query of a schema with $execute", async () => {
     const titles = blog.$select({
       titles: blog.post.pluck("title"),
@@ -82,8 +91,8 @@ describe("$select", () => {
 
   test("rejects a field that is not an expression with a type or a query", () => {
     blog.$select({
-      // @ts-expect-error An expression of `sql<T>` has no type to decode its values.
-      count: sql<number>`1`,
+      // @ts-expect-error An expression of `sql` has no type to decode its values.
+      count: sql`1`,
     })
     blog.$select({
       // @ts-expect-error A string is not a field.

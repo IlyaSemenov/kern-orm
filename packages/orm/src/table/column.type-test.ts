@@ -55,7 +55,7 @@ test("rejects a default that the type of the column does not take", () => {
   // @ts-expect-error A function returns a value of the type of the column.
   t.integer.columnName("count").default(() => "1")
   // @ts-expect-error An expression of a column that is not nullable is not NULL.
-  t.text.default(sql<string | null>`NULL`)
+  t.text.default(sql(t.text.nullable())`NULL`)
   // @ts-expect-error A default of updates is a value of the type of the column.
   t.integer.defaultOnUpdate("1")
   // @ts-expect-error A function returns a value of the type of the column.

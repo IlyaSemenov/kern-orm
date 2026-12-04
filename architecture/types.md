@@ -93,7 +93,11 @@
   A generic operator from `defineGenericOperator`, such as `lt` of `orderingOperators`, receives the expression with its own type; its method is typed by an `OperatorSignature` interface that reads the value types of the expression and the operators of its type from `this`, because TypeScript cannot instantiate a generic function type.
   `ApplySignature` names the method with the concrete types of the expression so a consumer can emit the declaration of a bound operator.
   Its `Self` constraint checks which types can receive it through `withOperators`, independently of its method signature on derived types; the implementation accepts any expression because `transform` can change the value representation.
-  An expression without a type, such as `sql<T>`, has `isNull` and the operators of `equalityOperators`, because a TypeScript type does not determine a SQL type.
+  A SQL expression has no intrinsic JavaScript type.
+  The type that decodes the SQL value determines its JavaScript representation.
+  A raw expression, such as a fragment of `sql`, has `isNull` and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../decisions/expressions/raw-sql-operands.md)).
+  Only a raw expression can bypass the JavaScript value check of a SQL operand.
+  Operations that derive nullability treat the value of a raw expression as possibly `NULL`.
 
 ## Values of `NULL`
 
@@ -144,7 +148,7 @@
   They take no cast, since PostgreSQL types a parameter by the other operands, and a first operand always types them.
 - A following operand is what an operand of an operator is ([queries](queries.md#queries-in-expressions)): a value that the type encodes, or an expression or a query of one value of the values of the first operand.
   - It rejects a plain `null` and `undefined`, in types and at runtime, as the method `coalesce` of a query does, since a function skips `NULL` and a parameter has no `undefined`.
-- Types check the values of the operands rather than their SQL types, as for the operands of operators.
+- For typed operands, TypeScript checks their JavaScript values, as for the operands of operators.
   PostgreSQL resolves the common type of the operands ([PostgreSQL](https://www.postgresql.org/docs/current/typeconv-union-case.html)) and rejects operands without one, such as `text` and `uuid`.
   - No runtime check compares the cast types of the operands, as it would reject operands whose common type the first operand reads, such as a count, a `bigint` decoded as a number, beside an `integer`, which is the common case of aggregates beside columns.
   - The type of the first operand reads the value in the common type, so it fails to decode with `ResultDecodeError` where the formats differ, such as a `timestamp` before a `timestamptz`, so the wider type must come first.
@@ -170,7 +174,8 @@
 ## Aggregate functions
 
 - `count`, `countDistinct`, `min`, `max`, `sum`, `avg`, `every`, `some`, and `stringAgg` (`expression/aggregates.ts`) are [functions of expressions](#functions-of-expressions) whose call is an `aggregate` node, of the definitions that the aggregate methods read from `query/aggregate.ts`; [queries](queries.md#aggregate-functions) tell what a query that holds one does.
-- The argument is what the first operand of a function is: an expression with a type or a query of one value, in types and at runtime.
+- Counts accept any expression or a scalar query because they have their own result type.
+  Other aggregates require an argument with a type that decodes the result.
   `count` takes a call without an argument as `count(*)` and rejects an argument of `undefined`, which would count the rows silently.
   `stringAgg` requires a delimiter after it, as the method does.
 - Each takes options as its last argument: `filter`, and for `stringAgg` also `orderBy`.
@@ -227,7 +232,7 @@
   `param(type, value)` creates a typed constant expression that queries can select; kern-orm exports no constants of other types than the Boolean `TRUE` and `FALSE`.
   `param` with an expression adds no cast, since operator definitions use it beside that expression, which types it.
   It returns a value that is already an expression, such as an operand of a generic operator, as it is, keeping its type, if it has one, and the nullability of its TypeScript type.
-  A query of one value, such as an operand of a generic operator, becomes an expression with the runtime type of the first argument; types give it as an `AnyExpression` of the value of the query, which is `NULL` without its row whatever that type ([queries](queries.md#queries-in-expressions)).
+  A query of one value, such as an operand of a generic operator, becomes an expression with the runtime type of the first argument; types give it as a raw expression when the first argument is raw, and otherwise as an `AnyExpression` of the value of the query, which is `NULL` without its row whatever that type ([queries](queries.md#queries-in-expressions)).
   A compared value stays without a cast, since the expression it is compared with types it, and so does a value interpolated into `sql`.
 - A parameter without a type is encoded by its JavaScript type, by the rule of the [database layer](#sql-fragments-of-the-database-layer): it takes a string, a number, a bigint, a Boolean, `null`, a `Date`, or a `Uint8Array`, and JSON and arrays take `param` with a type.
   - `sql`, and so `$query` and `$script`, reject any other value when the template is created, so that the error points at the template.
@@ -273,7 +278,7 @@
 - `joinSql` joins items into one raw node, separated by `, ` or by a separator, an expression such as a fragment of `sql`, or a fragment of the database layer.
   - An item is what the template of `sql` interpolates, through the same function.
   - It copies the text and the values of a raw node of an item or of the separator into the node, which interpolation leaves without parentheses anyway, so that a list does not nest a node per item.
-  - Its type argument declares the TypeScript type of the node, as that of `sql` does, so that the list is a condition inside `where`.
+  - The result is a raw expression, including when every item has a type.
   - It rejects an empty array, as `joinSql` of the [database layer](#sql-fragments-of-the-database-layer) does.
 
 ## SQL fragments of the database layer

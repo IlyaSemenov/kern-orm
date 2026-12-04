@@ -100,6 +100,7 @@ describe("functions", () => {
   })
 
   test("give a nullable value of setval of a nullable operand", () => {
+    expectTypeOf(db.claimSeq.setval(sql`NULL`)).toEqualTypeOf<SequenceValue<bigint | null>>()
     void db.job.select(row => {
       expectTypeOf(db.claimSeq.setval(row.claim)).toEqualTypeOf<SequenceValue<bigint | null>>()
       expectTypeOf(db.claimSeq.setval(coalesce(row.claim, 0n))).toEqualTypeOf<SequenceValue>()

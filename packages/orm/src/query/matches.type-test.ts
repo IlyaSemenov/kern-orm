@@ -6,7 +6,7 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { caseWhen } from "../expression/functions"
 import { or } from "../expression/predicates"
-import { param } from "../expression/sql"
+import { param, sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -79,6 +79,7 @@ describe("result", () => {
 
   test("is the result of a custom eq", () => {
     const custom = declareTable("custom", {
+      raw: t.text.withOperators({ eq: (_self, _value: string) => sql`NULL` }),
       nullable: t.text.withOperators({
         eq: (_self, _value: string) => param(t.boolean.nullable(), null),
       }),
@@ -87,11 +88,13 @@ describe("result", () => {
       }),
     })
     const query = from(custom).select(custom => ({
+      raw: matches(custom, { raw: "x" }),
       nullable: matches(custom, { nullable: "x" }),
       required: matches(custom, { required: "x" }),
     }))
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      raw: boolean | null
       nullable: boolean | null
       required: boolean
     }>()

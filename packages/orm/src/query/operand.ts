@@ -1,6 +1,16 @@
-// Queries of a table that expressions take as operands, in types: a query of one value and a query of the values of `in`.
+// Scalar operands of expressions and queries of values for `in`.
 
+import type { AnyExpression, TypedExpression } from "../expression/expression"
+import { isExpression } from "../expression/expression"
+
+import { SelectQuery } from "./select"
 import type { QueryValueType, SelectQueryState } from "./state"
+
+/** Expression or query of one value that supplies a scalar SQL operand, including a fragment without a type. */
+export type ScalarOperand = AnyExpression | ScalarQuery
+
+/** Scalar operand with a runtime type that supplies its decoder and operators. */
+export type TypedOperand = TypedExpression | TypedScalarQuery
 
 /** Key of the value of a query in an expression, for types only. */
 export declare const scalarValue: unique symbol
@@ -65,4 +75,12 @@ export type ValuesQueryValue<Q extends ValuesQuery> = Q["types"]["result"]
 interface ValuesQueryState<T> extends SelectQueryState {
   readonly result: T
   readonly value: true
+}
+
+/** Reads the scalar expression of a query or an expression, returning undefined for another value and rejecting a query with no scalar value. */
+export function getScalarExpression(value: unknown): AnyExpression | undefined {
+  if (value instanceof SelectQuery) {
+    return value.expr()
+  }
+  return isExpression(value) ? value : undefined
 }

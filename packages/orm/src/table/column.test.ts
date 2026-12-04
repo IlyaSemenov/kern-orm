@@ -96,7 +96,7 @@ it("rejects a default of undefined", () => {
 })
 
 it("gives a column a default of kern-orm for updates, keeping its other attributes and whether inserts may omit it", () => {
-  const now = sql<string>`now()`
+  const now = sql`now()`
   expect(t.timestamptz.defaultOnUpdate(now).attributes).toEqual({
     name: undefined,
     nameDeclared: false,
