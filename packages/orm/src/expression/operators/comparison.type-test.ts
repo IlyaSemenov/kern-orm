@@ -36,6 +36,11 @@ test("comparisons are nullable when either side is", () => {
   expectTypeOf(compare(value, "=", 1)).toEqualTypeOf<Expression<boolean>>()
   expectTypeOf(compare(value, "=", nullable)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(sql`value`.eq(1)).toEqualTypeOf<Expression<boolean | null>>()
+  const one = sql`1`.assumeNotNull()
+  expectTypeOf(one.eq(value)).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(value.eq(one)).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(one.eq(nullable)).toEqualTypeOf<Expression<boolean | null>>()
+  expectTypeOf(one.eq(sql`NULL`)).toEqualTypeOf<Expression<boolean | null>>()
   const date = param(t.timestamptz, new Date())
   expectTypeOf(date.gt(new Date())).toEqualTypeOf<Expression<boolean>>()
   // @ts-expect-error A nullable operand cannot be narrowed by the expected Boolean result.

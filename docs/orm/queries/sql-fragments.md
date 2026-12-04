@@ -39,8 +39,14 @@ const now = sql`now()`
 await db.form.where(numberedDraft).update({ updatedAt: now })
 ```
 
-A fragment without a type has `eq`, `ne`, `in`, and `isNull`.
-A comparison with it can return `null`, since the fragment may evaluate to SQL `NULL`.
+A fragment without a type has the operators `eq`, `ne`, `in`, and `isNull`.
+TypeScript treats its value as possibly `NULL` in comparisons and functions such as [`coalesce`](./expressions#type-of-the-result).
+When the SQL guarantees a value, use `now.assumeNotNull()` to tell TypeScript.
+If the SQL returns `NULL` anyway, a comparison typed as `boolean` can return `null`.
+
+The comparison methods infer nullability from their operands.
+Some comparisons can return `NULL` even for two non-null operands, as in `ROW(1, NULL) = ROW(1, NULL)` ([PostgreSQL row comparisons](https://www.postgresql.org/docs/18/functions-comparisons.html#ROW-WISE-COMPARISON)).
+To read the result as `boolean | null`, give the whole comparison a nullable Boolean type, as in `` sql(t.boolean.nullable())`${left} = ${right}` ``.
 
 To read the database time in JavaScript, wrap the same `now` fragment in `sql(t.timestamptz)`:
 

@@ -1,10 +1,17 @@
 import { expectTypeOf, test } from "bun:test"
 
-import type { Expression } from "kern-orm"
-import { param, sql } from "kern-orm"
+import type { Expression, ExpressionValue, NonNullUntypedExpression } from "kern-orm"
+import { coalesce, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
-import { addToJobId, jobIdIn, matchesJobId, matchesLockedBy } from "../declarations/root-helper.js"
+import {
+  addToJobId,
+  jobIdIn,
+  matchesJobId,
+  matchesLockedBy,
+  now,
+} from "../declarations/root-helper.js"
+import { timestamptzDate } from "../declarations/types-helper.js"
 
 test("keeps the operand and result types of bound comparisons in emitted declarations", () => {
   expectTypeOf(matchesJobId(1)).toEqualTypeOf<Expression<boolean>>()
@@ -30,4 +37,12 @@ test("a bound arithmetic operator keeps the input type and the operators of its 
   expectTypeOf(addToJobId(1).mod(2).eq(0)).toEqualTypeOf<Expression<boolean>>()
   // @ts-expect-error Addition to an integer requires a numeric operand.
   addToJobId("1")
+})
+
+test("an exported non-null fragment works with either timestamp decoder", () => {
+  expectTypeOf(now).toEqualTypeOf<NonNullUntypedExpression>()
+  const asString = coalesce(param(t.timestamptz.nullable(), null), now)
+  const asDate = coalesce(param(timestamptzDate.nullable(), null), now)
+  expectTypeOf<ExpressionValue<typeof asString>>().toEqualTypeOf<string>()
+  expectTypeOf<ExpressionValue<typeof asDate>>().toEqualTypeOf<Date>()
 })

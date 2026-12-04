@@ -53,6 +53,7 @@ describe("the value of a function", () => {
       nullableBeforeColumn: greatest(form.limit, form.position),
       columnBeforeNullable: least(form.position, form.limit),
       rawFallback: coalesce(form.limit, sql`NULL`),
+      nonNullRawFallback: coalesce(form.publishedAt, sql`now()`.assumeNotNull()),
       rawAfterRequired: coalesce(form.position, sql`NULL`),
       nullableColumns: coalesce(form.limit, form.limit),
       nullableColumnAlone: coalesce(form.limit),
@@ -64,6 +65,7 @@ describe("the value of a function", () => {
       nullableBeforeColumn: number
       columnBeforeNullable: number
       rawFallback: number | null
+      nonNullRawFallback: string
       rawAfterRequired: number
       nullableColumns: number | null
       nullableColumnAlone: number | null

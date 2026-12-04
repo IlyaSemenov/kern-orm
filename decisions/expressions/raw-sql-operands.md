@@ -6,6 +6,11 @@ PostgreSQL checks each assignment.
 Selecting the fragment itself requires a type, such as `` sql(t.timestamptz)`now()` ``.
 The type supplies operators and decoding without adding a SQL cast.
 
+`assumeNotNull()` trusts the caller's assertion that the fragment always produces a value other than `NULL`.
+This unchecked assertion is independent of the JavaScript representation of that value.
+For example, the same ``sql`now()`.assumeNotNull()`` can serve as the fallback in `coalesce` for timestamp columns read as strings or as dates.
+`sql(type)` would require choosing one representation for the fallback.
+
 A TypeScript type argument on raw SQL would let a helper promise a Boolean condition or numeric operand, catching some accidental uses when composing expressions.
 Kysely and Drizzle ORM take such a type argument ([comparison](../../comparison/expressions.md#types-of-sql-fragments)).
 That promise cannot be checked against the text and does not provide a decoder.

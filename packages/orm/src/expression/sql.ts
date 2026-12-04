@@ -48,7 +48,8 @@ export type SqlTemplate<T, O extends OperatorDefinitions, I = T> = (
  * Another query of a table becomes a subquery in parentheses, and a query of one value, such as of an aggregate or of `exists`, its value, as in a condition.
  * A parameter takes a string, a number, a bigint, a Boolean, `null` for `NULL`, a `Date`, or a `Uint8Array`: pass any other value, such as JSON or an array, with `param` and its type.
  * Use a raw fragment in a condition, an assignment, or another expression.
- * It has `isNull` and the operators of `equalityOperators` only.
+ * It has `isNull` and the operators of `equalityOperators`.
+ * Call `assumeNotNull()` when the fragment always returns a value other than `NULL`.
  * To select its value, wrap it in a fragment of `sql(type)`.
  */
 export function sql(strings: TemplateStringsArray, ...values: unknown[]): UntypedExpression
@@ -161,7 +162,8 @@ export function unsafeSql(text: string): UntypedExpression {
  *
  * With an expression, such as `param(self, other)` in an operator definition, the type of the expression encodes the value, and the parameter is not cast: PostgreSQL types it by the expression it is used with.
  * `value` may then also be an expression, such as an operand of a generic operator, which is returned as it is, with its own type and nullability.
- * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query, and stays raw when the first argument is raw.
+ * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query.
+ * With a raw first argument, a plain value or query gives a raw expression typed as possibly `NULL`, even if you called `assumeNotNull()` on the first argument.
  */
 export function param<Output, Input, O extends OperatorDefinitions>(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
@@ -177,7 +179,7 @@ export function param<
 ): V extends AnyExpression
   ? V
   : E extends UntypedExpression
-    ? E
+    ? UntypedExpression
     : V extends ScalarQuery
       ? AnyExpression<ScalarQueryValue<V>>
       : E

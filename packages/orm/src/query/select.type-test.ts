@@ -974,6 +974,11 @@ describe("coalesce", () => {
   test("keeps a missing row and the null of an expression that can be NULL", () => {
     const optional = from(stat).get("exact").optional().coalesce("0")
     expectTypeOf<Executed<typeof optional>>().toEqualTypeOf<string | undefined>()
+    const rawFallback = from(stat)
+      .get("exact")
+      .optional()
+      .coalesce(sql`0`.assumeNotNull())
+    expectTypeOf<Executed<typeof rawFallback>>().toEqualTypeOf<string | undefined>()
     const nullable = from(stat)
       .max("exact")
       .coalesce(sql(t.numeric.nullable())`NULL`)

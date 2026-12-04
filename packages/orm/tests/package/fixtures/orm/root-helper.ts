@@ -1,4 +1,4 @@
-// Exports custom types, queries of SQL text, a table alias and its columns, bound operators of a column and a SQL fragment, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
+// Exports custom types, queries of SQL text, a table alias and its columns, bound operators of a column and a SQL fragment, a fragment asserted non-null, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
 
 import type { AnyDb, Database, RecordOf } from "kern-orm"
@@ -13,6 +13,7 @@ import {
   defineType,
   orderingOperators,
   rowsOf,
+  sql,
   textOperators,
 } from "kern-orm"
 import * as t from "kern-orm/types"
@@ -68,6 +69,9 @@ export const lockedByName = columnNameOf(jobAlias.lockedBy)
 
 /** Bound comparison with the unqualified column name, a SQL fragment without a runtime type; see the file header. */
 export const matchesLockedBy = lockedByName.eq.bind(lockedByName)
+
+/** Timestamp fallback whose declaration names `NonNullUntypedExpression` (see the file header). */
+export const now = sql`now()`.assumeNotNull()
 
 const claimedJob = declareRows({
   ...job.columns,

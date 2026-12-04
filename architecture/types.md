@@ -97,7 +97,8 @@
   The type that decodes the SQL value determines its JavaScript representation.
   A raw expression, such as a fragment of `sql`, has `isNull` and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../decisions/expressions/raw-sql-operands.md)).
   Only a raw expression can bypass the JavaScript value check of a SQL operand.
-  Operations that derive nullability treat the value of a raw expression as possibly `NULL`.
+  Operations that infer nullability treat a raw expression as possibly `NULL` by default.
+  Calling `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
 
 ## Values of `NULL`
 
@@ -138,6 +139,7 @@
 - Built-in Boolean expressions carry the Boolean runtime type for encoding and decoding.
   Their nullability is tracked only in TypeScript: results include `null` when the value of the expression an operator is called on or of an operand can be `NULL`, such as of a nullable column, of a query of `get` without its row, or among the values of a query of `in`.
   `isNull` and `in` with an empty list never include it, and `and`/`or` include it when any operand does, such as a query of a condition whose value can be `NULL` ([queries](queries.md#queries-in-expressions)).
+  Comparison methods assume that non-null operands give a non-null result, which row constructor comparisons and user-defined PostgreSQL operators can violate.
   The shared runtime type does not describe whether an expression can evaluate to `NULL`; result decoding reads `NULL` independently of it.
 
 ## Functions of expressions

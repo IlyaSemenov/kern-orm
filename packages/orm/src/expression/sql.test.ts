@@ -11,6 +11,7 @@ import {
 } from "kern-db"
 import { jsonb } from "kern-db/types"
 
+import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { from } from "../query/select"
 import { defineSchema } from "../schema/schema"
@@ -131,6 +132,26 @@ it("compares raw SQL with parameters that can be encoded without a type", () => 
       .where(expression.eq({} as never))
       .toSQL(),
   ).toThrow("A parameter without a type takes")
+})
+
+it("returns the original SQL fragment for a non-null assertion", () => {
+  const fragment = sql`coalesce(${1}, ${2})`
+  expect<typeof fragment>(fragment.assumeNotNull()).toBe(fragment)
+})
+
+describePostgres("non-null assertions", ({ database, testTransaction }) => {
+  const db = bindSchema(schema, database)
+
+  it("reads SQL NULL from comparisons of asserted fragments", async () => {
+    const row = sql`ROW(1, NULL)`.assumeNotNull()
+    const query = db.$select({
+      rowComparison: row.eq(row),
+      falseAssertion: sql`NULL::integer`.assumeNotNull().eq(1),
+    })
+    const result = await testTransaction(async () => await query)
+    expect(result.rowComparison).toBeNull()
+    expect(result.falseAssertion).toBeNull()
+  })
 })
 
 it("interpolates JSON and an array through param with a type", () => {

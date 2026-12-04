@@ -18,7 +18,7 @@ export type Operand<T, I = T> =
   | ScalarQuery<T | null>
 
 // The value of a query is read rather than inferred from `ScalarQuery<infer T>`, which would instantiate it for each operand.
-/** JavaScript value of an operand, unwrapping an expression or scalar query, or `unknown` for raw SQL. */
+/** Value of an operand, unwrapping an expression or scalar query and preserving its SQL nullability. */
 export type OperandValue<V> =
   V extends AnyExpression<infer T> ? T : V extends ScalarQuery ? ScalarQueryValue<V> : V
 

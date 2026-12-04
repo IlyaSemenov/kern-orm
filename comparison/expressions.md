@@ -42,6 +42,13 @@ A fragment can supply a SQL operand directly, and selecting its value requires a
 - Kysely, differs: `sql<T>` returns a `RawBuilder<T>` whose type argument describes the result without converting the value from the driver ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts)).
 - Drizzle ORM, differs: `sql<T>` declares the result type, and `.mapWith()` sets the decoder of the fragment ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/sql.ts)).
 
+## Nullability of raw SQL fragments
+
+Calling `assumeNotNull()` on a raw fragment tells TypeScript its SQL value is never `NULL` without choosing a result type.
+
+- Kysely, differs: `$notNull()` on a `RawBuilder<T>` returns a builder for the same SQL with the result type `Exclude<T, null>`.
+  This narrows an explicit `string | null` to `string`, while a fragment with the default type `unknown` still has type `unknown` ([SQL template](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts#L121-L124), [raw builder](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/raw-builder.ts#L98-L107)).
+
 ## Identifiers in SQL fragments
 
 `identifier` is a function of its own, as `sql` and `param` are.

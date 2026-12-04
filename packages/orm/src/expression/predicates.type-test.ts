@@ -90,6 +90,9 @@ test("and, or, and not are nullable when any operand is", () => {
   expectTypeOf(not(raw)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(and(required, raw)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(or(raw, required)).toEqualTypeOf<Expression<boolean | null>>()
+  const nonNull = sql`TRUE`.assumeNotNull()
+  expectTypeOf(not(nonNull)).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(and(nonNull, optional)).toEqualTypeOf<Expression<boolean | null>>()
   const predicates: Predicate[] = []
   expectTypeOf(and(...predicates)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(or(...predicates)).toEqualTypeOf<Expression<boolean | null>>()

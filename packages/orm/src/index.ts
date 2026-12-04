@@ -3,6 +3,7 @@ export type {
   BaseOperators,
   Expression,
   ExpressionOperators,
+  NonNullUntypedExpression,
   TypedExpression,
   UntypedExpression,
 } from "./expression/expression"

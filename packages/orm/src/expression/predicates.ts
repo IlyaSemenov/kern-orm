@@ -31,7 +31,7 @@ export interface Condition<V> {
 /**
  * Operand of `and`, `or`, and `not`: a predicate, a query of one Boolean value, such as of `exists`, a condition, or an object of column values.
  *
- * `Predicate` accepts a Boolean expression or raw SQL, and `T` carries its value type for nullability, `unknown` for a raw fragment.
+ * `Predicate` accepts a Boolean expression or raw SQL, and `T` carries its value type for nullability.
  * Column values `V` are never inferred from an object, so that object keys are checked against the table instead of determining `V`.
  */
 export type ConditionOperand<V, T = unknown> =

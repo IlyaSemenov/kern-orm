@@ -48,8 +48,22 @@ describe("sql", () => {
     from(account).where(columns => sql`lower(${columns.email})`.ilike("a%"))
   })
 
+  test("stays raw after assumeNotNull", () => {
+    const now = sql`now()`.assumeNotNull()
+    const compareWith = (expression: AnyExpression) => now.eq(expression)
+    expectTypeOf<ExpressionValue<ReturnType<typeof compareWith>>>().toEqualTypeOf<boolean | null>()
+    // @ts-expect-error Selecting the value requires a decoder.
+    from(account).get(() => now)
+    // @ts-expect-error A raw fragment has no ordering operators.
+    now.gt(new Date())
+    // @ts-expect-error A plain JSON object needs an encoder.
+    now.eq({})
+  })
+
   test("has the operators of a type it is given", () => {
     from(account).where(columns => sql(text)`lower(${columns.email})`.ilike("a%"))
+    // @ts-expect-error Only raw fragments have the built-in non-null assertion.
+    sql(t.integer.nullable())`123`.assumeNotNull()
   })
 })
 
@@ -180,6 +194,7 @@ describe("param", () => {
   test("of a raw expression keeps a query operand raw", () => {
     const raw = sql`42`
     expectTypeOf(param(raw, from(coded).count())).toEqualTypeOf(raw)
+    expectTypeOf(param(raw.assumeNotNull(), from(coded).get("code"))).toEqualTypeOf(raw)
   })
 
   test("has unknown output when the operand may be raw SQL", () => {

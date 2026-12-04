@@ -56,18 +56,24 @@ export type Expression<
   I = T,
 > = ExpressionWithOperators<T, O, I> & TypedExpression<T, O>
 
+/** Expression without a runtime type whose `T` records only whether its SQL value can be `NULL`. */
+interface RawExpression<T> extends ExpressionWithOperators<T, EqualityOperators, UntypedValue> {
+  // Only an explicitly untyped expression can bypass operand compatibility checks.
+  readonly [untyped]: true
+
+  /** Returns the same fragment with the caller's guarantee that its SQL value is never `NULL`. */
+  assumeNotNull(): NonNullUntypedExpression
+}
+
 /**
  * Expression without a runtime type, such as a fragment of `sql`, with `isNull` and the equality operators.
  * Selecting its value requires a type supplied by `sql(type)`.
  */
-export interface UntypedExpression extends ExpressionWithOperators<
-  unknown,
-  EqualityOperators,
-  UntypedValue
-> {
-  // Only an explicitly untyped expression can bypass operand compatibility checks.
-  readonly [untyped]: true
-}
+export type UntypedExpression = RawExpression<unknown>
+
+// Exclude only SQL NULL; a compatible operand may use a decoder that returns undefined.
+/** Expression without a runtime type whose caller guarantees that its SQL value is never `NULL`. */
+export type NonNullUntypedExpression = RawExpression<NonNullable<unknown> | undefined>
 
 // The mark states that a type exists, so that widening an expression to `AnyExpression`, which may lack a type, loses it.
 // It holds the operators of the type, so that a query of the value of an expression reads them; `any` spares comparing them where an expression of any operators is expected.
@@ -134,6 +140,14 @@ function createPrototype(operators: OperatorDefinitions): ExpressionObject {
   return prototype
 }
 
+function createUntypedPrototype(): ExpressionObject {
+  return Object.defineProperty(createPrototype(equalityOperators), "assumeNotNull", {
+    value() {
+      return this
+    },
+  })
+}
+
 /** Returns the node behind a public expression. */
 export function toNode(expression: AnyExpression): ExpressionNode {
   return (expression as unknown as ExpressionObject)[expressionNode]
@@ -147,7 +161,7 @@ export function toExpression(node: ExpressionNode): UntypedExpression
 export function toExpression(node: ExpressionNode, type: AnyType | undefined): AnyExpression
 export function toExpression(node: ExpressionNode, type?: AnyType): AnyExpression {
   const expression = Object.create(
-    type ? getPrototype(type) : (untypedPrototype ??= createPrototype(equalityOperators)),
+    type ? getPrototype(type) : (untypedPrototype ??= createUntypedPrototype()),
   ) as Record<symbol, unknown>
   expression[expressionNode] = node
   expression[expressionType] = type
