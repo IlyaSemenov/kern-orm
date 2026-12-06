@@ -1,15 +1,16 @@
 import type { MigrationStep } from "../migration"
+import type { SqlInput } from "../sql"
 
 import { combineSteps, invertStep } from "./step"
 import { alterTable } from "./tables"
 
 /** Builds a step that adds a constraint of a SQL definition, such as `"CHECK (price > 0)"`, to a table, and drops it on rollback. */
-export function addConstraint(table: string, name: string, definition: string): MigrationStep {
+export function addConstraint(table: string, name: string, definition: SqlInput): MigrationStep {
   return addConstraints(table, { [name]: definition })
 }
 
 /** Builds a step that drops a constraint of a table, and adds it again on rollback as `addConstraint` of the same arguments does. */
-export function dropConstraint(table: string, name: string, definition: string): MigrationStep {
+export function dropConstraint(table: string, name: string, definition: SqlInput): MigrationStep {
   return invertStep(addConstraint(table, name, definition))
 }
 
@@ -22,7 +23,7 @@ export function dropConstraint(table: string, name: string, definition: string):
  */
 export function addConstraints(
   table: string,
-  constraints: Readonly<Record<string, string>>,
+  constraints: Readonly<Record<string, SqlInput>>,
 ): MigrationStep {
   return alterTable(table, { addConstraints: constraints })
 }
@@ -30,7 +31,7 @@ export function addConstraints(
 /** Builds a step that drops constraints of a table in one `ALTER TABLE`, and adds them again on rollback as `addConstraints` of the same arguments does. */
 export function dropConstraints(
   table: string,
-  constraints: Readonly<Record<string, string>>,
+  constraints: Readonly<Record<string, SqlInput>>,
 ): MigrationStep {
   return invertStep(addConstraints(table, constraints))
 }
@@ -39,8 +40,8 @@ export function dropConstraints(
 export function changeConstraint(
   table: string,
   name: string,
-  from: string,
-  to: string,
+  from: SqlInput,
+  to: SqlInput,
 ): MigrationStep {
   return combineSteps(dropConstraint(table, name, from), addConstraint(table, name, to))
 }

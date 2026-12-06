@@ -2,6 +2,7 @@ import type { SqlFragment } from "kern-db"
 import { identifier, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -41,10 +42,14 @@ export interface ReplaceViewOptions {
  * Export the definition from the module of the migration that creates or replaces the view, so that a later migration that replaces or drops the view imports its last definition.
  * It throws for an empty name and for an invalid value of an option.
  */
-export function defineView(name: string, query: string, options: ViewOptions = {}): ViewDefinition {
+export function defineView(
+  name: string,
+  query: SqlInput,
+  options: ViewOptions = {},
+): ViewDefinition {
   identifier(name)
   formatViewParameters(name, options)
-  return { name, query, options }
+  return { name, query: toSqlText(query), options }
 }
 
 /**

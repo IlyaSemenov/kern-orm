@@ -1,4 +1,4 @@
-export type { Database } from "kern-db"
+export type { Database, SqlFragment } from "kern-db"
 
 export type { MigrationDirection } from "./error"
 export { MigrationError } from "./error"
@@ -67,5 +67,6 @@ export type { MigrateOptions, MigrationStatus, RedoOptions, RollbackOptions } fr
 export { getMigrationStatus, migrate, redo, rollback } from "./migrate"
 export type { Migration, MigrationChange, MigrationDatabase, MigrationStep } from "./migration"
 export { defineMigration } from "./migration"
+export type { SqlInput } from "./sql"
 export type { MigrationTarget, MigrationTargetDb, MigrationTargetOptions } from "./target"
 export { getTargetDatabase, isMigrationTarget } from "./target"

@@ -1,7 +1,11 @@
 import { describe, test } from "bun:test"
 
+import type { SqlFragment } from "kern-db"
+import { literal, sql } from "kern-db"
+
 import type { Migration, MigrationStep } from "../migration"
 import { defineMigration } from "../migration"
+import type { SqlInput } from "../sql"
 
 import type { FunctionDefinition, FunctionParameter } from "./functions"
 import { createFunction, defineFunction, recreateFunction, replaceFunction } from "./functions"
@@ -44,6 +48,33 @@ describe("defineFunction", () => {
     void (createFunction(add) satisfies MigrationStep)
     void (replaceFunction(add, written) satisfies MigrationStep)
     void (written.parameters.a satisfies FunctionParameter | undefined)
+  })
+
+  test("takes SQL fragments for types, defaults, and the definition, and keeps them as strings", () => {
+    const greet = defineFunction(
+      "greet",
+      {
+        greeting: sql`text`,
+        name: { type: sql`text`, default: literal("world") },
+      },
+      sql`RETURNS text LANGUAGE sql RETURN greeting || name`,
+    )
+
+    void (createFunction(greet) satisfies MigrationStep)
+    void (greet.parameters.greeting satisfies string)
+    void (greet.parameters.name satisfies { readonly type: string; readonly default: string })
+  })
+
+  test("keeps as strings the SQL of a parameter typed as a string or a fragment", () => {
+    const parameter: { type: SqlInput; default?: SqlFragment } = { type: "text" }
+    const echo = defineFunction(
+      "echo",
+      { value: parameter },
+      "RETURNS text LANGUAGE sql RETURN value",
+    )
+
+    void (echo.parameters.value.type satisfies string)
+    void (echo.parameters.value.default satisfies string | undefined)
   })
 
   test("rejects an invalid mode and an unknown property of a parameter", () => {

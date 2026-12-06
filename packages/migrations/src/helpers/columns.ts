@@ -9,7 +9,7 @@ import { alterTable, type ColumnDefinition } from "./tables"
 /**
  * Builds a step that adds a column of a SQL definition, such as `"text NOT NULL DEFAULT ''"`, to a table, and drops it on rollback.
  *
- * To fill the column for existing rows without keeping a default, pass an object of the definition and `initialDefault`, such as `{ definition: "text NOT NULL", initialDefault: "''" }`.
+ * To fill the column for existing rows without keeping a default, pass an object of the definition and `initialDefault`, such as `{ definition: "text NOT NULL", initialDefault: literal("") }`.
  */
 export function addColumn(
   table: string,

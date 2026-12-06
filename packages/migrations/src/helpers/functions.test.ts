@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { defineMigrations } from "../history"
@@ -51,6 +52,26 @@ describe("defineFunction", () => {
     expect(add).toEqual({ name: "add", parameters: addParameters, definition: addDefinition })
   })
 
+  it("keeps fragments of the parameters and the definition as their text", () => {
+    expect(
+      defineFunction(
+        "greet",
+        {
+          greeting: sql`text`,
+          name: { type: sql`text`, default: literal("world") },
+        },
+        sql`RETURNS text LANGUAGE sql RETURN greeting || ${literal(", ")} || name`,
+      ),
+    ).toEqual({
+      name: "greet",
+      parameters: {
+        greeting: "text",
+        name: { type: "text", default: "'world'" },
+      },
+      definition: "RETURNS text LANGUAGE sql RETURN greeting || ', ' || name",
+    })
+  })
+
   it("throws for an empty name", () => {
     expect(getThrownError(() => defineFunction("", addParameters, addDefinition))).toEqual(
       new TypeError("identifier() takes names as non-empty strings"),
@@ -67,11 +88,20 @@ describe("defineFunction", () => {
     )
     expect(
       getThrownError(() =>
+        defineFunction("f", { a: { type: "integer", mode: null as never } }, addDefinition),
+      ),
+    ).toEqual(
+      new Error("Invalid parameter a of function f: mode must be in, out, inout, or variadic"),
+    )
+    expect(
+      getThrownError(() =>
         defineFunction("f", { a: { type: "integer", default: 0 as never } }, addDefinition),
       ),
-    ).toEqual(new Error("Invalid parameter a of function f: default must be a string"))
+    ).toEqual(
+      new Error("Invalid parameter a of function f: default must be a string or a SQL fragment"),
+    )
     expect(getThrownError(() => defineFunction("f", { a: {} as never }, addDefinition))).toEqual(
-      new Error("Invalid parameter a of function f: type must be a string"),
+      new Error("Invalid parameter a of function f: type must be a string or a SQL fragment"),
     )
     expect(
       getThrownError(() =>
@@ -228,6 +258,21 @@ describe("replaceFunction", () => {
       up: `SELECT pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), 'add', 'integer, integer')::pg_catalog.regprocedure\n;\nCREATE OR REPLACE FUNCTION "add"(\n  "a" integer,\n  "b" integer DEFAULT 1\n) ${addDefinition}`,
       down: `SELECT pg_catalog.format('%I.%I(%s)', pg_catalog.current_schema(), 'add', 'integer, integer')::pg_catalog.regprocedure\n;\nCREATE OR REPLACE FUNCTION "add"(\n  "a" integer,\n  "b" integer DEFAULT 0\n) ${addDefinition}`,
     })
+  })
+
+  it("compares a type of a fragment by its rendered text", () => {
+    const written = {
+      name: "echo",
+      parameters: { value: sql`text` },
+      definition: "RETURNS text LANGUAGE sql RETURN value",
+    }
+
+    expect(
+      replaceFunction(
+        written,
+        defineFunction("echo", { value: "text" }, "RETURNS text LANGUAGE sql RETURN value || ''"),
+      ).up,
+    ).toContain('CREATE OR REPLACE FUNCTION "echo"(\n  "value" text\n)')
   })
 
   it("throws for definitions of different names", () => {

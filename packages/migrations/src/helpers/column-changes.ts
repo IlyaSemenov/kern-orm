@@ -1,17 +1,43 @@
 import type { SqlFragment } from "kern-db"
 import { identifier, sql, unsafeSql } from "kern-db"
 
-import { endLineComment } from "../sql"
+import { endLineComment, type SqlInput, toSqlText } from "../sql"
 
 /** State of a column that `changeColumn` and `changeColumns` change from or to: the properties that change, each of `type`, `notNull`, and `default` that one state gives also given in the other. */
 export interface ColumnState {
   /** SQL type, such as `"integer"`. */
-  type?: string
+  type?: SqlInput
   /** SQL expression that converts the values of the column to `type`, such as `"position::integer"`, for a change to this state. */
-  using?: string
+  using?: SqlInput
   notNull?: boolean
   /** SQL expression of the default, such as `"0"`, or `null` for no default. */
+  default?: SqlInput | null
+}
+
+/** State of a column with its SQL as strings, which compare by their text. */
+export interface RenderedColumnState {
+  type?: string
+  using?: string
+  notNull?: boolean
   default?: string | null
+}
+
+/** Renders the SQL fields of a column state into strings. */
+export function renderColumnState(state: ColumnState): RenderedColumnState {
+  const rendered: RenderedColumnState = {}
+  if (state.type !== undefined) {
+    rendered.type = toSqlText(state.type)
+  }
+  if (state.using !== undefined) {
+    rendered.using = toSqlText(state.using)
+  }
+  if (state.notNull !== undefined) {
+    rendered.notNull = state.notNull
+  }
+  if (state.default !== undefined) {
+    rendered.default = state.default === null ? null : toSqlText(state.default)
+  }
+  return rendered
 }
 
 /** Change of a column that `changeColumns` and `alterTable` make: its state before and after the change. */
@@ -24,8 +50,8 @@ const listedProperties = ["type", "notNull", "default"] as const
 export function checkColumnChange(
   table: string,
   column: string,
-  from: ColumnState,
-  to: ColumnState,
+  from: RenderedColumnState,
+  to: RenderedColumnState,
 ): void {
   const describe = (problem: string) =>
     new Error(`Cannot change column ${column} of table ${table}: ${problem}`)
@@ -47,8 +73,8 @@ export function checkColumnChange(
 export function pushColumnActions(
   actions: SqlFragment[],
   column: string,
-  from: ColumnState,
-  to: ColumnState,
+  from: RenderedColumnState,
+  to: RenderedColumnState,
 ): void {
   const typeChanges = from.type !== to.type
   const name = identifier(column)

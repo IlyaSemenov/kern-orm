@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 import * as t from "kern-db/types"
 
 import { describePostgres } from "../../testing/postgres"
@@ -26,6 +27,20 @@ describe("createTable", () => {
       up: 'CREATE TABLE "form" (\n  "id" integer PRIMARY KEY,\n  "order" integer NOT NULL,\n  CONSTRAINT "form_order_key" UNIQUE ("order")\n)',
       down: 'DROP TABLE "form"',
     })
+  })
+
+  it("renders fragments as the definitions of columns and constraints", () => {
+    expect(
+      createTable(
+        "form",
+        {
+          status: sql`text NOT NULL DEFAULT ${literal("draft")}`,
+        },
+        { constraints: { form_status_check: sql`CHECK (status <> ${literal("")})` } },
+      ).up,
+    ).toBe(
+      `CREATE TABLE "form" (\n  "status" text NOT NULL DEFAULT 'draft',\n  CONSTRAINT "form_status_check" CHECK (status <> '')\n)`,
+    )
   })
 
   it("ends a definition before another with a line break when it contains a line comment", () => {

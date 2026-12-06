@@ -2,7 +2,7 @@ import type { Database, SqlFragment } from "kern-db"
 import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
-import { endLineComment } from "../sql"
+import { endLineComment, isSqlInput, type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -23,17 +23,19 @@ export interface TriggerOptions {
   /** Whether the trigger fires for each row that the statement changes or once for the statement. */
   readonly forEach: "row" | "statement"
   /** SQL condition that fires the trigger only when it is true, such as `"NEW.state = 'pending'"`; the condition of a trigger for each row can reference `NEW` on insert and update and `OLD` on update and delete, and that of a trigger for each statement neither. */
-  readonly when?: string
+  readonly when?: SqlInput
   /** Name of the trigger function. */
   readonly function: string
   /** Arguments that the trigger function receives as strings, such as in `TG_ARGV` of PL/pgSQL. */
   readonly arguments?: readonly string[]
 }
 
-/** Definition of a trigger that the trigger helpers create and drop: its table, its name, and its options. */
-export interface TriggerDefinition extends TriggerOptions {
+/** Definition of a trigger that the trigger helpers create and drop: its table, its name, and its options, with the condition as a string. */
+export interface TriggerDefinition extends Omit<TriggerOptions, "when"> {
   readonly table: string
   readonly name: string
+  /** SQL condition that fires the trigger only when it is true, as in `TriggerOptions`. */
+  readonly when?: string
 }
 
 const triggerOptionKeys: readonly string[] = [
@@ -60,7 +62,11 @@ export function defineTrigger(
   if (unknownKey !== undefined) {
     throw new Error(`Invalid trigger ${name} of table ${table}: unknown option ${unknownKey}`)
   }
-  const definition: TriggerDefinition = { table, name, ...options }
+  const { when, ...rest } = options
+  // The definition keeps the condition as a string, so that a later migration that imports it reads SQL; `formatTrigger` rejects a condition of another kind.
+  const definition = (
+    isSqlInput(when) ? { table, name, ...rest, when: toSqlText(when) } : { table, name, ...options }
+  ) as TriggerDefinition
   formatTrigger(definition)
   return definition
 }
@@ -130,8 +136,8 @@ function formatTrigger(definition: TriggerDefinition): SqlFragment {
   if (forEachKeyword === undefined) {
     throw describe("forEach must be row or statement")
   }
-  if (when !== undefined && typeof when !== "string") {
-    throw describe("when must be a string")
+  if (when !== undefined && !isSqlInput(when)) {
+    throw describe("when must be a string or a SQL fragment")
   }
   const eventList = formatEvents(events, describe)
   if (events.includes("truncate") && forEach !== "statement") {
@@ -154,7 +160,7 @@ function formatTrigger(definition: TriggerDefinition): SqlFragment {
     sql`FOR EACH ${unsafeSql(forEachKeyword)}`,
   ]
   if (when !== undefined) {
-    lines.push(sql`WHEN (${unsafeSql(endLineComment(when))})`)
+    lines.push(sql`WHEN (${unsafeSql(endLineComment(toSqlText(when)))})`)
   }
   lines.push(
     sql`EXECUTE FUNCTION ${identifier(functionName)}(${formatArguments(definition.arguments, describe)})`,

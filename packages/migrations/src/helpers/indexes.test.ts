@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import type { Database } from "kern-db"
+import { literal, sql } from "kern-db"
 import * as t from "kern-db/types"
 
 import { describePooledPostgres, describePostgres } from "../../testing/postgres"
@@ -32,6 +33,15 @@ describe("createIndex", () => {
     )
   })
 
+  it("renders fragments as the elements and the condition", () => {
+    expect(
+      createIndex("form", [sql`lower(name)`], {
+        name: "form_name_idx",
+        where: sql`status <> ${literal("archived")}`,
+      }).up,
+    ).toBe(`CREATE INDEX "form_name_idx" ON "form" (lower(name)) WHERE status <> 'archived'`)
+  })
+
   it("ends the method and each element with a line break when they contain a line comment", () => {
     expect(
       createIndex("form_field", ["form_id -- form", "position"], {
@@ -41,6 +51,12 @@ describe("createIndex", () => {
       }).up,
     ).toBe(
       'CREATE INDEX "form_field_idx" ON "form_field" USING btree -- default\n (form_id -- form\n, position) INCLUDE (label -- shown\n)',
+    )
+  })
+
+  it("names an index by the rendered text of fragments of its columns", () => {
+    expect(createIndex("form", [sql`name DESC`], { include: [sql`label`] }).up).toBe(
+      'CREATE INDEX "form_name_label_idx" ON "form" (name DESC) INCLUDE (label)',
     )
   })
 

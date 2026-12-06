@@ -46,9 +46,14 @@ export function dropTableComment(table: string, comment: string): MigrationStep 
 To combine several steps into one, such as adding a column with an index on it, pass them to `combineSteps`: its `up` runs theirs in order, and its `down` runs theirs in reverse order.
 
 ```ts
+import type { MigrationStep, SqlInput } from "kern-migrations"
 import { addColumn, combineSteps, createIndex } from "kern-migrations"
 
-export function addIndexedColumn(table: string, column: string, definition: string): MigrationStep {
+export function addIndexedColumn(
+  table: string,
+  column: string,
+  definition: SqlInput,
+): MigrationStep {
   return combineSteps(addColumn(table, column, definition), createIndex(table, [column]))
 }
 ```

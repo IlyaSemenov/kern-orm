@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 
@@ -19,6 +20,12 @@ describe("addConstraint", () => {
       up: 'ALTER TABLE "form" ADD CONSTRAINT "form_price_check" CHECK (price > 0)',
       down: 'ALTER TABLE "form" DROP CONSTRAINT "form_price_check"',
     })
+  })
+
+  it("renders a fragment as the definition", () => {
+    expect(addConstraint("form", "form_price_check", sql`CHECK (price > ${literal(0)})`)).toEqual(
+      addConstraint("form", "form_price_check", "CHECK (price > 0)"),
+    )
   })
 })
 

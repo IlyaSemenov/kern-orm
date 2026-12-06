@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { defineMigrations } from "../history"
@@ -28,6 +29,13 @@ describe("defineView", () => {
       options: { securityInvoker: true },
     })
     expect(publicForm).toEqual({ name: "public_form", query: "SELECT id FROM form", options: {} })
+  })
+
+  it("keeps a fragment of the query as its text", () => {
+    expect(
+      defineView("public_form", sql`SELECT id FROM form WHERE status = ${literal("published")}`)
+        .query,
+    ).toBe("SELECT id FROM form WHERE status = 'published'")
   })
 
   it("throws for an empty name", () => {

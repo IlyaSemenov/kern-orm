@@ -1,7 +1,7 @@
 import { identifier, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
-import { endLineComment } from "../sql"
+import { endLineComment, type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
 
@@ -18,11 +18,11 @@ export interface IndexOptions {
   /** Treats `NULL` values as equal when a unique index compares keys. */
   nullsNotDistinct?: boolean
   /** Index method, such as `"gin"`. */
-  using?: string
+  using?: SqlInput
   /** Columns that the index stores without searching by them, each a SQL reference to a column, such as `"label"`. */
-  include?: readonly string[]
+  include?: readonly SqlInput[]
   /** SQL condition of a partial index, such as `"deleted_at IS NULL"`. */
-  where?: string
+  where?: SqlInput
   /**
    * Builds and drops the index without blocking writes to the table, with `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY`, when `migrate`, `rollback`, or `redo` runs outside a transaction; inside a transaction, the step builds and drops the index as without this option.
    *
@@ -39,20 +39,21 @@ export interface IndexOptions {
  */
 export function createIndex(
   table: string,
-  columns: readonly string[],
+  columns: readonly SqlInput[],
   options: IndexOptions = {},
 ): MigrationStep {
   if (columns.length === 0) {
     throw new Error(`Cannot create an index of table ${table} without columns`)
   }
-  const include = options.include ?? []
-  const name = options.name ?? getIndexName(table, columns, include)
+  const elements = columns.map(toSqlText)
+  const include = (options.include ?? []).map(toSqlText)
+  const name = options.name ?? getIndexName(table, elements, include)
   const quotedName = identifier(name)
   let clauses = ""
   if (options.using !== undefined) {
-    clauses += ` USING ${endLineComment(options.using)}`
+    clauses += ` USING ${endLineComment(toSqlText(options.using))}`
   }
-  clauses += ` (${joinElements(columns)})`
+  clauses += ` (${joinElements(elements)})`
   if (include.length > 0) {
     clauses += ` INCLUDE (${joinElements(include)})`
   }
@@ -60,7 +61,7 @@ export function createIndex(
     clauses += " NULLS NOT DISTINCT"
   }
   if (options.where !== undefined) {
-    clauses += ` WHERE ${options.where}`
+    clauses += ` WHERE ${toSqlText(options.where)}`
   }
   const definition = sql`${quotedName} ON ${identifier(table)}${unsafeSql(clauses)}`
   const index = options.unique ? sql`UNIQUE INDEX` : sql`INDEX`
@@ -91,7 +92,7 @@ function joinElements(elements: readonly string[]): string {
  */
 export function dropIndex(
   table: string,
-  columns: readonly string[],
+  columns: readonly SqlInput[],
   options: IndexOptions = {},
 ): MigrationStep {
   return invertStep(createIndex(table, columns, options))

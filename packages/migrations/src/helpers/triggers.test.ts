@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 import { waitForLockedStatement } from "kern-db/testing"
 
 import { describePooledPostgres, describePostgres } from "../../testing/postgres"
@@ -92,6 +93,18 @@ describe("defineTrigger", () => {
       forEach: "row",
       function: "record fired",
     })
+  })
+
+  it("keeps a fragment of the condition as its text", () => {
+    expect(
+      defineTrigger("job", "job_pending", {
+        timing: "after",
+        events: ["update"],
+        forEach: "row",
+        when: sql`NEW.state = ${literal("pending")}`,
+        function: "record_fired",
+      }).when,
+    ).toBe("NEW.state = 'pending'")
   })
 
   it("throws for an empty name", () => {
@@ -199,7 +212,7 @@ EXECUTE FUNCTION "update_job"()`)
     [{ events: ["update", { update: ["state"] }] }, "event update is repeated"],
     [{ events: [{ update: [] }] }, "the columns of update must be a non-empty array"],
     [{ events: [{ update: ["state", "state"] }] }, "column state of update is repeated"],
-    [{ when: true }, "when must be a string"],
+    [{ when: true }, "when must be a string or a SQL fragment"],
     [{ arguments: [1] }, "arguments must be an array of strings"],
     [{ events: ["truncate"] }, "a truncate trigger must be for each statement"],
     [{ timing: "instead of", forEach: "statement" }, "an instead of trigger must be for each row"],

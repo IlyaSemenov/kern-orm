@@ -43,12 +43,12 @@ To add a column with `NOT NULL` to a table with rows without keeping a default, 
 ```ts
 addColumn("config", "company_name", {
   definition: "text NOT NULL",
-  initialDefault: "'Acme'",
+  initialDefault: literal("Acme"),
 })
 ```
 
-Existing rows get `'Acme'`, and the `text NOT NULL` column has no default, so an insert must give `company_name`.
-`initialDefault` is SQL, as a default is: to write a value of your code, pass `sqlText(literal(value))`, as [Values and names from code](./#values-and-names-from-code) shows.
+Existing rows get `Acme`, and the `text NOT NULL` column has no default, so an insert must give `company_name`.
+Pass a value from code with `literal(value)`, as [Values and names from code](./#values-and-names-from-code) shows, or write a SQL expression, such as `"now()"`.
 
 `initialDefault` is the default of `ADD COLUMN`, which a second `ALTER TABLE` of the step drops, so it cannot read other columns, and the definition must give no default.
 For a constant initial default, PostgreSQL can usually add the column without rewriting the table, as [its notes](https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-NOTES) describe.
@@ -172,7 +172,7 @@ To drop such a column, give it an [initial default](#fill-a-new-column-for-exist
 ```ts
 dropColumn("config", "company_name", {
   definition: "text NOT NULL",
-  initialDefault: "'Acme'",
+  initialDefault: literal("Acme"),
 })
 ```
 

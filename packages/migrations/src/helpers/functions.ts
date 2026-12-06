@@ -2,26 +2,29 @@ import type { SqlFragment } from "kern-db"
 import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
-import { endLineComment, quoteDollar } from "../sql"
+import { endLineComment, isSqlInput, quoteDollar, type SqlInput, toSqlText } from "../sql"
 
 import { combineSteps, invertStep } from "./step"
 
+/** How a function takes a parameter. */
+type ParameterMode = "in" | "out" | "inout" | "variadic"
+
 /** Parameter of a function: its SQL type, such as `"text"`, or its type with its mode and its SQL default. */
 export type FunctionParameter =
-  | string
+  | SqlInput
   | {
-      readonly type: string
+      readonly type: SqlInput
       /** How the function takes the parameter: `"in"`, by default, `"out"`, `"inout"`, or `"variadic"`. */
-      readonly mode?: "in" | "out" | "inout" | "variadic"
+      readonly mode?: ParameterMode
       /** SQL expression that a call without the parameter takes, such as `"null"`. */
-      readonly default?: string
+      readonly default?: SqlInput
     }
 
 /** Parameters of a function by name, in the order of the function. */
 export type FunctionParameters = Readonly<Record<string, FunctionParameter>>
 
 /** Property of a parameter given as an object, such as `"default"`. */
-type ParameterOption = keyof Exclude<FunctionParameter, string>
+type ParameterOption = keyof Exclude<FunctionParameter, SqlInput>
 
 /** Type that a property of a parameter other than its type, mode, and default is checked against, naming the reason. */
 interface NotAParameterOption {
@@ -33,11 +36,22 @@ interface NotAParameterOption {
  *
  * Inferring the parameters loses the check of excess properties of an object literal, which would let a misspelled `default` drop the default.
  */
-type ExactParameter<P> = P extends string
+type ExactParameter<P> = P extends SqlInput
   ? P
   : {
       readonly [Option in keyof P]: Option extends ParameterOption ? P[Option] : NotAParameterOption
     }
+
+/** Type `T` with a fragment as a string, distributed over a union such as `SqlInput`. */
+type RenderedSql<T> = T extends SqlFragment ? string : T
+
+/** Parameter `P` of `defineFunction` with its SQL fragments as strings, as the definition keeps them. */
+type RenderedParameter<P> = P extends SqlInput
+  ? RenderedSql<P>
+  : { readonly [Option in keyof P]: RenderedSql<P[Option]> }
+
+/** Parameters `P` of `defineFunction` with their SQL fragments as strings. */
+type RenderedParameters<P> = { readonly [Name in keyof P]: RenderedParameter<P[Name]> }
 
 /** Definition of a function that the function helpers create, drop, and replace: its name, its parameters by name, and its SQL after the parameters. */
 export interface FunctionDefinition<Parameters extends FunctionParameters = FunctionParameters> {
@@ -53,19 +67,27 @@ export interface FunctionDefinition<Parameters extends FunctionParameters = Func
  * `parameters` gives each parameter by its name, in order, such as `{ task: "text", payload: { type: "jsonb", default: "null" }, id: { mode: "out", type: "bigint" } }`.
  * `definition` is the SQL of the function after its parameters, such as `"RETURNS integer LANGUAGE sql IMMUTABLE RETURN a + b"`.
  *
+ * The definition keeps the SQL of fragments as strings.
  * Export the definition from the module of the migration that creates or replaces the function, so that a later migration that replaces or drops the function imports its last definition.
- * It throws for an empty name and for an invalid parameter.
+ * It throws for an empty name, for an invalid parameter, and for a fragment with a parameter.
  */
 export function defineFunction<const Parameters extends FunctionParameters>(
   name: string,
   parameters: Parameters & {
     readonly [Name in keyof Parameters]: ExactParameter<Parameters[Name]>
   },
-  definition: string,
-): FunctionDefinition<Parameters> {
+  definition: SqlInput,
+): FunctionDefinition<RenderedParameters<Parameters>> {
   identifier(name)
-  checkParameters(name, parameters)
-  return { name, parameters, definition }
+  const rendered: Record<string, FunctionParameter> = {}
+  for (const parameter of checkParameters(name, parameters)) {
+    rendered[parameter.name] = parameter.rendered
+  }
+  return {
+    name,
+    parameters: rendered as RenderedParameters<Parameters>,
+    definition: toSqlText(definition),
+  }
 }
 
 /**
@@ -371,17 +393,35 @@ function formatFunction(
     )
   }
   const list = lines.length === 0 ? sql`()` : sql`(\n  ${joinSql(lines, sql`,\n  `)}\n)`
-  return sql`${identifier(definition.name)}${list} ${unsafeSql(definition.definition)}`
+  return sql`${identifier(definition.name)}${list} ${unsafeSql(toSqlText(definition.definition))}`
 }
 
 /** Parameter of a function with its name, its mode, `"in"` when the definition gives none, its optional SQL default, and its SQL declaration. */
 interface CheckedParameter {
   readonly name: string
-  readonly mode: "in" | "out" | "inout" | "variadic"
+  readonly mode: ParameterMode
   readonly type: string
   readonly default: string | undefined
   /** The mode, the quoted name, and the type, as `DROP FUNCTION` takes them. */
   readonly declaration: SqlFragment
+  /** The parameter as the definition of `defineFunction` keeps it: in the form that it was given, with its SQL as strings. */
+  readonly rendered: FunctionParameter
+}
+
+/** Builds a parameter given as an object with its SQL as strings, with the mode and the default that it gives. */
+function renderParameterObject(
+  type: string,
+  mode: ParameterMode | undefined,
+  defaultValue: string | undefined,
+): FunctionParameter {
+  const rendered: { type: string; mode?: ParameterMode; default?: string } = { type }
+  if (mode !== undefined) {
+    rendered.mode = mode
+  }
+  if (defaultValue !== undefined) {
+    rendered.default = defaultValue
+  }
+  return rendered
 }
 
 const parameterModes: readonly string[] = ["in", "out", "inout", "variadic"]
@@ -397,19 +437,22 @@ function checkParameters(name: string, parameters: FunctionParameters): CheckedP
     const describe = (problem: string) =>
       new Error(`Invalid parameter ${parameter} of function ${name}: ${problem}`)
     const {
-      type,
-      mode = "in",
-      default: defaultValue,
-    } = typeof value === "string" ? { type: value } : value
-    if (typeof type !== "string") {
-      throw describe("type must be a string")
+      type: typeInput,
+      mode: modeInput,
+      default: defaultInput,
+    } = isSqlInput(value) ? { type: value } : value
+    const mode = modeInput === undefined ? "in" : modeInput
+    if (!isSqlInput(typeInput)) {
+      throw describe("type must be a string or a SQL fragment")
     }
     if (!parameterModes.includes(mode)) {
       throw describe("mode must be in, out, inout, or variadic")
     }
-    if (defaultValue !== undefined && typeof defaultValue !== "string") {
-      throw describe("default must be a string")
+    if (defaultInput !== undefined && !isSqlInput(defaultInput)) {
+      throw describe("default must be a string or a SQL fragment")
     }
+    const type = toSqlText(typeInput)
+    const defaultValue = defaultInput === undefined ? undefined : toSqlText(defaultInput)
     // PostgreSQL rejects it only when the step runs, such as on rollback of `dropFunction`, after the function is gone.
     if (defaultValue !== undefined && mode === "out") {
       throw describe("an out parameter takes no default")
@@ -420,6 +463,7 @@ function checkParameters(name: string, parameters: FunctionParameters): CheckedP
       mode,
       type,
       default: defaultValue,
+      rendered: isSqlInput(value) ? type : renderParameterObject(type, modeInput, defaultValue),
       declaration: sql`${unsafeSql(prefix)}${identifier(parameter)} ${unsafeSql(endLineComment(type))}`,
     })
   }

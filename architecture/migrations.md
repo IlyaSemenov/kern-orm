@@ -15,7 +15,7 @@
 
 ## Compatibility
 
-The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `sql`, `sqlText`, and `unsafeSql` of `kern-db`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
+The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `sql`, `sqlText`, and `unsafeSql` of `kern-db`, the class `SqlFragment` of `kern-db/builder`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
 
 ## Migrations
 
@@ -188,6 +188,9 @@ A call on a history with a [baseline](#histories) checks that the history has wh
   `buildTriggerModesSql` and `readTriggerModes`, which serve code outside a migration, take the schema of the table as their `schema` option.
   They quote enum labels with `literal`.
   They insert SQL text, such as definitions, conditions, defaults, and the elements of an index, as it is.
+  They take such SQL as a string or a fragment of `kern-db`, which they render with `sqlText` when they are called, so that a fragment with a parameter fails before the migration runs, and compare and parse SQL, such as the defaults of `changeColumn` and the elements of `createIndex`, by its rendered text ([decision](../decisions/migrations/fragments-as-sql-of-helpers.md)).
+  They recognize a fragment by the class of their own copy of `kern-db`, as [package compatibility](compatibility.md) describes, and reject another value in place of SQL.
+  `defineView`, `defineFunction`, and `defineTrigger` keep the SQL of fragments as strings, so that a later migration that imports the definition reads SQL.
   They end SQL text that contains `--` with a line break when they write SQL after it on its line, such as a comma, `USING`, `DEFAULT`, or `)`, so that a line comment at its end does not comment that out; they leave other SQL on its line, which keeps the usual statements as they read.
 - They add no `IF EXISTS`, `IF NOT EXISTS`, or `CASCADE`, except `createExtension`, so that a `down` that does not match its `up` fails instead of passing or dropping dependent objects.
   The changes outside a transaction of `concurrently` check the catalog instead, since they must be safe to run again, so the `up` and `down` that a transaction runs catch such a mismatch.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { literal, sql } from "kern-db"
 import * as t from "kern-db/types"
 
 import { describePostgres } from "../../testing/postgres"
@@ -40,6 +41,20 @@ describe("addColumn", () => {
     })
   })
 
+  it("renders fragments as the definition and the initial default", () => {
+    expect(
+      addColumn("config", "company_name", {
+        definition: sql`text NOT NULL`,
+        initialDefault: literal("Acme"),
+      }),
+    ).toEqual(
+      addColumn("config", "company_name", {
+        definition: "text NOT NULL",
+        initialDefault: "'Acme'",
+      }),
+    )
+  })
+
   it("accepts a definition object without initialDefault", () => {
     expect(addColumn("form", "slug", { definition: "text" })).toEqual(
       addColumn("form", "slug", "text"),
@@ -54,6 +69,16 @@ describe("addColumn", () => {
       }).up,
     ).toBe(
       'ALTER TABLE "form" ADD COLUMN "width" integer NOT NULL -- in pixels\n DEFAULT 0\n;\nALTER TABLE "form" ALTER COLUMN "width" DROP DEFAULT',
+    )
+  })
+
+  it("rejects an object without a definition, such as a fragment of another copy of kern-db, as SQL", () => {
+    expect(
+      getThrownError(() => addColumn("form", "slug", { strings: ["text"], values: [] } as never)),
+    ).toEqual(
+      new TypeError(
+        "Expected SQL as a string or a SQL fragment of the kern-db that kern-migrations imports",
+      ),
     )
   })
 
@@ -212,6 +237,17 @@ describe("changeColumn", () => {
       up: 'ALTER TABLE "form" ALTER COLUMN "position" TYPE integer -- count\n USING position::integer -- digits\n, ALTER COLUMN "position" SET NOT NULL',
       down: 'ALTER TABLE "form" ALTER COLUMN "position" TYPE text -- digits\n USING position::text\n, ALTER COLUMN "position" DROP NOT NULL',
     })
+  })
+
+  it("compares states of fragments by their rendered text", () => {
+    expect(changeColumn("form", "slug", { default: null }, { default: literal("") })).toEqual(
+      changeColumn("form", "slug", { default: null }, { default: "''" }),
+    )
+    expect(
+      getThrownError(() =>
+        changeColumn("form", "slug", { default: literal("") }, { default: "''" }),
+      ),
+    ).toEqual(new Error("Cannot change column slug of table form: the states change nothing"))
   })
 
   it("rejects a property of one state, using without a change of type, and states that change nothing", () => {

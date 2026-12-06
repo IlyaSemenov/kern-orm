@@ -2,16 +2,21 @@ import type { SqlFragment } from "kern-db"
 import { identifier, joinSql, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
-import { endLineComment } from "../sql"
+import { endLineComment, isSqlInput, type SqlInput, toSqlText } from "../sql"
 
-import { checkColumnChange, type ColumnChange, pushColumnActions } from "./column-changes"
+import {
+  checkColumnChange,
+  type ColumnChange,
+  pushColumnActions,
+  renderColumnState,
+} from "./column-changes"
 import { createSingletonIndex } from "./indexes"
 import { combineSteps, invertStep } from "./step"
 
 /** Options of `createTable` and `dropTable`. */
 export interface TableOptions {
   /** Constraints of the table by name, each a SQL definition, such as `{ form_field_position_key: "UNIQUE (form_id, position)" }`. */
-  constraints?: Readonly<Record<string, string>>
+  constraints?: Readonly<Record<string, SqlInput>>
   /** Keeps the table to at most one row with its singleton index, as `createSingletonIndex` of the table without `name` creates it. */
   singleton?: boolean
 }
@@ -23,15 +28,15 @@ export interface TableOptions {
  */
 export function createTable(
   table: string,
-  columns: Readonly<Record<string, string>>,
+  columns: Readonly<Record<string, SqlInput>>,
   options: TableOptions = {},
 ): MigrationStep {
   const lines: SqlFragment[] = []
   for (const [column, definition] of Object.entries(columns)) {
-    lines.push(sql`${identifier(column)} ${unsafeSql(definition)}`)
+    lines.push(sql`${identifier(column)} ${unsafeSql(toSqlText(definition))}`)
   }
   for (const [name, definition] of Object.entries(options.constraints ?? {})) {
-    lines.push(sql`CONSTRAINT ${identifier(name)} ${unsafeSql(definition)}`)
+    lines.push(sql`CONSTRAINT ${identifier(name)} ${unsafeSql(toSqlText(definition))}`)
   }
   const step: MigrationStep = {
     up: sqlText`CREATE TABLE ${identifier(table)} (\n  ${joinTableClauses(lines, sql`,\n  `)}\n)`,
@@ -47,7 +52,7 @@ export function createTable(
  */
 export function dropTable(
   table: string,
-  columns: Readonly<Record<string, string>>,
+  columns: Readonly<Record<string, SqlInput>>,
   options: TableOptions = {},
 ): MigrationStep {
   return invertStep(createTable(table, columns, options))
@@ -65,16 +70,16 @@ export function renameTable(from: string, to: string): MigrationStep {
  * Column that `addColumn`, `addColumns`, and `alterTable` add, and that `dropColumn` and `dropColumns` drop and add again on rollback: its SQL definition, such as `"text NOT NULL"`, or an object of the definition and the options of adding it.
  */
 export type ColumnDefinition =
-  | string
+  | SqlInput
   | {
       /** SQL definition of the column, such as `"text NOT NULL"`. */
-      definition: string
+      definition: SqlInput
       /**
-       * SQL expression of the value of existing rows when the column is added, such as `"'Acme'"`, which the column does not keep as its default.
+       * SQL expression of the value of existing rows when the column is added, such as `literal("Acme")`, which the column does not keep as its default.
        *
        * It is the default of the column in `ADD COLUMN`, which a second `ALTER TABLE` of the step drops, so it cannot read other columns, and the definition must give no default.
        */
-      initialDefault?: string
+      initialDefault?: SqlInput
     }
 
 const columnDefinitionKeys = /* @__PURE__ */ new Set(["definition", "initialDefault"])
@@ -84,13 +89,13 @@ export interface TableChanges {
   /** Columns to drop, with their definitions for rollback. */
   dropColumns?: Readonly<Record<string, ColumnDefinition>>
   /** Constraints to drop, with their definitions for rollback. */
-  dropConstraints?: Readonly<Record<string, string>>
+  dropConstraints?: Readonly<Record<string, SqlInput>>
   /** Columns to change, each with its states before and after the change as `changeColumns` takes them. */
   changeColumns?: Readonly<Record<string, ColumnChange>>
   /** Columns to add, such as `{ slug: "text" }`. */
   addColumns?: Readonly<Record<string, ColumnDefinition>>
   /** Constraints to add, such as `{ form_price_check: "CHECK (price > 0)" }`. */
-  addConstraints?: Readonly<Record<string, string>>
+  addConstraints?: Readonly<Record<string, SqlInput>>
 }
 
 const tableChangeKeys = /* @__PURE__ */ new Set([
@@ -137,8 +142,8 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
       if (changes.addColumns !== undefined && Object.hasOwn(changes.addColumns, column)) {
         throw new Error(`Cannot alter table ${table}: column ${column} is both changed and added`)
       }
-      const from = change[0]
-      const to = change[1]
+      const from = renderColumnState(change[0])
+      const to = renderColumnState(change[1])
       checkColumnChange(table, column, from, to)
       pushColumnActions(up, column, from, to)
       pushColumnActions(down, column, to, from)
@@ -157,11 +162,7 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
   }
 }
 
-/**
- * Appends to `actions` an action that adds each column of `columns`, in order, and to `defaultDrops` an action that drops the default of each column with `initialDefault`.
- *
- * It throws for an unknown property of a column.
- */
+/** Appends to `actions` an action that adds each column of `columns`, in order, and to `defaultDrops` an action that drops the default of each column with `initialDefault`. */
 function pushColumnAdds(
   actions: SqlFragment[],
   defaultDrops: SqlFragment[],
@@ -172,38 +173,56 @@ function pushColumnAdds(
     return
   }
   for (const [column, spec] of Object.entries(columns)) {
-    if (typeof spec === "string") {
-      actions.push(sql`ADD COLUMN ${identifier(column)} ${unsafeSql(spec)}`)
-      continue
-    }
-    const unknownKey = Object.keys(spec).find(key => !columnDefinitionKeys.has(key))
-    if (unknownKey !== undefined) {
-      throw new Error(
-        `Cannot alter table ${table}: unknown property ${unknownKey} of column ${column}`,
-      )
-    }
-    if (spec.initialDefault === undefined) {
-      actions.push(sql`ADD COLUMN ${identifier(column)} ${unsafeSql(spec.definition)}`)
+    const { definition, initialDefault } = readColumnDefinition(table, column, spec)
+    if (initialDefault === undefined) {
+      actions.push(sql`ADD COLUMN ${identifier(column)} ${unsafeSql(definition)}`)
       continue
     }
     // `DEFAULT` follows the definition on its line, so a line comment at the end of the definition would comment it out.
     actions.push(
-      sql`ADD COLUMN ${identifier(column)} ${unsafeSql(endLineComment(spec.definition))} DEFAULT ${unsafeSql(spec.initialDefault)}`,
+      sql`ADD COLUMN ${identifier(column)} ${unsafeSql(endLineComment(definition))} DEFAULT ${unsafeSql(initialDefault)}`,
     )
     defaultDrops.push(sql`ALTER COLUMN ${identifier(column)} DROP DEFAULT`)
+  }
+}
+
+/**
+ * Reads column `column` as a helper takes it, its SQL or an object of its definition and options, and returns the definition and the optional initial default as SQL strings.
+ *
+ * It throws for an object without `definition`, such as a fragment of another copy of `kern-db`, and for an unknown property of an object.
+ */
+function readColumnDefinition(
+  table: string,
+  column: string,
+  spec: ColumnDefinition,
+): { definition: string; initialDefault: string | undefined } {
+  if (isSqlInput(spec)) {
+    return { definition: toSqlText(spec), initialDefault: undefined }
+  }
+  // Reading the definition first rejects a fragment of another copy as SQL rather than for its properties.
+  const definition = toSqlText(spec.definition)
+  const unknownKey = Object.keys(spec).find(key => !columnDefinitionKeys.has(key))
+  if (unknownKey !== undefined) {
+    throw new Error(
+      `Cannot alter table ${table}: unknown property ${unknownKey} of column ${column}`,
+    )
+  }
+  return {
+    definition,
+    initialDefault: spec.initialDefault === undefined ? undefined : toSqlText(spec.initialDefault),
   }
 }
 
 /** Appends to `actions` an action that adds each constraint of `definitions`, in order. */
 function pushConstraintAdds(
   actions: SqlFragment[],
-  definitions: Readonly<Record<string, string>> | undefined,
+  definitions: Readonly<Record<string, SqlInput>> | undefined,
 ): void {
   if (definitions === undefined) {
     return
   }
   for (const [name, definition] of Object.entries(definitions)) {
-    actions.push(sql`ADD CONSTRAINT ${identifier(name)} ${unsafeSql(definition)}`)
+    actions.push(sql`ADD CONSTRAINT ${identifier(name)} ${unsafeSql(toSqlText(definition))}`)
   }
 }
 

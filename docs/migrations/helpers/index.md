@@ -11,30 +11,32 @@ export default defineMigration([
 ])
 ```
 
-Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, parameters, and triggers without quotes: helpers quote them.
+Pass the names that a helper takes as arguments, such as `table` and `column` of `addColumn(table, column, definition)`, without quotes: helpers quote them.
 
-Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, quoting a name in them where SQL needs it, such as `'"order"'`.
+Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, which helpers write as it is, so quote a name in it where SQL needs it, such as `'"order"'` among the columns of `createIndex`.
 
 For a change that no helper covers, write a [step of SQL](../writing#sql-steps), or [a helper of your own](../custom-helpers) to reuse it in several migrations.
 
 ## Values and names from code
 
-To put a value or a name from your code into the SQL of a helper, such as the default of a column, write the SQL with the [`sqlText` tag](../../database/sql#building-sql-text) and interpolate the value with `literal` and the name with `identifier`:
+Where a helper takes SQL, pass `literal(value)` for a value from your code, such as a default, and `identifier(name)` for a name:
 
 ```ts
 import { addColumn, defineMigration } from "kern-migrations"
-import { literal, sqlText } from "kern-orm/db" // "kern-db" without the ORM
+import { literal } from "kern-orm/db" // "kern-db" without the ORM
 
 const defaultCompanyName = "Acme"
 
 export default defineMigration(
-  addColumn(
-    "config",
-    "company_name",
-    sqlText`text NOT NULL DEFAULT ${literal(defaultCompanyName)}`,
-  ),
+  addColumn("config", "company_name", {
+    definition: "text NOT NULL",
+    initialDefault: literal(defaultCompanyName),
+  }),
 )
 ```
+
+A helper takes SQL as a string or as a fragment without parameters.
+To write values and names into a longer SQL expression or definition, compose it with the [`sqlText` tag](../../database/sql#building-sql-text), interpolating a value with `literal` and a name with `identifier`, such as `` sqlText`text NOT NULL DEFAULT ${literal(defaultCompanyName)}` ``.
 
 ## Guides
 
