@@ -2,6 +2,7 @@ import type { SqlFragment } from "kern-db"
 import { identifier, joinSql, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { endLineComment } from "../sql"
 
 import { checkColumnChange, type ColumnChange, pushColumnActions } from "./column-changes"
 import { createSingletonIndex } from "./indexes"
@@ -60,16 +61,34 @@ export function renameTable(from: string, to: string): MigrationStep {
   }
 }
 
+/**
+ * Column that `addColumn`, `addColumns`, and `alterTable` add, and that `dropColumn` and `dropColumns` drop and add again on rollback: its SQL definition, such as `"text NOT NULL"`, or an object of the definition and the options of adding it.
+ */
+export type ColumnDefinition =
+  | string
+  | {
+      /** SQL definition of the column, such as `"text NOT NULL"`. */
+      definition: string
+      /**
+       * SQL expression of the value of existing rows when the column is added, such as `"'Acme'"`, which the column does not keep as its default.
+       *
+       * It is the default of the column in `ADD COLUMN`, which a second `ALTER TABLE` of the step drops, so it cannot read other columns, and the definition must give no default.
+       */
+      initialDefault?: string
+    }
+
+const columnDefinitionKeys = /* @__PURE__ */ new Set(["definition", "initialDefault"])
+
 /** Changes of a table that `alterTable` makes, each a record of columns or constraints by name. */
 export interface TableChanges {
   /** Columns to drop, with their definitions for rollback. */
-  dropColumns?: Readonly<Record<string, string>>
+  dropColumns?: Readonly<Record<string, ColumnDefinition>>
   /** Constraints to drop, with their definitions for rollback. */
   dropConstraints?: Readonly<Record<string, string>>
   /** Columns to change, each with its states before and after the change as `changeColumns` takes them. */
   changeColumns?: Readonly<Record<string, ColumnChange>>
   /** Columns to add, such as `{ slug: "text" }`. */
-  addColumns?: Readonly<Record<string, string>>
+  addColumns?: Readonly<Record<string, ColumnDefinition>>
   /** Constraints to add, such as `{ form_price_check: "CHECK (price > 0)" }`. */
   addConstraints?: Readonly<Record<string, string>>
 }
@@ -90,8 +109,9 @@ const tableChangeKeys = /* @__PURE__ */ new Set([
  * The `using` of a state reads the values before its direction: that of `to` reads the columns that the step drops but not those that it adds, and that of `from` reads the columns that the step adds but not those that rollback adds back.
  * List a column or a constraint after those of its record it depends on, such as a generated column after the columns of its expression, since the step and its rollback drop them in reverse order.
  * When the step adds or drops both a foreign key and the unique constraint that it references, list both in `addConstraints` or `dropConstraints`, the unique constraint first, rather than the foreign key as `REFERENCES` in the definition of a column, since both directions drop constraints before columns.
- * Rollback recreates the columns and constraints of `dropColumns` and `dropConstraints` from their definitions; it does not restore the values of the columns.
- * It throws for an unknown change, when the changes are empty, for a change that `changeColumn` rejects, and for a changed column that the step also drops or adds.
+ * Rollback recreates the columns and constraints of `dropColumns` and `dropConstraints` from their definitions; it does not restore the values of the columns, and fills the rows with `initialDefault` of a column that gives it.
+ * A column with `initialDefault` adds a second `ALTER TABLE`, which drops its default.
+ * It throws for an unknown change, for an unknown property of a column, when the changes are empty, for a change that `changeColumn` rejects, and for a changed column that the step also drops or adds.
  */
 export function alterTable(table: string, changes: TableChanges): MigrationStep {
   const unknownKey = Object.keys(changes).find(key => !tableChangeKeys.has(key))
@@ -100,6 +120,8 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
   }
   const up: SqlFragment[] = []
   const down: SqlFragment[] = []
+  const upDefaultDrops: SqlFragment[] = []
+  const downDefaultDrops: SqlFragment[] = []
   // A dropped constraint goes before a dropped column, since dropping a column drops its constraints, which would then be missing.
   // The changes of columns go after the drops, so that dropping NOT NULL follows dropping a primary key, which PostgreSQL runs in the order of the text; it changes types after all drops and before it checks the added constraints.
   pushDrops(up, "CONSTRAINT", changes.dropConstraints)
@@ -122,27 +144,66 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
       pushColumnActions(down, column, to, from)
     }
   }
-  pushAdds(up, "COLUMN", changes.addColumns)
-  pushAdds(up, "CONSTRAINT", changes.addConstraints)
-  pushAdds(down, "COLUMN", changes.dropColumns)
-  pushAdds(down, "CONSTRAINT", changes.dropConstraints)
+  pushColumnAdds(up, upDefaultDrops, table, changes.addColumns)
+  pushConstraintAdds(up, changes.addConstraints)
+  pushColumnAdds(down, downDefaultDrops, table, changes.dropColumns)
+  pushConstraintAdds(down, changes.dropConstraints)
   if (up.length === 0) {
     throw new Error(`Cannot alter table ${table}: the changes are empty`)
   }
-  return { up: buildAlterTable(table, up), down: buildAlterTable(table, down) }
+  return {
+    up: buildAlterTables(table, up, upDefaultDrops),
+    down: buildAlterTables(table, down, downDefaultDrops),
+  }
 }
 
-/** Appends to `actions` an action that adds each column or constraint of `definitions`, in order. */
-function pushAdds(
+/**
+ * Appends to `actions` an action that adds each column of `columns`, in order, and to `defaultDrops` an action that drops the default of each column with `initialDefault`.
+ *
+ * It throws for an unknown property of a column.
+ */
+function pushColumnAdds(
   actions: SqlFragment[],
-  kind: "COLUMN" | "CONSTRAINT",
+  defaultDrops: SqlFragment[],
+  table: string,
+  columns: Readonly<Record<string, ColumnDefinition>> | undefined,
+): void {
+  if (columns === undefined) {
+    return
+  }
+  for (const [column, spec] of Object.entries(columns)) {
+    if (typeof spec === "string") {
+      actions.push(sql`ADD COLUMN ${identifier(column)} ${unsafeSql(spec)}`)
+      continue
+    }
+    const unknownKey = Object.keys(spec).find(key => !columnDefinitionKeys.has(key))
+    if (unknownKey !== undefined) {
+      throw new Error(
+        `Cannot alter table ${table}: unknown property ${unknownKey} of column ${column}`,
+      )
+    }
+    if (spec.initialDefault === undefined) {
+      actions.push(sql`ADD COLUMN ${identifier(column)} ${unsafeSql(spec.definition)}`)
+      continue
+    }
+    // `DEFAULT` follows the definition on its line, so a line comment at the end of the definition would comment it out.
+    actions.push(
+      sql`ADD COLUMN ${identifier(column)} ${unsafeSql(endLineComment(spec.definition))} DEFAULT ${unsafeSql(spec.initialDefault)}`,
+    )
+    defaultDrops.push(sql`ALTER COLUMN ${identifier(column)} DROP DEFAULT`)
+  }
+}
+
+/** Appends to `actions` an action that adds each constraint of `definitions`, in order. */
+function pushConstraintAdds(
+  actions: SqlFragment[],
   definitions: Readonly<Record<string, string>> | undefined,
 ): void {
   if (definitions === undefined) {
     return
   }
   for (const [name, definition] of Object.entries(definitions)) {
-    actions.push(sql`ADD ${unsafeSql(kind)} ${identifier(name)} ${unsafeSql(definition)}`)
+    actions.push(sql`ADD CONSTRAINT ${identifier(name)} ${unsafeSql(definition)}`)
   }
 }
 
@@ -154,7 +215,7 @@ function pushAdds(
 function pushDrops(
   actions: SqlFragment[],
   kind: "COLUMN" | "CONSTRAINT",
-  definitions: Readonly<Record<string, string>> | undefined,
+  definitions: Readonly<Record<string, unknown>> | undefined,
 ): void {
   if (definitions === undefined) {
     return
@@ -166,9 +227,22 @@ function pushDrops(
   }
 }
 
-/** Builds one `ALTER TABLE` of a table with its actions in their order, such as `ADD COLUMN "slug" text`. */
-function buildAlterTable(table: string, actions: SqlFragment[]): string {
-  return sqlText`ALTER TABLE ${identifier(table)} ${joinTableClauses(actions)}`
+/**
+ * Builds one `ALTER TABLE` of a table with its actions in their order, such as `ADD COLUMN "slug" text`, followed by a second one of `defaultDrops` when there are any.
+ *
+ * PostgreSQL runs `DROP DEFAULT` before `ADD COLUMN`, when the new column does not yet exist; `SET DEFAULT NULL`, which it runs after, would keep an explicit `NULL` default on a column of a domain with a default of its own.
+ */
+function buildAlterTables(
+  table: string,
+  actions: SqlFragment[],
+  defaultDrops: readonly SqlFragment[],
+): string {
+  const statement = sqlText`ALTER TABLE ${identifier(table)} ${joinTableClauses(actions)}`
+  if (defaultDrops.length === 0) {
+    return statement
+  }
+  // The semicolon goes on a line of its own, so that a statement that ends with a line comment does not comment it out.
+  return `${statement}\n;\n${sqlText`ALTER TABLE ${identifier(table)} ${joinTableClauses(defaultDrops)}`}`
 }
 
 /** Joins table clauses, placing the separator on a new line after any clause containing `--` so a trailing comment cannot hide the next clause. */

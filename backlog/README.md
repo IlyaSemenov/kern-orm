@@ -101,6 +101,7 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Generated test data](generated-test-data.md): records with fake values for tests or seeds.
 - [Other runtimes](other-runtimes.md): Deno and runtimes of edge functions.
 - [Read replicas](read-replicas.md): reads sent to replicas, and writes to the primary.
+- [Backfill of added columns](backfill-of-added-columns.md): filling the rows of a new column from other columns by an `UPDATE`, which `initialDefault` cannot do.
 
 ## Keeping the backlog
 

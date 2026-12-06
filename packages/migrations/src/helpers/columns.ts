@@ -4,10 +4,18 @@ import type { MigrationStep } from "../migration"
 
 import type { ColumnChange, ColumnState } from "./column-changes"
 import { invertStep } from "./step"
-import { alterTable } from "./tables"
+import { alterTable, type ColumnDefinition } from "./tables"
 
-/** Builds a step that adds a column of a SQL definition, such as `"text NOT NULL DEFAULT ''"`, to a table, and drops it on rollback. */
-export function addColumn(table: string, column: string, definition: string): MigrationStep {
+/**
+ * Builds a step that adds a column of a SQL definition, such as `"text NOT NULL DEFAULT ''"`, to a table, and drops it on rollback.
+ *
+ * To fill the column for existing rows without keeping a default, pass an object of the definition and `initialDefault`, such as `{ definition: "text NOT NULL", initialDefault: "''" }`.
+ */
+export function addColumn(
+  table: string,
+  column: string,
+  definition: ColumnDefinition,
+): MigrationStep {
   return addColumns(table, { [column]: definition })
 }
 
@@ -15,21 +23,27 @@ export function addColumn(table: string, column: string, definition: string): Mi
  * Builds a step that drops a column of a table, and adds it again on rollback as `addColumn` of the same arguments does.
  *
  * Rollback restores neither the values of the column nor the indexes and constraints on it that its definition does not describe.
+ * To roll back a column with `NOT NULL` and without a default in a table with rows, give it `initialDefault`, which fills the rows.
  */
-export function dropColumn(table: string, column: string, definition: string): MigrationStep {
+export function dropColumn(
+  table: string,
+  column: string,
+  definition: ColumnDefinition,
+): MigrationStep {
   return invertStep(addColumn(table, column, definition))
 }
 
 /**
  * Builds a step that adds columns to a table in one `ALTER TABLE`, and drops them on rollback.
  *
- * `columns` gives the SQL definition of each column by its name, such as `{ slug: "text", position: "integer NOT NULL DEFAULT 0" }`.
+ * `columns` gives each column by its name as `addColumn` takes it, such as `{ slug: "text", position: "integer NOT NULL DEFAULT 0" }`.
+ * A column with `initialDefault` adds a second `ALTER TABLE`, which drops its default.
  * List a column after the columns it depends on, such as a generated column after the columns of its expression, since rollback drops them in reverse order.
  * It throws when `columns` is empty.
  */
 export function addColumns(
   table: string,
-  columns: Readonly<Record<string, string>>,
+  columns: Readonly<Record<string, ColumnDefinition>>,
 ): MigrationStep {
   return alterTable(table, { addColumns: columns })
 }
@@ -41,7 +55,7 @@ export function addColumns(
  */
 export function dropColumns(
   table: string,
-  columns: Readonly<Record<string, string>>,
+  columns: Readonly<Record<string, ColumnDefinition>>,
 ): MigrationStep {
   return invertStep(addColumns(table, columns))
 }

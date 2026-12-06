@@ -1001,6 +1001,44 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "initial-column-values",
+          title: "Columns added with a value for existing rows",
+          description:
+            "Add a column, such as one with `NOT NULL`, with a value for the rows that the table has, without keeping a default.",
+          research: research("migrations.md#columns-added-with-a-value-for-existing-rows"),
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/migrations/helpers/tables#fill-a-new-column-for-existing-rows",
+            },
+            drizzle: {
+              status: "limited",
+              note: "Drizzle Kit generates a migration that adds the column with a default, and after the default is removed from the schema, a second one that drops it; its migrations have no rollback.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/convertor.ts#L253-L309`,
+            },
+            kysely: {
+              status: "limited",
+              note: "Its builder adds the column with `defaultTo`, a second `ALTER TABLE` drops the default with `dropDefault`, and a `down` written by hand drops the column.",
+              href: `${kysely}/src/schema/alter-table-builder.ts#L422-L497`,
+            },
+            prisma: {
+              status: "limited",
+              note: "`migrate dev` generates a migration that adds the column with a default, and after the default is removed from the model, a second one that drops it; its migrations have no rollback.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/renderer.rs#L713-L725`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "One `changeTable` adds the column with a default and another drops the default, in two `ALTER TABLE` statements that both roll back.",
+              href: `${orchid}/packages/rake-db/src/migration/change-table.ts#L1479-L1489`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`addColumns` adds the column with a `default`, and `alterColumn` with `default: null` drops it in a second statement that a `down` written by hand reverses.",
+              href: `${nodePgMigrate}/src/operations/tables/alterColumn.ts#L54-L58`,
+            },
+          },
+        },
+        {
           id: "idempotent-helpers",
           title: "`IF EXISTS` and `IF NOT EXISTS` options of helpers",
           description:

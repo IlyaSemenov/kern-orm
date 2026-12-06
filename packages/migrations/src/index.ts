@@ -35,7 +35,7 @@ export { createIndex, createSingletonIndex, dropIndex, dropSingletonIndex } from
 export type { SequenceOptions, SequenceState } from "./helpers/sequences"
 export { changeSequence, createSequence, dropSequence, renameSequence } from "./helpers/sequences"
 export { combineSteps, invertStep } from "./helpers/step"
-export type { TableChanges, TableOptions } from "./helpers/tables"
+export type { ColumnDefinition, TableChanges, TableOptions } from "./helpers/tables"
 export { alterTable, createTable, dropTable, renameTable } from "./helpers/tables"
 export type {
   TriggerDefinition,

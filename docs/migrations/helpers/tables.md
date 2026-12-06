@@ -27,7 +27,7 @@ export default defineMigration(
   - `renameTable(from, to)`.
   - [`alterTable(table, changes)`](#change-several-columns-and-constraints), which drops, changes, and adds columns, and drops and adds constraints, in one `ALTER TABLE`.
 - Columns:
-  - `addColumn(table, column, definition)` and `dropColumn` with the same arguments.
+  - `addColumn(table, column, definition)` and `dropColumn` with the same arguments; the definition can fill the column for existing rows with an [initial default](#fill-a-new-column-for-existing-rows).
   - [`addColumns(table, columns)`](#change-several-columns-and-constraints) and `dropColumns` with the same arguments.
   - `renameColumn(table, from, to)`.
   - [`changeColumn(table, column, from, to)`](#change-a-column) and [`changeColumns(table, columns)`](#change-a-column).
@@ -35,6 +35,26 @@ export default defineMigration(
   - `addConstraint(table, name, definition)` and `dropConstraint` with the same arguments.
   - [`addConstraints(table, constraints)`](#change-several-columns-and-constraints) and `dropConstraints` with the same arguments.
   - `changeConstraint(table, name, from, to)`.
+
+## Fill a new column for existing rows
+
+To add a column with `NOT NULL` to a table with rows without keeping a default, pass `addColumn` the definition and the `initialDefault` that fills the column for existing rows:
+
+```ts
+addColumn("config", "company_name", {
+  definition: "text NOT NULL",
+  initialDefault: "'Acme'",
+})
+```
+
+Existing rows get `'Acme'`, and the `text NOT NULL` column has no default, so an insert must give `company_name`.
+`initialDefault` is SQL, as a default is: to write a value of your code, pass `sqlText(literal(value))`, as [Values and names from code](./#values-and-names-from-code) shows.
+
+`initialDefault` is the default of `ADD COLUMN`, which a second `ALTER TABLE` of the step drops, so it cannot read other columns, and the definition must give no default.
+For a constant initial default, PostgreSQL can usually add the column without rewriting the table, as [its notes](https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-NOTES) describe.
+To fill a column from other columns, add it without `NOT NULL`, fill it with a [step of SQL](../writing#sql-steps), and then set `NOT NULL` with [`changeColumn`](#change-a-column).
+
+`addColumns`, `dropColumns`, and the columns of `alterTable` take such a column too.
 
 ## Change several columns and constraints
 
@@ -146,14 +166,14 @@ export default defineMigration([
 ])
 ```
 
-Rolling back does not restore the values of a dropped column, so it fails for a column with `NOT NULL` and without a default when the table has rows.
-To drop such a column, give it a default first: rolling back adds the column with the default, which fills the rows, and then drops the default:
+Rolling back does not restore the values of a dropped column: it adds the column again, which fails for a column with `NOT NULL` and without a default when the table has rows.
+To drop such a column, give it an [initial default](#fill-a-new-column-for-existing-rows), with which rolling back fills the column for existing rows:
 
 ```ts
-export default defineMigration([
-  changeColumn("form", "slug", { default: null }, { default: "''" }),
-  dropColumn("form", "slug", "text NOT NULL DEFAULT ''"),
-])
+dropColumn("config", "company_name", {
+  definition: "text NOT NULL",
+  initialDefault: "'Acme'",
+})
 ```
 
 Describe each constraint once: in the definition, or apart from it, by a step of its own or in `dropConstraints`.

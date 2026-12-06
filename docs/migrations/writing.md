@@ -31,7 +31,7 @@ Do not import the tables, custom types, or database of your application into a m
 
 ## SQL steps
 
-For a change that no helper covers, such as filling a new column, write a step of SQL: `up` applies the change, and `down` undoes it.
+For a change that no helper covers, such as filling a new column from another column, write a step of SQL: `up` applies the change, and `down` undoes it.
 Put it among the helpers of a migration:
 
 ```ts [src/migrations/0003_add_form_slug.ts]

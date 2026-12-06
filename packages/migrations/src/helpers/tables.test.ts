@@ -7,7 +7,7 @@ import { describePostgres } from "../../testing/postgres"
 import { runChange } from "../migration"
 
 import { alterTable, createTable, dropTable, renameTable } from "./tables"
-import { applyStep, inHelperSchema } from "./testing"
+import { applyStep, describeHelperSchema, inHelperSchema } from "./testing"
 
 const formColumns = {
   id: "integer PRIMARY KEY",
@@ -311,6 +311,85 @@ describePostgres("table helpers in PostgreSQL", ({ database, testTransaction }) 
       "table form",
     ])
     expect(result.down).toEqual(result.before)
+  })
+
+  it("alterTable fills the rows with the initial defaults of the columns that it adds while it rewrites the table and checks a constraint on them", async () => {
+    const step = alterTable("form", {
+      changeColumns: {
+        price: [
+          { type: "text", using: "price::text" },
+          { type: "integer", using: "price::integer" },
+        ],
+      },
+      addColumns: {
+        currency: {
+          definition: "text NOT NULL",
+          initialDefault: "'EUR'",
+        },
+        token: {
+          definition: "uuid NOT NULL",
+          initialDefault: "gen_random_uuid()",
+        },
+      },
+      addConstraints: {
+        form_currency_check: "CHECK (currency <> '')",
+      },
+    })
+
+    const result = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE TABLE form (id integer PRIMARY KEY, price text);
+          INSERT INTO form (id, price) VALUES (1, '3'), (2, '7');
+        `)
+        await runChange(database, step.up)
+        return {
+          rows: await database.query`SELECT price::text || ' ' || currency FROM form ORDER BY id`.pluck(
+            t.text,
+          ),
+          tokens: await database.query`SELECT count(DISTINCT token)::integer FROM form`.get(
+            t.integer,
+          ),
+          defaults:
+            await database.query`SELECT count(*)::integer FROM pg_attrdef WHERE adrelid = 'form'::regclass`.get(
+              t.integer,
+            ),
+        }
+      }),
+    )
+
+    expect(result).toEqual({ rows: ["3 EUR", "7 EUR"], tokens: 2, defaults: 0 })
+  })
+
+  it("alterTable drops a column with the initial default, and its rollback adds it again filling the rows without a default", async () => {
+    const step = alterTable("form", {
+      dropColumns: {
+        currency: {
+          definition: "text NOT NULL",
+          initialDefault: "'EUR'",
+        },
+      },
+    })
+
+    const result = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE TABLE form (id integer PRIMARY KEY, currency text NOT NULL);
+          INSERT INTO form (id, currency) VALUES (1, 'USD');
+        `)
+        const before = await describeHelperSchema(database)
+        await runChange(database, step.up)
+        await runChange(database, step.down!)
+        return {
+          before,
+          down: await describeHelperSchema(database),
+          currencies: await database.query`SELECT currency FROM form`.pluck(t.text),
+        }
+      }),
+    )
+
+    expect(result.down).toEqual(result.before)
+    expect(result.currencies).toEqual(["EUR"])
   })
 
   it("alterTable converts a column with a using that reads a column that it drops, and its rollback converts it back", async () => {

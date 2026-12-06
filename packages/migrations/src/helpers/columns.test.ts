@@ -27,6 +27,43 @@ describe("addColumn", () => {
       down: 'ALTER TABLE "form" DROP COLUMN "order"',
     })
   })
+
+  it("adds a column with the initial default and drops the default in a second statement, and drops the column", () => {
+    expect(
+      addColumn("config", "company_name", {
+        definition: "text NOT NULL",
+        initialDefault: "'Acme'",
+      }),
+    ).toEqual({
+      up: `ALTER TABLE "config" ADD COLUMN "company_name" text NOT NULL DEFAULT 'Acme'\n;\nALTER TABLE "config" ALTER COLUMN "company_name" DROP DEFAULT`,
+      down: 'ALTER TABLE "config" DROP COLUMN "company_name"',
+    })
+  })
+
+  it("accepts a definition object without initialDefault", () => {
+    expect(addColumn("form", "slug", { definition: "text" })).toEqual(
+      addColumn("form", "slug", "text"),
+    )
+  })
+
+  it("ends a definition before the initial default with a line break when it contains a line comment", () => {
+    expect(
+      addColumn("form", "width", {
+        definition: "integer NOT NULL -- in pixels",
+        initialDefault: "0",
+      }).up,
+    ).toBe(
+      'ALTER TABLE "form" ADD COLUMN "width" integer NOT NULL -- in pixels\n DEFAULT 0\n;\nALTER TABLE "form" ALTER COLUMN "width" DROP DEFAULT',
+    )
+  })
+
+  it("rejects an unknown property of a column", () => {
+    expect(
+      getThrownError(() =>
+        addColumn("form", "slug", { definition: "text", initialdefault: "''" } as never),
+      ),
+    ).toEqual(new Error("Cannot alter table form: unknown property initialdefault of column slug"))
+  })
 })
 
 describe("dropColumn", () => {
@@ -34,6 +71,18 @@ describe("dropColumn", () => {
     expect(dropColumn("form", "slug", "text")).toEqual({
       up: 'ALTER TABLE "form" DROP COLUMN "slug"',
       down: 'ALTER TABLE "form" ADD COLUMN "slug" text',
+    })
+  })
+
+  it("drops a column, and adds it again with the initial default as addColumn does", () => {
+    expect(
+      dropColumn("form", "slug", {
+        definition: "text NOT NULL",
+        initialDefault: "''",
+      }),
+    ).toEqual({
+      up: 'ALTER TABLE "form" DROP COLUMN "slug"',
+      down: `ALTER TABLE "form" ADD COLUMN "slug" text NOT NULL DEFAULT ''\n;\nALTER TABLE "form" ALTER COLUMN "slug" DROP DEFAULT`,
     })
   })
 })
@@ -236,6 +285,78 @@ describePostgres("column helpers in PostgreSQL", ({ database, testTransaction })
     })
   })
 
+  it("addColumn with the initial default fills the rows of the table and leaves the column without a default", async () => {
+    const step = addColumn("config", "company_name", {
+      definition: "text NOT NULL",
+      initialDefault: "'Acme'",
+    })
+
+    const result = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE TABLE config (id integer);
+          INSERT INTO config (id) VALUES (1), (2);
+        `)
+        await runChange(database, step.up)
+        return {
+          structure: await describeHelperSchema(database),
+          names: await database.query`SELECT company_name FROM config ORDER BY id`.pluck(t.text),
+        }
+      }),
+    )
+
+    expect(result).toEqual({
+      structure: [
+        "column config.company_name text NOT NULL",
+        "column config.id integer",
+        "table config",
+      ],
+      names: ["Acme", "Acme"],
+    })
+  })
+
+  it("addColumn with a volatile initial default evaluates it for each row", async () => {
+    const step = addColumn("form", "token", {
+      definition: "uuid NOT NULL",
+      initialDefault: "gen_random_uuid()",
+    })
+
+    const tokens = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE TABLE form (id integer);
+          INSERT INTO form (id) VALUES (1), (2);
+        `)
+        await runChange(database, step.up)
+        return await database.query`SELECT DISTINCT token FROM form`.pluck(t.uuid)
+      }),
+    )
+
+    expect(tokens).toHaveLength(2)
+  })
+
+  it("addColumn with the initial default leaves a column of a domain with the default of the domain", async () => {
+    const step = addColumn("form", "currency", {
+      definition: "currency NOT NULL",
+      initialDefault: "'EUR'",
+    })
+
+    const currencies = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE DOMAIN currency AS text DEFAULT 'USD';
+          CREATE TABLE form (id integer);
+          INSERT INTO form (id) VALUES (1);
+        `)
+        await runChange(database, step.up)
+        await database.script("INSERT INTO form (id) VALUES (2)")
+        return await database.query`SELECT currency::text FROM form ORDER BY id`.pluck(t.text)
+      }),
+    )
+
+    expect(currencies).toEqual(["EUR", "USD"])
+  })
+
   it("dropColumn drops a column, and its rollback adds it again", async () => {
     const result = await testTransaction(() =>
       applyStep(
@@ -270,11 +391,11 @@ describePostgres("column helpers in PostgreSQL", ({ database, testTransaction })
     expect(result.down).toEqual(result.before)
   })
 
-  it("dropColumn after changeColumn that gives the column a default restores a column with NOT NULL and without a default in a table with rows", async () => {
-    const step = combineSteps(
-      changeColumn("form", "slug", { default: null }, { default: "''" }),
-      dropColumn("form", "slug", "text NOT NULL DEFAULT ''"),
-    )
+  it("dropColumn of a column with NOT NULL and the initial default restores the column without a default in a table with rows", async () => {
+    const step = dropColumn("form", "slug", {
+      definition: "text NOT NULL",
+      initialDefault: "''",
+    })
 
     const result = await testTransaction(() =>
       inHelperSchema(database, async () => {
