@@ -54,7 +54,7 @@ export const migrationsMatrix = defineMatrix({
           title: "SQL migrations",
           description:
             "Write a migration, or a step of it, as SQL that applies the change and SQL that undoes it.",
-          research: research("migrations.md#sql-of-a-migration"),
+          research: research("migrations/steps.md#sql-of-a-migration"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#sql-steps" },
             drizzle: {
@@ -88,7 +88,7 @@ export const migrationsMatrix = defineMatrix({
           id: "sql-files",
           title: "Migrations in SQL files",
           description: "Keep each migration in files of SQL, rather than in a module of code.",
-          research: research("migrations.md#sql-of-a-migration"),
+          research: research("migrations/steps.md#sql-of-a-migration"),
           cells: {
             kern: {
               status: "unsupported",
@@ -126,7 +126,7 @@ export const migrationsMatrix = defineMatrix({
           id: "code-steps",
           title: "Code in migrations",
           description: "Run code in a migration, such as to compute new values from existing rows.",
-          research: research("migrations.md#code-in-a-migration"),
+          research: research("migrations/steps.md#code-in-a-migration"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#code-in-a-migration" },
             drizzle: {
@@ -161,7 +161,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Irreversible steps skipped on rollback",
           description:
             "Leave out the rollback of a step that cannot be undone, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
-          research: research("migrations.md#steps-without-a-rollback"),
+          research: research("migrations/steps.md#steps-without-a-rollback"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#sql-steps" },
             drizzle: {
@@ -196,7 +196,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Custom migration helpers",
           description:
             "Write helpers that build a step with its rollback, and combine or invert steps, to reuse a change in several migrations.",
-          research: research("migrations.md#helpers-of-steps"),
+          research: research("migrations/steps.md#helpers-of-steps"),
           cells: {
             kern: { status: "supported", href: "/migrations/custom-helpers" },
             drizzle: {
@@ -230,7 +230,7 @@ export const migrationsMatrix = defineMatrix({
           id: "generated-migrations",
           title: "Migrations generated from tables",
           description: "Generate a migration from the changes of the table definitions.",
-          research: research("migrations.md#generating-migrations-and-tables"),
+          research: research("migrations/scope.md#generating-migrations-and-tables"),
           cells: {
             kern: {
               status: "unsupported",
@@ -269,7 +269,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Tables pushed to the database without migrations",
           description:
             "Apply the changes of the table definitions to a database directly, without a migration, such as while prototyping.",
-          research: research("migrations.md#tables-pushed-to-the-database"),
+          research: research("migrations/scope.md#tables-pushed-to-the-database"),
           cells: {
             kern: {
               status: "unsupported",
@@ -308,7 +308,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Column type builders",
           description:
             "Declare the columns of a table in a migration with functions of their types, as in table definitions, rather than SQL text.",
-          research: research("migrations.md#column-types-of-migrations"),
+          research: research("migrations/scope.md#column-types-of-migrations"),
           cells: {
             kern: {
               status: "unsupported",
@@ -347,7 +347,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Names converted by a naming convention",
           description:
             "Write the names of tables and columns in migrations as in the application, such as `formId`, and convert them to the names of the database, such as `form_id`.",
-          research: research("migrations.md#names-in-migrations"),
+          research: research("migrations/scope.md#names-in-migrations"),
           cells: {
             kern: {
               status: "unsupported",
@@ -386,7 +386,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Functions, triggers, and views reapplied from SQL files",
           description:
             "Keep the definition of each function, trigger, or view in a SQL file of its own, and change it by editing the file; the next migration run applies the edited file again.",
-          research: research("migrations.md#definitions-reapplied-from-sql-files"),
+          research: research("migrations/steps.md#definitions-reapplied-from-sql-files"),
           cells: {
             kern: {
               status: "unsupported",
@@ -431,7 +431,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Tables and other common objects",
           description:
             "Build typical changes, such as of tables, columns, indexes, constraints, sequences, views, functions, and enum types, with helpers that also build their rollback.",
-          research: research("migrations.md#helpers-of-common-objects"),
+          research: research("migrations/helpers.md#helpers-of-common-objects"),
           cells: {
             kern: { status: "supported", href: "/migrations/helpers/" },
             drizzle: {
@@ -466,7 +466,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Extensions",
           description:
             "Create PostgreSQL extensions with a helper, also in a schema of their own for migrations that apply to several schemas.",
-          research: research("migrations.md#extensions-created-by-migrations"),
+          research: research("migrations/helpers.md#extensions-created-by-migrations"),
           cells: {
             kern: {
               status: "supported",
@@ -542,7 +542,7 @@ export const migrationsMatrix = defineMatrix({
           id: "trigger-helpers",
           title: "Triggers",
           description: "Create, rename, and drop triggers with helpers that roll back.",
-          research: research("migrations.md#helpers-of-triggers"),
+          research: research("migrations/helpers.md#helpers-of-triggers"),
           cells: {
             kern: {
               status: "limited",
@@ -582,7 +582,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Enabling and disabling triggers",
           description:
             "Enable and disable triggers with a helper that restores their modes on rollback, and build the statement for application code.",
-          research: research("migrations.md#helpers-of-triggers"),
+          research: research("migrations/helpers.md#helpers-of-triggers"),
           cells: {
             kern: {
               status: "supported",
@@ -859,7 +859,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Several changes in one `ALTER TABLE`",
           description:
             "Combine changes of the columns and constraints of a table in one `ALTER TABLE`. PostgreSQL can validate several `CHECK` constraints in one scan, and rewrites the table at most once for several changes of type.",
-          research: research("migrations.md#several-changes-in-one-alter-table"),
+          research: research("migrations/helpers.md#several-changes-in-one-alter-table"),
           cells: {
             kern: {
               status: "supported",
@@ -897,7 +897,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Column type changes that roll back",
           description:
             "Change the type of a column, converting its values, with a rollback that converts them back.",
-          research: research("migrations.md#column-type-changes-that-roll-back"),
+          research: research("migrations/helpers.md#column-type-changes-that-roll-back"),
           cells: {
             kern: { status: "supported", href: "/migrations/helpers/tables#change-a-column" },
             drizzle: {
@@ -932,7 +932,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Renames that roll back",
           description:
             "Rename a table, a column, or another object with a helper whose rollback renames it back.",
-          research: research("migrations.md#renames-that-roll-back"),
+          research: research("migrations/helpers.md#renames-that-roll-back"),
           cells: {
             kern: { status: "supported", href: "/migrations/helpers/tables" },
             drizzle: {
@@ -967,7 +967,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Drops that roll back",
           description:
             "Drop a table, a column, an index, or another object with a rollback that creates it again.",
-          research: research("migrations.md#drops-that-roll-back"),
+          research: research("migrations/helpers.md#drops-that-roll-back"),
           cells: {
             kern: {
               status: "supported",
@@ -1005,7 +1005,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Columns added with a value for existing rows",
           description:
             "Add a column, such as one with `NOT NULL`, with a value for the rows that the table has, without keeping a default.",
-          research: research("migrations.md#columns-added-with-a-value-for-existing-rows"),
+          research: research("migrations/helpers.md#columns-added-with-a-value-for-existing-rows"),
           cells: {
             kern: {
               status: "supported",
@@ -1043,7 +1043,9 @@ export const migrationsMatrix = defineMatrix({
           title: "`IF EXISTS` and `IF NOT EXISTS` options of helpers",
           description:
             "Create an object only when it is missing, or drop it only when it exists, through an option of a helper.",
-          research: research("migrations.md#if-exists-and-if-not-exists-options-of-helpers"),
+          research: research(
+            "migrations/helpers.md#if-exists-and-if-not-exists-options-of-helpers",
+          ),
           cells: {
             kern: {
               status: "unsupported",
@@ -1082,7 +1084,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Rollback of a replaced view",
           description:
             "Replace the query of a view with a helper whose rollback restores the previous query.",
-          research: research("migrations.md#rollback-of-a-replaced-view"),
+          research: research("migrations/helpers.md#rollback-of-a-replaced-view"),
           cells: {
             kern: {
               status: "supported",
@@ -1120,7 +1122,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Rollback of a replaced function",
           description:
             "Replace the definition of a function with a helper whose rollback restores the previous definition.",
-          research: research("migrations.md#replacing-a-function"),
+          research: research("migrations/helpers.md#replacing-a-function"),
           cells: {
             kern: {
               status: "supported",
@@ -1159,7 +1161,7 @@ export const migrationsMatrix = defineMatrix({
           description:
             "Change what PostgreSQL cannot replace in a function, such as its parameters, with a helper that drops and creates it keeping its owner and privileges.",
           research: research(
-            "migrations.md#privileges-of-a-function-kept-across-a-change-of-its-parameters",
+            "migrations/helpers.md#privileges-of-a-function-kept-across-a-change-of-its-parameters",
           ),
           cells: {
             kern: {
@@ -1243,7 +1245,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrating from code",
           description:
             "Apply migrations by a call from the application, such as when it starts or in a deploy script.",
-          research: research("migrations.md#migrating-from-code"),
+          research: research("migrations/running.md#migrating-from-code"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -1278,7 +1280,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Callbacks before and after migrating",
           description:
             "Run code of the application before and after the migrations of a run, such as in their transaction.",
-          research: research("migrations.md#callbacks-before-and-after-migrating"),
+          research: research("migrations/running.md#callbacks-before-and-after-migrating"),
           cells: {
             kern: {
               status: "unsupported",
@@ -1316,7 +1318,7 @@ export const migrationsMatrix = defineMatrix({
           id: "cli",
           title: "Command line",
           description: "Apply, roll back, and create migrations from a terminal.",
-          research: research("migrations.md#command-line"),
+          research: research("migrations/running.md#command-line"),
           cells: {
             kern: {
               status: "supported",
@@ -1354,7 +1356,7 @@ export const migrationsMatrix = defineMatrix({
           id: "migration-status",
           title: "Migration status",
           description: "List the applied and the pending migrations of a history in a schema.",
-          research: research("migrations.md#migration-status"),
+          research: research("migrations/running.md#migration-status"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#status" },
             drizzle: {
@@ -1388,7 +1390,7 @@ export const migrationsMatrix = defineMatrix({
           id: "applying-a-count",
           title: "Applying a limited number of migrations",
           description: "Apply only the first pending migrations, such as one at a time.",
-          research: research("migrations.md#applying-a-limited-number-of-migrations"),
+          research: research("migrations/running.md#applying-a-limited-number-of-migrations"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -1423,7 +1425,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrating to a named migration",
           description:
             "Apply or roll back migrations until a migration given by its name is the last applied one.",
-          research: research("migrations.md#migrating-to-a-named-migration"),
+          research: research("migrations/running.md#migrating-to-a-named-migration"),
           cells: {
             kern: {
               status: "unsupported",
@@ -1461,7 +1463,7 @@ export const migrationsMatrix = defineMatrix({
           id: "rollbacks",
           title: "Rolling back migrations",
           description: "Undo the last applied migration, several of them, or all of them.",
-          research: research("migrations.md#rolling-back-migrations"),
+          research: research("migrations/running.md#rolling-back-migrations"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#roll-back" },
             drizzle: {
@@ -1496,7 +1498,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Redoing a migration",
           description:
             "Undo the last applied migration and apply it again, such as while you write it.",
-          research: research("migrations.md#redoing-a-migration"),
+          research: research("migrations/running.md#redoing-a-migration"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#roll-back" },
             drizzle: {
@@ -1567,7 +1569,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrating without an ORM",
           description:
             "Apply migrations with a database client alone, such as when the application queries the database with another library.",
-          research: research("migrations.md#migrating-without-an-orm"),
+          research: research("migrations/running.md#migrating-without-an-orm"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#without-a-db" },
             drizzle: {
@@ -1602,7 +1604,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Atomic migration runs",
           description:
             "Apply the migrations of a run in one transaction, so that a failure rolls back all of them.",
-          research: research("migrations.md#atomic-migration-runs"),
+          research: research("migrations/transactions.md#atomic-migration-runs"),
           cells: {
             kern: {
               status: "supported",
@@ -1641,7 +1643,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrations outside a transaction",
           description:
             "Apply a migration that PostgreSQL rejects in a transaction, such as one with `CREATE INDEX CONCURRENTLY`.",
-          research: research("migrations.md#migrations-outside-a-transaction"),
+          research: research("migrations/transactions.md#migrations-outside-a-transaction"),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
@@ -1676,7 +1678,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrations in and outside transactions in one run",
           description:
             "Apply the migrations that need it outside a transaction and the other migrations of the same run in transactions.",
-          research: research("migrations.md#migrations-outside-a-transaction"),
+          research: research("migrations/transactions.md#migrations-outside-a-transaction"),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
@@ -1711,7 +1713,9 @@ export const migrationsMatrix = defineMatrix({
           title: "Steps with another form for a transaction",
           description:
             "Apply a history inside a transaction of the application through another form of each step that PostgreSQL rejects in a transaction, such as an ordinary index build in place of a concurrent one.",
-          research: research("migrations.md#migrations-outside-a-transaction-inside-a-transaction"),
+          research: research(
+            "migrations/transactions.md#migrations-outside-a-transaction-inside-a-transaction",
+          ),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
@@ -1746,7 +1750,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrating in a transaction of the application",
           description:
             "Apply migrations in a transaction of the application, such as one that creates the schema of a tenant, so that they commit or roll back with it.",
-          research: research("migrations.md#migrating-inside-a-transaction"),
+          research: research("migrations/transactions.md#migrating-inside-a-transaction"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#tenants" },
             drizzle: {
@@ -1781,7 +1785,9 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrating in a transaction of another library",
           description:
             "Apply migrations in a transaction that another client or ORM of the application started, such as postgres.js or Orchid ORM, so that they commit or roll back with it.",
-          research: research("migrations.md#migrating-in-a-transaction-of-another-library"),
+          research: research(
+            "migrations/transactions.md#migrating-in-a-transaction-of-another-library",
+          ),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#without-a-db" },
             drizzle: {
@@ -1822,7 +1828,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Indexes built and dropped concurrently",
           description:
             "Build and drop an index with `CONCURRENTLY`, which does not block writes, through an option of a helper.",
-          research: research("migrations.md#indexes-built-and-dropped-concurrently"),
+          research: research("migrations/transactions.md#indexes-built-and-dropped-concurrently"),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
@@ -1857,7 +1863,9 @@ export const migrationsMatrix = defineMatrix({
           title: "Retrying a failed concurrent index build",
           description:
             "Build an index concurrently again after a failed build, which leaves an index of its name that is not valid.",
-          research: research("migrations.md#indexes-that-a-failed-concurrent-build-left"),
+          research: research(
+            "migrations/transactions.md#indexes-that-a-failed-concurrent-build-left",
+          ),
           cells: {
             kern: { status: "supported", href: "/migrations/outside-transaction" },
             drizzle: {
@@ -1892,7 +1900,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Concurrent migration runs on the same schema",
           description:
             "Let several instances of the application migrate the same schema at once, such as when they start together, and apply each pending migration once.",
-          research: research("migrations.md#waiting-for-the-lock-of-a-target"),
+          research: research("migrations/transactions.md#waiting-for-the-lock-of-a-target"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -1927,7 +1935,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Waiting for a migration that builds an index concurrently",
           description:
             "Wait for another process that migrates the same schema without a deadlock with its `CREATE INDEX CONCURRENTLY`, which waits for the snapshots of other sessions.",
-          research: research("migrations.md#waiting-for-the-lock-of-a-target"),
+          research: research("migrations/transactions.md#waiting-for-the-lock-of-a-target"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -1962,7 +1970,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Older versions migrating during a rolling deploy",
           description:
             "Let instances of the previous version of the application start and migrate after a newer version has applied migrations that they lack.",
-          research: research("migrations.md#state-of-a-target"),
+          research: research("migrations/histories.md#state-of-a-target"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -1997,7 +2005,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Detection of out-of-order migrations",
           description:
             "Reject a pending migration numbered before an applied one, such as one merged from another branch.",
-          research: research("migrations.md#detection-of-out-of-order-migrations"),
+          research: research("migrations/histories.md#detection-of-out-of-order-migrations"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying" },
             drizzle: {
@@ -2032,7 +2040,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Applying out-of-order migrations",
           description:
             "Apply a pending migration numbered before an applied one, such as one merged from another branch, rather than reject it.",
-          research: research("migrations.md#applying-out-of-order-migrations"),
+          research: research("migrations/histories.md#applying-out-of-order-migrations"),
           cells: {
             kern: {
               status: "unsupported",
@@ -2153,7 +2161,7 @@ export const migrationsMatrix = defineMatrix({
           title: "The same migrations for any schema",
           description:
             "Apply one history to any schema of a database, such as the schema of each tenant, and create the schema when it is missing.",
-          research: research("migrations.md#the-same-migrations-for-any-schema"),
+          research: research("migrations/histories.md#the-same-migrations-for-any-schema"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#tenants" },
             drizzle: {
@@ -2188,7 +2196,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Different schemas migrated concurrently",
           description:
             "Migrate different schemas of a database at once, such as those of tenants, each under a lock of its own.",
-          research: research("migrations.md#locks-of-targets"),
+          research: research("migrations/transactions.md#locks-of-targets"),
           cells: {
             kern: { status: "supported", href: "/migrations/applying#tenants" },
             drizzle: {
@@ -2262,7 +2270,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrations shipped in a package",
           description:
             "Ship the migrations of a library in its package so that applications apply them from code.",
-          research: research("migrations.md#migrations-of-a-package"),
+          research: research("migrations/histories.md#migrations-of-a-package"),
           cells: {
             kern: {
               status: "supported",
@@ -2301,7 +2309,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Separate histories in one schema",
           description:
             "Keep several histories in one schema, such as of the application and of a package, each in a table of its own.",
-          research: research("migrations.md#histories-of-one-schema"),
+          research: research("migrations/histories.md#histories-of-one-schema"),
           cells: {
             kern: { status: "supported", href: "/migrations/package-migrations" },
             drizzle: {
@@ -2335,7 +2343,7 @@ export const migrationsMatrix = defineMatrix({
           id: "history-table",
           title: "History table of a chosen name",
           description: "Name the table that keeps the applied migrations of a history.",
-          research: research("migrations.md#history-table-of-a-chosen-name"),
+          research: research("migrations/histories.md#history-table-of-a-chosen-name"),
           cells: {
             kern: { status: "supported", href: "/migrations/writing#list-the-migrations" },
             drizzle: {
@@ -2376,7 +2384,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Squashing a history",
           description:
             "Replace the first migrations with a baseline that new databases run, while existing databases keep their state without a step on each of them.",
-          research: research("migrations.md#replacing-a-history"),
+          research: research("migrations/histories.md#replacing-a-history"),
           cells: {
             kern: { status: "supported", href: "/migrations/squashing" },
             drizzle: {
@@ -2411,7 +2419,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Rolling back a squashed history",
           description:
             "Roll back every migration of a squashed history, or fewer of them one by one while their modules remain.",
-          research: research("migrations.md#rolling-back-a-replaced-history"),
+          research: research("migrations/histories.md#rolling-back-a-replaced-history"),
           cells: {
             kern: { status: "supported", href: "/migrations/squashing#roll-back" },
             drizzle: {
@@ -2557,7 +2565,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Renumbering migrations",
           description:
             "Renumber the pending migrations of a merged branch after those already applied, by a command.",
-          research: research("migrations.md#renumbering-migrations"),
+          research: research("migrations/histories.md#renumbering-migrations"),
           cells: {
             kern: {
               status: "unsupported",
@@ -2602,7 +2610,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Rollbacks checked against the structure",
           description:
             "Apply each migration, roll it back, check that the structure of the schema is the same as before it, and apply it again.",
-          research: research("migrations.md#verifying-a-history"),
+          research: research("migrations/verification.md#verifying-a-history"),
           cells: {
             kern: { status: "supported", href: "/migrations/testing" },
             drizzle: {
@@ -2637,7 +2645,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Verification without lasting changes",
           description:
             "Verify migrations in a schema of their own and roll back every change, such as in a test transaction.",
-          research: research("migrations.md#verification-without-lasting-changes"),
+          research: research("migrations/verification.md#verification-without-lasting-changes"),
           cells: {
             kern: { status: "supported", href: "/migrations/testing" },
             drizzle: {
@@ -2671,7 +2679,7 @@ export const migrationsMatrix = defineMatrix({
           id: "data-tests",
           title: "Tests of data changes",
           description: "Test how a migration changes the rows that the schema has before it.",
-          research: research("migrations.md#tests-of-data-changes"),
+          research: research("migrations/verification.md#tests-of-data-changes"),
           cells: {
             kern: {
               status: "supported",
@@ -2709,7 +2717,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Tests of migrations that fail",
           description:
             "Check that a migration rejects invalid data, such as duplicate values when it adds a unique index.",
-          research: research("migrations.md#tests-of-migrations-that-fail"),
+          research: research("migrations/verification.md#tests-of-migrations-that-fail"),
           cells: {
             kern: {
               status: "supported",
@@ -2830,7 +2838,7 @@ export const migrationsMatrix = defineMatrix({
           id: "creating-databases",
           title: "Commands that create and drop databases",
           description: "Create, drop, or reset a database from the command line of the migrator.",
-          research: research("migrations.md#commands-that-create-and-drop-databases"),
+          research: research("migrations/scope.md#commands-that-create-and-drop-databases"),
           cells: {
             kern: {
               status: "unsupported",
@@ -2868,7 +2876,7 @@ export const migrationsMatrix = defineMatrix({
           title: "Seed commands",
           description:
             "Fill a database with initial or development data by a command of the migrator.",
-          research: research("migrations.md#seed-commands"),
+          research: research("migrations/scope.md#seed-commands"),
           cells: {
             kern: {
               status: "unsupported",
@@ -2905,7 +2913,7 @@ export const migrationsMatrix = defineMatrix({
           id: "other-databases",
           title: "Databases other than PostgreSQL",
           description: "Apply migrations to MySQL, SQLite, or another database.",
-          research: research("migrations.md#databases-other-than-postgresql"),
+          research: research("migrations/scope.md#databases-other-than-postgresql"),
           cells: {
             kern: { status: "unsupported", note: "kern-migrations is built for PostgreSQL alone." },
             drizzle: {

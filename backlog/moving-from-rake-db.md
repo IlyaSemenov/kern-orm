@@ -27,7 +27,7 @@ Open questions:
 - On a target that awaits the call, `migrate` runs the first migration, whose first `CREATE TABLE` fails, and the transaction rolls back, unless the migration has `IF NOT EXISTS`, which the guide must warn of.
   Decide whether the error of a first migration that fails on a target without rows names the call.
 - Test the check and the call against a real rake-db of the supported version: a complete table, a gap below the greatest version, repeated and unlisted versions, a configured schema and table, rows of the application that stay, a `verify` that rejects, two calls at once, and later migrations.
-  Record the supported version and what was learned of rake-db in [comparison](../comparison/migrations.md).
+  Record the supported version and what was learned of rake-db in [comparison](../comparison/README.md#topics).
 
 ## Other projects
 

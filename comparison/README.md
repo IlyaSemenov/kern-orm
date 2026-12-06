@@ -57,7 +57,14 @@ When changing the version of a project, recheck against it the records and cells
 - [Errors](errors.md)
 - [Notifications](notifications.md)
 - [Testing](testing.md)
-- [Migrations](migrations.md)
+- Migrations:
+  - [Running migrations](migrations/running.md)
+  - [Histories and targets](migrations/histories.md)
+  - [Transactions and locks of migrations](migrations/transactions.md)
+  - [Steps of migrations](migrations/steps.md)
+  - [Helpers of database objects](migrations/helpers.md)
+  - [Verification and tests of migrations](migrations/verification.md)
+  - [Scope of the migrator](migrations/scope.md)
 
 ## Scenarios to compare
 
@@ -71,7 +78,8 @@ Scenarios worth comparing that the topics do not cover yet:
 
 ## Writing a record
 
-- Record a scenario in the file of its topic, under a heading of the scenario.
+- Record a scenario in the file of its topic, or of its subtopic for a topic that is a directory, such as `migrations/`, under a heading of the scenario.
+- Split a topic whose file grows past about 20 scenarios into a directory of files of its subtopics, and list them under the topic in [Topics](#topics).
   - Open the scenario with a sentence of what kern-orm does.
   - Give each project an item with its name, a link to its issue, documentation, or source, and a verdict.
   - State what the project does in the scenario, such as the SQL that it builds or the rows that a query returns, rather than a judgment such as a loss of data, or an instruction to users such as "write the reverse in `down` yourself".

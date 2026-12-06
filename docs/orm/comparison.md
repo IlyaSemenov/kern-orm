@@ -56,5 +56,5 @@ Hover over, focus, or tap a feature to see what it means, and an icon to see wha
   - [Transactions](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/transactions.md)
   - [Errors](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/errors.md)
   - [Testing](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/testing.md)
-  - [Migrations](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/migrations.md)
+  - [Migrations](https://github.com/IlyaSemenov/kern-orm/tree/main/comparison/migrations)
 - To report a wrong or outdated cell, [open an issue](https://github.com/IlyaSemenov/kern-orm/issues).

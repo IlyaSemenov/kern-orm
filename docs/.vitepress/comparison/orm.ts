@@ -2091,7 +2091,7 @@ export const ormMatrix = defineMatrix({
           id: "generated-migrations",
           title: "Migrations generated from tables",
           description: "Generate a migration from the changes of the table definitions.",
-          research: research("migrations.md#generating-migrations-and-tables"),
+          research: research("migrations/scope.md#generating-migrations-and-tables"),
           cells: {
             kern: {
               status: "unsupported",
@@ -2124,7 +2124,7 @@ export const ormMatrix = defineMatrix({
           id: "pulled-tables",
           title: "Definitions generated from the database",
           description: "Generate typed definitions of the tables of an existing database.",
-          research: research("migrations.md#generating-migrations-and-tables"),
+          research: research("migrations/scope.md#generating-migrations-and-tables"),
           cells: {
             kern: {
               status: "unsupported",
