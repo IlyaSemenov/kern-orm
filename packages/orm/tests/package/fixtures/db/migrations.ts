@@ -1,11 +1,24 @@
 // Uses the entry point of `kern-migrations` without connecting to a database.
 
 import type { MigrationTarget } from "kern-migrations"
-import { defineMigration, defineMigrations, migrate, MigrationError } from "kern-migrations"
+import {
+  addColumn,
+  defineMigration,
+  defineMigrations,
+  literal,
+  migrate,
+  MigrationError,
+} from "kern-migrations"
 
 export const migration = defineMigration({
   up: "CREATE TABLE form (id integer)",
   down: "DROP TABLE form",
+})
+
+// `literal` of the entry point is of the copy of `kern-db` whose fragments the helpers take.
+export const addName = addColumn("form", "name", {
+  definition: "text NOT NULL",
+  initialDefault: literal("Acme"),
 })
 
 export const migrations = defineMigrations(
@@ -27,6 +40,7 @@ console.log(
   JSON.stringify({
     keys: migrations.keys,
     steps,
+    addName: addName.up,
     loadError: { name: error.name, key: error.key, message: error.message },
   }),
 )

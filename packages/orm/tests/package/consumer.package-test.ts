@@ -802,6 +802,8 @@ describe.each(["node", "bun"])("%s", runtime => {
       expect(JSON.parse(run([runtime, "migrations.ts"], dbConsumer))).toEqual({
         keys: ["0001_create_form", "0002_drop_form"],
         steps: [{ up: "CREATE TABLE form (id integer)", down: "DROP TABLE form" }],
+        addName:
+          'ALTER TABLE "form" ADD COLUMN "name" text NOT NULL DEFAULT \'Acme\'\n;\nALTER TABLE "form" ALTER COLUMN "name" DROP DEFAULT',
         loadError: {
           name: "MigrationError",
           key: "0002_drop_form",

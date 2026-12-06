@@ -1,4 +1,5 @@
 export type { Database, SqlFragment } from "kern-db"
+export { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 export type { MigrationDirection } from "./error"
 export { MigrationError } from "./error"

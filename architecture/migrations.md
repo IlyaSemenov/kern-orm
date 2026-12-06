@@ -176,7 +176,7 @@ A call on a history with a [baseline](#histories) checks that the history has wh
 - Helpers (`src/helpers/`) build steps of typical changes, such as `createTable` and `changeColumn`, as plain steps of SQL text, so that they combine in the array of a migration with steps of its own.
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there and must be the only step of its migration.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
-  - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../decisions/migrations/sql-scripts.md));
+  - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../decisions/migrations/sql-scripts.md)), which the root of `kern-migrations` re-exports with `sql`, `joinSql`, and `unsafeSql`;
   - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down`;
   - `combineSteps`, which makes one step that runs the `up` of the steps in order and the `down` of those that have one in reverse order.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.
@@ -190,6 +190,7 @@ A call on a history with a [baseline](#histories) checks that the history has wh
   They insert SQL text, such as definitions, conditions, defaults, and the elements of an index, as it is.
   They take such SQL as a string or a fragment of `kern-db`, which they render with `sqlText` when they are called, so that a fragment with a parameter fails before the migration runs, and compare and parse SQL, such as the defaults of `changeColumn` and the elements of `createIndex`, by its rendered text ([decision](../decisions/migrations/fragments-as-sql-of-helpers.md)).
   They recognize a fragment by the class of their own copy of `kern-db`, as [package compatibility](compatibility.md) describes, and reject another value in place of SQL.
+  The root of `kern-migrations` re-exports the functions of `kern-db` that build SQL without parameters, `sqlText`, `sql`, `joinSql`, `identifier`, `literal`, and `unsafeSql`, of that copy, so that a migration builds the fragments of helpers with imports of `kern-migrations` alone ([decision](../decisions/migrations/sql-functions-of-the-migrator.md)); a query of the database of a migration takes the fragments of the copy of its target, as its types.
   `defineView`, `defineFunction`, and `defineTrigger` keep the SQL of fragments as strings, so that a later migration that imports the definition reads SQL.
   They end SQL text that contains `--` with a line break when they write SQL after it on its line, such as a comma, `USING`, `DEFAULT`, or `)`, so that a line comment at its end does not comment that out; they leave other SQL on its line, which keeps the usual statements as they read.
 - They add no `IF EXISTS`, `IF NOT EXISTS`, or `CASCADE`, except `createExtension`, so that a `down` that does not match its `up` fails instead of passing or dropping dependent objects.

@@ -22,8 +22,7 @@ For a change that no helper covers, write a [step of SQL](../writing#sql-steps),
 Where a helper takes SQL, pass `literal(value)` for a value from your code, such as a default, and `identifier(name)` for a name:
 
 ```ts
-import { addColumn, defineMigration } from "kern-migrations"
-import { literal } from "kern-orm/db" // "kern-db" without the ORM
+import { addColumn, defineMigration, literal } from "kern-migrations"
 
 const defaultCompanyName = "Acme"
 
@@ -35,6 +34,7 @@ export default defineMigration(
 )
 ```
 
+`kern-migrations` exports `literal`, `identifier`, `sqlText`, `sql`, `joinSql`, and `unsafeSql` of [kern-db](../../database/sql), whose fragments its helpers take.
 A helper takes SQL as a string or as a fragment without parameters.
 To write values and names into a longer SQL expression or definition, compose it with the [`sqlText` tag](../../database/sql#building-sql-text), interpolating a value with `literal` and a name with `identifier`, such as `` sqlText`text NOT NULL DEFAULT ${literal(defaultCompanyName)}` ``.
 

@@ -5,7 +5,7 @@ Build the SQL text with the [`sqlText` tag](../database/sql#building-sql-text), 
 
 ```ts [src/migration-helpers.ts]
 import type { MigrationStep } from "kern-migrations"
-import { identifier, literal, sqlText } from "kern-orm/db" // "kern-db" without the ORM
+import { identifier, literal, sqlText } from "kern-migrations"
 
 export function addTableComment(table: string, comment: string): MigrationStep {
   return {
