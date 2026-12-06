@@ -1,5 +1,11 @@
 # kern-migrations
 
+## 0.18.0
+
+### Minor Changes
+
+- 4db43db: Export `sqlText`, `sql`, `joinSql`, `identifier`, `literal`, and `unsafeSql`, so that a migration builds the SQL of helpers with imports from `kern-migrations` alone.
+
 ## 0.17.0
 
 ### Minor Changes
