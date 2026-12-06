@@ -1,5 +1,12 @@
 # kern-migrations
 
+## 0.17.0
+
+### Minor Changes
+
+- c09654e: Add `initialDefault` to the columns of `addColumn`, `dropColumn`, `addColumns`, `dropColumns`, and `alterTable`: it fills the column for existing rows without keeping a default.
+- 4db5374: Accept SQL fragments without parameters, like `literal(name)`, wherever migration helpers take SQL.
+
 ## 0.16.0
 
 ### Minor Changes
