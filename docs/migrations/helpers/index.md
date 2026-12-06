@@ -12,10 +12,29 @@ export default defineMigration([
 ```
 
 Pass the names of tables, columns, indexes, constraints, sequences, enum types, views, functions, parameters, and triggers without quotes: helpers quote them.
+
 Pass definitions, conditions, defaults, the columns of an index, and the queries of views as SQL, quoting a name in them where SQL needs it, such as `'"order"'`.
-To build SQL text from values in your code, use the [`sqlText` tag](../../database/sql#building-sql-text) with `identifier` for names and `literal` for values.
 
 For a change that no helper covers, write a [step of SQL](../writing#sql-steps), or [a helper of your own](../custom-helpers) to reuse it in several migrations.
+
+## Values and names from code
+
+To put a value or a name from your code into the SQL of a helper, such as the default of a column, write the SQL with the [`sqlText` tag](../../database/sql#building-sql-text) and interpolate the value with `literal` and the name with `identifier`:
+
+```ts
+import { addColumn, defineMigration } from "kern-migrations"
+import { literal, sqlText } from "kern-orm/db" // "kern-db" without the ORM
+
+const defaultCompanyName = "Acme"
+
+export default defineMigration(
+  addColumn(
+    "config",
+    "company_name",
+    sqlText`text NOT NULL DEFAULT ${literal(defaultCompanyName)}`,
+  ),
+)
+```
 
 ## Guides
 

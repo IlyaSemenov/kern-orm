@@ -47,6 +47,8 @@ export default defineMigration([
 
 Leave out `down` of a step that cannot be undone, such as a change of data: rolling back skips it.
 
+To put a value or a name from your code into the SQL of a step or of a helper, write the SQL with `sqlText`, as [Schema Helpers](./helpers/#values-and-names-from-code) shows.
+
 A migration of a single step, such as a comment of a table, can export the step without an array:
 
 ```ts
