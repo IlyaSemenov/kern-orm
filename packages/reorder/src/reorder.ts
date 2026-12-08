@@ -36,7 +36,7 @@ type Destination =
 /**
  * Moves the record of primary key `id` among the records that `query` chooses, ordered by `column` and then by the primary key: to `index` from 0, where an index past the last record moves it to the end, or right after or before the record of `after` or `before`, where `after: null` moves it to the start and `before: null` to the end.
  *
- * It increases the values of `column` of the other records from the destination on by 2 and sets that of the record between them and the records before it, so the values need not be unique or consecutive, and they grow with the moves.
+ * The values of `column` need not be unique or consecutive: `reorder` may change the values of other records and leave gaps between them, and the values grow with the moves.
  * It runs in the current transaction, or in a transaction of its own outside of one, and locks the records of the query in the order of their primary key first, so that moves among the same records wait for each other.
  * Records that join the query meanwhile, such as inserted ones, escape the first lock, and the position of the record is not guaranteed then.
  *
