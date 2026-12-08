@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/reorder",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Move a record of kern-orm to a position among the records of a query, such as a task inside a board column",
   "keywords": [
     "drag-and-drop",

@@ -1,5 +1,11 @@
 # @kern-orm/reorder
 
+## 0.2.0
+
+### Minor Changes
+
+- 403cefd: Add `after` and `before` options to `reorder`, which move a record next to another record of the list instead of to an index, and reject with `NeighborNotFoundError` when that record is not in the list.
+
 ## 0.1.0
 
 ### Minor Changes
