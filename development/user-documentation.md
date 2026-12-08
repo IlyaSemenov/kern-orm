@@ -19,7 +19,8 @@ How to write the user documentation of kern-orm, the VitePress site in `docs/`, 
 - Keep material for authors of extensions, such as custom types and operators, custom drivers, and custom migration helpers, on pages of their own in the group of their package, separate from the guides for using the API.
 - Keep the overview of the Kern libraries, including kern-jobs, which has its own repository, in `docs/ecosystem.md`, outside the groups.
   Link the overview from the Kern menu of the nav.
-  When a package joins the family or changes what it is for, update the overview and the Kern libraries sections of the READMEs.
+  When a package joins the family or changes what it is for, update the overview and the Kern libraries section of the root README.
+  The Kern libraries sections of the package READMEs link the overview without listing the libraries.
 - Keep `docs/orm/comparison.md` and `docs/migrations/comparison.md` matrices of features for choosing a library, whose rows `docs/.vitepress/comparison/orm.ts` and `docs/.vitepress/comparison/migrations.ts` define, with the review date, and link each page from the other by a line of links under its title:
   - Take the status of a cell of another project from a record of [comparison/](../comparison/README.md), from its documentation where it states the feature plainly, or, for a feature that the Kern library of the page lacks, from the item of [backlog/](../backlog/README.md) that keeps the capability of the project, and link the source, with its version when it differs from the version of its column.
     Link the record of comparison/ from its row, if there is one.

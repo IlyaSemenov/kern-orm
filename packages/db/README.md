@@ -36,4 +36,4 @@ await database.transaction(async () => {
 
 ## Kern libraries
 
-kern-db is part of [Kern](https://ilyasemenov.github.io/kern-orm/ecosystem), a family of PostgreSQL libraries for TypeScript, alongside [kern-migrations](https://ilyasemenov.github.io/kern-orm/migrations/getting-started) and [kern-jobs](https://ilyasemenov.github.io/kern-jobs/).
+kern-db is part of Kern, a family of PostgreSQL libraries for TypeScript: see [all Kern libraries](https://ilyasemenov.github.io/kern-orm/ecosystem).

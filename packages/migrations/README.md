@@ -42,4 +42,4 @@ See [the documentation](https://ilyasemenov.github.io/kern-orm/migrations/gettin
 
 ## Kern libraries
 
-kern-migrations is part of [Kern](https://ilyasemenov.github.io/kern-orm/ecosystem), a family of PostgreSQL libraries for TypeScript, alongside [kern-orm](https://ilyasemenov.github.io/kern-orm/), [kern-db](https://ilyasemenov.github.io/kern-orm/database/getting-started), and [kern-jobs](https://ilyasemenov.github.io/kern-jobs/).
+kern-migrations is part of Kern, a family of PostgreSQL libraries for TypeScript: see [all Kern libraries](https://ilyasemenov.github.io/kern-orm/ecosystem).
