@@ -1,6 +1,6 @@
 # @kern-orm/reorder
 
-Move a record of [kern-orm](https://github.com/IlyaSemenov/kern-orm) to a position in an ordered list, such as after a drag and drop, by its ID and its new index.
+Move a record of [kern-orm](https://github.com/IlyaSemenov/kern-orm) to a position in an ordered list, such as after a drag and drop, by its ID and its new index or the ID of a neighboring record.
 
 ## Install
 

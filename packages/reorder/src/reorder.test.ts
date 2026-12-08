@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test"
 
+import { getRejection } from "@kern-orm/test-harness/errors"
 import { describePooledPostgres, describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import {
@@ -16,7 +17,7 @@ import { getBackendPid, waitForLock } from "kern-orm/testing"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
-import { reorder } from "./reorder"
+import { NeighborNotFoundError, reorder } from "./reorder"
 
 const task = declareTable("task", {
   id: t.integer.primaryKey(),
@@ -123,6 +124,32 @@ describe("arguments", () => {
   })
 
   test.each([
+    { name: "index and after", options: { index: 0, after: 2 } },
+    { name: "after and before", options: { after: null, before: null } },
+    { name: "no destination", options: {} },
+  ])("rejects options of $name before it queries", async ({ options }) => {
+    await expect(
+      reorder(db.task.where({ columnId: 1 }), {
+        id: 1,
+        column: "position",
+        ...(options as { index: number }),
+      }),
+    ).rejects.toEqual(new TypeError("reorder takes exactly one of index, after, and before"))
+    expect(recording.statements).toEqual([])
+  })
+
+  test("takes an option of undefined as missing", async () => {
+    await expect(
+      reorder(db.task.where({ columnId: 1 }), {
+        id: 1,
+        column: "position",
+        index: undefined as unknown as number,
+        after: undefined,
+      }),
+    ).rejects.toEqual(new TypeError("reorder takes exactly one of index, after, and before"))
+  })
+
+  test.each([
     {
       name: "without a filter",
       query: db.task,
@@ -190,6 +217,32 @@ describePostgres("reorder", ({ database, testTransaction }) => {
     runWithTables(async () => {
       await insertTasks(db, 1, [1, 2, 3, 4, 5])
       await reorder(db.task.where({ columnId: 1 }), { id, column: "position", index })
+      expect(await readOrder(db, 1)).toEqual([...order])
+    }),
+  )
+
+  test.each([
+    { name: "after a record above", id: 4, after: 1, order: [1, 4, 2, 3, 5] },
+    { name: "after a record below", id: 2, after: 4, order: [1, 3, 4, 2, 5] },
+    { name: "after the last record", id: 2, after: 5, order: [1, 3, 4, 5, 2] },
+    { name: "to the start after null", id: 4, after: null, order: [4, 1, 2, 3, 5] },
+  ])("moves a record $name", ({ id, after, order }) =>
+    runWithTables(async () => {
+      await insertTasks(db, 1, [1, 2, 3, 4, 5])
+      await reorder(db.task.where({ columnId: 1 }), { id, column: "position", after })
+      expect(await readOrder(db, 1)).toEqual([...order])
+    }),
+  )
+
+  test.each([
+    { name: "before a record above", id: 4, before: 2, order: [1, 4, 2, 3, 5] },
+    { name: "before a record below", id: 2, before: 5, order: [1, 3, 4, 2, 5] },
+    { name: "before the first record", id: 4, before: 1, order: [4, 1, 2, 3, 5] },
+    { name: "to the end before null", id: 2, before: null, order: [1, 3, 4, 5, 2] },
+  ])("moves a record $name", ({ id, before, order }) =>
+    runWithTables(async () => {
+      await insertTasks(db, 1, [1, 2, 3, 4, 5])
+      await reorder(db.task.where({ columnId: 1 }), { id, column: "position", before })
       expect(await readOrder(db, 1)).toEqual([...order])
     }),
   )
@@ -315,13 +368,20 @@ describePostgres("reorder", ({ database, testTransaction }) => {
     }))
 
   test.each([
-    { name: "where it is", index: 1 },
-    { name: "at the end past the last index", index: 10 },
-  ])("leaves the values unchanged for a record $name", ({ index }) =>
+    { name: "where it is", id: 4, destination: { index: 3 } },
+    { name: "at the end past the last index", id: 4, destination: { index: 10 } },
+    { name: "after the record before it", id: 3, destination: { after: 2 } },
+    { name: "before the record after it", id: 3, destination: { before: 4 } },
+    { name: "at the end before null", id: 4, destination: { before: null } },
+  ])("leaves the values unchanged for a record $name", ({ id, destination }) =>
     runWithTables(async () => {
-      await insertTasks(db, 1, [1, 2])
-      await reorder(db.task.where({ columnId: 1 }), { id: 2, column: "position", index })
-      expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1])
+      await insertTasks(db, 1, [1, 2, 3, 4])
+      await reorder(db.task.where({ columnId: 1 }), {
+        id,
+        column: "position",
+        ...destination,
+      })
+      expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1, 2, 3])
     }),
   )
 
@@ -339,6 +399,51 @@ describePostgres("reorder", ({ database, testTransaction }) => {
       expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1, 0])
     }))
 
+  test.each(["after", "before"] as const)(
+    "rejects with NeighborNotFoundError of a record of %s outside the query, without changes",
+    option =>
+      runWithTables(async () => {
+        await insertTasks(db, 1, [1, 2])
+        await insertTasks(db, 2, [3])
+        const error = await getRejection(
+          reorder(db.task.where({ columnId: 1 }), {
+            id: 1,
+            column: "position",
+            ...(option === "after" ? { after: 3 } : { before: 3 }),
+          }),
+        )
+        expect(error).toBeInstanceOf(NeighborNotFoundError)
+        expect(error).toMatchObject({
+          option,
+          id: 3,
+          message: `reorder could not find the record of ${option} among the records of the query`,
+        })
+        expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1, 0])
+      }),
+  )
+
+  test("rejects with NotFoundError of the moved record before it checks the record of after", () =>
+    runWithTables(async () => {
+      await insertTasks(db, 1, [1])
+      await expect(
+        reorder(db.task.where({ columnId: 1 }), { id: 2, column: "position", after: 3 }),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    }))
+
+  test.each(["after", "before"] as const)("rejects a move %s the record itself", option =>
+    runWithTables(async () => {
+      await insertTasks(db, 1, [1, 2])
+      await expect(
+        reorder(db.task.where({ columnId: 1 }), {
+          id: 1,
+          column: "position",
+          ...(option === "after" ? { after: 1 } : { before: 1 }),
+        }),
+      ).rejects.toEqual(new RangeError(`reorder cannot move a record ${option} itself`))
+      expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1])
+    }),
+  )
+
   test("finds the record of an ID that differs from the decoded value of its key", () =>
     runWithTables(async () => {
       await db.label.insertMany([
@@ -347,6 +452,17 @@ describePostgres("reorder", ({ database, testTransaction }) => {
       ])
       await reorder(db.label.all(), { id: 2, column: "position", index: 0 })
       expect(await db.label.orderBy("position", "id").pluck("id")).toEqual([2n, 1n])
+    }))
+
+  test("finds the record of after whose ID differs from the decoded value of its key", () =>
+    runWithTables(async () => {
+      await db.label.insertMany([
+        { id: 1n, position: 0 },
+        { id: 2n, position: 1 },
+        { id: 3n, position: 2 },
+      ])
+      await reorder(db.label.all(), { id: 3n, column: "position", after: 1 })
+      expect(await db.label.orderBy("position", "id").pluck("id")).toEqual([1n, 3n, 2n])
     }))
 
   test("works with a deferred unique constraint of the position", () =>
@@ -374,7 +490,10 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
   afterAll(() => hookedDatabase.close())
   const hookedDb = bindTasks(hookedDatabase)
 
-  test("waits for another move among the same records", async () => {
+  test.each([
+    { name: "to an index", move: { id: 1, index: 3 }, order: [4, 2, 3, 1] },
+    { name: "after the record moved to the start", move: { id: 2, after: 4 }, order: [4, 2, 1, 3] },
+  ])("waits for the first move before moving a record $name", async ({ move, order }) => {
     await database.script(createTables)
     const release = Promise.withResolvers<void>()
     const moves: Promise<void>[] = []
@@ -396,7 +515,7 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
       moves.push(
         db.$transaction(async () => {
           backend.resolve(await getBackendPid(database))
-          await reorder(shard, { id: 1, column: "position", index: 3 })
+          await reorder(shard, { column: "position", ...move })
         }),
       )
       // It rejects the test if the transaction fails before it reads its backend.
@@ -409,7 +528,7 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
       await waitForLock(database, pid)
       release.resolve()
       await Promise.all(moves)
-      expect(await readOrder(db, 1)).toEqual([4, 2, 3, 1])
+      expect(await readOrder(db, 1)).toEqual([...order])
       expect(await readOrder(db, 2)).toEqual([6, 5])
     } finally {
       // The tables can be dropped only once the transactions that lock their rows end.

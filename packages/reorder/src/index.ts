@@ -2,8 +2,9 @@ export type {
   NotAComparablePrimaryKey,
   NotASingleColumnPrimaryKey,
   NotASortColumn,
+  NotTheOnlyDestination,
   ReorderOptions,
   ReorderQueryState,
   SortColumnKey,
 } from "./reorder"
-export { reorder } from "./reorder"
+export { NeighborNotFoundError, reorder } from "./reorder"

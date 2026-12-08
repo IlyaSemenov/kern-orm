@@ -1,4 +1,4 @@
-// Moving a record to an index among the records of a query, which an integer sort column orders.
+// Moving a record to an index, or next to another record, among the records of a query, which an integer sort column orders.
 
 import type {
   AnyTable,
@@ -13,14 +13,46 @@ import type {
   TypeOutput,
 } from "kern-orm"
 
-/** Options of `reorder`: the primary key of the record to move, the sort column, and its destination index in the query result. */
-export interface ReorderOptions<T extends AnyTable, K extends string> {
+/** Options of `reorder`: the primary key of the record to move, the sort column, and its destination, exactly one of `index`, `after`, and `before`. */
+export type ReorderOptions<T extends AnyTable, K extends string> = ReorderRecord<T, K> &
+  (ReorderToIndex | ReorderAfter<T> | ReorderBefore<T>)
+
+/** Options of `reorder` that choose the record to move and the sort column. */
+interface ReorderRecord<T extends AnyTable, K extends string> {
   /** Value of the primary key of the record to move, whatever its column is named. */
   readonly id: RecordId<T>
   /** Key of the sort column: a non-nullable column of `smallint`, `integer`, or `bigint` outside the primary key and without a transform of its values. */
   readonly column: K & SortColumnCheck<T, K>
+}
+
+/** Destination of `reorder` as an index in the resulting order. */
+interface ReorderToIndex {
   /** Index of the record in the resulting order of the records of the query from 0, a non-negative safe integer; one past the last record or more moves it to the end. */
   readonly index: number
+  // `undefined` counts as a missing destination, as at runtime, also under `exactOptionalPropertyTypes`.
+  readonly after?: NotTheOnlyDestination | undefined
+  readonly before?: NotTheOnlyDestination | undefined
+}
+
+/** Destination of `reorder` right after another record of the query. */
+interface ReorderAfter<T extends AnyTable> {
+  /** Value of the primary key of the record of the query that the record goes right after, or `null` to move it to the start. */
+  readonly after: RecordId<T> | null
+  readonly index?: NotTheOnlyDestination | undefined
+  readonly before?: NotTheOnlyDestination | undefined
+}
+
+/** Destination of `reorder` right before another record of the query. */
+interface ReorderBefore<T extends AnyTable> {
+  /** Value of the primary key of the record of the query that the record goes right before, or `null` to move it to the end. */
+  readonly before: RecordId<T> | null
+  readonly index?: NotTheOnlyDestination | undefined
+  readonly after?: NotTheOnlyDestination | undefined
+}
+
+/** Type that `index`, `after`, or `before` is checked against when the options give another one of them. */
+export interface NotTheOnlyDestination {
+  readonly "reorder takes exactly one of index, after, and before": never
 }
 
 /** Keys of the columns of table `T` that can be the sort column of `reorder`: columns of integers that are not nullable and not in the primary key. */
@@ -82,15 +114,35 @@ export interface ReorderQueryState<T extends AnyTable> extends QueryStateOf<T> {
 /** Query of the records to order as `reorder` calls its methods, whose state its signature checks. */
 type Shard = BoundSelectQuery<any>
 
+/** Error thrown by `reorder` when the record of `after` or `before` is not among the records of the query, such as one deleted or moved to another list since a client read the list, before it changes anything. */
+export class NeighborNotFoundError extends Error {
+  override readonly name = "NeighborNotFoundError"
+  /** Option that names the missing record. */
+  readonly option: "after" | "before"
+  /** Value of the option: the primary key of the missing record. */
+  readonly id: unknown
+
+  constructor(option: "after" | "before", id: unknown) {
+    super(`reorder could not find the record of ${option} among the records of the query`)
+    this.option = option
+    this.id = id
+  }
+}
+
+/** Destination of `reorder` read from its options: an index, or the option and the primary key of the record to move next to, `null` for the start or the end. */
+type Destination =
+  | { readonly option: "index"; readonly index: number }
+  | { readonly option: "after" | "before"; readonly id: unknown }
+
 /**
- * Moves the record of primary key `id` to `index` among the records that `query` chooses, ordered by `column` and then by the primary key, from 0; an index past the last record moves it to the end.
+ * Moves the record of primary key `id` among the records that `query` chooses, ordered by `column` and then by the primary key: to `index` from 0, where an index past the last record moves it to the end, or right after or before the record of `after` or `before`, where `after: null` moves it to the start and `before: null` to the end.
  *
- * It increases the values of `column` of the other records from the index on by 2 and sets that of the record between them and the records before it, so the values need not be unique or consecutive, and they grow with the moves.
+ * It increases the values of `column` of the other records from the destination on by 2 and sets that of the record between them and the records before it, so the values need not be unique or consecutive, and they grow with the moves.
  * It runs in the current transaction, or in a transaction of its own outside of one, and locks the records of the query in the order of their primary key first, so that moves among the same records wait for each other.
- * Records that join the query meanwhile, such as inserted ones, escape the first lock, and the index of the record is not guaranteed then.
+ * Records that join the query meanwhile, such as inserted ones, escape the first lock, and the position of the record is not guaranteed then.
  *
  * The query chooses its records by filters, as the query of `update` must, or calls `all()` to choose every record of the table.
- * It rejects with `NotFoundError` when the query has no record of `id`, and with `RangeError` when `index` is not a non-negative safe integer, before it changes anything.
+ * Before it changes anything, it rejects with `NotFoundError` when the query has no record of `id`, with `NeighborNotFoundError` when it has no record of `after` or `before`, with `RangeError` when `index` is not a non-negative safe integer or `after` or `before` is `id` itself, and with `TypeError` when the options give not exactly one of `index`, `after`, and `before`.
  */
 export async function reorder<T extends AnyTable, K extends string>(
   query: BoundSelectQuery<ReorderQueryState<T>>,
@@ -98,12 +150,8 @@ export async function reorder<T extends AnyTable, K extends string>(
 ): Promise<void> {
   // A plain key, so that the queries of `shard` do not type their fields by the check of the key.
   const column: string = options.column
-  const { id, index } = options
-  if (!Number.isSafeInteger(index) || index < 0) {
-    // The index may come from a request untyped, and formatting another value could throw.
-    const shown = typeof index === "number" ? index : typeof index
-    throw new RangeError(`reorder takes an index that is a non-negative safe integer, not ${shown}`)
-  }
+  const { id } = options
+  const destination = readDestination(options)
   const shard: Shard = query
   // Types require a bound query, which a query of a schema is not.
   if (shard.db === undefined) {
@@ -123,16 +171,21 @@ export async function reorder<T extends AnyTable, K extends string>(
   await db.$ensureTransaction(async () => {
     // The order of the primary key keeps two moves among the same records from locking them in different orders and waiting for each other forever.
     await shard.orderBy(key).pluck(key).forUpdate()
+    const neighbor = destination.option === "index" ? null : destination.id
     // Read after the lock, so that it sees the moves that the lock waited for, which one statement with the lock would not.
-    const records: { moved: boolean }[] = await shard
-      .orderBy(column, key)
-      .select((record: any) => ({
-        // Compared by PostgreSQL, which also matches an ID that differs from the decoded key, such as a `number` of a `bigint` key.
+    const records: OrderedRecord[] = await shard.orderBy(column, key).select((record: any) => {
+      // Compared by PostgreSQL, which also matches an ID that differs from the decoded key, such as a `number` of a `bigint` key.
+      const fields: Record<string, any> = {
         moved: record[key].eq(id),
-      }))
+      }
+      if (neighbor !== null) {
+        fields.neighbor = record[key].eq(neighbor)
+      }
+      return fields
+    })
     const current = await findMovedIndex(shard, key, records, id)
     const last = records.length - 1
-    const target = Math.min(index, last)
+    const target = getTargetIndex(destination, records, current)
     if (current === target) {
       return
     }
@@ -196,11 +249,73 @@ function startTableQuery(db: Shard["db"], table: AnyTable): Shard {
   )
 }
 
+/** Returns the destination that `options` give, rejecting options from an untyped request that give not exactly one of `index`, `after`, and `before`, or an index that is not a non-negative safe integer. */
+function readDestination(options: {
+  readonly index?: unknown
+  readonly after?: unknown
+  readonly before?: unknown
+}): Destination {
+  const { index, after, before } = options
+  // `undefined` counts as a missing option, as it does in types, while `null` of `after` and `before` is a destination.
+  const given =
+    Number(index !== undefined) + Number(after !== undefined) + Number(before !== undefined)
+  if (given !== 1) {
+    throw new TypeError("reorder takes exactly one of index, after, and before")
+  }
+  if (after !== undefined) {
+    return { option: "after", id: after }
+  }
+  if (before !== undefined) {
+    return { option: "before", id: before }
+  }
+  if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0) {
+    // The index may come from a request untyped, and formatting another value could throw.
+    const shown = typeof index === "number" ? index : typeof index
+    throw new RangeError(`reorder takes an index that is a non-negative safe integer, not ${shown}`)
+  }
+  return { option: "index", index }
+}
+
+/** Record of the query in its order as `reorder` reads it: whether it is the record to move, and whether it is the record of `after` or `before` when the destination names one. */
+interface OrderedRecord {
+  readonly moved: boolean
+  readonly neighbor?: boolean
+}
+
+/**
+ * Returns the index of the record to move in the resulting order of `records`, where it is at `current` now.
+ *
+ * Throws `NeighborNotFoundError` when `records` have no record of `after` or `before`, and `RangeError` when that record is the record to move.
+ */
+function getTargetIndex(
+  destination: Destination,
+  records: readonly OrderedRecord[],
+  current: number,
+): number {
+  const last = records.length - 1
+  if (destination.option === "index") {
+    return Math.min(destination.index, last)
+  }
+  if (destination.id === null) {
+    return destination.option === "after" ? 0 : last
+  }
+  const found = records.findIndex(record => record.neighbor)
+  if (found === -1) {
+    throw new NeighborNotFoundError(destination.option, destination.id)
+  }
+  if (found === current) {
+    throw new RangeError(`reorder cannot move a record ${destination.option} itself`)
+  }
+  // The index of the neighbor among the other records, without the record to move: `before` puts the record at it, and `after` at the next one.
+  const neighbor = found > current ? found - 1 : found
+  return destination.option === "after" ? neighbor + 1 : neighbor
+}
+
 /** Returns the index of the record to move among `records` of `shard`, or rejects with the `NotFoundError` of kern-orm, which `find` of `shard` throws, when `shard` has no record of `id`. */
 async function findMovedIndex(
   shard: Shard,
   key: string,
-  records: { moved: boolean }[],
+  records: readonly OrderedRecord[],
   id: unknown,
 ): Promise<number> {
   const index = records.findIndex(record => record.moved)

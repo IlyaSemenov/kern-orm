@@ -1,7 +1,7 @@
 # Reorder
 
 `packages/reorder/` is the package `@kern-orm/reorder`, an extension of the ORM that moves a record to a position among the records of a query, which an integer sort column orders.
-Its entry point exports `reorder` and the types of its options and of their errors.
+Its entry point exports `reorder`, `NeighborNotFoundError`, and the types of its options and of their errors.
 
 ## Compatibility
 
@@ -20,17 +20,24 @@ It relies on `db`, `table`, `where`, `orderBy`, `offset`, `take`, `pluck`, `sele
   Types accept a column whose type decodes to a `number` or a `bigint` and has `mod` of exact arithmetic, which floating-point types lack.
 - The primary key must have one column whose type has the operators of `equalityOperators`, and `id` must be a value of the key rather than a SQL fragment or a query, which could choose another record in each statement.
   Types check only that `id` is assignable to the input type of the key column, so a SQL fragment or a query that matches that type structurally passes, such as any one for a key of `jsonb` ([decision](../decisions/reorder/type-of-id.md)).
-- The options are one object of `id`, `column`, and `index` ([decision](../decisions/reorder/options-as-one-object.md)).
+- The options are one object of `id`, `column`, and exactly one destination of `index`, `after`, and `before` ([decision](../decisions/reorder/options-as-one-object.md)).
+  Types reject another number of destinations, checking a destination given beside another one against `NotTheOnlyDestination`, and `reorder` rejects them with a `TypeError` before any statement, since the options may come from an untyped request; a destination of `undefined` counts as missing, as in types, also under `exactOptionalPropertyTypes`.
 - `index` is the index of the record in the resulting order, a safe non-negative integer, checked before any statement; one past the last record or more moves the record to the end.
+- `after` and `before` take a value of the primary key of another record of the query, of the type of `id`, so that a client that shows a part of the list, such as filtered or paged, sends the record next to which a drag and drop put the record rather than its index in the whole list.
+  `after: null` moves the record to the start, and `before: null` to the end, so that a client sends the ID of the neighbor or `null` without a branch.
 
 ## Statements
 
 In the current transaction, or in a transaction of its own outside of one, without a savepoint: a statement that fails aborts an enclosing transaction anyway.
 
 1. It locks the records of the query with `FOR UPDATE` in the order of the primary key, so that two moves among the same records lock them in one order and the second waits for the first.
-2. It reads, in the order, whether the primary key of each record equals `id` as PostgreSQL compares them, after the lock, so that it sees what the moves it waited for committed; the comparison also matches an `id` that differs from the decoded key, such as a `number` of a `bigint` key.
+2. It reads, in the order, whether the primary key of each record equals `id`, and that of `after` or `before` when it is not `null`, as PostgreSQL compares them, after the lock, so that it sees what the moves it waited for committed; the comparison also matches an ID that differs from the decoded key, such as a `number` of a `bigint` key.
 3. Without the record of `id`, it runs `find` of the query, which rejects with the `NotFoundError` of the application.
-4. A record already at its index, at the end for an index past it, changes nothing.
+   Then, without the record of `after` or `before`, it rejects with `NeighborNotFoundError`, which carries the option and its value, so that the application tells a missing neighbor from a missing record to move ([decision](../decisions/reorder/neighbor-not-found-error.md)).
+   A record of `after` or `before` that is the record of `id` rejects with `RangeError`, since no place is next to the record itself.
+4. The index of `after` or `before` is that of its record among the other records, without the moved one: `before` moves the record to that index, and `after` to the next.
+   For example, moving A before C in `[A, B, C]` gives `[B, A, C]`.
+   A record already at its index, at the end for an index past it, changes nothing.
 5. To move the record to the end, it sets its value to the largest value of the records plus 1.
    Otherwise it increases by 2 the values of the other records from the index on, and then sets the value of the record to that of the first of them minus 1, which is greater than the values of the records before it.
    The update of the record chooses it also by a subquery of the query, so that a record that left the query by a change of its own columns since the read keeps its value.

@@ -75,7 +75,6 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Literals and SQL text in other projects](literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the table check](sequences-in-the-table-check.md): `findTableMismatches` of the sequences of a schema.
-- [Moves relative to a record](moves-relative-to-a-record.md): `before` or `after` another record in `reorder` of `@kern-orm/reorder`, in place of the index in the whole list.
 
 ### Composite keys in `reorder`
 

@@ -134,6 +134,37 @@ describe("reorder", () => {
     void reorder(db.document.all(), options)
   })
 
+  test("takes exactly one destination of index, after, and before", () => {
+    void reorder(db.task.where({ columnId }), { id: taskId, column: "position", after: taskId })
+    void reorder(db.task.where({ columnId }), { id: taskId, column: "position", after: null })
+    void reorder(db.task.where({ columnId }), { id: taskId, column: "position", before: taskId })
+    void reorder(db.task.where({ columnId }), { id: taskId, column: "position", before: null })
+    // @ts-expect-error -- index and after
+    void reorder(db.task.where({ columnId }), {
+      id: taskId,
+      column: "position",
+      index: 0,
+      after: taskId,
+    })
+    // @ts-expect-error -- after and before
+    void reorder(db.task.where({ columnId }), {
+      id: taskId,
+      column: "position",
+      after: null,
+      before: null,
+    })
+    // @ts-expect-error -- no destination
+    void reorder(db.task.where({ columnId }), { id: taskId, column: "position" })
+  })
+
+  test("takes the value of the primary key in after and before", () => {
+    void reorder(db.item.all(), { id: 1, column: "position", after: 2 })
+    // @ts-expect-error -- a value of another type
+    void reorder(db.item.all(), { id: 1, column: "position", after: "2" })
+    // @ts-expect-error -- a SQL fragment
+    void reorder(db.item.all(), { id: 1, column: "position", before: sql`2` })
+  })
+
   test("takes a query of many records", () => {
     // @ts-expect-error -- a query of one record
     void reorder(db.item.find(1), { id: 1, column: "position", index: 0 })

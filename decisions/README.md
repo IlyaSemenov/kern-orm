@@ -197,6 +197,7 @@ The SQL that loads nested queries and relations.
 
 - [Options of `reorder` as one object](reorder/options-as-one-object.md): `{ id, column, index }`, rather than the ID as an argument and the index under the key of the sort column, which is shorter but reads as a value of the column.
 - [The type of `id` of `reorder` as the input of the key](reorder/type-of-id.md): rather than a type parameter checked against SQL fragments and queries, which a key of `jsonb` would otherwise take.
+- [`NeighborNotFoundError` of a missing record of `after` or `before`](reorder/neighbor-not-found-error.md): a class of its own, which tells a missing neighbor from a missing record of `id`, rather than `NotFoundError` of both, which one `instanceof` check handles.
 
 ## Writing a decision
 
