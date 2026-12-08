@@ -4,7 +4,7 @@ export type {
   NotASortColumn,
   NotTheOnlyDestination,
   ReorderOptions,
-  ReorderQueryState,
   SortColumnKey,
-} from "./reorder"
+} from "./options"
+export type { ReorderQueryState } from "./reorder"
 export { NeighborNotFoundError, reorder } from "./reorder"

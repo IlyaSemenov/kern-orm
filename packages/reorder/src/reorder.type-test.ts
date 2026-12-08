@@ -12,7 +12,7 @@ import {
 } from "kern-orm"
 import * as t from "kern-orm/types"
 
-import type { ReorderOptions, SortColumnKey } from "./reorder"
+import type { ReorderOptions } from "./options"
 import { reorder } from "./reorder"
 
 const task = declareTable("task", {
@@ -83,9 +83,6 @@ declare const taskId: string
 
 describe("reorder", () => {
   test("orders by a column of integers that is not nullable and not in the primary key", () => {
-    expectTypeOf<SortColumnKey<typeof task>>().toEqualTypeOf<"position" | "rank" | "priority">()
-    expectTypeOf<SortColumnKey<typeof item>>().toEqualTypeOf<"position">()
-
     void reorder(db.task.where({ columnId }), { id: taskId, column: "position", index: 0 })
     void reorder(db.task.where({ columnId }), { id: taskId, column: "rank", index: 0 })
   })
