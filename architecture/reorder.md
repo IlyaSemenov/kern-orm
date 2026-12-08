@@ -1,0 +1,52 @@
+# Reorder
+
+`packages/reorder/` is the package `@kern-orm/reorder`, an extension of the ORM that moves a record to a position among the records of a query, which an integer sort column orders.
+Its entry point exports `reorder` and the types of its options and of their errors.
+
+## Compatibility
+
+The package follows the [contract of package compatibility](compatibility.md) as a companion of `kern-orm` ([decision](../decisions/packages/extension-packages.md)).
+It imports only types from `kern-orm`, and calls the ORM only through the query that it receives, so that a copy of `kern-orm` of its own cannot change what the query does, and its errors, such as `NotFoundError`, are those of the copy of the application.
+
+It relies on `db`, `table`, `where`, `orderBy`, `offset`, `take`, `pluck`, `select` of a callback, `forUpdate`, also of a subquery, `find`, `get`, `max`, and `update` of a bound query, which rejects a query whose rows an update cannot change when it is built, with a callback of `update` whose references have `add`, on `expr()` of a query of one value with `add` and `sub`, on the references of `select` and `where` with `eq`, `ne`, and `in` of a query, on `$ensureTransaction`, `$schema.$tables`, and the entries of the tables of a `Db`, on `keys.primaryKey`, `name`, and `attributes.name` of the columns of a table, and on the types `AnyTable`, `AnyType`, `BoundSelectQuery`, `EqualityOperators`, `PrimaryKeyColumn`, `PrimaryKeyValues`, `QueryStateOf`, `TypeInput`, `TypeOperators`, and `TypeOutput`.
+
+## Contract
+
+- The query is bound to a `Db` and of many records, and chooses the records of the list as the query of `update` must: by filters, or every record after `all()`, and without an order, a limit, an offset, selected fields, or a row lock.
+  `reorder` builds `update({})` of the query without running it before its first statement, so that the methods of the ORM reject any other query.
+- The updates of `reorder` must keep the records in the query, so its filters must not depend on the sort column or on a column that an update sets, such as one of `defaultOnUpdate`: the value of the moved record is read from the shifted records by a subquery of the query, which would miss them.
+- The order is of the sort column and then of the primary key, which tells apart the records of equal values, so the values need not be unique, such as all `0` in a column added to existing records.
+- The sort column must be a non-nullable column of `t.smallint`, `t.integer`, or `t.bigint` outside the primary key and without a transform of its values, also by its physical column: `reorder` adds to its values in SQL, and a transform could reverse its operands.
+  Types accept a column whose type decodes to a `number` or a `bigint` and has `mod` of exact arithmetic, which floating-point types lack.
+- The primary key must have one column whose type has the operators of `equalityOperators`, and `id` must be a value of the key rather than a SQL fragment or a query, which could choose another record in each statement.
+  Types check only that `id` is assignable to the input type of the key column, so a SQL fragment or a query that matches that type structurally passes, such as any one for a key of `jsonb` ([decision](../decisions/reorder/type-of-id.md)).
+- The options are one object of `id`, `column`, and `index` ([decision](../decisions/reorder/options-as-one-object.md)).
+- `index` is the index of the record in the resulting order, a safe non-negative integer, checked before any statement; one past the last record or more moves the record to the end.
+
+## Statements
+
+In the current transaction, or in a transaction of its own outside of one, without a savepoint: a statement that fails aborts an enclosing transaction anyway.
+
+1. It locks the records of the query with `FOR UPDATE` in the order of the primary key, so that two moves among the same records lock them in one order and the second waits for the first.
+2. It reads, in the order, whether the primary key of each record equals `id` as PostgreSQL compares them, after the lock, so that it sees what the moves it waited for committed; the comparison also matches an `id` that differs from the decoded key, such as a `number` of a `bigint` key.
+3. Without the record of `id`, it runs `find` of the query, which rejects with the `NotFoundError` of the application.
+4. A record already at its index, at the end for an index past it, changes nothing.
+5. To move the record to the end, it sets its value to the largest value of the records plus 1.
+   Otherwise it increases by 2 the values of the other records from the index on, and then sets the value of the record to that of the first of them minus 1, which is greater than the values of the records before it.
+   The update of the record chooses it also by a subquery of the query, so that a record that left the query by a change of its own columns since the read keeps its value.
+
+The updates run over a new occurrence of the table, from the entry of the `Db` of the table, since a query cannot nest a query of its own occurrence, and choose their records by subqueries of the query: the shift by the primary keys of `offset` of the other records in the order, and the value of the record by `take` of them.
+So the order, ties of equal values included, is that of PostgreSQL in every statement, also for keys whose transform decodes them to fewer distinct values, such as `timestamptz` of microseconds to a `Date`, or that have no ordering operators of the ORM, such as `bytea`.
+The shift leaves out the moved record, whose value it sets afterwards, so that its value cannot exceed the type in between.
+
+## Concurrency
+
+- The lock serializes moves among the same records in `READ COMMITTED` while no record joins or leaves them, and moves among other records do not wait for it.
+- Records that join the query after the first lock, such as inserted ones or ones moved from another list, escape it, though the updates may lock them, and the values of a move may then not give the record its position; an application that changes the records of a list concurrently must serialize those changes itself, such as by locking the row of the parent in each of them, including `reorder`.
+- The subqueries of both updates lock the records that they choose, so that a record that another transaction changed meanwhile, and that the update waits for, is checked against the filters of the query again on the columns of its new version, and the updates change no record that left the query by them.
+  A filter of other tables that reads them without a lock, such as of `exists`, sees them as of the start of each statement in `READ COMMITTED`, so a record, also one that the first lock holds, may leave the query through a change of them that the updates do not see.
+- In `REPEATABLE READ` and `SERIALIZABLE`, a move that waited for another one that changed the list may reject with a serialization failure, after which the whole transaction must be retried.
+
+## Open questions
+
+- Queries of a schema: `reorder` takes only a query of a `Db`, which runs its statements; code without a `Db` would need the `Db` as an option.

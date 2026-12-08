@@ -1,0 +1,52 @@
+{
+  "name": "@kern-orm/reorder",
+  "version": "0.0.0",
+  "description": "Move a record of kern-orm to a position among the records of a query, such as a task inside a board column",
+  "keywords": [
+    "drag-and-drop",
+    "kern-orm",
+    "order",
+    "position",
+    "postgres",
+    "reorder"
+  ],
+  "homepage": "https://ilyasemenov.github.io/kern-orm/orm/extensions/reorder",
+  "bugs": "https://github.com/IlyaSemenov/kern-orm/issues",
+  "license": "MIT",
+  "author": "Ilya Semenov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IlyaSemenov/kern-orm.git",
+    "directory": "packages/reorder"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@kern-orm/test-harness": "workspace:*",
+    "kern-orm": "workspace:*",
+    "postgres": "catalog:"
+  },
+  "peerDependencies": {
+    "kern-orm": "^0.40.0"
+  },
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=24"
+  }
+}

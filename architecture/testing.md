@@ -43,6 +43,7 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
 
 - The Orchid adapter consumer installs the packed `@kern-orm/orchid-interop` and the installed Orchid dependency tree from the local registry, emits declarations, and checks shared transactions under Bun and Node.js.
   It uses `skipLibCheck: true` for the declarations of Orchid ORM; the Kern-only consumers retain library checking.
+- The extension consumer installs the packed `@kern-orm/reorder` with its peer dependency `kern-orm`, so that the extension is tested separately from the consumer of `kern-orm`, and checks the declarations of a module that calls `reorder` under both versions of TypeScript.
 
 ## Test transactions
 

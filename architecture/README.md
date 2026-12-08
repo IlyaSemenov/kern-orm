@@ -42,6 +42,7 @@ Module paths are relative to the `src/` directory of their package: `packages/db
   `kern-orm/db`, `kern-orm/db/types`, `kern-orm/db/builder`, `kern-orm/db/postgres-js`, `kern-orm/db/node-postgres`, `kern-orm/db/bun-sql`, and `kern-orm/testing` re-export the entry points of `kern-db`, so that an application of the ORM, or a package built on it, does not require `kern-db` itself.
   Its build imports `kern-db` rather than bundling it, so that the values of the layer, such as types, are those of the one `kern-db` of the application.
 - The migrator, the package `kern-migrations` (`packages/migrations/`), uses `kern-db` and nothing of `kern-orm`, and takes a `Db` by its members, as [migrations](migrations.md) describe.
+- Extensions of the ORM, such as `@kern-orm/reorder` (`packages/reorder/`), are packages of the scope `@kern-orm` that use `kern-orm` only through its public API and require it as a peer dependency, as [reorder](reorder.md) describes ([decision](../decisions/packages/extension-packages.md)).
 
 ## Map
 
@@ -56,4 +57,5 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 - [Drivers](drivers.md): `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `listener/`, and `drivers/` of `kern-db`.
 - [Migrations](migrations.md): `packages/migrations/`.
 - [Orchid interoperability](orchid-interop.md): the `packages/orchid-interop/` adapter.
+- [Reorder](reorder.md): the `packages/reorder/` extension.
 - [Package compatibility](compatibility.md): the ranges by which the packages of the repository depend on each other.

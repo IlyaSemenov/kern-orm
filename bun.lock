@@ -117,6 +117,18 @@
         "typescript-6": "catalog:",
       },
     },
+    "packages/reorder": {
+      "name": "@kern-orm/reorder",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@kern-orm/test-harness": "workspace:*",
+        "kern-orm": "workspace:*",
+        "postgres": "catalog:",
+      },
+      "peerDependencies": {
+        "kern-orm": "^0.40.0",
+      },
+    },
     "testing": {
       "name": "@kern-orm/test-harness",
       "version": "0.0.0",
@@ -346,6 +358,8 @@
     "@kern-orm/example-forms": ["@kern-orm/example-forms@workspace:examples/forms"],
 
     "@kern-orm/orchid-interop": ["@kern-orm/orchid-interop@workspace:packages/orchid-interop"],
+
+    "@kern-orm/reorder": ["@kern-orm/reorder@workspace:packages/reorder"],
 
     "@kern-orm/test-harness": ["@kern-orm/test-harness@workspace:testing"],
 

@@ -191,6 +191,12 @@ The SQL that loads nested queries and relations.
 ## Packages
 
 - [The database layer as the package `kern-db`](packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of one minor line.
+- [Extensions of the ORM as packages of the scope `@kern-orm`](packages/extension-packages.md): with a peer dependency of `kern-orm` and only its public API, rather than subpaths of `kern-orm`, whose version and types always match it, or unscoped packages.
+
+## Reorder
+
+- [Options of `reorder` as one object](reorder/options-as-one-object.md): `{ id, column, index }`, rather than the ID as an argument and the index under the key of the sort column, which is shorter but reads as a value of the column.
+- [The type of `id` of `reorder` as the input of the key](reorder/type-of-id.md): rather than a type parameter checked against SQL fragments and queries, which a key of `jsonb` would otherwise take.
 
 ## Writing a decision
 

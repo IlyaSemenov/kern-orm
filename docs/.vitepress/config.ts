@@ -104,6 +104,10 @@ export default defineConfig({
             },
           ],
         },
+        {
+          text: "Extensions",
+          items: [{ text: "Reordering Records", link: "/orm/extensions/reorder" }],
+        },
       ],
       "/database/": [
         {

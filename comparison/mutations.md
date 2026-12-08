@@ -81,3 +81,10 @@ A mutation is one statement, and the compiler rejects a statement of more than 6
 `insertMany` does not promise the order of the rows it returns, so matching them to its records requires a key.
 
 - Django, differs: `bulk_create` pairs the returned rows with its objects by position ([source](https://github.com/django/django/blob/6.0.10/django/db/models/query.py#L824)).
+
+## Moving a record to a position in an ordered list
+
+`reorder` of `@kern-orm/reorder` moves the record of a primary key to a position among the records of a query, ordered by an integer sort column and then by the primary key, after it locks every record of the query and checks that the record is among them.
+
+- objection-reorder, differs: `reorder` takes the ID and the position in one object, whose other key names the sort column, and runs two updates in a nested transaction: the records after the position, ordered by the column alone, gain 2, and the record takes the value of the first of them minus 1, or the largest value plus 1 ([source](https://github.com/IlyaSemenov/objection-reorder/blob/v2.0.0/src/index.ts#L36-L75)).
+  It locks no record before it reads the order, only the records that its updates change, and it shifts the records also when the query has no record of the ID, whose update then changes no row.

@@ -989,6 +989,20 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "moves-to-a-position",
+          title: "Moves of a record to a position",
+          description:
+            "Move a record to a position in an ordered list, such as after a drag and drop, by its ID and the new position.",
+          research: research("mutations.md#moving-a-record-to-a-position-in-an-ordered-list"),
+          cells: {
+            kern: {
+              status: "external",
+              note: "`reorder` of `@kern-orm/reorder`.",
+              href: "/orm/extensions/reorder",
+            },
+          },
+        },
+        {
           id: "nested-writes",
           title: "Nested writes",
           description: "Insert or update a record together with its related records in one call.",

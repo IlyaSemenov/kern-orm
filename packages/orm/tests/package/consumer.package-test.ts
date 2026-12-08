@@ -34,6 +34,7 @@ const packageDirs = [
   "packages/orm",
   "packages/migrations",
   "packages/orchid-interop",
+  "packages/reorder",
 ]
 
 /** Fields of a manifest that require other packages. */
@@ -81,6 +82,8 @@ let dbConsumer: string
 let isolatedOrmConsumer: string
 /** Consumer of the Orchid adapter, with its pinned legacy packages. */
 let orchidConsumer: string
+/** Consumer of `@kern-orm/reorder` with `kern-orm`, its peer dependency, and the `postgres` client that every consumer installs. */
+let reorderConsumer: string
 
 /** Returns the command of the fixture of the consumer of kern-orm that runs a scenario of `listen-scenario.ts` with `driver` under `runtime`. */
 function getListenCommand(runtime: string, driver: string, scenario: string, channel: string) {
@@ -422,6 +425,7 @@ beforeAll(async () => {
   orchidConsumer = await createConsumer("orchid", ["kern-db", "@kern-orm/orchid-interop"], [], {
     skipLibCheck: true,
   })
+  reorderConsumer = await createConsumer("reorder", ["kern-orm", "@kern-orm/reorder"], [])
   isolatedOrmConsumer = await createConsumer("orm", ["kern-orm"], [], {
     dir: "orm-isolated-consumer",
     installStrategy: "nested",
@@ -546,6 +550,7 @@ describe("manifests", () => {
     expect(unsatisfied).toEqual([])
     expect(required.toSorted()).toEqual([
       "@kern-orm/orchid-interop peerDependencies kern-db",
+      "@kern-orm/reorder peerDependencies kern-orm",
       "kern-migrations peerDependencies kern-db",
       "kern-orm dependencies kern-db",
     ])
@@ -583,6 +588,12 @@ describe.each([
   test("emits and checks declarations of a consumer of the Orchid adapter", () => {
     run([...tsc, "-p", orchidConsumer], orchidConsumer)
     run([...tsc, "-p", "tsconfig.declarations.json"], orchidConsumer)
+  }, 60_000)
+
+  test("emits and checks portable declarations of a consumer of @kern-orm/reorder", async () => {
+    run([...tsc, "-p", reorderConsumer], reorderConsumer)
+    await expectPortableDeclarations(reorderConsumer)
+    run([...tsc, "-p", "tsconfig.declarations.json"], reorderConsumer)
   }, 60_000)
 
   test("emits declarations of a consumer of kern-orm and type-checks their consumer with Node.js module resolution", async () => {
