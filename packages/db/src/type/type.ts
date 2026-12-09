@@ -94,15 +94,14 @@ export interface BaseDerivableType<
   // Nullability is read from the values that it accepts, where `null` is always `NULL`: those that it returns may be `unknown`, which includes `null`, as for JSON values.
   /**
    * Creates a type with another representation of the values of this type, keeping its SQL type and nullability.
-   * An `encode` that takes `null` also makes the result nullable.
    *
    * `decode` receives the values that this type decodes from values other than `NULL`, including `undefined` that an earlier decoder returns, and returns a value other than `null`; `encode` returns values that this type encodes; `NULL` stays `null` without them.
    */
   transform<NewOutput extends {} | undefined, NewInput>(
     options: TypeTransform<Exclude<Output, null>, NonNullable<Input>, NewOutput, NewInput>,
   ): DerivableType<
-    NewOutput | AcceptedNull<NewInput | Input>,
-    NewInput | AcceptedNull<Input>,
+    NewOutput | AcceptedNull<Input>,
+    NonNullable<NewInput> | AcceptedNull<Input>,
     Parameters
   >
   /** Creates a type that decodes the values of this type into another representation, other than `null`, and accepts the values that this type accepts. */
@@ -348,7 +347,7 @@ export function toStoredValue(value: unknown, type: AnyType | undefined): unknow
   if (value === undefined) throw new TypeError("Query parameter is undefined; use null for NULL")
   let stored: unknown
   if (value === null) {
-    // The base transform's input can include null even when its runtime isNullable flag is false.
+    // `null` is `NULL` whatever `isNullable` tells, as for a type without conversions.
     if (!mapping.encodeNull) return null
     stored = mapping.encodeNull()
     if (stored == null)

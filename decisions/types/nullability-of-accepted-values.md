@@ -1,6 +1,7 @@
 # Nullability read from the accepted values
 
 A type is nullable when it accepts `null`, which a query always passes as `NULL`, so `primaryKey`, the keys of a table, `of`, and `transform` read nullability from the values that a type accepts rather than from those that it returns.
+Only `nullable` makes a type accept `null`: one of `transform` accepts the values that its `encode` takes without `null`.
 It adds no instantiations to any of the [type benchmarks](../../benchmarks/types/).
 The values of `json` and `jsonb` are `unknown`, which includes a JSON `null` value, and they accept `{}`:
 
@@ -25,6 +26,11 @@ A shape of `of` has no `null`, so a comparison of a column of a shape that is no
 Only a type of `transformWithNull`, whose values are converted apart from what it stores, keeps its nullability apart from its values ([decision](conversions-of-null.md)): its types and the expressions of it carry the values that it stores beside its values, and the types of every other type stay as above.
 
 The alternatives:
+
+- Nullability also from the values that `encode` of `transform` takes, so that `encode: (value: string | null) => value ?? ""` makes a type nullable without a call of `nullable`.
+  But a query passes `null` as `NULL` without calling `encode`, so its `?? ""` never runs, and an `encode` of `unknown` makes a type nullable by accident.
+  At runtime, where a function does not tell the values it takes, the type is not nullable, so a check of the table expects a `NOT NULL` column, which rejects the `null` that the types accept.
+  - Calling `encode` for `null` would run such code, but a type would no longer tell by the values it accepts whether its column can be `NULL`.
 
 - The values of `json` and `jsonb` as `{}`, which leaves `null` out, so that `nullable` adds it and `of` keeps it from the values that a type returns.
   Expressions of a JSON column that is not nullable are then never `NULL` in types, but a JSON `null` value read from such a column, such as one that another program wrote, has the type `{}`.

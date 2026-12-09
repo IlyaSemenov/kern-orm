@@ -38,11 +38,11 @@ bench("transform with encode", () => {
     decode: value => Number(value),
     encode: (value: number) => String(value),
   })
-}).types([129, "instantiations"])
+}).types([125, "instantiations"])
 
 bench("transform of decode", () => {
   return t.timestamptz.transform({ decode: value => new Date(value) })
-}).types([94, "instantiations"])
+}).types([96, "instantiations"])
 
 bench("of", () => {
   return t.text.of<"a" | "b">()
@@ -50,14 +50,14 @@ bench("of", () => {
 
 bench("with", () => {
   return t.numeric.with(10, 2)
-}).types([48, "instantiations"])
+}).types([50, "instantiations"])
 
 bench("chain of nullable, transform, and with", () => {
   return t.numeric
     .nullable()
     .transform({ decode: value => Number(value) })
     .with(10, 2)
-}).types([160, "instantiations"])
+}).types([162, "instantiations"])
 
 bench("array", () => {
   return t.array(t.text)
@@ -74,7 +74,7 @@ bench("table of derived types", () => {
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),
     kind: t.text.of<"a" | "b">(),
   })
-}).types([450, "instantiations"])
+}).types([444, "instantiations"])
 
 bench("param of a type", () => {
   return param(t.uuid, "x")

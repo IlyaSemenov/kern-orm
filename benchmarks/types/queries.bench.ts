@@ -752,7 +752,7 @@ bench("comparison of a column of an alias of a table", () => {
 
 bench("comparison of a column of named rows", () => {
   rowsOf(declareRows({ name: t.text, claimId: t.bigint }), "s").name.eq("Survey")
-}).types([99, "instantiations"])
+}).types([101, "instantiations"])
 
 bench("nullable columns of some columns of a table", () => {
   columnsOf(aliasOf(tenantDb.field, "d"), ["id", "label"]).nullable()

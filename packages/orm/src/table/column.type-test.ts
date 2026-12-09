@@ -78,10 +78,13 @@ test("rejects a primary key of a type that accepts null", () => {
 
   // @ts-expect-error A primary key column is not nullable.
   t.jsonb.nullable().columnName("payload").primaryKey()
-  const optional = t.text.transform({
+
+  const code = t.text.transform({
     decode: value => value,
     encode: (value: string | null) => value ?? "",
   })
-  // @ts-expect-error A type whose `encode` takes null is nullable.
-  optional.columnName("code").primaryKey()
+  // An `encode` that takes null does not make the type nullable.
+  code.columnName("code").primaryKey()
+  // @ts-expect-error A primary key column is not nullable, whatever `encode` takes.
+  code.nullable().columnName("code").primaryKey()
 })

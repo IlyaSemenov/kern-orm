@@ -134,19 +134,29 @@ describe("transform", () => {
     expectTypeOf<TypeInput<typeof nullable>>().toEqualTypeOf<{} | null>()
   })
 
-  test("makes a type nullable whose `encode` takes null, also as unknown", () => {
-    const optional = text.transform({
-      decode: value => value,
-      encode: (value: string | null) => value ?? "",
-    })
-    expectTypeOf<TypeOutput<typeof optional>>().toEqualTypeOf<string | null>()
+  test("leaves null and undefined out of the values that `encode` takes", () => {
+    const conversion = {
+      decode: (value: string) => value,
+      encode: (value: string | null | undefined) => value ?? "",
+    }
+    const required = text.transform(conversion)
+    expectTypeOf<TypeOutput<typeof required>>().toEqualTypeOf<string>()
+    expectTypeOf<TypeInput<typeof required>>().toEqualTypeOf<string>()
+    const nullableBefore = text.nullable().transform(conversion)
+    expectTypeOf<TypeOutput<typeof nullableBefore>>().toEqualTypeOf<string | null>()
+    expectTypeOf<TypeInput<typeof nullableBefore>>().toEqualTypeOf<string | null>()
+    const nullableAfter = text.transform(conversion).nullable()
+    expectTypeOf<TypeOutput<typeof nullableAfter>>().toEqualTypeOf<string | null>()
+    expectTypeOf<TypeInput<typeof nullableAfter>>().toEqualTypeOf<string | null>()
+
     const anything = text.transform({
       decode: value => value,
       encode: (value: unknown) => String(value),
     })
-    expectTypeOf<TypeOutput<typeof anything>>().toEqualTypeOf<string | null>()
+    expectTypeOf<TypeOutput<typeof anything>>().toEqualTypeOf<string>()
+    expectTypeOf<TypeInput<typeof anything>>().toEqualTypeOf<{}>()
     const length = anything.transform({ decode: value => value.length })
-    expectTypeOf<TypeOutput<typeof length>>().toEqualTypeOf<number | null>()
+    expectTypeOf<TypeOutput<typeof length>>().toEqualTypeOf<number>()
   })
 })
 
@@ -243,8 +253,8 @@ describe("of", () => {
         encode: (value: unknown) => String(value),
       })
       .of<"a">()
-    expectTypeOf<TypeOutput<typeof anything>>().toEqualTypeOf<"a" | null>()
-    expectTypeOf<TypeInput<typeof anything>>().toEqualTypeOf<"a" | null>()
+    expectTypeOf<TypeOutput<typeof anything>>().toEqualTypeOf<"a">()
+    expectTypeOf<TypeInput<typeof anything>>().toEqualTypeOf<"a">()
 
     // @ts-expect-error `nullable` adds `null`, which the narrowed values leave out.
     text.of<"a" | null>()

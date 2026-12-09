@@ -107,7 +107,7 @@ The SQL that loads nested queries and relations.
 ## Types
 
 - [Values narrowed in types by `of`](types/narrowed-values.md): rather than by a list of values at runtime.
-- [Nullability read from the accepted values](types/nullability-of-accepted-values.md): rather than kept apart from the values in types and expressions, which only a type of `transformWithNull` does.
+- [Nullability read from the accepted values](types/nullability-of-accepted-values.md): rather than kept apart from the values in types and expressions, which only a type of `transformWithNull` does, or also read from the parameter of `encode`.
 - [One name for the types of both packages](types/type-names-of-both-packages.md): `Type` and `defineType` in `kern-db` and `kern-orm`, rather than `Codec` or `SqlType` in `kern-db`.
 - [Members of the type of `kern-db` declared again in the type of the ORM](types/db-type-members-of-a-type.md): rather than inherited from `Type` of `kern-db` or shared through a higher-kinded type.
 - [Conversions of `NULL` by a type](types/conversions-of-null.md): `transformWithNull` of four optional functions, the last change of the values of a type, rather than rules of constants, one function of each way, a method of each function, options of `transform`, or an overload of `nullable`.

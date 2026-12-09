@@ -167,8 +167,8 @@ For a PostgreSQL enum, use `enum(name, values)` instead.
 
 To work with values in another representation, such as `Date` or `Decimal`, derive a type with `transform`; it keeps the SQL type and nullability.
 `decode` receives the values of the type, and `encode` returns values that the type accepts; without `encode`, the new type accepts the same values as the type, such as a `Date` for `timestamptz`.
-`decode` cannot return `null`: it stands for `NULL`, which [`nullable`](#nullable-values) adds; to read a value as `null`, use [`transformWithNull`](#values-that-stand-for-null).
-An `encode` that takes `null`, also as `unknown`, makes the type nullable, since a parameter passes `null` as `NULL`.
+`decode` cannot return `null`: it stands for `NULL`, which [`nullable`](#nullable-values) adds.
+`decode` is not called for `NULL`, nor `encode` for `null`; to convert these, or to read another value as `null`, use [`transformWithNull`](#values-that-stand-for-null).
 
 Every method of a type returns a type that keeps the changes made before it and leaves the type that it is called on as it is, so a derived type can be shared and refined further where it is used, such as `decimal` below; only a type of [`transformWithNull`](#values-that-stand-for-null) takes no further `transform`, `of`, or `nullable`:
 

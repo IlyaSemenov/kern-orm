@@ -121,6 +121,24 @@ describe("values", () => {
     forms.all().update({ name: sql(t.text.transformWithNull({ decode: Number }))`'1'` })
   })
 
+  test("take null only of a nullable type, whatever the `encode` of transform takes", () => {
+    const name = t.text.transform({
+      decode: value => value,
+      encode: (value: string | null) => value ?? "",
+    })
+    const forms = from(
+      declareTable("form", {
+        name,
+        hint: name.nullable(),
+      }),
+    )
+    forms.insert({ name: "Survey", hint: null })
+    // @ts-expect-error The column is not nullable.
+    forms.insert({ name: null })
+    // @ts-expect-error The column is not nullable.
+    forms.all().update({ name: null })
+  })
+
   test("take the same SQL timestamp for string and Date columns, including as a default", () => {
     const now = sql`now()`
     const asDate = t.timestamptz.transform({ decode: text => new Date(text) })

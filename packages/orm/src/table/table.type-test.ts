@@ -80,18 +80,6 @@ describe("declareTable", () => {
     declareTable(
       "membership",
       {
-        userId: t.uuid,
-        groupId: t.text.transform({
-          decode: value => value,
-          encode: (value: string | null) => value ?? "",
-        }),
-      },
-      // @ts-expect-error A primary key column is not nullable, as a type whose `encode` takes null is.
-      { primaryKey: ["userId", "groupId"] },
-    )
-    declareTable(
-      "membership",
-      {
         userId: t.uuid.primaryKey(),
         groupId: t.uuid,
       },
@@ -104,7 +92,10 @@ describe("declareTable", () => {
     const event = declareTable(
       "event",
       {
-        source: t.text,
+        source: t.text.transform({
+          decode: value => value,
+          encode: (value: string | null) => value ?? "",
+        }),
         payload: t.jsonb,
       },
       { primaryKey: ["source", "payload"] },

@@ -543,8 +543,8 @@ describe("param", () => {
     })
   })
 
-  it("preserves SQL NULL accepted by a base transform when binding parameters", () => {
-    const name = text.transform({
+  it("passes null as NULL without calling the `encode` of transform", () => {
+    const name = text.nullable().transform({
       decode: value => value,
       encode: (value: string | null) => value?.trim() ?? "",
     })

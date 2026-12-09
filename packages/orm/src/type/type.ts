@@ -137,7 +137,6 @@ export interface BaseType<
   ): Type<Output, Input, Operators, P, Mapping>
   /**
    * Creates a type with another representation of the values of this type, keeping its SQL type, operators, and nullability.
-   * An `encode` that takes `null` also makes the result nullable.
    *
    * `decode` receives the values that this type decodes from values other than `NULL`, including `undefined` that an earlier decoder returns, and returns a value other than `null`; `encode` returns values that this type encodes; `NULL` stays `null` without them.
    */
@@ -145,8 +144,8 @@ export interface BaseType<
     this: UnmappedType,
     options: TypeTransform<Exclude<Output, null>, NonNullable<Input>, NewOutput, NewInput>,
   ): Type<
-    NewOutput | AcceptedNull<NewInput | Input>,
-    NewInput | AcceptedNull<Input>,
+    NewOutput | AcceptedNull<Input>,
+    NonNullable<NewInput> | AcceptedNull<Input>,
     Operators,
     Parameters
   >
