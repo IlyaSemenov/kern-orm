@@ -108,6 +108,34 @@ test("upsert reuses the encoded key from find and findBy", () => {
   expect(calls).toEqual(["a", "b"])
 })
 
+test("upsert reuses the encoded key of a nullable column, also of null stored as another value", () => {
+  const calls: (string | null)[] = []
+  const code = t.text.nullable().transformWithNull({
+    encode: (value: string) => {
+      calls.push(value)
+      return `[${value}]`
+    },
+    encodeNull: () => {
+      calls.push(null)
+      return "[missing]"
+    },
+  })
+  const forms = from(
+    declareTable("form", {
+      code: code.unique(),
+      name: t.text,
+    }),
+  )
+
+  const survey = forms.findBy({ code: "a" }).upsert({ name: "Survey" })
+  const missing = forms.findBy({ code: null }).upsert({ name: "Missing" })
+  for (let run = 0; run < 2; run++) {
+    expect(survey.toSQL({}).parameters).toEqual(["[a]", "Survey"])
+    expect(missing.toSQL({}).parameters).toEqual(["[missing]", "Missing"])
+  }
+  expect(calls).toEqual(["a", null])
+})
+
 test("passes the original operand, including null, to a replacement eq of a mapped column", () => {
   const calls: (number | null)[] = []
   const numeric = t.text

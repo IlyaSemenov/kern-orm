@@ -15,7 +15,7 @@ import type { AssignmentNode, ConflictNode, InsertNode, TableSourceNode } from "
 import { createNode } from "../ast/nodes"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
-import { operandNode } from "../expression/expression"
+import { operandNode, toExpression, toValueNode } from "../expression/expression"
 import type { OperandValue } from "../expression/operators/comparison"
 import type { SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
@@ -784,7 +784,7 @@ export function createInsert(
  * Creates the upsert of `values` by `query`, a query of `find` or `findBy` of a table without other clauses, or of a singleton table without clauses.
  *
  * It inserts the values of the key of `query` with `values`, and on a conflict on that key, or on the row of a singleton table, sets the columns of `values` of the existing record, as `merge` of `onConflict` does.
- * It rejects another query, values that are not an object, a value of a column of the key, and values without a value other than `undefined`.
+ * It rejects another query, a value of a nullable column of the key that may be `NULL`, values that are not an object, a value of a column of the key, and values without a value other than `undefined`.
  */
 export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutationQuery {
   const { table } = query
@@ -801,7 +801,7 @@ export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutatio
   const key = Object.keys(foundKey)
   const record: Record<string, unknown> = {}
   for (const column of key) {
-    record[column] = foundKey[column]
+    record[column] = toUpsertKeyValue(table, column, foundKey[column])
   }
   let hasValues = false
   for (const column of Object.keys(values)) {
@@ -827,6 +827,25 @@ export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutatio
   const insert = createInsertInto(query, [record], "one", "upsert")
   // `find` and `findBy` take only the values of the columns of a key, and the query of a singleton table has none, whose conflict `merge` takes on its row.
   return new ConflictTarget(insert, key.length === 0 ? key : findKey(table, key)!).merge()
+}
+
+// `ON CONFLICT` finds no conflict of `NULL`, so each upsert of it would insert another record.
+/** Returns `value` of column `column` of the key of an upsert into `table`, as its parameter for a nullable column, where it rejects `NULL`, and a query or an expression, which may be `NULL`. */
+function toUpsertKeyValue(table: AnyRowSource, column: string, value: unknown): unknown {
+  const { type } = requireColumn(table, column)
+  if (!type.isNullable) {
+    return value
+  }
+  const node = toValueNode(value, type)
+  // `param` of a type casts its value.
+  const operand = node.kind === "cast" ? node.operand : node
+  if (operand.kind === "param" && operand.value !== null) {
+    // The insert takes this parameter, so that the conversions of the type run once.
+    return toExpression(node, type)
+  }
+  throw new TypeError(
+    `upsert takes a value other than NULL for nullable column "${column}" of the key, not a query or an expression, since NULL would insert another record each time; for an expression that is never NULL, use insert(...).onConflict(...).merge()`,
+  )
 }
 
 /** Creates the insert of `records` into the occurrence of the table of `query`, whose clauses it does not read, in rows mode `rows` of the method named by `method`. */

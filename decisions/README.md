@@ -67,6 +67,7 @@ Filters, queries in expressions, and SQL fragments.
 - [Update without values as a select without a lock](mutations/update-without-values.md).
 - [Defaults of kern-orm added when the insert runs](mutations/runtime-defaults-when-the-insert-runs.md).
 - [Defaults of updates only beside other assignments](mutations/defaults-of-updates.md): an update without values touches no record, and an explicit value wins.
+- [No queries or expressions for nullable keys of `upsert`](mutations/nullable-keys-of-upsert.md): rejected at runtime, although some of them are never `NULL`.
 - [Queries that require their row as values](mutations/queries-that-require-their-row.md): a column that is not nullable takes a query by its rows mode, rather than by a mark that its row exists.
 - [An increment as an operator](mutations/increment-as-an-operator.md): `add` in the callback of `update` rather than `increment`.
 

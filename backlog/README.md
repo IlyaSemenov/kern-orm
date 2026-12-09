@@ -20,7 +20,6 @@ Within Next and Later, items run roughly from the most important; the order is a
 
 - [Arithmetic of dates and intervals](arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
 - [Irreversible migrations in verification](irreversible-migrations-in-verification.md): migrations whose `down` cannot restore the structure, such as of an added enum value.
-- [Keys of `upsert` that may be `NULL`](keys-of-upsert-that-may-be-null.md): a key from a query or an expression that may be `NULL`.
 - [Upsert](upsert.md): telling an inserted row from an updated one, partial unique indexes, and a condition of the update.
 - [Scopes and soft delete](scopes-and-soft-delete.md): predicates that a table applies to its queries, and `delete` that sets a column.
 - [Concatenation of text](concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.

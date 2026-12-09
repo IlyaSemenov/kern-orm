@@ -1073,6 +1073,7 @@ export class SelectQuery<
    *
    * `values` takes what `insert` takes, apart from the columns of the key, and at least one value other than `undefined`; a column omitted or given as `undefined` gets its default when the record is inserted, and keeps its value when the record is updated, unless it has a default of updates.
    * Call it right after `find` or `findBy` of a query of a table without other clauses, such as filters, or on a query of a singleton table without clauses, such as `db.settings.upsert(values)`, to insert or update its row.
+   * For a nullable column of the key, it takes a value that is not stored as `NULL`, also by `param`, rather than a query or another expression, which may be `NULL`, since `NULL` matches no existing record.
    * Select the fields that it returns after it, such as `upsert(values).get("id")`.
    * To update the existing record with other values than the inserted ones, such as to increment a counter, call `onConflict` after `insert` instead.
    */

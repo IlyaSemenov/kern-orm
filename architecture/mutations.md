@@ -98,6 +98,8 @@
 - Its values are those of an insert without the columns of the key, `UpsertValues`, a mapped type of its own ([decision](../decisions/mutations/upsert-types.md)).
   - A column that they omit or give as `undefined` gets its default in an inserted record, also a default of kern-orm, and keeps its value in an updated one, unless it has a default of updates.
   - At runtime, it rejects values that are no object, a value of a column of the key, and values without a value other than `undefined` ([backlog](../backlog/empty-changes-and-none.md)).
+- The key has no `NULL`, of which `ON CONFLICT` finds no conflict, so that a repeated upsert does not insert another record: for a nullable column of the key, `upsert` takes, at runtime, only a parameter that is not `NULL`, such as of a value or of `param`, rather than a query or another expression ([decision](../decisions/mutations/nullable-keys-of-upsert.md)).
+  PostgreSQL rejects `NULL` of another column.
 - It changes rows `one`, since the statement inserts or updates the record, so it resolves to `1`, and the fields selected after it are those of the record, inserted or updated.
 
 ## Results

@@ -11,7 +11,7 @@ import {
 } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { coalesce } from "../expression/functions"
-import { sql } from "../expression/sql"
+import { param, sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable, declareView } from "../table/table"
@@ -481,6 +481,73 @@ describe("upsert", () => {
     ).toBe(
       'INSERT INTO "form" AS "form" ("id", "name") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "name" = "excluded"."name"',
     )
+  })
+
+  it("takes only a value other than NULL for a nullable column of the key", () => {
+    const { item } = defineSchema({
+      item: declareTable(
+        "item",
+        {
+          id: t.integer.primaryKey().hasDefault(),
+          formId: t.integer,
+          code: t.text.nullable().unique(),
+          name: t.text,
+        },
+        { unique: [["formId", "code"]] },
+      ),
+    })
+    const note = schema.form.find(1).get("note")
+
+    for (const query of [
+      item.findBy({ code: note }),
+      item.findBy({ formId: 1, code: note }),
+      item.findBy({ code: sql`lower(${"A"})` }),
+      item.findBy({ code: param(t.text.nullable(), null) }),
+    ] as AnySelectQuery[]) {
+      expect(() => query.upsert({ name: "x" })).toThrow(
+        'upsert takes a value other than NULL for nullable column "code" of the key',
+      )
+    }
+    for (const value of ["a", param(t.text.nullable(), "a")]) {
+      expect(
+        item.findBy({ code: value }).upsert({ formId: 1, name: "x" }).toSQL().parameters,
+      ).toEqual(["a", "1", "x"])
+    }
+
+    // With another `eq`, `findBy` does not convert the value, so `upsert` does, once.
+    const calls: string[] = []
+    const { custom } = defineSchema({
+      custom: declareTable("custom", {
+        id: t.integer.primaryKey().hasDefault(),
+        code: t.text
+          .withOperators({ eq: (self, value: string) => sql(t.boolean)`${self} = ${value}` })
+          .nullable()
+          .transformWithNull({
+            encode: (value: string) => {
+              calls.push(value)
+              return value === "missing" ? null : value
+            },
+          })
+          .unique(),
+        name: t.text,
+      }),
+    })
+    expect(() => custom.findBy({ code: "missing" }).upsert({ name: "x" })).toThrow(
+      'upsert takes a value other than NULL for nullable column "code" of the key',
+    )
+    expect(custom.findBy({ code: "a" }).upsert({ name: "x" }).toSQL().parameters).toEqual([
+      "a",
+      "x",
+    ])
+    expect(calls).toEqual(["missing", "a"])
+
+    // A column that is not nullable rejects `NULL` in PostgreSQL.
+    expect(
+      item
+        .findBy({ formId: schema.form.get("id"), code: "a" })
+        .upsert({ name: "x" })
+        .toSQL().parameters,
+    ).toEqual(["a", "x"])
   })
 
   it("rejects a value of a column of the key, values without a value, and values that are no object", () => {

@@ -221,6 +221,8 @@ A column that you omit, or give as `undefined`, gets its default in a new record
 
 Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
 
+For a nullable column of the key, pass a value to `findBy`, directly or with `param`, rather than a query or another expression: if it were `NULL`, which matches no existing record, each call would insert another record.
+
 To save the row of a [singleton table](../singleton-tables), call `upsert` on the query of the table itself, such as `db.settings.upsert({ locale })`.
 
 To insert a record unless a record with the same key exists, such as to add a user to a group they may already belong to, call `onConflict` with the columns of the key right after `insert`, and then `doNothing`:
