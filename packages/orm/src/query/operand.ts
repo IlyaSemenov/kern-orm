@@ -2,7 +2,7 @@
 
 import type { AnyExpression, OperandSource, TypedExpression } from "../expression/expression"
 import { isExpression } from "../expression/expression"
-import type { DecodedNull, SqlValue, WithSqlNullability } from "../type/type"
+import type { DecodedNull, NotNull, SqlValue, WithSqlNullability } from "../type/type"
 
 import { SelectQuery } from "./select"
 import type { QueryValueType, SelectQueryState } from "./state"
@@ -109,7 +109,7 @@ export interface RequiredScalarQuery<T = unknown> extends OperandQuery {
 interface RequiredScalarQueryStateWithMapping<T> extends ScalarQueryState {
   readonly rows: "one"
   readonly valueType: {
-    readonly mapping: { readonly nonNull: T | null; readonly sqlValue: {} | undefined }
+    readonly mapping: { readonly nonNull: T | null; readonly sqlValue: NotNull }
   }
 }
 
@@ -117,11 +117,11 @@ interface RequiredScalarQueryStateWithMapping<T> extends ScalarQueryState {
 interface RequiredScalarQueryState<T> extends ScalarQueryState {
   readonly rows: "one"
   // `T` includes `null` when the conversions of the column decode a stored value to it, but a query of nullable values without conversions must not match it.
-  readonly result: T & ({} | undefined)
+  readonly result: T & NotNull
   readonly valueType: {
     // The type of every value has it, so that a type without `mapping`, such as of a count, shares a property with this one.
     readonly input: unknown
-    readonly mapping?: { readonly sqlValue: {} | undefined } | undefined
+    readonly mapping?: { readonly sqlValue: NotNull } | undefined
   }
 }
 

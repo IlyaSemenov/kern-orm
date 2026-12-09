@@ -2,7 +2,7 @@ import type { AcceptedNull } from "kern-db"
 
 import type { AnyExpression, SqlValueSource, UntypedExpression } from "../expression/expression"
 import type { ConvertedScalarQuery, RequiredScalarQuery, ScalarQuery } from "../query/operand"
-import type { AnyType, DecodedValue, SqlValue } from "../type/type"
+import type { AnyType, DecodedValue, NotNull, SqlValue } from "../type/type"
 
 /** Kind of a key of a table: its primary key, or a unique key. */
 export type KeyKind = "primaryKey" | "unique"
@@ -139,8 +139,8 @@ export class Column<
  * PostgreSQL assigns the stored value, so the nullability of the expression is checked by its stored values, and its other values by what they decode to.
  */
 type AssignmentExpression<V, Null> =
-  | (AnyExpression<V | Null> & Partial<SqlValueSource<{} | undefined | Null>>)
-  | (AnyExpression<unknown, unknown, { nonNull: V | null }> & SqlValueSource<{} | undefined | Null>)
+  | (AnyExpression<V | Null> & Partial<SqlValueSource<NotNull | Null>>)
+  | (AnyExpression<unknown, unknown, { nonNull: V | null }> & SqlValueSource<NotNull | Null>)
 
 /** Plain value, raw fragment, or typed expression assignable to a column of the given value types. */
 export type AssignmentValue<Output, Input, Mapping> =

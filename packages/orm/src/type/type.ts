@@ -266,13 +266,16 @@ export interface TypeWithParameters<
 // oxlint-disable-next-line typescript/no-explicit-any -- any type regardless of its value types, operators, and parameters
 export type AnyType = Type<any, any, any, any, any>
 
+/** Any value other than `null`, such as of SQL that is never `NULL`; `undefined` too, which a decoder may return. */
+export type NotNull = {} | undefined
+
 /** Input of the codec that encodes a parameter after its final conversion. */
 type StorageValue<M, V> = M extends { storage: infer S } ? S : V
 /** Expression value before the final conversion, with the nullability of its SQL result. */
 export type SqlValue<M, V> = M extends { sqlValue: infer S } ? S : V
 /** The same conversions on a derived expression whose result can be SQL NULL when S includes null. */
 export type WithSqlNullability<M, S> = M extends { sqlValue: infer Original }
-  ? Omit<M, "sqlValue"> & { sqlValue: (Original & ({} | undefined)) | AcceptedNull<S> }
+  ? Omit<M, "sqlValue"> & { sqlValue: (Original & NotNull) | AcceptedNull<S> }
   : undefined
 /** Decoded result of an expression with SQL value S and the value conversions of M. */
 export type DecodedValue<M, T, S> = M extends { nonNull: infer V; null: infer N }
@@ -294,7 +297,7 @@ export interface ValueMapping<Storage, NonNull, Null, NullInput, BaseOutput = St
   /** Values accepted by the underlying codec. */
   readonly storage: Storage
   /** Result of the base expression with SQL nullability from its accepted values. */
-  readonly sqlValue: (BaseOutput & ({} | undefined)) | AcceptedNull<Storage>
+  readonly sqlValue: (BaseOutput & NotNull) | AcceptedNull<Storage>
   /** Values returned for stored values other than SQL NULL. */
   readonly nonNull: NonNull
   /** Value returned for SQL NULL, including one introduced by a missing scalar row. */

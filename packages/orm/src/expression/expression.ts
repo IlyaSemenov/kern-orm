@@ -4,7 +4,7 @@ import { prepareParameter, SqlQuery } from "kern-db/builder"
 import type { ExpressionNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import { getBooleanType } from "../type/boolean"
-import type { AnyType, SqlValue } from "../type/type"
+import type { AnyType, NotNull, SqlValue } from "../type/type"
 
 import type { SqlOperand } from "./operators/comparison"
 import type { BoundOperators, OperatorDefinitions } from "./operators/definitions"
@@ -97,9 +97,8 @@ interface RawExpression<T> extends ExpressionWithOperators<T, EqualityOperators,
  */
 export type UntypedExpression = RawExpression<unknown>
 
-// Exclude only SQL NULL; a compatible operand may use a decoder that returns undefined.
 /** Expression without a runtime type whose caller guarantees that its SQL value is never `NULL`. */
-export type NonNullUntypedExpression = RawExpression<NonNullable<unknown> | undefined>
+export type NonNullUntypedExpression = RawExpression<NotNull>
 
 // The mark states that a type exists, so that widening an expression to `AnyExpression`, which may lack a type, loses it.
 // It holds the operators of the type, so that a query of the value of an expression reads them; `any` spares comparing them where an expression of any operators is expected.

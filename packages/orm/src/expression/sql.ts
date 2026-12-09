@@ -12,7 +12,7 @@ import { RecordQuery } from "../query/record"
 import { SelectQuery } from "../query/select"
 import type { ExpressionInput } from "../query/selection"
 import { SequenceReference } from "../schema/sequence"
-import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
+import type { AnyType, DecodedValue, NotNull, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 
 import type {
@@ -222,7 +222,7 @@ export function param<E extends AnyExpression, V extends ExpressionOperand<E>>(
         ? UntypedExpression
         : V extends ScalarQuery
           ? QueryParameterExpression<E, V>
-          : E extends AnyExpression<{} | undefined, unknown, undefined>
+          : E extends AnyExpression<NotNull, unknown, undefined>
             ? E
             : PlainParameterExpression<E, V>
     >
