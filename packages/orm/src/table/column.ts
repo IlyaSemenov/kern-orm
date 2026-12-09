@@ -1,5 +1,7 @@
-import type { AnyExpression, UntypedExpression } from "../expression/expression"
-import type { AnyType, TypeInput, TypeOutput } from "../type/type"
+import type { AcceptedNull } from "kern-db"
+
+import type { AnyExpression, SqlValueSource, UntypedExpression } from "../expression/expression"
+import type { AnyType, DecodedValue, SqlValue } from "../type/type"
 
 /** Kind of a key of a table: its primary key, or a unique key. */
 export type KeyKind = "primaryKey" | "unique"
@@ -86,7 +88,7 @@ export class Column<
 
   /** Marks the column as the primary key; the type must not be nullable. */
   primaryKey(
-    this: null extends TypeInput<T> ? NullablePrimaryKey : Column<T, undefined, Default>,
+    this: null extends T["types"]["storage"] ? NullablePrimaryKey : Column<T, undefined, Default>,
   ): Column<T, "primaryKey", Default> {
     // `NullablePrimaryKey` only names why the types reject the call; `this` is always a column.
     return markKey(this as Column<T, undefined, Default>, "primaryKey")
@@ -109,7 +111,7 @@ export class Column<
    * An insert calls the function for each record that omits the column, each time it runs.
    * The default is inserted as a value of the record, so the database needs no default of its own.
    */
-  default(value: ColumnDefault<TypeOutput<T>, TypeInput<T>>): Column<T, Key, true> {
+  default(value: ColumnDefault<T["types"]["assignment"]>): Column<T, Key, true> {
     return new Column(this.type, { ...this.attributes, default: checkDefault(value, "default") })
   }
 
@@ -122,7 +124,7 @@ export class Column<
    * An update without values to set, which changes no row, does not set it.
    * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
    */
-  defaultOnUpdate(value: ColumnDefault<TypeOutput<T>, TypeInput<T>>): Column<T, Key, Default> {
+  defaultOnUpdate(value: ColumnDefault<T["types"]["assignment"]>): Column<T, Key, Default> {
     return new Column(this.type, {
       ...this.attributes,
       defaultOnUpdate: checkDefault(value, "defaultOnUpdate"),
@@ -130,12 +132,26 @@ export class Column<
   }
 }
 
-/** Default of kern-orm of a column of values `Output` that accepts values `Input`, for inserts or updates: a value, a compatible expression, a SQL fragment without a type, or a function that returns one each time it applies. */
-export type ColumnDefault<Output, Input> =
+/**
+ * Expression with a type that can be assigned to a column whose values other than `NULL` are `V`, where `Null` is `null` for a nullable column and `never` for another.
+ *
+ * PostgreSQL assigns the stored value, so the nullability of the expression is checked by its stored values, and its other values by what they decode to.
+ */
+type AssignmentExpression<V, Null> =
+  | (AnyExpression<V | Null> & Partial<SqlValueSource<{} | undefined | Null>>)
+  | (AnyExpression<unknown, unknown, { nonNull: V | null }> & SqlValueSource<{} | undefined | Null>)
+
+/** Plain value, raw fragment, or typed expression assignable to a column of the given value types. */
+export type AssignmentValue<Output, Input, Mapping> =
   | Input
   | UntypedExpression
-  | AnyExpression<Output>
-  | (() => Input | UntypedExpression | AnyExpression<Output>)
+  | AssignmentExpression<
+      Exclude<DecodedValue<Mapping, Output, never>, null>,
+      AcceptedNull<SqlValue<Mapping, Input>>
+    >
+
+/** Default of kern-orm of a column that accepts `Value`, for inserts or updates: a value, such as a plain value or an expression, or a function that returns one each time it applies. */
+export type ColumnDefault<Value> = Value | (() => Value)
 
 /** Returns the physical name of `column` under `key`: its name, or the key for a column without one. */
 export function getColumnName(column: AnyColumn, key: string): string {

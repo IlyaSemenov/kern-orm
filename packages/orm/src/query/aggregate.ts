@@ -1,5 +1,7 @@
 // Aggregate queries: the value of an aggregate function over the rows of a query as its only value, which lowering recognizes by the projection of the aggregate.
 
+import { defineType as defineDbType } from "kern-db"
+
 import type {
   AggregateNode,
   ExpressionNode,
@@ -10,7 +12,7 @@ import type {
 import { createNode, noOrder } from "../ast/nodes"
 import { orderingOperators } from "../expression/operators/ordering"
 import type { AnyType, TypeInput, TypeOperators } from "../type/type"
-import { defineType } from "../type/type"
+import { createType, defineType } from "../type/type"
 
 import { isExistsQuery } from "./exists"
 import type { QueryNode, SelectedNode } from "./node"
@@ -240,18 +242,20 @@ function toSumType(argument: AnyType): AnyType {
   let type = sumTypes.get(argument)
   if (type === undefined) {
     // The check reads the text before `argument` decodes it, so that a type derived with `transform` keeps its values.
-    const sum = defineType({ sqlType: "bigint" }).transform({
+    const sum = defineDbType({ sqlType: "bigint" }).transform({
       decode: text => {
         decodeSafeInteger(text, "Sum")
         return argument.decode(text)
       },
-      encode: (value: unknown) => argument.encode(value as never),
+      encode: argument.encode,
     })
-    // A sum without values is `NULL`, which the sum decodes as `argument` does, as the other aggregates of its values do.
-    const { decodeNull } = argument
-    type = (decodeNull === undefined ? sum : sum.nullableAs(decodeNull)).withOperators(
-      argument.operators,
-    )
+    type = createType(sum, argument.operators)
+    if (argument.parameterMapping || argument.decodeNull) {
+      type = type.nullable().transformWithNull({
+        ...argument.parameterMapping,
+        decodeNull: argument.decodeNull ?? (() => null),
+      })
+    }
     sumTypes.set(argument, type)
   }
   return type

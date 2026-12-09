@@ -2,7 +2,7 @@ import type { AnyExpression, Expression } from "../expression"
 import { getType } from "../expression"
 
 import { applyBinaryOperator } from "./binary"
-import type { Operand, OperandValue } from "./comparison"
+import type { Operand, SqlOperandValue } from "./comparison"
 import type { GenericOperator, OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
@@ -24,14 +24,32 @@ export type ArithmeticResult<T, V> =
   | ArithmeticValue<Exclude<T, null>>
   | (null extends T | V ? null : never)
 
-/** Signature of `add`, `sub`, `mul`, `div`, and `mod`: an expression of the type of the expression they are called on, which decodes the result and gives it its operators. */
+type ArithmeticResultOf<S extends OperatorSignature, V> = S["mapping"] extends {
+  nonNull: infer N
+  null: infer Z
+}
+  ? ArithmeticValue<N> | (null extends S["sqlValue"] | SqlOperandValue<V, S["mapping"]> ? Z : never)
+  : ArithmeticResult<S["T"], SqlOperandValue<V>>
+
+// Later expressions such as coalesce read the mapping to recover the result of a non-NULL value.
+type ArithmeticMapping<M, V> = M extends { nonNull: infer N; sqlValue: infer S }
+  ? Omit<M, "nonNull" | "sqlValue"> & {
+      readonly nonNull: ArithmeticValue<N>
+      readonly sqlValue: ArithmeticResult<S, V>
+    }
+  : undefined
+
+/** Generic signature of a binary arithmetic operator, with the result decoded by its receiver. */
 export interface ArithmeticSignature extends OperatorSignature {
-  readonly method: <V extends Operand<ArithmeticValue<this["T"]>, ArithmeticValue<this["I"]>>>(
+  readonly method: <
+    V extends Operand<ArithmeticValue<this["T"]>, ArithmeticValue<this["I"]>, this["mapping"]>,
+  >(
     value: V,
   ) => Expression<
-    ArithmeticResult<this["T"], OperandValue<V>>,
+    ArithmeticResultOf<this, V>,
     this["O"],
-    ArithmeticValue<this["I"]>
+    ArithmeticValue<this["I"]>,
+    ArithmeticMapping<this["mapping"], SqlOperandValue<V, this["mapping"]>>
   >
 }
 

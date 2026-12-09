@@ -89,7 +89,7 @@ describe("flat results", () => {
   })
 
   it("read NULL of a type that decodes it to a value as that value, in a record and as one value", () => {
-    const note = text.nullableAs(() => undefined)
+    const note = text.nullable().transformWithNull({ decodeNull: () => undefined })
     const rows = [
       ["1", null],
       ["2", "x"],
@@ -118,9 +118,9 @@ describe("flat results", () => {
 
   it("reject NULL of a type whose function of NULL returns a thenable, such as of an async function, in a record and as one value", () => {
     // @ts-expect-error The function returns its value synchronously.
-    const note = text.nullableAs(async () => undefined)
+    const note = text.nullable().transformWithNull({ decodeNull: async () => undefined })
     const cause = new TypeError(
-      "The function of nullableAs() must return the value of NULL synchronously, not a Promise or a query",
+      "transformWithNull() decodeNull must return the value of NULL synchronously",
     )
     const record = getThrownError(() =>
       decodeFlatResult(
@@ -368,7 +368,11 @@ describe("flat results", () => {
         fields: [
           groupFields[0]!,
           { ...groupFields[1]!, group },
-          { ...groupFields[2]!, type: text.nullableAs(() => undefined), group },
+          {
+            ...groupFields[2]!,
+            type: text.nullable().transformWithNull({ decodeNull: () => undefined }),
+            group,
+          },
         ],
         rows: "many",
         value: false,

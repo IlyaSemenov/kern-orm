@@ -5,7 +5,7 @@ import type { ExpressionNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { ScalarQuery } from "../query/operand"
 
-import type { AnyExpression, Expression, UntypedExpression } from "./expression"
+import type { AnyExpression, Expression, SqlValueSource, UntypedExpression } from "./expression"
 import {
   isOperandSource,
   operandNode,
@@ -17,7 +17,15 @@ import type { BooleanResult } from "./operators/comparison"
 declare const conditionValues: unique symbol
 
 /** Predicate accepted by `where`, `and`, `or`, and `not`; SQL treats a `NULL` predicate as not satisfied. */
-export type Predicate = AnyExpression<boolean | null> | UntypedExpression
+export type Predicate =
+  | (AnyExpression<boolean | null> & Partial<SqlValueSource<never>>)
+  | (AnyExpression & SqlValueSource<boolean | null>)
+  | UntypedExpression
+
+/** Scalar query that supplies a Boolean condition in SQL. */
+export type PredicateQuery =
+  | (ScalarQuery<boolean | null> & Partial<SqlValueSource<never>>)
+  | (ScalarQuery & SqlValueSource<boolean | null>)
 
 /**
  * Condition combining expressions with objects of column values, such as `or({ published: true }, form.id.in(ids))`.
@@ -35,8 +43,9 @@ export interface Condition<V> {
  * Column values `V` are never inferred from an object, so that object keys are checked against the table instead of determining `V`.
  */
 export type ConditionOperand<V, T = unknown> =
-  | (Predicate & AnyExpression<T>)
-  | ScalarQuery<T & (boolean | null)>
+  | ((Predicate | PredicateQuery) & SqlValueSource<T>)
+  | ((AnyExpression<T & (boolean | null)> | ScalarQuery<T & (boolean | null)>) &
+      Partial<SqlValueSource<never>>)
   | Condition<V>
   | NoInfer<V>
 

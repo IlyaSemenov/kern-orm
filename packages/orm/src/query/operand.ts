@@ -2,6 +2,7 @@
 
 import type { AnyExpression, TypedExpression } from "../expression/expression"
 import { isExpression } from "../expression/expression"
+import type { DecodedNull, SqlValue, WithSqlNullability } from "../type/type"
 
 import { SelectQuery } from "./select"
 import type { QueryValueType, SelectQueryState } from "./state"
@@ -15,13 +16,25 @@ export type TypedOperand = TypedExpression | TypedScalarQuery
 /** Key of the value of a query in an expression, for types only. */
 export declare const scalarValue: unique symbol
 
+/** Value mapping of the selected query value. */
+export type QueryMapping<S extends SelectQueryState> = S["valueType"] extends { mapping: infer M }
+  ? M
+  : undefined
+
+/** Value mapping in a scalar subquery, including SQL NULL when the row can be missing. */
+export type ScalarMapping<S extends SelectQueryState> = [S["aggregate"], S["guaranteed"]] extends
+  | [true, boolean]
+  | [boolean, true]
+  ? QueryMapping<S>
+  : WithSqlNullability<QueryMapping<S>, SqlValue<QueryMapping<S>, S["result"]> | null>
+
 // An aggregate query and a query of `exists` always have their row, and a required relation guarantees the row of a query that keeps the guarantee, such as of `field.form`.
 /** Value of a query of state `S` in an expression: its value, or `NULL` without its row unless the query always has it. */
 export type ScalarValue<S extends SelectQueryState> = S["aggregate"] extends true
   ? S["result"]
   : S["guaranteed"] extends true
     ? S["result"]
-    : S["result"] | null
+    : S["result"] | DecodedNull<QueryMapping<S>>
 
 /**
  * Query of one value of a table, such as of `get`, of an aggregate, or of `exists`, which an expression takes as a scalar subquery of its value, or as `EXISTS` of the rows of a query of `exists`.

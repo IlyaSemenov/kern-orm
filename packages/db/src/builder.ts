@@ -31,6 +31,12 @@ export { decodeNull } from "./type/type"
 export { rejectThenable } from "./utils/synchronous"
 export type { ParameterBinder } from "./sql/fragment"
 export { renderFragment, SqlFragment } from "./sql/fragment"
-export { assertUntypedValue, bindParameter, encodeParameter } from "./sql/parameter"
+export {
+  assertUntypedValue,
+  bindParameter,
+  encodeParameter,
+  encodePreparedParameter,
+  prepareParameter,
+} from "./sql/parameter"
 export type { StatementSource } from "./sql/query"
 export { SqlQuery, startSqlQuery } from "./sql/query"

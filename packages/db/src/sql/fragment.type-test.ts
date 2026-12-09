@@ -121,6 +121,11 @@ describe("param", () => {
     param(integer, "1")
     // @ts-expect-error A type that is not nullable accepts no null.
     param(integer, null)
+    const required = integer.transformWithNull({ decodeNull: () => 0 })
+    // @ts-expect-error A decoder for SQL NULL does not add null to the accepted inputs.
+    param(required, null)
+    // @ts-expect-error An encoder must return a value accepted by the base type.
+    integer.transformWithNull({ encode: () => null })
     // @ts-expect-error The shape of the JSON values requires `choices`.
     param(jsonb.of<{ choices: string[] }>(), {})
   })

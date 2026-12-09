@@ -154,12 +154,12 @@ describe("nullable", () => {
     const payload = {
       key: "payload",
       name: "payload",
-      type: jsonb.nullableAs(() => undefined),
+      type: jsonb.nullable().transformWithNull({ decodeNull: () => undefined }),
     } as const
     const hint = {
       key: "hint",
       name: "hint",
-      type: text.nullableAs(() => undefined),
+      type: text.nullable().transformWithNull({ decodeNull: () => undefined }),
     } as const
     const columns = createSqlColumns([id, payload, hint], { key: ["id"] })
 

@@ -1285,7 +1285,16 @@ export const ormMatrix = defineMatrix({
             "Read the `NULL` of a column as a value other than `null`, such as `undefined`, where `null` is a value of the column, such as a JSON `null` value.",
           research: research("schemas.md#null-read-as-another-value"),
           cells: {
-            kern: { status: "supported", href: "/orm/types#null-read-as-undefined" },
+            kern: { status: "supported", href: "/orm/types#json-null-as-null" },
+          },
+        },
+        {
+          id: "values-stored-as-null",
+          title: "Values stored as `NULL`",
+          description:
+            "Write a value of the application, such as an empty string of a form, as `NULL`, and match it with `IS NULL` in a filter of the value.",
+          cells: {
+            kern: { status: "supported", href: "/orm/types#values-that-stand-for-null" },
           },
         },
         {

@@ -140,19 +140,7 @@ const hints = await database.query`SELECT hint FROM form_field`.pluck(t.text.nul
 
 In an array, it applies to the level it is called on: `array(text.nullable())` allows `NULL` elements, and `array(text).nullable()` allows a `NULL` array.
 
-To read `NULL` as another value, such as `undefined` in an application that has no `null`, use `nullableAs` with a function that returns the value synchronously, since decoding does not wait for a Promise:
-
-```ts
-const hint = t.text.nullableAs(() => undefined)
-
-const hints = await database.query`SELECT hint FROM form_field`.pluck(hint)
-// hints: (string | undefined)[]
-```
-
-Statements return the value that the function returns for each `NULL`, also for a `NULL` element of an array of the type, and `param` passes `null` as `NULL`, as for every nullable type.
-Call it after the other changes of the values: the type takes no `transform`, `of`, `nullable`, or `nullableAs` after it, while `with` keeps it.
-
-With `undefined` for `NULL`, `get` of a column gives `undefined` both for `NULL` and, with `optional`, for a missing row; select the column in a record with `select` to tell them apart.
+To store another value of the application as `NULL`, such as an empty string of a form, or to read `NULL` as another value, see [Values that stand for `NULL`](#values-that-stand-for-null).
 
 ## Narrowing values
 
@@ -179,10 +167,10 @@ For a PostgreSQL enum, use `enum(name, values)` instead.
 
 To work with values in another representation, such as `Date` or `Decimal`, derive a type with `transform`; it keeps the SQL type and nullability.
 `decode` receives the values of the type, and `encode` returns values that the type accepts; without `encode`, the new type accepts the same values as the type, such as a `Date` for `timestamptz`.
-`decode` cannot return `null`: it stands for `NULL`, which [`nullable`](#nullable-values) adds.
+`decode` cannot return `null`: it stands for `NULL`, which [`nullable`](#nullable-values) adds; to read a value as `null`, use [`transformWithNull`](#values-that-stand-for-null).
 An `encode` that takes `null`, also as `unknown`, makes the type nullable, since a parameter passes `null` as `NULL`.
 
-Every method of a type returns a type that keeps the changes made before it and leaves the type that it is called on as it is, so a derived type can be shared and refined further where it is used, such as `decimal` below; only a type of [`nullableAs`](#nullable-values) takes no further `transform`, `of`, or `nullable`:
+Every method of a type returns a type that keeps the changes made before it and leaves the type that it is called on as it is, so a derived type can be shared and refined further where it is used, such as `decimal` below; only a type of [`transformWithNull`](#values-that-stand-for-null) takes no further `transform`, `of`, or `nullable`:
 
 ```ts
 import * as t from "kern-db/types"
@@ -207,6 +195,62 @@ const products =
 
 await database.query`UPDATE product SET price = ${param(decimal, price)} WHERE id = ${productId}`
 ```
+
+## Values that stand for `NULL`
+
+When the application has another value for a missing one than the database, such as an empty string of a form for `NULL`, convert the values of the type with `transformWithNull`:
+
+```ts
+import { param } from "kern-db"
+import * as t from "kern-db/types"
+
+// "" is stored as NULL, and NULL is read as ""
+const description = t.text.nullable().transformWithNull({
+  decodeNull: () => "",
+  encode: (value: string) => (value === "" ? null : value),
+})
+// "" is stored as NULL, and NULL is read as null
+const deadline = t.date.nullable().transformWithNull({
+  encode: (value: string) => (value === "" ? null : value),
+})
+// a column that is not nullable: null is stored as "", and "" is read as null
+const slug = t.varchar.transformWithNull({
+  decode: value => (value === "" ? null : value),
+  encodeNull: () => "",
+})
+
+// SET description = NULL, deadline = NULL, slug = ''
+await database.query`
+  UPDATE form
+  SET description = ${param(description, "")}, deadline = ${param(deadline, "")}, slug = ${param(slug, null)}
+  WHERE id = ${formId}
+`
+
+const settings =
+  await database.query`SELECT description, deadline, slug FROM form WHERE id = ${formId}`
+    .select({
+      description,
+      deadline,
+      slug,
+    })
+    .take()
+// settings: { description: string; deadline: string | null; slug: string | null }
+// { description: "", deadline: null, slug: null }
+```
+
+Each function converts one case; without it, the values of that case are converted as the type converts them:
+
+- `decode` converts a value read other than `NULL`, and may return `null`; without it, statements return the values of the type.
+- `decodeNull` returns the value read for `NULL`, also for a `NULL` element of an array of the type; without it, `NULL` is read as `null`.
+  Each `NULL` calls it, so it can return a new object each time.
+- `encode` converts a value other than `null` that `param` passes to a value of the type before it; without it, the type takes the values of the type before it, such as a `Date` for `timestamptz`.
+  If the type before it is nullable, `encode` can also return `null`, which passes `NULL`.
+  Its parameter sets the values that the type takes, which may be more or fewer than those of the type before it.
+- `encodeNull` returns a value of the type before it, other than `null` and `undefined`, that `param` passes for `null` instead of `NULL`; without it, `null` passes `NULL`, and a type that is not nullable does not take `null`.
+
+`null` calls only `encodeNull`, also when `encode` passes `NULL` for another value.
+The functions must return synchronously, since statements do not wait for a Promise.
+Call `transformWithNull` after `of`, `transform`, and `nullable`: the type that it creates takes no further change of its values, while `with` keeps its conversions.
 
 ## JSON `null` values
 
@@ -248,25 +292,57 @@ In a record sent as JSON, `null` for a JSON `null` value and `undefined` for `NU
 A value alone and the values of an array, such as of `pluck`, have no key to leave out: JSON writes `undefined` in an array as `null` too, so convert them to values that JSON carries and that the type cannot hold, such as a string of your own for a type of objects.
 For a type of any JSON value, wrap each value, such as in `["value", payload]`, `["json-null"]`, and `["sql-null"]`.
 
-### `NULL` read as `undefined`
+### JSON `null` as `null`
 
-A `json` or `jsonb` type can read `NULL` as `undefined` instead, so that `null` in a result is a JSON `null` value:
+To read a JSON `null` value as `null`, read `NULL` as another value with `decodeNull` of [`transformWithNull`](#values-that-stand-for-null), such as `undefined`:
 
 ```ts
 import * as t from "kern-db/types"
 
-const payloadType = t.jsonb.nullableAs(() => undefined)
+const payloadType = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 
 const payloads = await database.query`SELECT payload FROM job`.pluck(payloadType)
 // undefined for NULL, and null for a JSON null value
 ```
 
-`param` passes `null` as `NULL`.
-To write a value that may be a JSON `null` value, pass its JSON text and cast it:
+With `undefined` for `NULL`, `get` of a column gives `undefined` both for `NULL` and, with `optional`, for a missing row; select the column in a record with `select` to tell them apart.
+
+`param` of this type passes `null` as `NULL`.
+To write a value that may be a JSON `null` value, use [`jsonbWithJsonNull`](#json-null-values), or pass its JSON text and cast it:
 
 ```ts
 await database.query`INSERT INTO job (payload) VALUES (${JSON.stringify(payload)}::jsonb)`
 ```
+
+To write and match a JSON `null` value as `null` too, give `NULL` a value of your own, such as a symbol, and convert both with `transformWithNull`:
+
+```ts
+import type { JsonNull } from "kern-db"
+import { jsonNull, param } from "kern-db"
+import * as t from "kern-db/types"
+
+export const noPayload = Symbol("no payload")
+
+const payloadType = t.jsonbWithJsonNull
+  .of<Payload | JsonNull>()
+  .nullable()
+  .transformWithNull({
+    decode: value => (value === jsonNull ? null : value),
+    decodeNull: (): typeof noPayload => noPayload,
+    encode: (value: Payload | typeof noPayload) => (value === noPayload ? null : value),
+    encodeNull: () => jsonNull,
+  })
+
+// a JSON null value, and NULL
+await database.query`INSERT INTO job (payload) VALUES (${param(payloadType, null)}), (${param(payloadType, noPayload)})`
+
+const payloads = await database.query`SELECT payload FROM job`.pluck(payloadType)
+// null for a JSON null value, and noPayload for NULL
+```
+
+`null` calls only `encodeNull`, so it stays a JSON `null` value although `encode` passes `NULL` for `noPayload`.
+Annotate the result of `decodeNull` with the type of the symbol, which TypeScript otherwise widens to `symbol`.
+A symbol, as `jsonNull`, is carried by neither JSON nor structured cloning, so convert it where a result leaves the application.
 
 ## Type parameters
 

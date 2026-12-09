@@ -1,8 +1,16 @@
 import { combineNodes, negateNode } from "../ast/boolean"
 import type { ColumnRefNode, ExpressionNode, TableSourceNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
-import { createIsNullNode, isExpression, toExpression, toNode } from "../expression/expression"
+import {
+  createIsNullNode,
+  isExpression,
+  isOperandSource,
+  toExpression,
+  toNode,
+  toValueNode,
+} from "../expression/expression"
 import { compareNodes } from "../expression/operators/comparison"
+import { equalityOperators } from "../expression/operators/equality"
 import { findColumn } from "../table/table"
 import type { AnyType } from "../type/type"
 
@@ -40,11 +48,20 @@ export function resolveValues(node: ExpressionNode, source: TableSourceNode): Ex
   }
 }
 
-/** Creates the condition of column `key` of `source` in an object of column values: `IS NULL` of `null`, or the `eq` operator of its type for another value. */
+/** Matches a column in an object filter, applying the column’s write conversion for SQL equality. */
 export function matchColumn(source: TableSourceNode, key: string, value: unknown): ExpressionNode {
   const type = findColumn(source.table, key)?.type
   const column = createNode({ kind: "column", source, key })
-  if (value === null) {
+  if (type?.parameterMapping) {
+    // A replacement eq owns its operand, which can be unrelated to the application's write type.
+    if (type.operators.eq === equalityOperators.eq || !type.operators.eq) {
+      const right = toValueNode(value, type)
+      if (!isOperandSource(value) && right.kind === "param" && right.value === null)
+        return createIsNullNode(column)
+      if (type.operators.eq)
+        return createNode({ kind: "comparison", operator: "=", left: column, right })
+    }
+  } else if (value === null) {
     return createIsNullNode(column)
   }
   if (type) {

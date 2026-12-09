@@ -1,16 +1,26 @@
 import type { UntypedValue } from "kern-db"
-import { SqlQuery } from "kern-db/builder"
+import { prepareParameter, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import { getBooleanType } from "../type/boolean"
-import type { AnyType } from "../type/type"
+import type { AnyType, SqlValue } from "../type/type"
 
+import type { SqlOperand } from "./operators/comparison"
 import type { BoundOperators, OperatorDefinitions } from "./operators/definitions"
 import type { EqualityOperators } from "./operators/equality"
 import { equalityOperators } from "./operators/equality"
 
 declare const valueType: unique symbol
+/** Type-only key for the value conversions of an expression. */
+export declare const expressionMapping: unique symbol
+/** Type-only key for the SQL value of an expression or scalar subquery. */
+export declare const sqlValue: unique symbol
+
+/** Expression or scalar subquery carrying its SQL value type before decoding. */
+export interface SqlValueSource<T> {
+  readonly [sqlValue]: T
+}
 declare const inputType: unique symbol
 declare const untyped: unique symbol
 declare const typed: unique symbol
@@ -33,15 +43,30 @@ export interface OperandSource {
  * A helper taking `AnyExpression<unknown>` accepts both typed columns and raw SQL fragments without knowing their result type.
  * Use `UntypedExpression` when the helper requires a raw fragment.
  */
-export interface AnyExpression<T = unknown, I = unknown> {
+export interface AnyExpression<T = unknown, I = unknown, M = unknown> {
+  readonly [expressionMapping]: M
   readonly [valueType]: T
   readonly [inputType]: I
 }
 
+/** Operand accepted by the concrete expression E. */
+export type ExpressionOperand<E extends AnyExpression> =
+  | SqlOperand<E[typeof valueType]>
+  | (E[typeof expressionMapping] extends { storage: unknown }
+      ? E[typeof inputType] & ({} | null)
+      : NonNullable<E[typeof inputType]>)
+
+interface ExpressionValues<T, I, M>
+  extends AnyExpression<T, I, M>, SqlValueSource<SqlValue<M, T>> {}
+
 /** Expression of values `T` accepting compared values `I`, with `isNull` and operators `O`, whether or not it has a type. */
-type ExpressionWithOperators<T, O extends OperatorDefinitions, I> = AnyExpression<T, I> &
+type ExpressionWithOperators<T, O extends OperatorDefinitions, I, M = undefined> = ExpressionValues<
+  T,
+  I,
+  M
+> &
   Omit<BaseOperators, keyof O> &
-  BoundOperators<O, T, I>
+  BoundOperators<O, T, I, M>
 
 /**
  * Expression with a runtime type that decodes its result to `T`.
@@ -54,7 +79,8 @@ export type Expression<
   T = unknown,
   O extends OperatorDefinitions = EqualityOperators,
   I = T,
-> = ExpressionWithOperators<T, O, I> & TypedExpression<T, O>
+  M = undefined,
+> = ExpressionWithOperators<T, O, I, M> & TypedExpression<T, O>
 
 /** Expression without a runtime type whose `T` records only whether its SQL value can be `NULL`. */
 interface RawExpression<T> extends ExpressionWithOperators<T, EqualityOperators, UntypedValue> {
@@ -204,7 +230,7 @@ export function toValueNode(value: unknown, type?: AnyType): ExpressionNode {
       rejectSqlQueryOperand()
     }
   }
-  return createNode({ kind: "param", value, type })
+  return createNode({ kind: "param", value: prepareParameter(value, type), type })
 }
 
 // A query of SQL text is a class of the database layer, which has no method of `operandNode`, so it would otherwise become the value of a parameter.
@@ -221,12 +247,20 @@ export function toCastValueNode(value: unknown, type: AnyType): ExpressionNode {
   return node.kind === "param" ? createNode({ kind: "cast", operand: node, type }) : node
 }
 
-/** Converts an operand of the function `name` that skips `NULL`, such as the fallback of `coalesce`, into a node as `toValueNode` does, rejecting a plain `null` and `undefined`, which would have no effect or no value. */
+/** Converts an operand of the function `name` that skips `NULL`, such as the fallback of `coalesce`, into a node as `toValueNode` does, rejecting `undefined` and a plain value that `type` passes as `NULL`, which would have no value or no effect. */
 export function toFunctionOperandNode(value: unknown, type: AnyType, name: string): ExpressionNode {
-  if (value === null || value === undefined) {
-    throw new TypeError(`${name} takes a value other than ${String(value)}`)
+  const node = toValueNode(value, type)
+  if (
+    value === undefined ||
+    (!isOperandSource(value) && node.kind === "param" && node.value === null)
+  ) {
+    throw new TypeError(
+      value === null || value === undefined
+        ? `${name} takes a value other than ${String(value)}`
+        : `${name} takes a fallback that encodes to a value other than SQL NULL`,
+    )
   }
-  return toValueNode(value, type)
+  return node
 }
 
 /** Creates an `IS NULL` node directly, so that resolving an object condition never calls an `isNull` operator replaced by a type. */

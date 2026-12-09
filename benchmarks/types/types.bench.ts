@@ -31,37 +31,37 @@ bench.baseline(() => {
 
 bench("nullable", () => {
   return t.text.nullable()
-}).types([11, "instantiations"])
+}).types([13, "instantiations"])
 
 bench("transform with encode", () => {
   return t.numeric.transform({
     decode: value => Number(value),
     encode: (value: number) => String(value),
   })
-}).types([124, "instantiations"])
+}).types([129, "instantiations"])
 
 bench("transform of decode", () => {
   return t.timestamptz.transform({ decode: value => new Date(value) })
-}).types([89, "instantiations"])
+}).types([94, "instantiations"])
 
 bench("of", () => {
   return t.text.of<"a" | "b">()
-}).types([20, "instantiations"])
+}).types([22, "instantiations"])
 
 bench("with", () => {
   return t.numeric.with(10, 2)
-}).types([45, "instantiations"])
+}).types([48, "instantiations"])
 
 bench("chain of nullable, transform, and with", () => {
   return t.numeric
     .nullable()
     .transform({ decode: value => Number(value) })
     .with(10, 2)
-}).types([145, "instantiations"])
+}).types([160, "instantiations"])
 
 bench("array", () => {
   return t.array(t.text)
-}).types([133, "instantiations"])
+}).types([134, "instantiations"])
 
 bench("enum", () => {
   return t.enum("status", ["draft", "published"])
@@ -74,15 +74,15 @@ bench("table of derived types", () => {
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),
     kind: t.text.of<"a" | "b">(),
   })
-}).types([431, "instantiations"])
+}).types([450, "instantiations"])
 
 bench("param of a type", () => {
   return param(t.uuid, "x")
-}).types([20, "instantiations"])
+}).types([24, "instantiations"])
 
 bench("sql of a type", () => {
   return sql(t.date)`CURRENT_DATE`
-}).types([30, "instantiations"])
+}).types([34, "instantiations"])
 
 bench("custom type with an operator", () => {
   return defineType({ sqlType: "ltree" })

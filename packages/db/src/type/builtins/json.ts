@@ -42,8 +42,8 @@ export function stringifyJson(value: unknown): string {
   return text
 }
 
-// The values are `unknown`, which includes a JSON `null` value, decoded to `null`, as `NULL` is unless `nullableAs` decodes it to another value.
-// The accepted values are `{}`, since a `null` that a query passes is `NULL`, so that only `nullable` and `nullableAs` make the type nullable.
+// The values are `unknown`, which includes a JSON `null` value, decoded to `null`, as `NULL` is unless `transformWithNull` decodes SQL NULL to another value.
+// The accepted values are `{}`, since a `null` that a query passes is `NULL`, so that `nullable` adds SQL NULL explicitly.
 function defineJsonType(sqlType: string): DerivableType<unknown, {}> {
   // `transform` rejects a decoder that may return `null`, which a JSON `null` value is here.
   return defineType({ sqlType }).transform<{}, {}>({

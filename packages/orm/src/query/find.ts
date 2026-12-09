@@ -1,10 +1,20 @@
 // Keys of a table that queries take: the values of `find` and `findBy`, which they filter a query by, and the columns of `onConflict`.
 
+import { isOperandSource, toExpression, toValueNode } from "../expression/expression"
+import { equalityOperators, type EqualityOperators } from "../expression/operators/equality"
 import type { AnyRowSource, IsKey, KeyColumns, KeyOf, TableKeys } from "../table/table"
-import { findKey, isKey } from "../table/table"
+import { findColumn, findKey, isKey } from "../table/table"
 import type { IsAny } from "../utils/type-helpers"
 
 import type { EqValue } from "./filters"
+
+/** Input accepted for a key comparison, excluding omitted and known SQL NULL values. */
+export type KeyValue<
+  T extends AnyRowSource,
+  K extends keyof T["columns"],
+> = T["columns"][K]["type"]["operators"] extends { eq: EqualityOperators["eq"] }
+  ? Exclude<EqValue<T, K>, undefined>
+  : NonNullable<EqValue<T, K>>
 
 /**
  * Values of the primary key of table `T` that `find` takes, in the order of its columns, or `never` where the type of `T` tells no primary key.
@@ -14,9 +24,7 @@ import type { EqValue } from "./filters"
 export type PrimaryKeyValues<T extends AnyRowSource> = T extends AnyRowSource
   ? T["keys"] extends TableKeys<infer PrimaryKey extends KeyColumns, infer _UniqueKey>
     ? {
-        readonly [I in keyof PrimaryKey]: NonNullable<
-          EqValue<T, PrimaryKey[I] & keyof T["columns"]>
-        >
+        readonly [I in keyof PrimaryKey]: KeyValue<T, PrimaryKey[I] & keyof T["columns"]>
       }
     : never
   : never
@@ -47,7 +55,7 @@ export interface NotAKey<Keys> {
 /**
  * Returns the object of column values that `find` filters a query of `table` by: `values` of the columns of its primary key, in their order.
  *
- * It rejects a table without a primary key, a number of values other than the number of its columns, and `null` and `undefined`.
+ * It rejects a table without a primary key, a number of values other than the number of its columns, and values that cannot identify a row.
  */
 export function toPrimaryKeyValues(
   table: AnyRowSource,
@@ -78,7 +86,7 @@ export function toPrimaryKeyValues(
 /**
  * Returns the object of column values that `findBy` filters a query of `table` by: a copy of `values`, read once.
  *
- * It rejects columns that are not exactly a key of `table`, primary or unique, as `isKey` tells, and `null` and `undefined`.
+ * It rejects columns that are not exactly a key of `table`, primary or unique, as `isKey` tells, and values that cannot identify a row.
  */
 export function toKeyValues(table: AnyRowSource, values: unknown): Record<string, unknown> {
   if (typeof values !== "object" || values === null) {
@@ -128,19 +136,30 @@ export function toConflictTarget(
 const noColumns: readonly string[] = /* @__PURE__ */ Object.freeze([])
 
 // `IS NULL` matches every record whose column of a unique key is `NULL`, and `undefined` is no value.
-/** Returns `value` of column `column` of a key of `table` that `method` takes, rejecting `null` and `undefined`. */
+/** Returns `value` of column `column` of a key of `table` that `method` takes, rejecting an omitted key or a stored SQL NULL. */
 function requireKeyValue(
   table: AnyRowSource,
   column: string,
   value: unknown,
   method: string,
 ): unknown {
-  if (value === null || value === undefined) {
-    throw new TypeError(
-      `${method} got ${value} for column "${column}" of ${table.kind} "${table.name}"; a value of a key is never null or undefined`,
-    )
+  const type = findColumn(table, column)?.type
+  if (
+    value !== undefined &&
+    type?.parameterMapping &&
+    type.operators.eq === equalityOperators.eq &&
+    !isOperandSource(value)
+  ) {
+    const node = toValueNode(value, type)
+    // Keep this parameter for both the key predicate and an upsert that inserts the key.
+    if (node.kind === "param" && node.value !== null) return toExpression(node, type)
+  } else if (value !== null && value !== undefined) {
+    return value
   }
-  return value
+
+  throw new TypeError(
+    `${method} got ${String(value)} for column "${column}" of ${table.kind} "${table.name}"; a key requires a defined input whose stored value is not SQL NULL`,
+  )
 }
 
 /** Lists `columns` in quotes, separated by commas. */

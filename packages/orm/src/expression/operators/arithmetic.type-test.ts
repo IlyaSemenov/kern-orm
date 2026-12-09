@@ -5,6 +5,7 @@ import { from } from "../../query/select"
 import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
+import { coalesce } from "../functions"
 import { param } from "../sql"
 
 import { arithmeticOperators } from "./arithmetic"
@@ -48,6 +49,21 @@ test("the result widens values narrowed with of", () => {
   expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ level: number }>()
 
   accounts.where(columns => columns.level.add(5).gt(7))
+})
+
+test("coalesce keeps the widened result of mapped arithmetic", () => {
+  const level = t.integer.of<1 | 2>().transformWithNull({ decodeNull: () => undefined })
+  const query = accounts.select(columns => ({
+    sum: coalesce(param(level, 1).add(2), 0),
+    nullable: param(level, 1).add(columns.bonus),
+    fallback: coalesce(param(level, 1).add(columns.bonus), 0),
+  }))
+
+  expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+    sum: number
+    nullable: number | undefined
+    fallback: number
+  }>()
 })
 
 test("the result keeps undefined that a decoder of transform returns", () => {

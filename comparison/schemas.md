@@ -36,7 +36,8 @@ A column type is a value of its own, such as of `defineType`, or of a built-in t
 
 ## `NULL` read as another value
 
-A type of `nullableAs` returns the value of its function for `NULL` instead of `null`, such as `undefined`, in every result that the type decodes, and takes `null` as `NULL`.
+A type of `transformWithNull` returns the value of its `decodeNull` for `NULL` instead of `null`, such as `undefined`, in every result that the type decodes.
+The type takes `null` as `NULL`, unless its `encodeNull` gives another value, and its `encode` may pass other values as `NULL`.
 
 - Orchid ORM, differs: `parseNull` of a column replaces a selected `null` with the value of its function ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/common-column-methods.md#parsenull), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/column.utils.ts#L28-L30)).
   - On node-postgres, the driver parses a `jsonb` value to JavaScript before `parseNull`, so a JSON `null` value reads as the value of the function too, as `NULL` does ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/adapters/node-postgres.ts#L58-L64)).

@@ -1,10 +1,8 @@
 import type { TableSourceNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
-import type { Expression } from "../expression/expression"
 import { toExpression } from "../expression/expression"
 import type { SchemaContext, TableContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, ColumnShape } from "../table/table"
-import type { TypeInput, TypeOperators, TypeOutput } from "../type/type"
 
 import type { RelationRows } from "./rows"
 import type { SelectQuery } from "./select"
@@ -12,11 +10,7 @@ import type { EmptyRecord, InitialQueryState } from "./state"
 
 /** References to columns `Columns` by their keys: an expression of each column, with the operators of its type. */
 export type ColumnShapeRefs<Columns extends ColumnShape> = {
-  readonly [K in keyof Columns]: Expression<
-    TypeOutput<Columns[K]["type"]>,
-    TypeOperators<Columns[K]["type"]>,
-    TypeInput<Columns[K]["type"]>
-  >
+  readonly [K in keyof Columns]: Columns[K]["type"]["types"]["expression"]
 }
 
 /** References to the columns of the query source, passed to query callbacks. */

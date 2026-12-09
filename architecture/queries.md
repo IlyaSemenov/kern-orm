@@ -104,7 +104,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   - Each key takes the source and the key of the column reference of the same name, and `matchColumn` of `query/resolve-values.ts`, which `where` calls too, matches its value; a key without a column reference rejects at runtime, and so does a value that a condition rejects as not an object of column values, which would otherwise read as `TRUE`.
   - Types cannot infer the table from references with relations, so they read the columns from the type of the references, as the keys whose values are expressions.
   - They check the object by its own keys, so that a further call does not pay for a constraint of the values of every column ([decision](../decisions/expressions/matches-checks-own-keys.md)).
-  - The result is `boolean`, with `null` when a matched column or value can be `NULL`, or a custom `eq` returns it; matching `null` is `IS NULL`, which is never `NULL`.
+  - The result is `boolean`, with `null` when a matched column or value can be `NULL`, or a custom `eq` returns it; matching `null` of a column without [conversions](types.md#values-of-null), or a value that the conversions of the column pass as `NULL` when its `eq` is that of `equalityOperators` or it has none, is `IS NULL`, which is never `NULL`.
 - Query filters are kept as separate `relation`, `scope`, and `user` predicates combined with `AND` at compilation; `where` adds only to `user`, so a user `OR` never bypasses the relation filter.
 - `none` is a filter of the query, as `where` is: it sets `user` to `FALSE`, which absorbs the conditions of `where` before and after it, ends the guarantee of a row as `where` does, and marks the filters with `none`, which [a `Db`](#queries-of-a-db) reads.
   Its SQL, such as of `toSQL`, `$compile`, and a nested query, filters by `FALSE`, so an update and a delete of its rows have their restriction; a filter that is `FALSE` for another reason, such as of `in([])`, has no mark ([backlog](../backlog/empty-changes-and-none.md)).
@@ -158,13 +158,14 @@ Queries come in two kinds that share the query methods and differ only by execut
   - The values of a key match at most one row, so they add no limit, unlike `take`, and keep the limit and the offset of the query; the query rejects several rows, such as where the database lacks the key or a value depends on the row, such as ``find(sql`id`)``, as a query of a relation `one` does.
     Without a limit, a [mutation](mutations.md) tells a query of `find` and `findBy` from one of `take`, whose rows it cannot limit.
   - `find` takes the values of the primary key in the order of its columns, as `keys.primaryKey` of the table lists them; `findBy` takes an object of the columns of exactly one key, primary or unique, in any order.
-  - A value is what `where` takes for its column, such as a column of the parent row of a nested query, but never `null` or `undefined`, even where the `eq` operator of the column takes them: the columns of a unique key may be nullable, and `IS NULL` matches several records.
+  - A value is what `where` takes for its column, such as a column of the parent row of a nested query, but never `undefined` or a value passed as `NULL`, even where the `eq` operator of the column takes it: the columns of a unique key may be nullable, and `IS NULL` matches several records.
+    `null` is such a value, unless the [conversions](types.md#values-of-null) of the column pass it as another value.
   - `findBy` reads the keys and values of its object when it is called, into an object of column values of its own.
 - Types read the keys from `TableKeys`, as `IsKey` does.
   - `find` takes values of type `never` on a table whose type tells no primary key, such as a table without one or a table typed as `Table<Name, Columns>`.
   - `findBy` infers the columns of its object and checks them with `IsKey`, with an error at the call; a union of objects of the keys would accept the columns of two keys together.
     It takes only the keys that the type of the table tells, and any columns on a table of `any`, such as of `AnySelectQuery`.
-- At runtime, `find` rejects a table without a primary key and a number of values other than the number of its columns, `findBy` rejects columns that `isKey` does not take for a key, and both reject `null` and `undefined`.
+- At runtime, `find` rejects a table without a primary key and a number of values other than the number of its columns, `findBy` rejects columns that `isKey` does not take for a key, and both reject `undefined` and a value passed as `NULL`.
 - A query of `find` or `findBy` keeps the key for [`upsert`](mutations.md#upserts), as a [query of a singleton table](#queries-of-a-singleton-table) keeps the key without columns:
   - In types, its state is `FoundState`, which has the part `foundKey` of the columns of the key outside of `SelectQueryState`, so that every change of the state by `ChangeState` drops it; the methods that keep the state, such as `where`, `orderBy`, the row locks, and `use`, keep the part too.
   - The part is the columns themselves, so that `upsert` takes the values by the key of the query.
@@ -411,6 +412,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   - Types take an expression of the values of the value, since its type decodes them, and keep `null` when the expression can be `NULL`.
     They check the values of the expression rather than its SQL type, as for the operands of operators, so PostgreSQL rejects an expression of a type that it cannot coalesce with the value, such as `text` with `numeric`.
   - Types remove only `null` from the value, which stands for `NULL` among the values of a type, as [types](types.md) state: `undefined` returned by a decoder stays.
+    Of a type of [`transformWithNull`](types.md#values-of-null), they remove the value of `NULL` instead, and keep a `null` of its other values.
     `coalesce` preserves a JSON `null` value, which is not `NULL`, and the type of the value decodes it: to `null` for `json` and `jsonb`, which types keep in `unknown` of JSON values without a shape and which a shape of `of` leaves out, and to `jsonNull` for `jsonWithJsonNull` and `jsonbWithJsonNull`.
 - An aggregate keeps its fallbacks apart from its call, which lowering builds, and lowering wraps the call in one `coalesce` with them in order; the projection of `get` and `pluck` wraps its expression.
 
@@ -460,7 +462,7 @@ Queries come in two kinds that share the query methods and differ only by execut
     Nothing would wait for a Promise in a field of nested rows, and `then` and `$execute` would need to type each result by what `await` makes of it, on every query.
     Types reject a result of which a member of the union has a method `then`, such as a Promise or a bound query, through `SynchronousResult`, which `any`, `unknown`, and a `then` that may be `undefined` pass.
     At runtime, a result with a callable `then` fails decoding, whichever the type tells, without calling its `then`, which would execute a bound query.
-    Both checks are those of `kern-db` (`utils/synchronous.ts`), which the function of `nullableAs` of a type shares ([types](types.md#values-of-null)).
+    Both checks are those of `kern-db` (`utils/synchronous.ts`), which the functions of `transformWithNull` of a type share ([types](types.md#values-of-null)).
     The rejection of a Promise that it fails on stays handled, since it would otherwise end the process after the query has reported the failure.
   - A callback that throws fails decoding, as a decoder of a type does ([SQL generation](sql.md#result-decoding)).
 - They apply to a query of a table and to a [mutation](mutations.md#results); a query of `$select` and a [query of SQL text](sql-queries.md) lack them.

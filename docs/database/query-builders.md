@@ -94,7 +94,9 @@ Compile the parts of a statement by the rules of kern-db:
 - Quote names with `quoteIdentifier`, as [`identifier`](./sql#names-known-at-runtime) quotes them.
 - Add each parameter with `bindParameter`, which appends its value to the parameters of the statement and returns its placeholder, such as `$1`, and rejects more parameters than the 65535 that PostgreSQL takes.
 - Encode a value with `encodeParameter`: with a type of kern-db, as the type encodes it, such as an array or JSON, and with `undefined` instead of a type, as `sql` encodes an interpolated value.
-  It encodes `null` as `NULL` and rejects `undefined`.
+  It encodes `null` as `NULL`, or as the value of a type of [`transformWithNull`](./types#values-that-stand-for-null) for `null`, and rejects `undefined`.
+- To convert a value by the functions of `transformWithNull` once, when your users pass it to the builder, rather than each time the statement compiles, call `prepareParameter` with the value and its type, and encode the result with `encodePreparedParameter` when the statement compiles.
+  Compare the result of `prepareParameter` with `null` to tell a value that the type passes as `NULL`, such as to match it with `IS NULL`, and do not pass it to `encodeParameter`, which would convert it again.
 
 To reject a value that a parameter takes only with a type, such as an object, when your users pass it to the builder rather than when the statement compiles, call `assertUntypedValue` with it.
 
@@ -184,7 +186,7 @@ To keep a name that your builder generates within a number of bytes counted the 
 ## Results of your own
 
 When your builder returns results that a query of SQL text does not decode, such as related records nested as JSON, execute the statement with `database.execute` and decode its rows yourself.
-It runs the statement in the current transaction and returns its rows as the PostgreSQL text representations of their values, with `null` for `NULL`; decode a value with `decode` of its type, and `NULL` with `decodeNull` of `kern-db/builder`, which gives `null` or the value that a type of [`nullableAs`](./types#nullable-values) reads `NULL` as.
+It runs the statement in the current transaction and returns its rows as the PostgreSQL text representations of their values, with `null` for `NULL`; decode a value with `decode` of its type, and `NULL` with `decodeNull` of `kern-db/builder`, which gives `null` or the value that a type of [`transformWithNull`](./types#values-that-stand-for-null) reads `NULL` as.
 
 For a builder with its own codecs, `columns` of the result gives the `name` and PostgreSQL type OID (`type`) of each column, in the same order as the values in each row.
 The metadata is available even when the query returns no rows:

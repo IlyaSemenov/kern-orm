@@ -1,6 +1,7 @@
 # Separate JSON types for the `jsonNull` marker
 
-`json` and `jsonb` read a JSON `null` value as `null`, as they read `NULL`, and a query passes `null` as `NULL`, so a column of them does not tell the two apart, and `nullableAs` tells them only in results and, in the ORM, only without a shape.
+`json` and `jsonb` read a JSON `null` value as `null`, as they read `NULL`, and a query passes `null` as `NULL`, so a column of them does not tell the two apart.
+A `decodeNull` callback can distinguish them in results.
 `jsonWithJsonNull` and `jsonbWithJsonNull` are types of their own that return and take a top-level JSON `null` value as `jsonNull`, a symbol that the library exports, so that `null` among their values is only `NULL`:
 
 ```ts
@@ -41,12 +42,12 @@ The alternatives:
   But TypeScript narrows both branches of `=== marker` only for a unit type, which an object type is not, and a result is read by that comparison.
   The application converts the marker where a result leaves it.
 - The marker as the JSON `null` value of `json` and `jsonb` themselves would keep one pair of types.
-  But it changes what existing columns return, to a symbol in code that expects `null`, and `nullableAs` of `jsonb` would no longer apply in the ORM.
-- `json` and `jsonb` taking the marker when encoding, without returning it, would let a column of `nullableAs` write a JSON `null` value without SQL.
+  But it changes what existing columns return, to a symbol in code that expects `null`.
+- `json` and `jsonb` taking the marker when encoding, without returning it, would let a column with a `decodeNull` callback write a JSON `null` value without SQL.
   But the same value would read as `null` and write as `jsonNull`.
 - Markers only for writing and filtering, while results have `null` for both, as Prisma ORM has `JsonNull`, `DbNull`, and `AnyNull`, and SQLAlchemy `JSON.NULL` ([comparison](../../comparison/schemas.md#json-null-values-told-from-null)).
   But a record that a query returns does not tell which one it read.
 - `null` as the JSON `null` value, with another value for `NULL`, would need no marker.
-  It needs [nullability apart from the values](nullability-of-accepted-values.md) in types and expressions, which the [backlog](../../backlog/passing-a-value-as-null.md) keeps.
+  But a column of it needs a value of the application for `NULL`, such as a symbol, which [`transformWithNull`](conversions-of-null.md) of `jsonbWithJsonNull` gives where an application wants it.
 - Shorter names, `jsonWithNull` and `jsonbWithNull`.
-  But `Null` in the names of the API, such as `nullable`, `nullableAs`, and `isNull`, stands for `NULL`, so `jsonbWithNull.nullable()` would read as one setting twice, and the type alone rejects `null`.
+  But `Null` in the names of the API, such as `nullable` and `isNull`, stands for `NULL`, so `jsonbWithNull.nullable()` would read as one setting twice, and the type alone rejects `null`.

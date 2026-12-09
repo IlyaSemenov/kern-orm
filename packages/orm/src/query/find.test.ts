@@ -53,10 +53,10 @@ describe("toPrimaryKeyValues", () => {
 
   it("rejects null and undefined", () => {
     expect(() => toPrimaryKeyValues(membership, ["user-id", null])).toThrow(
-      'find got null for column "groupId" of table "membership"; a value of a key is never null or undefined',
+      'find got null for column "groupId" of table "membership"; a key requires a defined input whose stored value is not SQL NULL',
     )
     expect(() => toPrimaryKeyValues(membership, [undefined, "group-id"])).toThrow(
-      'find got undefined for column "userId" of table "membership"; a value of a key is never null or undefined',
+      'find got undefined for column "userId" of table "membership"; a key requires a defined input whose stored value is not SQL NULL',
     )
   })
 })
@@ -101,10 +101,10 @@ describe("toKeyValues", () => {
 
   it("rejects null and undefined", () => {
     expect(() => toKeyValues(membership, { code: null })).toThrow(
-      'findBy got null for column "code" of table "membership"; a value of a key is never null or undefined',
+      'findBy got null for column "code" of table "membership"; a key requires a defined input whose stored value is not SQL NULL',
     )
     expect(() => toKeyValues(membership, { userId: "user-id", groupId: undefined })).toThrow(
-      'findBy got undefined for column "groupId" of table "membership"; a value of a key is never null or undefined',
+      'findBy got undefined for column "groupId" of table "membership"; a key requires a defined input whose stored value is not SQL NULL',
     )
   })
 })

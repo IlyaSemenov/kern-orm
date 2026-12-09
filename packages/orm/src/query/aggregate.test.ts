@@ -75,11 +75,9 @@ it("decodes a sum of integer values by their type, rejecting a sum outside the s
 })
 
 it("decodes NULL of a sum of integer values, such as without rows, as their type does", () => {
-  // A type of any values, since `nullableAs` applies only to values that include null.
-  const anyInteger: AnyType = t.integer
   const scored = declareTable("scored", {
     views: t.integer,
-    bonus: anyInteger.nullableAs(() => undefined),
+    bonus: t.integer.nullable().transformWithNull({ decodeNull: () => undefined }),
   })
   const sum = typeOf(from(scored).sum("bonus"))
 

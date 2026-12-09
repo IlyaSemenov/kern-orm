@@ -6,16 +6,13 @@ import * as t from "../../types"
 import type { Expression } from "../expression"
 import { param, sql } from "../sql"
 
-import type { Operand } from "./comparison"
+import type { OperandOf } from "./comparison"
 import type { OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
 it("generic operators receive the expression with its own type", () => {
   interface Between extends OperatorSignature {
-    readonly method: (
-      low: Operand<this["T"], this["I"]>,
-      high: Operand<this["T"], this["I"]>,
-    ) => Expression<boolean>
+    readonly method: (low: OperandOf<this>, high: OperandOf<this>) => Expression<boolean>
   }
   const between = defineGenericOperator<Between>(
     (self, low, high) =>

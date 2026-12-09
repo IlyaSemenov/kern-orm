@@ -1,6 +1,11 @@
 import type { SqlStatement } from "kern-db"
 import { createStatement, literal } from "kern-db"
-import { addComment, encodeParameter, quoteIdentifier, renderFragment } from "kern-db/builder"
+import {
+  addComment,
+  encodePreparedParameter,
+  quoteIdentifier,
+  renderFragment,
+} from "kern-db/builder"
 
 import { combineFilters } from "../../ast/boolean"
 import type {
@@ -464,12 +469,12 @@ function compileExpression(
     case "alias":
       return compileTextAlias(context, node.alias)
     case "param":
-      return context.bind(encodeParameter(node.value, node.type))
+      return context.bind(encodePreparedParameter(node.value, node.type))
     case "cast": {
       const { operand } = node
       const value =
         operand.kind === "param"
-          ? context.bindParam(node, encodeParameter(operand.value, operand.type))
+          ? context.bindParam(node, encodePreparedParameter(operand.value, operand.type))
           : compileOperand(context, scope, operand, "cast")
       return `${value}::${node.type.castType}`
     }

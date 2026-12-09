@@ -10,13 +10,24 @@ export type { typeValues }
 /** Runtime mark of types, which tells them apart from other objects with the same members. */
 const typeBrand = Symbol("kern-db.type")
 
+/** Internal mark of a composite codec whose encoding runs application writes, retained by derivations and structural copies. */
+export const prepareText = Symbol("kern-db.prepareText")
+
 /**
  * Type of PostgreSQL values: the SQL names of the type and the conversion between JavaScript values and their PostgreSQL text representation.
  *
- * `Output` are the values that it returns and `Input` those that it accepts, where `null` stands for `NULL`.
+ * `Output` are the values that it returns and `Input` those that it accepts, where a stored `null` stands for `NULL`.
  * `defineType` creates a type, and an object that copies the members of a type is a type too.
  */
-export interface Type<Output, Input = Output> {
+export interface Type<
+  Output,
+  Input = Output,
+  Decoded extends Output = Output,
+  StoredInput = Input,
+> {
+  readonly [prepareText]?: boolean
+  /** Optional final conversions for non-null parameters and JavaScript null, applied before encoding the stored value. */
+  readonly parameterMapping?: ParameterMapping<NonNullable<Input>, StoredInput>
   /** Value types for type inference; absent at runtime. */
   readonly [typeValues]: { output: Output; input: Input }
   /** SQL type name used in DDL, such as `numeric` or `vector(1536)`. */
@@ -30,9 +41,9 @@ export interface Type<Output, Input = Output> {
   readonly isNullable: boolean
   // A property of a function type rather than a method, whose parameters TypeScript compares bivariantly: a type is not one of more accepted values.
   /** Converts a non-null value to its PostgreSQL text representation; it does not read `this`. */
-  readonly encode: (value: NonNullable<Input>) => string
+  readonly encode: (value: NonNullable<StoredInput>) => string
   /** Converts a non-null PostgreSQL text representation to a value; it does not read `this`. */
-  readonly decode: (text: string) => Exclude<Output, null>
+  readonly decode: (text: string) => Decoded
   /**
    * Optional function that maps the SQL of a value to the SQL expression whose result `decode` reads, such as `extract(epoch from "run_at")` for `"run_at"`; it does not read `this`.
    *
@@ -40,7 +51,7 @@ export interface Type<Output, Input = Output> {
    */
   readonly read: ((value: string) => string) | undefined
   /** Optional function that returns the value that a result has for `NULL` instead of `null`, such as `undefined`; it does not read `this`. */
-  readonly decodeNull: (() => Exclude<Output, null>) | undefined
+  readonly decodeNull: (() => unknown) | undefined
 }
 
 /** Type of any values. */
@@ -70,7 +81,7 @@ export interface BaseDerivableType<
   Output,
   Input,
   Parameters extends unknown[] | undefined,
-> extends Type<Output, Input> {
+> extends Type<Output, Input, Exclude<Output, null>> {
   /**
    * Creates a type that accepts PostgreSQL type parameters with `with`.
    *
@@ -101,16 +112,36 @@ export interface BaseDerivableType<
   /** Creates a type whose values include `null`, which stands for `NULL`. */
   nullable(): DerivableType<Output | null, Input | null, Parameters>
   /**
-   * Creates a nullable type that returns the value of `decodeNull` for `NULL` instead of `null`, such as `undefined`, which tells `NULL` of a `jsonb` value from a JSON `null` value.
-   *
-   * `decodeNull` is called for each `NULL`, so it can return a new object each time; it must return its value synchronously, and not `null`.
-   * The type accepts `null`, which stands for `NULL`, as every nullable type does.
-   * Its values are final: its `transform`, `of`, and `nullable` reject, so call them before it.
-   * Its `nullableAs` rejects too, so call it once with one function.
+   * Sets the final conversions between application values and SQL values, keeping the SQL nullability of the base type.
+   * Each SQL NULL calls `decodeNull` separately.
+   * A JavaScript null calls only `encodeNull`, even when `encode` can also produce SQL NULL.
    */
-  nullableAs<Null extends {} | undefined>(
-    decodeNull: () => Null & SynchronousResult<Null>,
-  ): DerivableType<Exclude<Output, null> | Null, Input | null, Parameters>
+  transformWithNull<
+    const C extends {
+      decode?: unknown
+      decodeNull?: unknown
+      encode?: unknown
+      encodeNull?: unknown
+    },
+    In = NonNullable<Input>,
+  >(
+    options: C & NullTransform<Exclude<Output, null>, Input, In, C>,
+  ): NoInfer<
+    MappedType<
+      | MappedResult<C["decode"], Exclude<Output, null>>
+      | (null extends Input ? MappedResult<C["decodeNull"], null> : never),
+      // A possibly absent encoder must accept the same value as the base; keep the base union intact when all its inputs qualify.
+      | ([C] extends [{ encode: unknown }]
+          ? NonNullable<In>
+          : [NonNullable<Input>] extends [In]
+            ? NonNullable<Input>
+            : NonNullable<Input> & In)
+      | ([C] extends [{ encodeNull: unknown }] ? null : AcceptedNull<Input>),
+      MappedResult<C["decode"], Exclude<Output, null>>,
+      Input,
+      Parameters
+    >
+  >
   /**
    * Narrows the values of this type to `T` in TypeScript, such as to a union of strings that a `CHECK` constraint allows, or to the shape of JSON values.
    *
@@ -123,6 +154,50 @@ export interface BaseDerivableType<
     Parameters
   >
 }
+
+/** Parameter conversions applied before the base codec binds a value, shared by scalar parameters and array elements. */
+export interface ParameterMapping<Input, Storage> {
+  /** Converts a non-null input to a base value or, for a nullable type, SQL NULL. */
+  readonly encode?: (value: Input) => Storage & ({} | null)
+  /** Converts a JavaScript null to a non-null base value. */
+  readonly encodeNull?: () => NonNullable<Storage>
+}
+
+/** Synchronous conversions between application values and SQL values, with separate callbacks for SQL NULL and JavaScript null. */
+export type NullTransform<Base, Storage, In = NonNullable<Storage>, C = unknown> = ParameterMapping<
+  In,
+  Storage
+> & {
+  /** Converts the value that the base type decoded from a non-NULL SQL value. */
+  decode?: (value: Base) => unknown
+  /** Returns the application value of one SQL NULL. */
+  decodeNull?: () => unknown
+} & ({ decode: {} } | { decodeNull: {} } | { encode: {} } | { encodeNull: {} }) & {
+    [K in keyof C]: K extends "decode" | "decodeNull" | "encode" | "encodeNull"
+      ? SynchronousResult<MappedResult<C[K], never>>
+      : never
+  }
+
+/** Result of a conversion, or the base representation when the conversion is absent. */
+export type MappedResult<F, Base> = F extends (...args: never[]) => infer R ? R : Base
+
+/** A type with final value conversions that still accepts PostgreSQL type parameters. */
+export type MappedType<Output, Input, Read extends Output, Storage, P> = Type<
+  Output,
+  Input,
+  Read,
+  Storage
+> & {
+  /** Creates a type with configurable SQL type parameters, retaining the conversions. */
+  withParameters<Args extends unknown[]>(
+    format: (...args: Args) => string,
+  ): MappedType<Output, Input, Read, Storage, Args>
+} & (P extends unknown[]
+    ? {
+        /** Sets SQL type parameters, retaining the conversions. */
+        with(...args: P): MappedType<Output, Input, Read, Storage, P>
+      }
+    : unknown)
 
 /** Members of a derivable type with PostgreSQL type parameters; see `DerivableType`. */
 export interface DerivableTypeWithParameters<Output, Input, Parameters extends unknown[]> {
@@ -189,6 +264,14 @@ export function defineType(
   // A type has the members of the options, so the options are checked not to be one: it would give a type of strings of its SQL type, without its conversion and nullability.
   options: TypeOptions & { readonly [typeValues]?: NotTypeOptions },
 ): DerivableType<string> {
+  return defineTextType(options, false)
+}
+
+/** Defines the base text codec, optionally capturing encoders with nested writes when a parameter is built. */
+export function defineTextType(
+  options: TypeOptions,
+  prepareEncodedText: boolean,
+): DerivableType<string> {
   if (isType(options)) {
     throw new TypeError("defineType() of kern-db takes options, not a type")
   }
@@ -216,8 +299,9 @@ export function defineType(
     decode: keepText,
     read,
     decodeNull: undefined,
+    parameterMapping: undefined,
+    [prepareText]: prepareEncodedText,
     isNullable: false,
-    formatSqlType: undefined,
   })
 }
 
@@ -251,34 +335,50 @@ export function decodeNull(type: AnyType): unknown {
 
 /** Message of the error of a thenable that `decodeNull` of a type returns. */
 const decodeNullMessage =
-  "The function of nullableAs() must return the value of NULL synchronously, not a Promise or a query"
+  "transformWithNull() decodeNull must return the value of NULL synchronously"
 
-interface TypeState {
-  readonly sqlType: string
-  readonly castType: string
-  // oxlint-disable-next-line typescript/no-explicit-any -- the caller types the values
-  readonly encode: (value: any) => string
-  readonly decode: (text: string) => unknown
-  readonly read: ((value: string) => string) | undefined
-  readonly decodeNull: (() => unknown) | undefined
-  readonly isNullable: boolean
-  /** Formats the SQL type name with type parameters; types without parameters have none. */
-  readonly formatSqlType: ((...parameters: never[]) => string) | undefined
+type TypeState = Omit<AnyType, typeof typeValues>
+
+type FormatSqlType = (...parameters: never[]) => string
+
+/** Resolves the stored value of a parameter, including SQL NULL, before text encoding. */
+export function toStoredValue(value: unknown, type: AnyType | undefined): unknown {
+  const mapping = type?.parameterMapping
+  if (!mapping) return value
+  if (value === undefined) throw new TypeError("Query parameter is undefined; use null for NULL")
+  let stored: unknown
+  if (value === null) {
+    // The base transform's input can include null even when its runtime isNullable flag is false.
+    if (!mapping.encodeNull) return null
+    stored = mapping.encodeNull()
+    if (stored == null)
+      throw new TypeError("transformWithNull() encodeNull must return a non-null base value")
+  } else {
+    if (!mapping.encode) return value
+    stored = mapping.encode(value)
+    if (stored === undefined) throw new TypeError("transformWithNull() encode returned undefined")
+  }
+  rejectThenable(stored, "transformWithNull() encoders must return synchronously")
+  return stored
 }
 
-function createType(state: TypeState): AnyDerivableType {
-  const derive = (changes: Partial<TypeState>) => createType({ ...state, ...changes })
-  // The values of a type do not tell in types what its `NULL` decodes to, so the types of a type derived from them would give `null` for it.
-  const rejectDecodedNull = (method: string) => {
-    if (state.decodeNull !== undefined) {
-      throw new TypeError(
-        method === "nullableAs"
-          ? "nullableAs() cannot change a type that decodes NULL to a value; call it once with one function"
-          : `${method}() cannot change a type that decodes NULL to a value, which nullableAs() creates`,
-      )
-    }
+/** Whether encoding an element must capture application writes when building an array parameter. */
+export function hasParameterWrites(type: AnyType): boolean {
+  return !!(type[prepareText] || type.parameterMapping?.encode || type.parameterMapping?.encodeNull)
+}
+
+function createType(
+  state: TypeState,
+  formatSqlType?: FormatSqlType,
+  changes?: Partial<TypeState>,
+): AnyDerivableType {
+  // A method called on a structural copy uses that copy's codecs; a standalone call uses the original type.
+  const getBase = (receiver: unknown) => (isType(receiver) ? receiver : type)
+  const getUnmappedBase = (receiver: unknown, method: string) => {
+    const base = getBase(receiver)
+    if (base.parameterMapping) throw new TypeError(`${method}() cannot follow transformWithNull()`)
+    return base
   }
-  const { formatSqlType } = state
   // The brand and the members are own enumerable properties, so that an object that copies them, with members of its own, is a type.
   const type: AnyDerivableType = Object.freeze({
     [typeBrand]: true,
@@ -289,35 +389,61 @@ function createType(state: TypeState): AnyDerivableType {
     decode: state.decode,
     read: state.read,
     decodeNull: state.decodeNull,
+    parameterMapping: state.parameterMapping,
+    [prepareText]: state[prepareText],
+    ...changes,
     // oxlint-disable-next-line typescript/no-explicit-any -- the caller types the values
-    transform: ({ decode, encode }: Partial<TypeTransform<any, any, any, any>>) => {
-      rejectDecodedNull("transform")
-      return derive({
-        encode: encode ? value => state.encode(encode(value)) : state.encode,
-        decode: text => decode!(state.decode(text)),
+    transform({ decode, encode }: Partial<TypeTransform<any, any, any, any>>) {
+      const base = getUnmappedBase(this, "transform")
+      const { encode: baseEncode, decode: baseDecode } = base
+      return createType(base, formatSqlType, {
+        encode: encode ? value => baseEncode(encode(value)) : baseEncode,
+        decode: text => decode!(baseDecode(text)),
       })
     },
-    withParameters: (format: (...parameters: never[]) => string) =>
-      derive({ formatSqlType: format }),
+    withParameters(format: FormatSqlType) {
+      return createType(getBase(this), format)
+    },
     // Type parameters change only the SQL type name, so the other changes of the type are kept.
     ...(formatSqlType && {
-      with: (...parameters: never[]) => derive({ sqlType: formatSqlType(...parameters) }),
+      with(...parameters: never[]) {
+        return createType(getBase(this), formatSqlType, { sqlType: formatSqlType(...parameters) })
+      },
     }),
-    nullable: () => {
-      rejectDecodedNull("nullable")
-      return derive({ isNullable: true })
+    nullable() {
+      return createType(getUnmappedBase(this, "nullable"), formatSqlType, { isNullable: true })
     },
-    nullableAs: (decodeNull: () => unknown) => {
-      rejectDecodedNull("nullableAs")
-      if (typeof decodeNull !== "function") {
-        throw new TypeError("nullableAs() takes a function that returns the value of NULL")
+    transformWithNull(options: NullTransform<unknown, unknown, unknown, unknown>) {
+      const base = getUnmappedBase(this, "transformWithNull")
+      const { decode, decodeNull, encode, encodeNull } = options ?? {}
+      if (
+        decode === undefined &&
+        decodeNull === undefined &&
+        encode === undefined &&
+        encodeNull === undefined
+      )
+        throw new TypeError("transformWithNull() requires decode, decodeNull, encode or encodeNull")
+      for (const fn of [decode, decodeNull, encode, encodeNull]) {
+        if (fn !== undefined && typeof fn !== "function")
+          throw new TypeError("transformWithNull() callbacks must be functions")
       }
-      return derive({ isNullable: true, decodeNull })
+      const baseDecode = base.decode
+      return createType(base, formatSqlType, {
+        decode: decode
+          ? text => {
+              const value = decode(baseDecode(text))
+              rejectThenable(value, "transformWithNull() decode must return synchronously")
+              return value
+            }
+          : baseDecode,
+        decodeNull,
+        // The presence of the mapping also makes a read-only conversion final.
+        parameterMapping: Object.freeze({ encode, encodeNull }),
+      })
     },
-    of: () => {
-      rejectDecodedNull("of")
+    of() {
       // The narrowed values exist only in TypeScript.
-      return type
+      return getUnmappedBase(this, "of")
     },
   }) as unknown as AnyDerivableType
   return type

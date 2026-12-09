@@ -42,7 +42,7 @@ describe("records", () => {
   })
 
   it("decodes NULL of a field of a type that decodes it to a value as that value", () => {
-    const payload = t.jsonb.nullableAs(() => undefined)
+    const payload = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 
     expect(
       decodeResult(createRecordsPlan([fields[0]!, { key: "payload", type: payload }]), [
@@ -317,7 +317,7 @@ describe("nested rows", () => {
   it("decodes NULL of a nested value of a type that decodes it to a value as that value, and a missing nested row by its rows mode", () => {
     const payloadField: ResultField = {
       key: "payload",
-      type: t.jsonb.nullableAs(() => undefined),
+      type: t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined }),
     }
     const payload: ResultField = {
       key: "payload",

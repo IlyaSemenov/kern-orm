@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
-import { decodeNull, defineType, isType } from "./type"
+import { decodeNull, defineType, isType, toStoredValue } from "./type"
 
 const vector = defineType({ sqlType: "vector" })
   .transform({
@@ -40,6 +40,33 @@ describe("defineType", () => {
 
   it("creates a type that cannot be changed", () => {
     expect(Object.isFrozen(defineType({ sqlType: "ltree" }))).toBe(true)
+  })
+
+  it("uses the codecs of a copy when deriving a type from it", () => {
+    const format = (length: number) => `varchar(${length})`
+    const field = {
+      ...defineType({ sqlType: "varchar" }).withParameters(format),
+      encode: (value: string) => value.toLowerCase(),
+      decode: (text: string) => text.toUpperCase(),
+    }
+
+    for (const derived of [
+      field.nullable(),
+      field.transformWithNull({ decodeNull: () => "" }),
+      field.with(40),
+      field.withParameters(format).with(80),
+    ]) {
+      expect(derived.decode("ab")).toBe("AB")
+      expect(derived.encode("AB")).toBe("ab")
+    }
+    expect<unknown>(field.of<"ab">()).toBe(field)
+
+    const trimmed = field.transform({
+      decode: text => text.trim(),
+      encode: (value: string) => value.trim(),
+    })
+    expect(trimmed.decode(" ab ")).toBe("AB")
+    expect(trimmed.encode(" AB ")).toBe("ab")
   })
 
   it("defines a type that is read by its read expression, and as it is without one", () => {
@@ -163,15 +190,46 @@ describe("nullable", () => {
   })
 })
 
-describe("nullableAs", () => {
+describe("transformWithNull", () => {
   const ltree = defineType({ sqlType: "ltree" })
-  const optional = ltree.nullableAs(() => undefined)
+  const optional = ltree.nullable().transformWithNull({ decodeNull: () => undefined })
 
-  it("creates a nullable type that decodes NULL to the value of the function, and other values as the type does", () => {
+  it("decodes NULL with decodeNull and keeps the base codec for other values", () => {
     expect(optional.isNullable).toBe(true)
     expect(decodeNull(optional)).toBeUndefined()
     expect(optional.decode("a.b")).toBe("a.b")
     expect(optional.encode("a.b")).toBe("a.b")
+  })
+
+  it("keeps the base codec when used as a standalone type factory", () => {
+    const convert = vector.with(2).transformWithNull
+    const type = convert({ decode: values => values.length })
+    expect(type.decode("[7,8]")).toBe(2)
+    expect(type.sqlType).toBe("vector(2)")
+  })
+
+  it("composes with the base transform and dispatches once in each direction", () => {
+    const base = ltree.transform({ decode: Number, encode: (n: number) => String(n) })
+    const type = base.nullable().transformWithNull({
+      decode: n => (n === 0 ? null : n),
+      decodeNull: () => "missing",
+      encode: (value: number | "missing") => (value === "missing" ? null : value),
+      encodeNull: () => 0,
+    })
+    expect(type.decode("10")).toBe(10)
+    expect(type.decode("0")).toBeNull()
+    expect(decodeNull(type)).toBe("missing")
+    expect(toStoredValue("missing", type)).toBeNull()
+    expect(type.encode(toStoredValue(null, type) as number)).toBe("0")
+  })
+
+  it("requires encodeNull to return a non-null base value synchronously", () => {
+    // @ts-expect-error Even a nullable type requires encodeNull to give a non-null base value.
+    const invalidNull = ltree.nullable().transformWithNull({ encodeNull: () => null })
+    expect(() => toStoredValue(null, invalidNull)).toThrow("non-null base value")
+    // @ts-expect-error Encoders must return synchronously.
+    const asyncEncoder = ltree.transformWithNull({ encodeNull: async () => "" })
+    expect(() => toStoredValue(null, asyncEncoder)).toThrow("synchronously")
   })
 
   it("leaves a type without it decoding NULL to null", () => {
@@ -182,7 +240,7 @@ describe("nullableAs", () => {
   })
 
   it("calls the function for each NULL, so that it can return a new object each time", () => {
-    const labels = ltree.nullableAs((): string[] => [])
+    const labels = ltree.nullable().transformWithNull({ decodeNull: (): string[] => [] })
 
     expect(decodeNull(labels)).toEqual([])
     expect(decodeNull(labels)).not.toBe(decodeNull(labels))
@@ -190,22 +248,22 @@ describe("nullableAs", () => {
 
   it("rejects a thenable that the function returns, such as of an async function, when it decodes NULL", () => {
     // @ts-expect-error The function returns its value synchronously.
-    const pending = ltree.nullableAs(async () => undefined)
+    const pending = ltree.nullable().transformWithNull({ decodeNull: async () => undefined })
 
     expect(getThrownError(() => decodeNull(pending))).toEqual(
-      new TypeError(
-        "The function of nullableAs() must return the value of NULL synchronously, not a Promise or a query",
-      ),
+      new TypeError("transformWithNull() decodeNull must return the value of NULL synchronously"),
     )
   })
 
-  it("applies to a type that is already nullable", () => {
-    expect(decodeNull(ltree.nullable().nullableAs(() => false))).toBe(false)
+  it("keeps a non-nullable base type non-nullable when supplying a value for SQL NULL", () => {
+    const type = ltree.transformWithNull({ decodeNull: () => false })
+    expect(type.isNullable).toBe(false)
+    expect(decodeNull(type)).toBe(false)
   })
 
   it("is kept with type parameters", () => {
     const decodeMissing = () => undefined
-    const embedding = vector.nullableAs(decodeMissing).with(3)
+    const embedding = vector.nullable().transformWithNull({ decodeNull: decodeMissing }).with(3)
 
     expect(embedding.sqlType).toBe("vector(3)")
     expect(embedding.decodeNull).toBe(decodeMissing)
@@ -219,33 +277,39 @@ describe("nullableAs", () => {
 
   it("rejects a later change of the values, whose types would give null for NULL", () => {
     for (const [method, change] of [
+      // @ts-expect-error A final conversion rejects further changes.
       ["transform", () => optional.transform({ decode: value => value?.length })],
+      // @ts-expect-error A final conversion rejects further changes.
       ["of", () => optional.of<"a">()],
+      // @ts-expect-error A final conversion rejects further changes.
       ["nullable", () => optional.nullable()],
     ] as const) {
       expect(getThrownError(change)).toEqual(
-        new TypeError(
-          `${method}() cannot change a type that decodes NULL to a value, which nullableAs() creates`,
-        ),
+        new TypeError(`${method}() cannot follow transformWithNull()`),
       )
     }
   })
 
   it("rejects a second function of NULL", () => {
-    expect(getThrownError(() => optional.nullableAs(() => false))).toEqual(
-      new TypeError(
-        "nullableAs() cannot change a type that decodes NULL to a value; call it once with one function",
-      ),
+    // @ts-expect-error A final conversion rejects further changes.
+    expect(getThrownError(() => optional.transformWithNull({ decodeNull: () => false }))).toEqual(
+      new TypeError("transformWithNull() cannot follow transformWithNull()"),
     )
   })
 
-  it("rejects a value that is not a function", () => {
-    const error = new TypeError("nullableAs() takes a function that returns the value of NULL")
+  it("requires a callback and rejects non-functions", () => {
+    const error = new TypeError(
+      "transformWithNull() requires decode, decodeNull, encode or encodeNull",
+    )
 
     // @ts-expect-error The value of NULL is returned by a function.
-    expect(getThrownError(() => ltree.nullableAs(undefined))).toEqual(error)
+    expect(getThrownError(() => ltree.nullable().transformWithNull(undefined))).toEqual(error)
     // @ts-expect-error The value of NULL is returned by a function.
-    expect(getThrownError(() => ltree.nullableAs({ decodeNull: () => undefined }))).toEqual(error)
+    expect(getThrownError(() => ltree.nullable().transformWithNull({}))).toEqual(error)
+    // @ts-expect-error JavaScript can supply a non-function.
+    expect(getThrownError(() => ltree.transformWithNull({ decode: 42 }))).toEqual(
+      new TypeError("transformWithNull() callbacks must be functions"),
+    )
   })
 })
 

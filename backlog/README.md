@@ -15,6 +15,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Moving from rake-db](moving-from-rake-db.md): recording the first migration as applied on a schema that rake-db built, after a check of its applied versions.
 - [Writing and checking a baseline](writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
+- [`null` in the encoder of `transform`](null-in-the-encoder-of-transform.md): nullability of a type of `transform` only from its original type, not from an `encode` that takes `null`, which a query never passes to it; before 1.0.
 
 ## Later
 
@@ -50,7 +51,6 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Helper effects of their calls](helper-effects-of-their-calls.md): effects that record calls, so that types check what the runtime checks.
 - [Relations of conditions in types](relations-of-conditions-in-types.md): whether types check the relations that a condition reads.
 - [Aggregates by the type of their argument](aggregates-by-the-type-of-their-argument.md): types reject an argument that PostgreSQL cannot aggregate.
-- [Passing a value as `NULL`](passing-a-value-as-null.md): types that map `NULL` and a value both ways, and `nullableAs` of types of the ORM whose values have no `null`.
 - [`$select` as a field of a selection](select-as-a-field-of-a-selection.md): a nested query of `$select`.
 - [Scalar fragments of kern-orm in pages after an offset](scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking fragments known to be scalar.
 - [SQL fragments of users in pages after an offset](sql-fragments-of-users-in-pages-after-an-offset.md): whether a fragment of a user keeps a page on its table.

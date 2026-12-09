@@ -32,7 +32,7 @@ describe("jsonWithJsonNull and jsonbWithJsonNull", () => {
     const nullableBefore = jsonbWithJsonNull.nullable().of<Payload | JsonNull>()
     expectTypeOf(nullableBefore).toEqualTypeOf(nullableAfter)
 
-    const optional = payload.nullableAs(() => undefined)
+    const optional = payload.nullable().transformWithNull({ decodeNull: () => undefined })
     expectTypeOf<TypeOutput<typeof optional>>().toEqualTypeOf<Payload | JsonNull | undefined>()
     expectTypeOf<TypeInput<typeof optional>>().toEqualTypeOf<Payload | JsonNull | null>()
 

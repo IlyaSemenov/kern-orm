@@ -31,16 +31,19 @@ export const payload = t.jsonb.of<{ url: string }>().nullable()
 export const markedPayload = t.jsonbWithJsonNull.of<{ url: string } | t.JsonNull>().nullable()
 
 /** JSON type that reads `NULL` as `undefined`; see the file header. */
-export const optionalPayload = t.jsonb.nullableAs(() => undefined)
+export const optionalPayload = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 
 /** Method of a type, whose declaration names the types of its signatures; see the file header. */
 export const nullableOfText = t.text.nullable
 
-/** Method of a type whose result names the reason that types reject it for the values of `text`; see the file header. */
-export const nullableAsOfText = t.text.nullableAs
+/** Method for defining text conversions; its declaration retains the callback types. */
+export const transformText = t.text.transformWithNull
 
-/** Method of a type with PostgreSQL type parameters whose result names the reason that types reject it for the values of `varchar`; see the file header. */
-export const nullableAsOfVarchar = t.varchar.nullableAs
+/** Final conversion of a varchar whose PostgreSQL length remains configurable. */
+export const optionalAlias = t.varchar.transformWithNull({
+  decode: value => (value === "" ? null : value),
+  encodeNull: () => "",
+})
 
 /** Array type of an element type with type parameters; see the file header. */
 export const codes = t.array(t.varchar.with(8))

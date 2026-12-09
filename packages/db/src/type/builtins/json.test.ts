@@ -72,7 +72,7 @@ it("rejects the marker as a value of json and jsonb", () => {
 
 describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
   // The type of "JSON null values" of the Types page of the Database group.
-  const payloadType = jsonb.nullableAs(() => undefined)
+  const payloadType = jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 
   it("tells NULL from a JSON null value through a type that decodes NULL to undefined", () =>
     testTransaction(async () => {

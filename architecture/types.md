@@ -7,10 +7,11 @@
   - `Type` of `kern-db` has only these members, without the methods that derive types, so that an API that takes a type infers its values from them alone.
   - `encode` and `decode` are properties of function types rather than methods, whose parameters TypeScript compares bivariantly, so a type is not a type of more accepted values, such as of numbers for `text`.
     They must not read `this`, so that an object that copies them calls the same functions.
-  - `defineType` of `kern-db` creates a `DerivableType`, which adds `nullable`, `nullableAs`, `transform`, `of`, and `withParameters`, and, once `withParameters` gave it a format, `with`; each returns a derivable type, by the rules of the same methods of a type of the ORM, except that its `nullableAs` applies whatever the values of the type, and that of the ORM only to values that include `null` ([values of `NULL`](#values-of-null)).
+  - `defineType` of `kern-db` creates a `DerivableType`, which adds `nullable`, `transformWithNull`, `transform`, `of`, and `withParameters`, and, once `withParameters` gave it a format, `with`; each returns a type by the rules of the same methods of a type of the ORM, and each but `transformWithNull` a derivable type ([values of `NULL`](#values-of-null)).
     It rejects a type, also of the ORM, in place of its options, in types and at runtime, since it would take only its SQL type names and lose its conversion and nullability.
   - A type is told from other objects at runtime by its brand, never by its shape.
     Its brand and members are own enumerable properties, so that an object that copies them, with members of its own, is a type too.
+    A method of a derivable type called on such an object derives from the members of the object, such as its `encode` and `decode`, and one called without a receiver, such as taken off the type, from the type it belongs to.
     A type that `defineType` or a derivable type creates is frozen.
   - A type may declare a read expression, `read` of the options of `defineType`: a function from the SQL text of an expression of its PostgreSQL type to the SQL text that reads it, such as `extract(epoch from value)`, whose result `decode` decodes instead of the value ([decision](../decisions/types/read-expression-of-a-type.md)).
     - It is the member `read` of the contract, `undefined` for a type whose values are read as they are; the types derived with `transform`, `nullable`, `of`, and `with` keep it, and so does an object that copies the members of a type, such as a type of the ORM.
@@ -23,16 +24,14 @@
     - The expression must be `NULL` for `NULL` and for no other value: decoding reads `NULL` without `decode`, packing tests the value itself, and the columns of a record tell a missing row by the `NULL` of the result columns of their key, so a column of a key may have such a type.
     - Of the built-in types only `timestamptzPortable` has one, so the SQL of the queries of the others does not depend on it.
     - `array` rejects an element type with one, since the expression does not apply to the elements of an array; it rejects when it is called, since the values of a type do not tell its expression in types.
-  - A nullable type may decode `NULL` to a value other than `null`, by the function that `nullableAs` takes, which returns the value, such as `undefined`, which tells `NULL` of a `jsonb` value from a JSON `null` value ([decision](../decisions/types/null-decoded-to-a-value.md)).
+  - A type may decode `NULL` to a value other than `null`, by `decodeNull` of [`transformWithNull`](#values-of-null), such as `undefined`, which tells `NULL` of a `jsonb` value from a JSON `null` value.
     - It is the member `decodeNull` of the contract, `undefined` for a type whose `NULL` is `null`; an object that copies the members of a type keeps it, such as a type of the ORM.
       `decodeNull` of the layer (`type/type.ts`) returns what `NULL` decodes to with a type, which every place that decodes a value calls for `NULL` alone, so a value other than `NULL` costs nothing more: a flat result, a `NULL` element of `array`, and the result of a builder, which takes it from `kern-db/builder`.
-    - The function is called for each `NULL`, so it can return a new object each time; it must not read `this`, must not return `null`, and must return its value synchronously, since decoding is synchronous, which types check.
+    - The function is called for each `NULL`, so it can return a new object each time; it must not read `this`, and must return its value synchronously, since decoding is synchronous, which types check.
       At runtime, `decodeNull` of the layer rejects a thenable that it returns, such as of an async function, so that it fails decoding rather than leaving a Promise in the result, as a callback of `map` of a query does ([converting results](queries.md#converting-results)); a value other than `NULL` does not reach the check.
-    - It changes only what a result returns: the type accepts `null`, which a parameter passes as `NULL`, and rejects `undefined` as every parameter does, also when it returns `undefined` for `NULL`.
-    - The values that such a type returns do not tell in types what its `NULL` decodes to, also when they have no `null`, such as `string | undefined` of `text`, so a type derived from them would return `null` for `NULL` in types.
-      So its `transform`, `of`, `nullable`, and `nullableAs` reject when they are called, and `nullableAs` must be the last change of the values of a type; `withParameters` and `with` keep it.
-    - `nullableAs` is a method of its own rather than an overload of `nullable` ([decision](../decisions/types/null-decoded-to-a-value.md)).
-    - The values of `decode` in types include the value of `decodeNull`, since the contract types both by the values that the type returns.
+    - `decode` of the contract is typed by the values decoded from values other than `NULL`, its third type parameter, and `decodeNull` returns `unknown`, since the values that a type returns join both.
+  - A type may convert the values that a parameter passes before it encodes them, by `encode` and `encodeNull` of [`transformWithNull`](#values-of-null): the optional member `parameterMapping` of the contract, typed by the values that the type encodes after them, its fourth type parameter.
+    An object that copies the members of a type keeps it, as it keeps `encode`.
   - The built-in types live in `type/builtins/`, under their names; a built-in type of `kern-orm/types` is `defineType` of the ORM of the type of `kern-db/types` with the operators of the type.
     `array` of the layer builds only the representation of an array of a type, whose `NULL` elements decode as its element type decodes `NULL`, and the type of the ORM adds `equalityOperators` when its element type has them; `enum` of the layer narrows its values with `of`, and the type of the ORM adds `orderingOperators`.
   - The decoder of a built-in type converts the text that PostgreSQL writes for its type and does not validate it: it rejects only text that it cannot convert, such as of another `DateStyle` or a multidimensional array, and text that a check costing next to nothing tells from the value that it would otherwise read, such as `true` that `boolean` would read as `false`.
@@ -65,21 +64,22 @@
   PostgreSQL type parameters, such as `varchar.with(255)`, change only the SQL type name and not the cast type of parameters, so they apply at any point of a chain of type changes.
   `nullable` adds `null` to the values that a type returns and accepts, where it stands for `NULL`, as `coalesce`, object conditions, and the results of operators read it, so the decoder of `transform` cannot return `null` in types; it can return `undefined`, which stays a value and reaches the decoder of a type derived from it.
   A type is nullable when it accepts `null`, which a query always passes as `NULL`: `primaryKey`, the keys of a table, `of`, and `transform` read nullability from the values that a type accepts rather than from those that it returns ([decision](../decisions/types/nullability-of-accepted-values.md)), so an `encode` of `transform` that takes `null`, also as `unknown`, makes the type nullable.
-  At runtime, only `nullable` and `nullableAs` set `isNullable`, which `declareTable` and `$relations` check, since a function does not tell the values it takes.
+  At runtime, only `nullable` sets `isNullable`, which `declareTable` and `$relations` check, since a function does not tell the values it takes.
+  A type of [`transformWithNull`](#values-of-null) reads its nullability from the values that it stores instead.
   - The values of `json` and `jsonb` are `unknown`, which includes a JSON `null` value: it decodes to `null`, which kern-orm does not tell from `NULL` unless the type [decodes `NULL` to a value](#values-of-null).
-    They accept `{}`, the values other than `null` and `undefined`, so that only `nullable` and `nullableAs` make them nullable.
+    They accept `{}`, the values other than `null` and `undefined`, so that only `nullable` makes them nullable.
   - For such values, `coalesce` keeps `unknown`, and the result of an operator includes `null`, such as of `eq` of a `jsonb` column that is not nullable, until `of` declares a shape, which has no `null`.
     Consumers require `strictNullChecks`, without which `null` belongs to every type; `primaryKey` then rejects every type and column with an error that names the option.
-    `of<T>()` of a type narrows the values that it returns and accepts to `T` only in types, and returns the type itself at runtime, since values are not validated ([decision](../decisions/types/narrowed-values.md)); it rejects a type that [decodes `NULL` to a value](#values-of-null).
+    `of<T>()` of a type narrows the values that it returns and accepts to `T` only in types, and returns the type itself at runtime, since values are not validated ([decision](../decisions/types/narrowed-values.md)); it rejects a type of [`transformWithNull`](#values-of-null).
   - `T` must be among the values that the type both returns and accepts, since a narrowed value reaches its encoder; a type that accepts none of the values it returns, such as one whose `transform` decodes text into numbers without `encode`, rejects every `T` with an error that names the reason.
   - `nullable` adds `null` before or after `of`, which keeps it beside `T`.
   - Generic operators, such as `eq`, `in`, and `lt`, read `T` from the expression, while an operator defined as a function keeps the values of the type it was added to, and a pattern of `like` stays a string.
   - `enum` narrows its values with `of` rather than with an identity `transform`, which would call a decoder for each value.
   - `jsonWithJsonNull` and `jsonbWithJsonNull` tell a JSON `null` value from `NULL` by a marker instead, so their values have no `null` apart from `NULL`, also without a shape, and the rules of the `unknown` values of `json` and `jsonb` do not apply to them.
     Their expressions are typed as those of any type whose values have no `null`: `eq` of a `jsonbWithJsonNull` column that is not nullable with `jsonNull` is `boolean`, and includes `null` only when its operand can be `NULL`; `jsonWithJsonNull` has no `eq`, as `json` has none.
-    Types reject `nullableAs` of them in the ORM, as of every type whose values have no `null` apart from `NULL`; the runtime does not tell the values of a type.
+    `transformWithNull` of them can give the marker and `NULL` other values of the application, such as `null` and a symbol, which conditions, parameters, and results then tell apart both ways.
   - A type copies the members of its type of the database layer with the brand, so the database layer takes a type of the ORM wherever it takes its own, and `encode` and `decode` of a type are the functions of its type of the layer, without a call of the type for each value.
-  - `nullable`, `transform`, `withParameters`, and `with` of a type derive its type of the database layer and give the result the operators of the type as they are, so an operator defined as a function is wrapped once, by the `withOperators` that added it.
+  - `nullable`, `transform`, `transformWithNull`, `withParameters`, and `with` of a type derive its type of the database layer and give the result the operators of the type as they are, so an operator defined as a function is wrapped once, by the `withOperators` that added it.
   - `Type` of the ORM declares the members of `Type` of `kern-db` and these methods itself rather than inheriting them, which would cost instantiations for each type derived in user code ([decision](../decisions/types/db-type-members-of-a-type.md)); type tests check that a type of the ORM is assignable to `Type` of `kern-db`.
   - A type of the database layer is not a type of the ORM, which `isType` of the ORM tells by a brand of its own: `sql`, `param`, `caseWhen`, and `declareTable` reject it in types and at runtime, with an error that names `kern-orm/types` and `defineType` of `kern-orm`.
 - **Expression** (`expression/`): public wrapper over an expression node and its type, with operators, `and`/`or`/`not`, `sql`/`param` fragments, and functions such as `coalesce` and `caseWhen`.
@@ -87,7 +87,7 @@
   SQL `=` is a capability of a type given only by the operators of `equalityOperators`, which `orderingOperators` include; these operators are marked, so that another operator named `eq` does not give it, and an array type has them only when its element type has the capability.
   Two types are compared with `=` as they are, as the keys of a relation, when both have the capability and they are one SQL type by their cast types, whatever their type parameters and the representation of their values, or both belong to an explicit family of one B-tree operator family: `smallint`, `integer`, and `bigint`, or `text` and `varchar`.
   Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
-  An object condition matches a column by calling the `eq` operator of its type, whichever operator it is, and accepts the values of its single operand; it matches `null` with `IS NULL` without calling operators.
+  An object condition matches a column by calling the `eq` operator of its type, whichever operator it is, and accepts the values of its single operand; it matches `null` with `IS NULL` without calling operators, except for a type of `transformWithNull` ([values of `NULL`](#values-of-null)).
   It is typed by the values it returns and the values it accepts in comparisons, which differ for types such as `timestamptz`, which also accepts a `Date`.
   An operator defined as a function receives expressions of the type that `withOperators` was called on, even on a type derived from it, so its arguments keep that encoding and its `self` has the operators its definition was typed with.
   A generic operator from `defineGenericOperator`, such as `lt` of `orderingOperators`, receives the expression with its own type; its method is typed by an `OperatorSignature` interface that reads the value types of the expression and the operators of its type from `this`, because TypeScript cannot instantiate a generic function type.
@@ -102,24 +102,42 @@
 
 ## Values of `NULL`
 
-- A type of `nullableAs` returns the value of its function for every `NULL` that it decodes, and takes `null` as `NULL` as every nullable type does.
-  - A result has the value wherever the type decodes it: a field of a column or of an expression of the type, in the row of a statement and in a packed row, the value of `get` and `pluck`, and `NULL` of an expression that has the type, such as of `param` of the type with `null`.
-    The type of a sum of `smallint` and `integer` values keeps `decodeNull` of its argument, so that a sum decodes `NULL` as the other aggregates of its values do.
+`transformWithNull` of a type of either package converts its values where the application has another value than the database for a missing one, such as an empty string for `NULL`, or `null` for an empty string of a column that is not nullable ([decision](../decisions/types/conversions-of-null.md)).
+
+- It takes four optional functions, and at least one: `decode` of a value other than `NULL`, after the decoder of the type, which may return `null`; `decodeNull` of each `NULL`; `encode` of a value other than `null` and `undefined`, whose `null` passes `NULL`; and `encodeNull` of `null`, which must give a value other than `null` and `undefined`.
+  A case without its function is converted as the type converts it.
+  The functions must return synchronously: a thenable fails decoding or the parameter, as of the callbacks of `map` ([queries](queries.md#converting-results)).
+  - `decode` and `decodeNull` become the members `decode` and `decodeNull` of the contract of a type, so that every place that decodes a value converts it, such as nested rows, `columnsOf`, a query of SQL text, `decodeNull` of `kern-db/builder`, and the elements of an array.
+  - `encode` and `encodeNull` are the member `parameterMapping` of the contract, since the database layer applies them itself: `toStoredValue` converts a value before `encode` of the type, for `param`, `encodeParameter`, and the elements of an array.
+    A value calls one function: `null` calls only `encodeNull`, so that a value that `encode` passes as `NULL` stays apart from `null` that `encodeNull` writes, such as `NULL` and a JSON `null` value of one column.
+  - `null` without `encodeNull` passes `NULL` whatever `isNullable` tells, as for every type, since a type of `transform` may accept `null` without `isNullable`; types reject `null` of a type that is not nullable.
+    `undefined` is converted by none: an insert omits it, an update keeps its column, and a parameter rejects it.
+- The conversions are the last change of the values of a type: `transform`, `of`, `nullable`, and `transformWithNull` reject after them, in types and at runtime, since a later conversion would need a contract of each order of two; `with`, `withParameters`, `withOperators`, and the methods of columns keep them.
+  The result of `transformWithNull` of the database layer, `MappedType`, has only `with` and `withParameters`, and the methods of a type of the ORM take `this` of a type without conversions.
+  `defineType` of the ORM rejects a type of the database layer with conversions, whose expressions would be typed without them.
+- A query converts a value once, when it is built: `toValueNode` keeps the result of `prepareParameter` of `kern-db/builder` in the node of a parameter, which the compiler encodes with `encodePreparedParameter`, so that an error of a function is thrown where the query is built and a statement compiled again does not call them again.
+  The type of an array of an element type with conversions encodes its text when the parameter is built, by a mark of the type that its derivations and copies keep, so that the conversions of its elements also run once.
+- An object condition and `matches` convert the value of a column of `transformWithNull` whose `eq` is that of `equalityOperators`: a value converted to `NULL` gives `IS NULL`, and another value `=` with the converted parameter.
+  A replaced `eq` receives the value as it is, also `null`, since its operand may be of another type, such as a number of a text column; types accept `null` only when the operator takes it.
+  A column without conversions keeps `IS NULL` of `null` whatever its `eq`.
+  - `find` and `findBy` convert a key the same way and reject one converted to `NULL`; with a replaced `eq`, they reject `null` and `undefined`.
+  - A plain fallback of `coalesce`, `greatest`, `least`, and `setval` converted to `NULL` is rejected when a query is built.
+- A result has what `decodeNull` gives wherever the type decodes `NULL`: a field of a column or of an expression of the type, in the row of a statement and in a packed row, the value of `get` and `pluck`, and `NULL` of an expression that has the type, such as an aggregate without values, `caseWhen` without a branch that holds, or a query of one value without its row.
+  The type of a sum of `smallint` and `integer` values keeps the conversions of its argument, so that a sum converts its values as the other aggregates of its values do.
   - A missing row is told apart from the type: nested rows of rows `nullable` are `null` and of rows `optional` `undefined` without their row, whatever their value decodes `NULL` to.
     A query of `get` of rows `optional` of a type that decodes `NULL` to `undefined` resolves to `undefined` for both, which a record of the row tells apart.
-  - Queries pass `NULL` as `null`: an insert, an update, an object condition, `param`, and the plain `null` of `caseWhen`; `undefined` keeps its meaning, a column that an insert or an update omits, and no parameter.
-    So a query cannot pass the value that such a type returns for `NULL` back as `NULL`.
-    A query passes `null` to `json` and `jsonb` as `NULL` too, so a JSON `null` value is written on purpose by a `sql` fragment, or by `jsonNull` of `jsonWithJsonNull` and `jsonbWithJsonNull`.
-- Types tell that an expression can be `NULL` by `null` among its values, so `nullableAs` of a type of the ORM applies only when the values of the type include `null` beside that of `NULL`, such as the `unknown` values of `json` and `jsonb` without a shape of `of`, which keep `null` beside the value of `decodeNull`.
-  - The expressions of such a type are typed as those of the type of `nullable`: the result of an operator, such as `eq`, includes `null`, and `coalesce` keeps `unknown`.
-  - Types reject another type, such as `text`, `jsonb` with a shape, `jsonbWithJsonNull`, or a type of `transform`, whose values would have no `null`, with an error that names the reason: the result of an operator of another type, such as `eq` or `length`, would be typed without `null` although it is `NULL` when the expression is.
-    The runtime does not tell the values of a type, so only types reject it.
-    The result of the method is typed as the reason too, so that the method passed as a callback, whose `this` types do not check, gives no type of the ORM.
-  - The result of the method for values without `null` is typed as the reason and as a `DerivableType` of the database layer, which has no operators and which a table rejects, so that `nullableAs` does not keep a type of the ORM from a function of derivable types, such as `t.text` from a parameter of `DerivableType<string>`.
-    Typed as a `DerivableType`, a type of the ORM applies `nullableAs` whatever its values and returns a type of the ORM at runtime.
-  - `defineType` of the ORM rejects a type that decodes `NULL` to a value when it is called, also a type of the ORM, since it does not check the values; `nullableAs` of the type that it defines applies when its values include `null`.
-    A type of the database layer has no expressions, so its `nullableAs` applies whatever its values.
-  - Lifting the restriction needs nullability apart from the values, which the [backlog](../backlog/passing-a-value-as-null.md) keeps.
+- In types, a type of the ORM of `transformWithNull` keeps its nullability apart from its values, as the last parameter of `Type` and `Expression`, `ValueMapping`, which is `undefined` for another type ([decision](../decisions/types/nullability-of-accepted-values.md)).
+  It holds the values that the type stores, whose `null` tells that a value can be `NULL`, the values decoded from a value other than `NULL`, the value of `NULL`, and the values whose write can pass `NULL`: those of an `encode` whose result includes `null`, and `null` without `encodeNull`.
+  - The type returns the values of `decode` and, when it stores `null`, those of `decodeNull`; it accepts the values of the parameter of `encode`, or those of the type without it, and `null` when it has `encodeNull` or stores `null`.
+  - An expression keeps the result type it had before `transformWithNull` under `sqlValue`, with the SQL nullability of the expression.
+    A Boolean expression therefore remains a valid predicate when its base encoder accepts strings.
+    `BooleanResult` of `SqlValueOf` includes `null` when the expression or one of its operands can be `NULL`, including a plain value that its encoder can pass as `NULL`.
+    When an operand is widened to `AnyExpression<T>` or `ScalarQuery<T>`, comparisons allow a `NULL` result even if `T` excludes `null`, because its decoder may return another value for `NULL`.
+    A custom signature that reads `this["T"]` instead types the expressions of such a type by their values.
+  - A function that makes `NULL` of a value that is not, or a value of `NULL`, such as `coalesce`, `caseWhen`, an aggregate, `in` of a query, and a query of one value, gives its result the stored values of its own nullability and decodes it with the value of `NULL`.
+  - `primaryKey`, the keys of a table, and the columns that an insert may omit read nullability from the stored values.
+  - `BaseType` has a member `types`, absent at runtime, of the types that columns, aggregates, and object conditions read for each use, such as the expression of a column, so that they read them rather than instantiate them from the values and the conversions each time.
+  - The signature of `encode` tells only that some of its values pass `NULL`, not which, so a key or a plain fallback that `encode` converts to `NULL` passes types and is rejected when the query is built.
 
 ## Expression objects
 
@@ -136,6 +154,7 @@
 - `TRUE` and `FALSE` (`expression/constants.ts`) are Boolean expressions of the constant nodes, so every position of a condition or an expression takes them, and `or` drops `FALSE` and `and` drops `TRUE`, as the neutral branch of a condition built in code.
   - A condition takes no plain Boolean value, since TypeScript types the negation of an expression, such as `!form.published`, as `false`, so that types would accept it and the condition would silently lose its branch.
   - Creating them reads the Boolean type, so they have a module of their own, which no module of the import cycle of expressions imports.
+- A condition of a type of `transformWithNull` must store Boolean values, whatever its `decode` returns, also in a query of one value.
 - Built-in Boolean expressions carry the Boolean runtime type for encoding and decoding.
   Their nullability is tracked only in TypeScript: results include `null` when the value of the expression an operator is called on or of an operand can be `NULL`, such as of a nullable column, of a query of `get` without its row, or among the values of a query of `in`.
   `isNull` and `in` with an empty list never include it, and `and`/`or` include it when any operand does, such as a query of a condition whose value can be `NULL` ([queries](queries.md#queries-in-expressions)).
@@ -149,7 +168,8 @@
   The type encodes the plain values among the following operands.
   They take no cast, since PostgreSQL types a parameter by the other operands, and a first operand always types them.
 - A following operand is what an operand of an operator is ([queries](queries.md#queries-in-expressions)): a value that the type encodes, or an expression or a query of one value of the values of the first operand.
-  - It rejects a plain `null` and `undefined`, in types and at runtime, as the method `coalesce` of a query does, since a function skips `NULL` and a parameter has no `undefined`.
+  - It rejects `undefined` and a plain value that its type passes as `NULL`, as the method `coalesce` of a query does, since a function skips `NULL` and a parameter has no `undefined`.
+    A query rejects them when it is built; types reject `undefined`, and `null` when the type has no `encodeNull` of its [conversions](#values-of-null).
 - For typed operands, TypeScript checks their JavaScript values, as for the operands of operators.
   PostgreSQL resolves the common type of the operands ([PostgreSQL](https://www.postgresql.org/docs/current/typeconv-union-case.html)) and rejects operands without one, such as `text` and `uuid`.
   - No runtime check compares the cast types of the operands, as it would reject operands whose common type the first operand reads, such as a count, a `bigint` decoded as a number, beside an `integer`, which is the common case of aggregates beside columns.
@@ -164,8 +184,8 @@
   - The type decodes the result and gives it its operators.
     It casts each plain value to the cast type, as `param` with a type does, since PostgreSQL resolves `CASE` of parameters alone as `text`, whose `max` compares strings, so that `50` is above `100`.
     An expression or a query keeps its SQL type, and types check its values, so the [common type](#functions-of-expressions) of the values applies as it does for the other functions.
-  - The value of a branch and the fallback also take a plain `null`, which has an effect here, unlike among the operands of `coalesce`.
-  - The result type includes `null` without a fallback or when a branch value or the fallback can be `NULL`; a nullable type alone does not add `null`.
+  - The value of a branch and the fallback also take a plain value passed as `NULL`, such as `null`, which has an effect here, unlike among the operands of `coalesce`.
+  - The result type includes the value of `NULL` of the type, `null` or what its `decodeNull` returns, without a fallback or when a branch value or the fallback can be `NULL`; a nullable type alone does not add it.
     The fallback is an overload of its own rather than an optional parameter, so that types reject a fallback that may be `undefined`, which would omit `ELSE`.
     Its values are `const`, as the following operands of the other functions are, for the same reason.
   - A condition is a predicate or a query of one Boolean value, at runtime too; an object of column values has no table here, and a plain Boolean value is a matter of the code that builds the branches.
@@ -235,6 +255,7 @@
   `param` with an expression adds no cast, since operator definitions use it beside that expression, which types it.
   It returns a value that is already an expression, such as an operand of a generic operator, as it is, keeping its type, if it has one, and the nullability of its TypeScript type.
   A query of one value, such as an operand of a generic operator, becomes an expression with the runtime type of the first argument; types give it as a raw expression when the first argument is raw, and otherwise as an `AnyExpression` of the value of the query, which is `NULL` without its row whatever that type ([queries](queries.md#queries-in-expressions)).
+  The parameter of a plain value can be `NULL` only when the type of the expression can encode that value as `NULL`, whatever the nullability of the expression, such as of `coalesce`.
   A compared value stays without a cast, since the expression it is compared with types it, and so does a value interpolated into `sql`.
 - A parameter without a type is encoded by its JavaScript type, by the rule of the [database layer](#sql-fragments-of-the-database-layer): it takes a string, a number, a bigint, a Boolean, `null`, a `Date`, or a `Uint8Array`, and JSON and arrays take `param` with a type.
   - `sql`, and so `$query` and `$script`, reject any other value when the template is created, so that the error points at the template.

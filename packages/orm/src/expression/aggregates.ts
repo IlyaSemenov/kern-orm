@@ -10,16 +10,17 @@ import {
   createCountCall,
   toAggregateType,
 } from "../query/aggregate"
-import type { ScalarOperand, ScalarQuery, TypedOperand } from "../query/operand"
+import type { ScalarOperand, TypedOperand } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { OrderTerms } from "../query/order"
 import { addTerms } from "../query/order"
+import type { DecodedNull, WithSqlNullability } from "../type/type"
 
 import type { AnyExpression, Expression } from "./expression"
 import { getType, isOperandSource, operandNode, toExpression, toNode } from "./expression"
 import type { TypedOperandInput, TypedOperandOperators } from "./functions"
-import type { OperandValue } from "./operators/comparison"
-import type { Predicate } from "./predicates"
+import type { OperandMapping, OperandValue } from "./operators/comparison"
+import type { Predicate, PredicateQuery } from "./predicates"
 
 /** Expression of a count: a number, with the operators of `orderingOperators`. */
 export type CountExpression = Expression<
@@ -30,9 +31,10 @@ export type CountExpression = Expression<
 
 /** Expression of an aggregate of the values of `E`, an expression or a query of one value, `NULL` without values other than `NULL`, with the operators of its type. */
 export type AggregateExpression<E extends TypedOperand> = Expression<
-  OperandValue<E> | null,
+  OperandValue<E> | DecodedNull<OperandMapping<E>>,
   TypedOperandOperators<E>,
-  TypedOperandInput<E>
+  TypedOperandInput<E>,
+  WithSqlNullability<OperandMapping<E>, unknown>
 >
 
 declare const groupValue: unique symbol
@@ -49,7 +51,7 @@ export type GroupAggregateExpression<E extends TypedOperand> = AggregateExpressi
 /** Options of an aggregate function. */
 export interface AggregateOptions {
   /** Condition of the rows that the function aggregates, as `FILTER (WHERE ...)`: a Boolean expression or a query of one Boolean value. */
-  readonly filter?: Predicate | ScalarQuery<boolean | null>
+  readonly filter?: Predicate | PredicateQuery
 }
 
 /** Options of `stringAgg`. */

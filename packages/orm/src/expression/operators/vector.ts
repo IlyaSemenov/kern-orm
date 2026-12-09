@@ -3,16 +3,16 @@ import type { NumberTypeOperators } from "../../type/number"
 import type { Expression } from "../expression"
 
 import { applyBinaryOperator } from "./binary"
-import type { Operand, OperandValue } from "./comparison"
+import type { Operand, SqlOperandValue } from "./comparison"
 import type { GenericOperator, OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
 /** Signature of the distances of `vectorOperators`: an expression of `double precision`, which is `NULL` when the expression or the operand can be. */
 export interface DistanceSignature extends OperatorSignature {
-  readonly method: <V extends Operand<this["T"], this["I"]>>(
+  readonly method: <V extends Operand<this["T"], this["I"], this["mapping"]>>(
     value: V,
   ) => Expression<
-    number | (null extends this["T"] | OperandValue<V> ? null : never),
+    number | (null extends this["sqlValue"] | SqlOperandValue<V, this["mapping"]> ? null : never),
     NumberTypeOperators
   >
 }

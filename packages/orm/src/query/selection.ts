@@ -160,12 +160,8 @@ export type GroupedRecord<R, F> =
         }
       : never
 
-/** Value of a selected field after grouping; a union of field types must all guarantee a non-null value to remove `null`. */
-export type GroupedField<V, D> = [D] extends [{ readonly group: infer G }]
-  ? null extends G
-    ? V
-    : Exclude<V, null>
-  : V
+/** Value of a selected field after grouping, restricted to its possible decoded results in a nonempty group. */
+export type GroupedField<V, D> = [D] extends [{ readonly group: infer G }] ? V & G : V
 
 /** Types of the values of fields `P` with those of fields `N` added or replaced, by the rules of `MergeSelection`, for each branch of either. */
 export type MergeFieldTypes<P, N> = P extends unknown

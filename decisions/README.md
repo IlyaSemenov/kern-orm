@@ -107,10 +107,10 @@ The SQL that loads nested queries and relations.
 ## Types
 
 - [Values narrowed in types by `of`](types/narrowed-values.md): rather than by a list of values at runtime.
-- [Nullability read from the accepted values](types/nullability-of-accepted-values.md): rather than kept apart from the values in types and expressions.
+- [Nullability read from the accepted values](types/nullability-of-accepted-values.md): rather than kept apart from the values in types and expressions, which only a type of `transformWithNull` does.
 - [One name for the types of both packages](types/type-names-of-both-packages.md): `Type` and `defineType` in `kern-db` and `kern-orm`, rather than `Codec` or `SqlType` in `kern-db`.
 - [Members of the type of `kern-db` declared again in the type of the ORM](types/db-type-members-of-a-type.md): rather than inherited from `Type` of `kern-db` or shared through a higher-kinded type.
-- [`NULL` decoded to a value by a nullable type](types/null-decoded-to-a-value.md): `nullableAs`, which changes only what a result returns, and in the ORM applies only to a type whose values include `null` apart from `NULL`, rather than a value mapped to `NULL` both ways, `encodeNull` beside it, an overload of `nullable`, or values without `null` that the types of expressions do not tell.
+- [Conversions of `NULL` by a type](types/conversions-of-null.md): `transformWithNull` of four optional functions, the last change of the values of a type, rather than rules of constants, one function of each way, a method of each function, options of `transform`, or an overload of `nullable`.
 - [Separate JSON types for the `jsonNull` marker](types/json-null-marker.md): `jsonWithJsonNull` and `jsonbWithJsonNull`, which return and take a top-level JSON `null` value as `jsonNull`, rather than an option of `of`, a method of the JSON types, a helper for `transform`, a marker of the application, or a marker object.
 - [Read expression declared by a type](types/read-expression-of-a-type.md): as SQL text that its `decode` reads the result of, rather than an option of the columns of a record, a second decoder of a built-in type, or a function of `sql` fragments.
 - [Decoding quoted array elements in slices](types/quoted-array-elements.md).

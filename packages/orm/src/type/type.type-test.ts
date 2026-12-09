@@ -106,8 +106,8 @@ describe("Type of kern-db", () => {
   })
 
   test("reads the values of a type passed as the contract", () => {
-    function encodeAndDecode<Output, Input>(
-      dbType: DbType<Output, Input>,
+    function encodeAndDecode<Output, Input, Decoded extends Output>(
+      dbType: DbType<Output, Input, Decoded>,
       value: NonNullable<Input>,
     ) {
       return dbType.decode(dbType.encode(value))
@@ -226,52 +226,40 @@ describe("transform", () => {
   })
 })
 
-describe("nullableAs", () => {
+describe("transformWithNull", () => {
   /** Result of executing query `Q`. */
   type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
 
   const job = declareTable("job", {
     id: t.uuid.primaryKey().hasDefault(),
-    payload: t.jsonb.nullableAs(() => undefined),
+    payload: t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined }),
   })
 
   test("keeps the values of a type that include null, accepts null, and keeps the operators", () => {
-    const payload = t.jsonb.nullableAs(() => undefined)
+    const payload = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
     expectTypeOf<TypeOutput<typeof payload>>().toEqualTypeOf<unknown>()
     expectTypeOf<TypeInput<typeof payload>>().toEqualTypeOf<{} | null>()
     expectTypeOf(payload.operators).toEqualTypeOf(t.jsonb.operators)
     expectTypeOf(payload).toExtend<DbType<unknown, {} | null>>()
-    t.json.nullable().nullableAs(() => false)
+    t.json.nullable().transformWithNull({ decodeNull: () => false })
 
-    // @ts-expect-error The function cannot return null, which a type returns without it.
-    t.jsonb.nullableAs(() => null)
+    t.jsonb.nullable().transformWithNull({ decodeNull: () => null })
     // @ts-expect-error The function returns its value synchronously.
-    t.jsonb.nullableAs(async () => undefined)
+    t.jsonb.nullable().transformWithNull({ decodeNull: async () => undefined })
   })
 
-  test("rejects a type whose values have no null, by which types tell NULL of an expression", () => {
-    // @ts-expect-error The values of `text` have no null.
-    t.text.nullableAs(() => undefined)
-    // @ts-expect-error The values of a nullable type have no null apart from that of NULL.
-    t.varchar
+  test("reads SQL NULL as undefined for a varchar and a shaped JSON value", () => {
+    const hint = t.varchar
       .with(255)
       .nullable()
-      .nullableAs(() => undefined)
-    // @ts-expect-error A shape of `of` has no null.
-    t.jsonb.of<{ choices: string[] }>().nullableAs(() => undefined)
-    // @ts-expect-error A decoder of `transform` returns no null.
-    t.jsonb.transform({ decode: value => ({ value }) }).nullableAs(() => undefined)
-  })
-
-  test("gives a derivable type of kern-db rather than a type of kern-orm for values without null where `this` is not checked, such as of the method passed as a callback", () => {
-    const [hint] = [() => undefined].map(t.text.nullableAs)
-    // @ts-expect-error The result names the reason and is not a column of kern-orm.
-    declareTable("field", { hint: hint! })
-    // @ts-expect-error The result has no operators of kern-orm.
-    void hint!.operators
-
-    const [payload] = [() => undefined].map(t.jsonb.nullableAs)
-    expectTypeOf<TypeOutput<NonNullable<typeof payload>>>().toEqualTypeOf<unknown>()
+      .transformWithNull({ decodeNull: () => undefined })
+    const shape = t.jsonb
+      .of<{ choices: string[] }>()
+      .nullable()
+      .transformWithNull({ decodeNull: () => undefined })
+    expectTypeOf<TypeOutput<typeof hint>>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<TypeInput<typeof hint>>().toEqualTypeOf<string | null>()
+    expectTypeOf<TypeOutput<typeof shape>>().toEqualTypeOf<{ choices: string[] } | undefined>()
   })
 
   test("leaves a type a derivable type of kern-db, such as for a function of derivable types", () => {
@@ -316,7 +304,10 @@ describe("nullableAs", () => {
 
   test("makes a column that a primary key rejects", () => {
     // @ts-expect-error A primary key column is not nullable.
-    t.jsonb.nullableAs(() => undefined).primaryKey()
+    t.jsonb
+      .nullable()
+      .transformWithNull({ decodeNull: () => undefined })
+      .primaryKey()
   })
 })
 

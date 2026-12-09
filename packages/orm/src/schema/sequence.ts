@@ -5,7 +5,7 @@ import { createList, createNode } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
 import type { Expression } from "../expression/expression"
 import { toExpression, toFunctionOperandNode } from "../expression/expression"
-import type { Operand, OperandValue } from "../expression/operators/comparison"
+import type { Operand, SqlOperandValue } from "../expression/operators/comparison"
 import { bigint } from "../type/builtins/numeric"
 import type { TypeInput, TypeOperators, TypeOutput } from "../type/type"
 
@@ -81,7 +81,7 @@ export class SequenceReference<S extends AnySequence = AnySequence> {
   setval<V extends Operand<bigint, bigint | number>>(
     value: V,
     isCalled?: boolean,
-  ): SequenceValue<bigint | (null extends OperandValue<V> ? null : never)> {
+  ): SequenceValue<bigint | (null extends SqlOperandValue<V> ? null : never)> {
     const operands = [toFunctionOperandNode(value, bigint, "setval")]
     if (isCalled !== undefined) {
       if (typeof isCalled !== "boolean") {

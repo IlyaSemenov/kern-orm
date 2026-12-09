@@ -1,11 +1,11 @@
 import type { ExpressionNode, NestedQueryNode } from "../../ast/nodes"
 import { createNode, falseNode } from "../../ast/nodes"
-import type { ValuesQuery, ValuesQueryValue } from "../../query/operand"
-import type { AnyType } from "../../type/type"
+import type { QueryMapping, ValuesQuery, ValuesQueryValue } from "../../query/operand"
+import type { AnyType, SqlValue } from "../../type/type"
 import type { Expression } from "../expression"
 import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
 
-import type { BooleanResult, ComparisonSignature, Operand, OperandValue } from "./comparison"
+import type { BooleanResult, ComparisonSignature, Operand, SqlOperandValue } from "./comparison"
 import { compare } from "./comparison"
 import type { OperatorDefinitions } from "./definitions"
 import type { GenericOperator, GenericOperatorImplementation, OperatorSignature } from "./generic"
@@ -15,8 +15,11 @@ import { defineGenericOperator } from "./generic"
 const equalityBrand = Symbol("kern-orm.equality")
 
 /** Generic operator of `equalityOperators`, which gives the type it is added to SQL `=`. */
-export interface EqualityOperator<S extends OperatorSignature> extends GenericOperator<S> {
-  readonly [equalityBrand]: true
+export interface EqualityOperator<
+  S extends OperatorSignature,
+  Name extends string = string,
+> extends GenericOperator<S> {
+  readonly [equalityBrand]: Name
 }
 
 // Queries import the modules of expressions, so `in` recognizes a query by this method rather than by its class.
@@ -32,28 +35,35 @@ interface ValuesQuerySource {
 /** Signature of `in`: membership in a list of operands of the expression type, or in the values of a query, such as of `pluck`; an empty list or query yields `FALSE`. */
 export interface InSignature extends OperatorSignature {
   readonly method: <
-    const L extends readonly Operand<this["T"], this["I"]>[] | ValuesQuery<this["T"] | null>,
+    const L extends
+      | readonly Operand<this["T"], this["I"], this["mapping"]>[]
+      | ValuesQuery<this["T"] | null>,
   >(
     list: L,
   ) => Expression<
     L extends readonly unknown[]
       ? L extends readonly []
         ? boolean
-        : BooleanResult<this["T"] | OperandValue<L[number]>>
-      : BooleanResult<this["T"] | (L extends ValuesQuery ? ValuesQueryValue<L> : never)>
+        : BooleanResult<this["sqlValue"] | SqlOperandValue<L[number], this["mapping"]>>
+      : BooleanResult<
+          | this["sqlValue"]
+          | (L extends ValuesQuery
+              ? SqlValue<QueryMapping<L["types"]>, ValuesQueryValue<L>>
+              : never)
+        >
   >
 }
 
 /** Operators of `equalityOperators`. */
 export type EqualityOperators = {
-  eq: EqualityOperator<ComparisonSignature>
-  ne: EqualityOperator<ComparisonSignature>
-  in: EqualityOperator<InSignature>
+  eq: EqualityOperator<ComparisonSignature, "eq">
+  ne: EqualityOperator<ComparisonSignature, "ne">
+  in: EqualityOperator<InSignature, "in">
 }
 
 /** Tells whether operators `O` include an operator of `equalityOperators`, so that their type has SQL `=`. */
 export type HasEquality<O> = true extends {
-  [K in keyof O]: O[K] extends { readonly [equalityBrand]: true } ? true : false
+  [K in keyof O]: O[K] extends { readonly [equalityBrand]: string } ? true : false
 }[keyof O]
   ? true
   : false
@@ -64,9 +74,13 @@ export type HasEquality<O> = true extends {
  * A type has SQL `=` only with these operators, so that an array of it has them too; another operator named `eq` does not give it `=`.
  */
 export const equalityOperators: EqualityOperators = {
-  eq: defineEqualityOperator<ComparisonSignature>((self, value) => compare(self, "=", value)),
-  ne: defineEqualityOperator<ComparisonSignature>((self, value) => compare(self, "<>", value)),
-  in: defineEqualityOperator<InSignature>((self, list) => {
+  eq: defineEqualityOperator<ComparisonSignature, "eq">("eq", (self, value) =>
+    compare(self, "=", value),
+  ),
+  ne: defineEqualityOperator<ComparisonSignature, "ne">("ne", (self, value) =>
+    compare(self, "<>", value),
+  ),
+  in: defineEqualityOperator<InSignature, "in">("in", (self, list) => {
     if (!Array.isArray(list)) {
       return toBooleanExpression(
         createNode({ kind: "inQuery", operand: toNode(self), query: toValuesQueryNode(list) }),
@@ -133,8 +147,9 @@ export function isEqualityCompatible(left: AnyType, right: AnyType): boolean {
   return family !== undefined && family === equalityFamilies.get(right.castType)
 }
 
-function defineEqualityOperator<S extends OperatorSignature>(
+function defineEqualityOperator<S extends OperatorSignature, Name extends string>(
+  name: Name,
   implementation: GenericOperatorImplementation<S>,
-): EqualityOperator<S> {
-  return Object.assign(defineGenericOperator(implementation), { [equalityBrand]: true as const })
+): EqualityOperator<S, Name> {
+  return Object.assign(defineGenericOperator(implementation), { [equalityBrand]: name })
 }

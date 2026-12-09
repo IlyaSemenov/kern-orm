@@ -4,6 +4,8 @@ export type {
   Expression,
   ExpressionOperators,
   NonNullUntypedExpression,
+  sqlValue,
+  SqlValueSource,
   TypedExpression,
   UntypedExpression,
 } from "./expression/expression"
@@ -11,7 +13,10 @@ export type {
   BooleanResult,
   ComparisonSignature,
   Operand,
+  OperandOf,
   OperandValue,
+  SqlOperandValue,
+  SqlValueOf,
 } from "./expression/operators/comparison"
 export type {
   BoundOperators,
@@ -105,6 +110,8 @@ export type {
   BaseDerivableType,
   DerivableType,
   DerivableTypeWithParameters,
+  MappedResult,
+  NullTransform,
   TypeOptions,
   TypeTransform,
 } from "kern-db"
@@ -115,7 +122,7 @@ export type {
   TypeInput,
   TypeOperators,
   TypeOutput,
-  ValuesWithoutNull,
+  ValueMapping,
 } from "./type/type"
 export { defineType } from "./type/type"
 export type { JsonNull } from "kern-db"
@@ -187,6 +194,8 @@ export type {
   SingletonInsertMany,
 } from "./query/select"
 export type {
+  CoalescedState,
+  ColumnAggregateState,
   FilteredStateRows,
   FoundQueryState,
   FoundState,

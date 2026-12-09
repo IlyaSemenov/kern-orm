@@ -53,7 +53,7 @@ describe("array", () => {
   })
 
   it("decodes a NULL element to the value that the element type decodes NULL to, and encodes null as NULL", () => {
-    const texts = array(text.nullableAs(() => undefined))
+    const texts = array(text.nullable().transformWithNull({ decodeNull: () => undefined }))
 
     expect(texts.decode('{"a",NULL,"NULL"}')).toStrictEqual(["a", undefined, "NULL"])
     expect(texts.encode(["a", null])).toBe('{"a",NULL}')

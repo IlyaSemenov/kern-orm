@@ -13,9 +13,9 @@ import { defineType } from "../type"
  * Elements are separated by commas, as in arrays of all built-in types; a custom type with another delimiter, such as `box`, is not supported.
  * An array has `eq`, `ne`, and `in` when its element type has SQL `=`.
  */
-export function array<Output, Input, O extends OperatorDefinitions>(
+export function array<Output, Input, O extends OperatorDefinitions, M>(
   // oxlint-disable-next-line typescript/no-explicit-any -- element parameters do not apply to arrays
-  element: Type<Output, Input, O, any>,
+  element: Type<Output, Input, O, any, M>,
 ): Type<Output[], Input[], HasEquality<O> extends true ? EqualityOperators : NoOperators> {
   const type = defineType(dbTypes.array(element))
   // PostgreSQL compares arrays by their elements, so an array has `=` only when its elements do.

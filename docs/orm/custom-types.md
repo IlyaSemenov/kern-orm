@@ -28,7 +28,7 @@ const halfvec = defineType({ sqlType: "halfvec" })
   })
   .withParameters((dimensions: number) => `halfvec(${dimensions})`)
 
-export const document = declareTable("document", {
+export const field = declareTable("form_field", {
   embedding: halfvec.with(1536),
 })
 ```
@@ -117,12 +117,12 @@ const embedding = t.vector.withOperators({
     sql(t.boolean)`${self} <-> ${param(self, other)} < ${distance}`,
 })
 
-const document = declareTable("document", {
+const field = declareTable("form_field", {
   id: t.uuid.primaryKey(),
   embedding: embedding.with(1536),
 })
 
-await db.document.where(document => document.embedding.isWithin(query, 0.3)).select("id")
+await db.field.where(field => field.embedding.isWithin(query, 0.3)).select("id")
 ```
 
 An object passed to `where` matches a column with its `eq`, including one that `withOperators` replaced, and accepts the values that `eq` takes:
@@ -132,13 +132,15 @@ const caseless = t.text.withOperators({
   eq: (self, value: string) => sql(t.boolean)`lower(${self}) = lower(${value})`,
 })
 
-const account = declareTable("account", {
-  email: caseless,
+const form = declareTable("form", {
+  name: caseless,
 })
 
-// lower(email) = lower($1)
-await db.account.where({ email: "Alice@example.com" }).select("email")
+// lower(name) = lower($1)
+await db.form.where({ name: "Survey" }).select("name")
 ```
+
+A replaced `eq` receives the value as the object gives it, also on a column of [`transformWithNull`](./types#values-that-stand-for-null), whose conversions apply where the operator binds the value with `param(self, value)`.
 
 ## Generic operators
 
@@ -149,32 +151,36 @@ Types derived with `transform` keep the operators, which work with the values of
 - An operator defined as a function works with the values of the type it was added to: `isWithin` takes `number[]` on every type derived from `embedding`.
 - A generic operator works with the values of the expression it is called on, including those of a derived type, as the built-in operators do.
 
-The signature of a generic operator is an interface extending `OperatorSignature`, whose `method` takes the values of the expression as `this["T"]` and the values it accepts as `this["I"]`, and can return an expression with the operators of the type of the expression, `this["O"]`.
-`BooleanResult` makes the result `boolean | null` when the expression or an operand can be `NULL`, like the results of the built-in comparisons:
+The signature of a generic operator is an interface extending `OperatorSignature`, whose `method` reads the expression it is called on from `this`:
+
+- `OperandOf<this>` is an operand of the expression: a value it accepts, another expression, or a query of one value;
+- `SqlValueOf<this, V>` tells whether the expression or operands `V` can be `NULL`, also for a type of [`transformWithNull`](./types#values-that-stand-for-null), whose values differ from the values it stores;
+- `BooleanResult` of it makes the result `boolean | null` when one of them can be `NULL`, like the results of the built-in comparisons;
+- `this["T"]` are the values of the expression, `this["I"]` the values it accepts, and `this["O"]` the operators of its type, which a result can have.
 
 ```ts
-import type { BooleanResult, Expression, Operand, OperandValue, OperatorSignature } from "kern-orm"
+import type { BooleanResult, Expression, OperandOf, OperatorSignature, SqlValueOf } from "kern-orm"
 import { declareTable, defineGenericOperator, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 interface Between extends OperatorSignature {
-  method: <Low extends Operand<this["T"], this["I"]>, High extends Operand<this["T"], this["I"]>>(
+  method: <Low extends OperandOf<this>, High extends OperandOf<this>>(
     low: Low,
     high: High,
-  ) => Expression<BooleanResult<this["T"] | OperandValue<Low | High>>>
+  ) => Expression<BooleanResult<SqlValueOf<this, Low | High>>>
 }
 
 const between = defineGenericOperator<Between>(
   (self, low, high) => sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
 )
 
-const event = declareTable("event", {
-  rank: t.integer.withOperators({ between }),
-  day: t.date.withOperators({ between }),
+const job = declareTable("job", {
+  priority: t.integer.withOperators({ between }),
+  dueOn: t.date.withOperators({ between }),
 })
 
-await db.event.where(event => event.rank.between(1, 10)).select("day")
-await db.event.where(event => event.day.between("2026-01-01", "2026-01-31")).select("rank")
+await db.job.where(job => job.priority.between(1, 10)).select("dueOn")
+await db.job.where(job => job.dueOn.between("2026-01-01", "2026-01-31")).select("priority")
 ```
 
 `ComparisonSignature`, `InSignature`, `PatternSignature`, and `ArithmeticSignature` are the signatures of the built-in operators, such as `lt`, `in`, `like`, and `add`.
@@ -192,12 +198,12 @@ import { halfvec as dbHalfvec } from "./db-types"
 
 const halfvec = defineType(dbHalfvec).withOperators(equalityOperators)
 
-export const document = declareTable("document", {
+export const field = declareTable("form_field", {
   embedding: halfvec.with(1536),
 })
 ```
 
 A type defined without the ORM has the same `transform`, `nullable`, `of`, and `withParameters`, but no operators.
-Pass it to `defineType` before `nullableAs`, which the type of the ORM takes when its values include `null` apart from `NULL`, as for [`NULL` read as `undefined`](./types#null-read-as-undefined) of JSON values.
+Pass it to `defineType` before calling `transformWithNull` on the defined type, whose expressions then [work with the stored values](./types#conditions-and-expressions).
 To define one, import `defineType` from `kern-orm/db` and follow [Custom Types](../database/custom-types) of kern-db.
 `kern-orm/db/types` exports such types for the built-in types, under the names of `kern-orm/types`.

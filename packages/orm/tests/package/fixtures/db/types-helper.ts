@@ -9,11 +9,17 @@ export const nullableText = t.text.nullable()
 /** Method of a type, whose declaration names the types of its signatures; see the file header. */
 export const nullableOfText = t.text.nullable
 
-/** Method of a type that reads `NULL` as another value, whose declaration names the check of the result of its function; see the file header. */
-export const nullableAsOfText = t.text.nullableAs
+/** Method for defining text conversions; its declaration retains the callback types. */
+export const transformText = t.text.transformWithNull
+
+/** Final conversion of a varchar whose PostgreSQL length remains configurable. */
+export const optionalAlias = t.varchar.transformWithNull({
+  decode: value => (value === "" ? null : value),
+  encodeNull: () => "",
+})
 
 /** Type that reads `NULL` as `undefined`; see the file header. */
-export const optionalText = t.text.nullableAs(() => undefined)
+export const optionalText = t.text.nullable().transformWithNull({ decodeNull: () => undefined })
 
 /** Type with PostgreSQL type parameters; see the file header. */
 export const decimal = t.numeric.with(10, 2)

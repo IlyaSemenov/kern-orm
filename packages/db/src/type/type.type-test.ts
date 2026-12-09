@@ -41,7 +41,10 @@ describe("Type", () => {
   })
 
   test("reads the values of a type passed as the contract", () => {
-    function encodeAndDecode<Output, Input>(type: Type<Output, Input>, value: NonNullable<Input>) {
+    function encodeAndDecode<Output, Input, Decoded extends Output>(
+      type: Type<Output, Input, Decoded>,
+      value: NonNullable<Input>,
+    ) {
       return type.decode(type.encode(value))
     }
 
@@ -162,48 +165,54 @@ describe("nullable", () => {
   })
 })
 
-describe("nullableAs", () => {
+describe("transformWithNull", () => {
   test("returns the value of its function in place of null, and accepts null", () => {
-    const optional = timestamptz.nullableAs(() => undefined)
+    const optional = timestamptz.nullable().transformWithNull({ decodeNull: () => undefined })
     expectTypeOf<TypeOutput<typeof optional>>().toEqualTypeOf<string | undefined>()
     expectTypeOf<TypeInput<typeof optional>>().toEqualTypeOf<string | Date | null>()
     expectTypeOf(optional).toExtend<Type<string | undefined, string | Date | null>>()
 
-    const flag = text.nullable().nullableAs(() => false as const)
+    const flag = text.nullable().transformWithNull({ decodeNull: () => false as const })
     expectTypeOf<TypeOutput<typeof flag>>().toEqualTypeOf<string | false>()
     expectTypeOf<TypeInput<typeof flag>>().toEqualTypeOf<string | null>()
   })
 
   test("keeps the values of a type that include a JSON null value", () => {
-    const payload = jsonb.nullableAs(() => undefined)
+    const payload = jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
     expectTypeOf<TypeOutput<typeof payload>>().toEqualTypeOf<unknown>()
     expectTypeOf<TypeInput<typeof payload>>().toEqualTypeOf<{} | null>()
 
     type Options = { choices: string[] }
-    const options = jsonb.of<Options>().nullableAs(() => undefined)
+    const options = jsonb
+      .of<Options>()
+      .nullable()
+      .transformWithNull({ decodeNull: () => undefined })
     expectTypeOf<TypeOutput<typeof options>>().toEqualTypeOf<Options | undefined>()
     expectTypeOf<TypeInput<typeof options>>().toEqualTypeOf<Options | null>()
   })
 
   test("keeps type parameters", () => {
-    numeric.nullableAs(() => undefined).with(10)
+    numeric
+      .nullable()
+      .transformWithNull({ decodeNull: () => undefined })
+      .with(10)
   })
 
-  test("takes a function that returns a value other than null", () => {
-    // @ts-expect-error The function cannot return null, which a type returns without it.
-    text.nullableAs(() => null)
+  test("requires at least one callback and accepts an explicit null result", () => {
+    text.nullable().transformWithNull({ decodeNull: () => null })
     // @ts-expect-error The value of NULL is returned by a function.
-    text.nullableAs(undefined)
+    text.nullable().transformWithNull(undefined)
   })
 
   test("takes a function that returns its value synchronously", () => {
     // @ts-expect-error The function returns its value synchronously.
-    text.nullableAs(async () => undefined)
+    text.nullable().transformWithNull({ decodeNull: async () => undefined })
     // @ts-expect-error The function returns its value synchronously.
-    text.nullableAs((): false | Promise<false> => false)
-    // @ts-expect-error The function returns its value synchronously, also as a thenable that is not a PromiseLike of its full signature.
-    text.nullableAs(() => ({ then: (resolve: (value: number) => void) => resolve(1) }))
-    text.nullableAs(() => ({ then: 1 }))
+    text.nullable().transformWithNull({ decodeNull: (): false | Promise<false> => false })
+    const thenable = { then: (resolve: (value: number) => void) => resolve(1) }
+    // @ts-expect-error A thenable is asynchronous even when it does not implement all of PromiseLike.
+    text.transformWithNull({ decodeNull: () => thenable })
+    text.nullable().transformWithNull({ decodeNull: () => ({ then: 1 }) })
   })
 })
 

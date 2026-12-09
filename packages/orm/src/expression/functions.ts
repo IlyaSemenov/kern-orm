@@ -2,10 +2,10 @@
 
 import type { ExpressionNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
-import type { ScalarQuery, TypedOperand, TypedScalarQuery } from "../query/operand"
+import type { TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput } from "../query/selection"
-import type { AnyType, Type } from "../type/type"
+import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 
 import type { AnyExpression, Expression, ExpressionOperators, TypedExpression } from "./expression"
@@ -18,16 +18,16 @@ import {
   toFunctionOperandNode,
   toNode,
 } from "./expression"
-import type { Operand, OperandValue } from "./operators/comparison"
+import type { Operand, OperandMapping, OperandValue, SqlOperandValue } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
-import type { Predicate } from "./predicates"
+import type { Predicate, PredicateQuery } from "./predicates"
 
 /** Values that the type of the first operand `F` encodes. */
 export type TypedOperandInput<F> = F extends TypedScalarQuery
   ? F["types"]["valueType"]["input"]
   : ExpressionInput<F>
 
-/** Operators of the type of the first operand `F`. */
+/** Operators of the type of the first operand F. */
 export type TypedOperandOperators<F> = F extends TypedScalarQuery
   ? F["types"]["valueType"]["operators"]
   : F extends TypedExpression
@@ -35,26 +35,33 @@ export type TypedOperandOperators<F> = F extends TypedScalarQuery
     : never
 
 /** Operand of `coalesce`, `greatest`, and `least` after the first operand `F`: a value that its type encodes, or an expression or a query of one value of its values. */
-export type FollowingOperand<F> = Operand<OperandValue<F>, TypedOperandInput<F>>
+export type FollowingOperand<F> = Operand<OperandValue<F>, TypedOperandInput<F>, OperandMapping<F>>
 
 // An array in place of a tuple may be empty, so its values tell nothing about the result.
 // The operands are `const`, since TypeScript otherwise widens a literal of a union of literals, such as of an enum, which then fails the constraint, so that `R` is the constraint itself, an array that takes `null`.
 /** `null` when every operand can be `NULL`: the first operand `F` and the following operands `R`. */
 type NullOfEveryOperand<F, R extends readonly unknown[]> =
-  null extends OperandValue<F>
+  null extends SqlOperandValue<F>
     ? number extends R["length"]
       ? null
-      : { [K in keyof R]: null extends OperandValue<R[K]> ? never : true }[number] extends never
+      : {
+            [K in keyof R]: null extends SqlOperandValue<R[K], OperandMapping<F>> ? never : true
+          }[number] extends never
         ? null
         : never
     : never
 
-// `null` among the values of a type stands for `NULL`, so only `null` is removed: `undefined` that a decoder returns stays.
+type CoalescedMapping<F, R extends readonly unknown[]> = WithSqlNullability<
+  OperandMapping<F>,
+  {} | NullOfEveryOperand<F, R>
+>
+
 /** Result of a function of the first operand `F` and the following operands `R` that is `NULL` only when every operand is, whose operands all have the values of `F`. */
 export type NullSkippingResult<F, R extends readonly unknown[]> = Expression<
-  Exclude<OperandValue<F>, null> | NullOfEveryOperand<F, R>,
+  DecodedValue<OperandMapping<F>, OperandValue<F>, NullOfEveryOperand<F, R>>,
   TypedOperandOperators<F>,
-  TypedOperandInput<F>
+  TypedOperandInput<F>,
+  CoalescedMapping<F, R>
 >
 
 /**
@@ -98,28 +105,29 @@ export function least(first: unknown, ...rest: unknown[]): unknown {
 }
 
 /** Condition of a branch of `caseWhen`: a predicate, or a query of one Boolean value, such as of `exists`. */
-export type CaseCondition = Predicate | ScalarQuery<boolean | null>
+export type CaseCondition = Predicate | PredicateQuery
 
 /** Value of a branch of `caseWhen` of a type of values `T` that encodes values `I`: an operand of the type, or a plain `null`. */
-export type CaseValue<T, I> = Operand<T, I> | null
+export type CaseValue<T, I, M = undefined> =
+  | Operand<T, I, M>
+  | (M extends { storage: unknown } ? I & null : null)
 
 /** Branch of `caseWhen`: a condition and the value of the result when it holds. */
-export type CaseBranch<T, I> = readonly [condition: CaseCondition, value: CaseValue<T, I>]
-
-// `null` among the values of a type stands for `NULL`, so only `null` is removed, and the values of the branches tell whether the result can be `NULL`: a nullable type alone does not make the result nullable.
-/** Value of `caseWhen` of a type of values `T` whose branches and fallback have the values `V`, of which one gives the result. */
-type CaseResult<T, V> = Exclude<T, null> | (null extends OperandValue<V> ? null : never)
+export type CaseBranch<T, I, M = undefined> = readonly [
+  condition: CaseCondition,
+  value: CaseValue<T, I, M>,
+]
 
 /**
  * Returns the value of the first branch whose condition holds, as a SQL `CASE` expression, or `NULL` when none holds.
  *
  * `type` decodes the result and gives it its operators, and a plain value of a branch is cast to it, so that PostgreSQL does not take plain values for text.
  */
-export function caseWhen<Output, Input, O extends OperatorDefinitions>(
+export function caseWhen<Output, Input, O extends OperatorDefinitions, M = undefined>(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
-  type: Type<Output, Input, O, any>,
-  branches: NoInfer<readonly CaseBranch<Output, Input>[]>,
-): Expression<Exclude<Output, null> | null, O, Input>
+  type: Type<Output, Input, O, any, M>,
+  branches: NoInfer<readonly CaseBranch<Output, Input, M>[]>,
+): Expression<DecodedValue<M, Output, null>, O, Input, WithSqlNullability<M, unknown>>
 /**
  * Returns the value of the first branch whose condition holds, as a SQL `CASE` expression, or `otherwise` when none holds.
  *
@@ -129,14 +137,20 @@ export function caseWhen<
   Output,
   Input,
   O extends OperatorDefinitions,
-  const B extends readonly CaseBranch<Output, Input>[],
-  const E extends CaseValue<Output, Input>,
+  const B extends readonly CaseBranch<Output, Input, M>[],
+  const E extends CaseValue<Output, Input, M>,
+  M = undefined,
 >(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
-  type: Type<Output, Input, O, any>,
+  type: Type<Output, Input, O, any, M>,
   branches: B,
   otherwise: E,
-): Expression<CaseResult<Output, B[number][1] | E>, O, Input>
+): Expression<
+  DecodedValue<M, Output, SqlOperandValue<B[number][1] | E, M>>,
+  O,
+  Input,
+  WithSqlNullability<M, SqlOperandValue<B[number][1] | E, M>>
+>
 export function caseWhen(
   type: AnyType,
   branches: readonly (readonly [unknown, unknown])[],
@@ -149,7 +163,15 @@ export function caseWhen(
   }
   // PostgreSQL rejects `CASE` without a branch, while a list built in code may be empty, as those of `and` and `or` may.
   if (branches.length === 0) {
-    return toExpression(toCastValueNode(otherwise === undefined ? null : otherwise, type), type)
+    const node =
+      otherwise === undefined
+        ? createNode({
+            kind: "cast",
+            operand: createNode({ kind: "param", value: null, type: undefined }),
+            type,
+          })
+        : toCastValueNode(otherwise, type)
+    return toExpression(node, type)
   }
   const fragments: string[] = []
   const values: ExpressionNode[] = []

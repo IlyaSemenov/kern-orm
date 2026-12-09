@@ -6,18 +6,15 @@ import * as t from "../../types"
 import type { Expression } from "../expression"
 import { param, sql } from "../sql"
 
-import type { BooleanResult, Operand, OperandValue } from "./comparison"
+import type { BooleanResult, OperandOf, SqlValueOf } from "./comparison"
 import type { OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
 interface Between extends OperatorSignature {
-  readonly method: <
-    Low extends Operand<this["T"], this["I"]>,
-    High extends Operand<this["T"], this["I"]>,
-  >(
+  readonly method: <Low extends OperandOf<this>, High extends OperandOf<this>>(
     low: Low,
     high: High,
-  ) => Expression<BooleanResult<this["T"] | OperandValue<Low | High>>>
+  ) => Expression<BooleanResult<SqlValueOf<this, Low | High>>>
 }
 const between = defineGenericOperator<Between>(
   (self, low, high) => sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,

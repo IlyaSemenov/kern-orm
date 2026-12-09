@@ -14,7 +14,7 @@ import type { ExpressionNode, NestedQueryNode, QueryFilters, ScalarProjection } 
 import { createNode } from "../ast/nodes"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
-import type { AnyExpression, Expression } from "../expression/expression"
+import type { AnyExpression, Expression, sqlValue } from "../expression/expression"
 import { operandNode, toExpression } from "../expression/expression"
 import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
@@ -28,6 +28,7 @@ import type {
   Selectable,
 } from "../table/table"
 import { isDeclaredRows, isRowSource } from "../table/table"
+import type { SqlValue } from "../type/type"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
 import { countProjection, isAggregateQuery } from "./aggregate"
@@ -37,9 +38,9 @@ import type { TransformedQuery, TransformedQueryState } from "./conversion"
 import { addMap, transformQuery } from "./conversion"
 import type { ExistsValueType } from "./exists"
 import { getExistsProjection, isExistsQuery } from "./exists"
-import type { EqValue, QueryWhereFilter, WhereFilter } from "./filters"
+import type { QueryWhereFilter, WhereFilter } from "./filters"
 import { addUserFilter } from "./filters"
-import type { KeyCheck, PrimaryKeyColumn, PrimaryKeyValues } from "./find"
+import type { KeyCheck, KeyValue, PrimaryKeyColumn, PrimaryKeyValues } from "./find"
 import { toKeyValues, toPrimaryKeyValues } from "./find"
 import type { GroupTerms, QueryHavingFilter } from "./group"
 import { addGroupKeys, addHaving } from "./group"
@@ -71,6 +72,8 @@ import { addNoneFilter } from "./none"
 import type {
   ExpressionQueryState,
   OperandUses,
+  QueryMapping,
+  ScalarMapping,
   ScalarOperand,
   ScalarQueryValue,
   ScalarValue,
@@ -85,7 +88,7 @@ import type { QueryResult } from "./rows"
 import { limitToOne, toFilteredRows } from "./rows"
 import type {
   AggregateState,
-  CoalescedValue,
+  CoalescedState,
   CoalesceQueryState,
   ColumnAggregateState,
   ColumnValueType,
@@ -160,6 +163,7 @@ export class SelectQuery<
   declare readonly types: S
   /** Value of the query in an expression, for types only. */
   declare readonly [scalarValue]: ScalarValue<S>
+  declare readonly [sqlValue]: SqlValue<ScalarMapping<S>, ScalarValue<S>>
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
   readonly db: QueryDb<Kind>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */
@@ -305,7 +309,7 @@ export class SelectQuery<
   /**
    * Filters the query by the values of the primary key of the table, in the order of its columns, and returns the row instead of an array, as `where` followed by `take`, but without a limit.
    *
-   * A value is what `where` takes for its column, such as an expression, but never `null` or `undefined`.
+   * An ordinary key requires a defined value that encodes to a value other than SQL NULL. A custom equality operator takes its own non-null operand.
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
    * To insert the record of the key or update the existing one, call `upsert` right after it.
    */
@@ -320,7 +324,7 @@ export class SelectQuery<
   /**
    * Filters the query by the values of the columns of one key of the table, primary or unique, and returns the row instead of an array, as `where` followed by `take`, but without a limit.
    *
-   * A value is what `where` takes for its column, such as an expression, but never `null` or `undefined`.
+   * An ordinary key requires a defined value that encodes to a value other than SQL NULL. A custom equality operator takes its own non-null operand.
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
    * To insert the record of the key or update the existing one, call `upsert` right after it.
    */
@@ -331,7 +335,7 @@ export class SelectQuery<
   >(
     this: SelectQuery<S, Kind>,
     // A mapped type rather than an alias, so that errors show the columns and their values rather than the table.
-    values: { readonly [C in K]: NonNullable<EqValue<S["table"], C>> } & KeyCheck<S["table"], K>,
+    values: { readonly [C in K]: KeyValue<S["table"], C> } & KeyCheck<S["table"], K>,
   ): SelectQuery<FoundState<S, K>, Kind>
   findBy(values: unknown): unknown {
     return this.takeWhere(toKeyValues(this.table, values))
@@ -699,23 +703,8 @@ export class SelectQuery<
   coalesce<
     S extends CoalesceQueryState,
     Kind extends SelectQueryKind,
-    F extends Operand<S["result"], S["valueType"]["input"]>,
-  >(
-    this: SelectQuery<S, Kind>,
-    fallback: F,
-  ): SelectQuery<
-    ChangeState<
-      S,
-      {
-        result: CoalescedValue<S["result"], F>
-        // The projection becomes a function of the aggregate, whose nullability follows its fallback.
-        valueType: S["valueType"] extends { readonly group: unknown }
-          ? Omit<S["valueType"], "group">
-          : S["valueType"]
-      }
-    >,
-    Kind
-  >
+    const F extends Operand<S["result"], S["valueType"]["input"], QueryMapping<S>>,
+  >(this: SelectQuery<S, Kind>, fallback: F): SelectQuery<CoalescedState<S, F>, Kind>
   coalesce(fallback: unknown): unknown {
     this.rejectMapped("coalesce")
     const { node } = this
@@ -739,7 +728,8 @@ export class SelectQuery<
   ): Expression<
     ScalarQueryValue<Q>,
     Q["types"]["valueType"]["operators"],
-    Q["types"]["valueType"]["input"]
+    Q["types"]["valueType"]["input"],
+    ScalarMapping<Q["types"]>
   >
   expr(): unknown {
     // The method of `operandNode` rejects a query other than of one value, whose only projection has the type of the value.

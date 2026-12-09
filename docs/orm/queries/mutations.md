@@ -24,7 +24,7 @@ await db.field.insertMany([
 A column that a record omits gets its default, also when other records give it a value.
 `insertMany` takes at least one record.
 
-A value is what the type of its column takes, `null` for `NULL`, or a [`sql` fragment](./sql-fragments):
+A value is what the type of its column takes, `null` for `NULL` unless the type [stores another value](../types#values-that-stand-for-null) for it, or a [`sql` fragment](./sql-fragments):
 
 ```ts
 import { sql } from "kern-orm"

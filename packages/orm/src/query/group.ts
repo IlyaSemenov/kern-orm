@@ -8,6 +8,7 @@ import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, Expression } from "../expression/expression"
 import { isOperandSource, operandNode } from "../expression/expression"
 import type { AnyRowSource } from "../table/table"
+import type { DecodedNull } from "../type/type"
 
 import { isAggregateQuery } from "./aggregate"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
@@ -98,14 +99,17 @@ type FieldRef<F, K extends string, V> = K extends keyof F
   ? ToFieldRef<Exclude<F[K], undefined>, V>
   : AnyExpression<V>
 
+type FieldMapping<D> = D extends { mapping: infer M } ? M : undefined
+
 /** Expression of values `V` with the operators and the values of type `D` of a value, or without them when `D` is none. */
 type ToFieldRef<D, V> = D extends QueryValueType
   ? D extends { readonly group: infer G }
     ? unknown extends G
-      ? Expression<V, D["operators"], D["input"]>
+      ? Expression<V, D["operators"], D["input"], FieldMapping<D>>
       : // References can escape this callback and be selected without grouping, so retain standalone nullability and the group mark.
-        Expression<V | null, D["operators"], D["input"]> & GroupValue<G>
-    : Expression<V, D["operators"], D["input"]>
+        Expression<V | DecodedNull<FieldMapping<D>>, D["operators"], D["input"], FieldMapping<D>> &
+          GroupValue<G>
+    : Expression<V, D["operators"], D["input"], FieldMapping<D>>
   : AnyExpression<V>
 
 // One callback type rather than overloads: TypeScript gives the parameters of a callback their types from the first overload that it tries, so an overload of a callback of one parameter first would leave both parameters of a callback of two untyped.

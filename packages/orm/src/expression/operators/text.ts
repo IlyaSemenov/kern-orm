@@ -7,7 +7,7 @@ import type { AnyType } from "../../type/type"
 import type { AnyExpression, Expression } from "../expression"
 import { toBooleanExpression, toExpression, toNode } from "../expression"
 
-import type { BooleanResult, Operand, OperandValue } from "./comparison"
+import type { BooleanResult, Operand, SqlOperandValue } from "./comparison"
 import { compareNodes } from "./comparison"
 import type { MergeOperators, NoOperators } from "./definitions"
 import type { GenericOperator, OperatorSignature } from "./generic"
@@ -18,13 +18,13 @@ import type { orderingOperators } from "./ordering"
 export interface PatternSignature extends OperatorSignature {
   readonly method: <V extends Operand<string>>(
     pattern: V,
-  ) => Expression<BooleanResult<this["T"] | OperandValue<V>>>
+  ) => Expression<BooleanResult<this["sqlValue"] | SqlOperandValue<V>>>
 }
 
 /** Signature of `lower`, `upper`, and `trim`: a value of `text`, whatever the representation of the text values, and `NULL` when the text can be. */
 export interface TextConversionSignature extends OperatorSignature {
   readonly method: () => Expression<
-    string | (null extends this["T"] ? null : never),
+    string | (null extends this["sqlValue"] ? null : never),
     TextTypeOperators
   >
 }
@@ -32,7 +32,7 @@ export interface TextConversionSignature extends OperatorSignature {
 /** Signature of `length`: the number of characters of the text, and `NULL` when the text can be. */
 export interface TextLengthSignature extends OperatorSignature {
   readonly method: () => Expression<
-    number | (null extends this["T"] ? null : never),
+    number | (null extends this["sqlValue"] ? null : never),
     ExactNumberTypeOperators
   >
 }

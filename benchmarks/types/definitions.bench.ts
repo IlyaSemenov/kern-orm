@@ -80,8 +80,8 @@ bench("schema with relations", () => {
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))
-}).types([130, "instantiations"])
+}).types([120, "instantiations"])
 
 bench("first helper of a table", () => {
   defineHelper(formsSchema.form, query => query.where({ published: true }))
-}).types([596, "instantiations"])
+}).types([511, "instantiations"])

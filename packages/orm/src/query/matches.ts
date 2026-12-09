@@ -7,8 +7,8 @@ import type {
   TypedExpression,
 } from "../expression/expression"
 import { isExpression, toBooleanExpression, toNode } from "../expression/expression"
-import type { ComparisonSignature, Operand, OperandValue } from "../expression/operators/comparison"
-import type { EqualityOperator } from "../expression/operators/equality"
+import type { Operand, OperandMapping, SqlOperandValue } from "../expression/operators/comparison"
+import type { EqualityOperators } from "../expression/operators/equality"
 import { isColumnValues } from "../expression/predicates"
 
 import type { EqOperand } from "./filters"
@@ -23,15 +23,21 @@ export interface NotAColumn<Keys> {
   readonly "keys must be columns of the references": Keys
 }
 
+type FilterNull<E> = null extends ExpressionInput<E> ? null : never
+
 // The operand of the `eq` of `equalityOperators` is read from the expression, as `EqValue` reads it from a column.
-/** Value of column `E` in the object of `matches`: an operand of its `eq`, or `null` when its input type includes it. */
+/** An operand accepted by the column’s equality operator or a value known to encode SQL NULL. */
 type MatchValue<E> =
   | (E extends TypedExpression
-      ? ExpressionOperators<E> extends { readonly eq: EqualityOperator<ComparisonSignature> }
-        ? Operand<ExpressionValue<E>, ExpressionInput<E>>
+      ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
+        ? Operand<ExpressionValue<E>, ExpressionInput<E>, OperandMapping<E>> | FilterNull<E>
         : EqOperand<E>
       : EqOperand<E>)
-  | (null extends ExpressionInput<E> ? null : never)
+  | (OperandMapping<E> extends { nullInput: infer N }
+      ? "eq" extends keyof E
+        ? never
+        : N
+      : FilterNull<E>)
 
 /**
  * Check of object `V` of `matches` against references `R`, which gives each of its keys the value of its column.
@@ -44,12 +50,20 @@ export type MatchCheck<R, V> = {
     : NotAColumn<ColumnRefKey<R>>
 }
 
-/** `null` that matching expression `E` with value `V` adds to the result; `never` when `V` is `null`, since `IS NULL` is never `NULL`. */
-type MatchNull<E, V> = V extends null
+/** `null` that matching expression `E` with value `V` adds to the result, excluding comparisons resolved as `IS NULL`. */
+type MatchNull<E, V> = V extends (
+  OperandMapping<E> extends { nullInput: infer N }
+    ? E extends TypedExpression
+      ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
+        ? N & null
+        : never
+      : never
+    : FilterNull<E>
+)
   ? never
   : E extends TypedExpression
-    ? ExpressionOperators<E> extends { readonly eq: EqualityOperator<ComparisonSignature> }
-      ? null extends ExpressionValue<E> | OperandValue<V>
+    ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
+      ? null extends SqlOperandValue<E> | SqlOperandValue<V, OperandMapping<E>>
         ? null
         : never
       : CustomEqNull<E>
@@ -73,7 +87,7 @@ export type MatchResult<R, V> =
 /**
  * Creates a Boolean expression of an object of column values over the columns that a callback of a query receives, such as `matches(form, { published: true })`.
  *
- * Each value matches its column as in an object passed to `where`: `null` by `IS NULL`, and another value by the `eq` operator of the column; all of them must match, and an empty object is `TRUE`.
+ * Each value matches its column as in an object passed to `where`. All columns must match, and an empty object is `TRUE`.
  * Unlike such an object in `and`, `or`, and `not`, the expression refers to the columns it receives whichever query it is used in, and applies wherever an expression does, such as in `select`.
  */
 export function matches<

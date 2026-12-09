@@ -3,8 +3,10 @@ import type {
   AcceptedValues,
   AnyDerivableType,
   DerivableType,
-  DerivableTypeWithParameters,
-  SynchronousResult,
+  MappedResult,
+  MappedType,
+  NullTransform,
+  ParameterMapping,
   TypeOptions,
   TypeTransform,
   typeValues,
@@ -13,13 +15,15 @@ import { defineType as defineDbType, isType as isDbType } from "kern-db"
 
 import type { AnyExpression, Expression } from "../expression/expression"
 import { getType, toExpression, toNode } from "../expression/expression"
+import type { Operand } from "../expression/operators/comparison"
 import type {
   MergeOperators,
   NoOperators,
   OperatorDefinitions,
 } from "../expression/operators/definitions"
+import type { EqualityOperators } from "../expression/operators/equality"
 import { isGenericOperator } from "../expression/operators/generic"
-import type { ColumnDefault, NullablePrimaryKey } from "../table/column"
+import type { AssignmentValue, ColumnDefault, NullablePrimaryKey } from "../table/column"
 import { checkDefault, Column, noColumnAttributes } from "../table/column"
 
 /** Runtime mark of types, which tells them apart from columns, types of kern-db without operators, and other objects. */
@@ -37,10 +41,16 @@ export type Type<
   Input = Output,
   Operators extends OperatorDefinitions = NoOperators,
   Parameters extends unknown[] | undefined = undefined,
-> = BaseType<Output, Input, Operators, Parameters> &
+  Mapping = undefined,
+> = BaseType<Output, Input, Operators, Parameters, Mapping> &
   (Parameters extends unknown[]
-    ? TypeWithParameters<Output, Input, Operators, Parameters>
+    ? TypeWithParameters<Output, Input, Operators, Parameters, Mapping>
     : unknown)
+
+/** A type whose input and output can still be changed by a value conversion. */
+type UnmappedType = {
+  readonly types: { mapping: undefined }
+}
 
 /** Members of every type; see `Type`. */
 export interface BaseType<
@@ -48,11 +58,34 @@ export interface BaseType<
   Input,
   Operators extends OperatorDefinitions,
   Parameters extends unknown[] | undefined,
+  Mapping = undefined,
 > {
   readonly [typeBrand]: true
   // The members of `Type` of kern-db, declared here rather than inherited, which would cost instantiations for each type derived in user code.
   /** Value types for type inference; absent at runtime. */
   readonly [typeValues]: { output: Output; input: Input }
+  /** Inferred types of a column, its operands and its aggregates, absent at runtime. */
+  readonly types: {
+    mapping: Mapping
+    expression: Expression<Output, Operators, Input, Mapping>
+    storage: NoInfer<StorageValue<Mapping, Input>>
+    aggregate: {
+      output: NoInfer<Output | DecodedNull<Mapping>>
+      input: Input
+      operators: Operators
+      mapping: WithSqlNullability<Mapping, unknown>
+    }
+    valueType: { input: Input; operators: Operators; mapping: Mapping }
+    nullInput: Mapping extends { nullInput: infer N }
+      ? Operators extends { eq: EqualityOperators["eq"] }
+        ? AcceptedNull<Input>
+        : "eq" extends keyof Operators
+          ? never
+          : N
+      : AcceptedNull<Input>
+    operand: NoInfer<Operand<Output, Input, Mapping>>
+    assignment: AssignmentValue<Output, Input, Mapping>
+  }
   /** SQL type name used in DDL, such as `numeric` or `vector(1536)`. */
   readonly sqlType: string
   /**
@@ -62,10 +95,14 @@ export interface BaseType<
    */
   readonly castType: string
   readonly isNullable: boolean
+  /** Optional final conversions for non-null parameters and JavaScript null, shared with kern-db. */
+  readonly parameterMapping?: ParameterMapping<NonNullable<Input>, StorageValue<Mapping, Input>>
   /** Converts a non-null value to its PostgreSQL text representation; it does not read `this`. */
-  readonly encode: (value: NonNullable<Input>) => string
+  readonly encode: (value: NonNullable<StorageValue<Mapping, Input>>) => string
   /** Converts a non-null PostgreSQL text representation to a value; it does not read `this`. */
-  readonly decode: (text: string) => Exclude<Output, null>
+  readonly decode: (
+    text: string,
+  ) => Mapping extends { nonNull: infer V extends Output } ? V : Exclude<Output, null>
   /**
    * Optional function that maps the SQL of a value to the SQL expression whose result `decode` reads, such as `extract(epoch from "run_at")` for `"run_at"`; it does not read `this`.
    *
@@ -73,7 +110,7 @@ export interface BaseType<
    */
   readonly read: ((value: string) => string) | undefined
   /** Optional function that returns the value that a result has for `NULL` instead of `null`, such as `undefined`; it does not read `this`. */
-  readonly decodeNull: (() => Exclude<Output, null>) | undefined
+  readonly decodeNull: (() => DecodedNull<Mapping>) | undefined
   /** Operators of expressions of this type, in addition to `isNull` or replacing it. */
   readonly operators: Operators
   /**
@@ -84,12 +121,12 @@ export interface BaseType<
    * A generic operator from `defineGenericOperator`, such as `lt` of `orderingOperators`, receives the expression with its own type instead.
    * An operator must not be named `then`, which would make expressions thenable.
    */
-  withOperators<O extends OperatorDefinitions<Expression<Output, Operators, Input>>>(
+  withOperators<O extends OperatorDefinitions<Expression<Output, Operators, Input, Mapping>>>(
     // One set rather than a rest parameter of several: TypeScript cannot both type `self` of inline operators and reject spreading an array of unknown length, whose operators the result type would miss.
     // Tried: a rest tuple (misses an array tail), a conditional or intersected rest type, and optional parameters with defaults (both lose `self`); overloads for a fixed count are arbitrary.
     // Sets are combined with spread, `{ ...orderingOperators, ...textOperators }`, or chained calls.
     operators: O,
-  ): Type<Output, Input, MergeOperators<Operators, O>, Parameters>
+  ): Type<Output, Input, MergeOperators<Operators, O>, Parameters, Mapping>
   /**
    * Creates a type that accepts PostgreSQL type parameters with `with`.
    *
@@ -97,9 +134,7 @@ export interface BaseType<
    */
   withParameters<P extends unknown[]>(
     format: (...parameters: P) => string,
-  ): Type<Output, Input, Operators, P>
-  // `null` among the values that a type returns stands for `NULL`, as `coalesce` and operators read it, so `decode` cannot return it.
-  // Nullability is read from the values that it accepts, where `null` is always `NULL`: those that it returns may be `unknown`, which includes `null`, as for JSON values.
+  ): Type<Output, Input, Operators, P, Mapping>
   /**
    * Creates a type with another representation of the values of this type, keeping its SQL type, operators, and nullability.
    * An `encode` that takes `null` also makes the result nullable.
@@ -107,6 +142,7 @@ export interface BaseType<
    * `decode` receives the values that this type decodes from values other than `NULL`, including `undefined` that an earlier decoder returns, and returns a value other than `null`; `encode` returns values that this type encodes; `NULL` stays `null` without them.
    */
   transform<NewOutput extends {} | undefined, NewInput>(
+    this: UnmappedType,
     options: TypeTransform<Exclude<Output, null>, NonNullable<Input>, NewOutput, NewInput>,
   ): Type<
     NewOutput | AcceptedNull<NewInput | Input>,
@@ -115,53 +151,76 @@ export interface BaseType<
     Parameters
   >
   /** Creates a type that decodes the values of this type into another representation, other than `null`, and accepts the values that this type accepts. */
-  transform<NewOutput extends {} | undefined>(options: {
-    decode: (value: Exclude<Output, null>) => NewOutput
-  }): Type<NewOutput | AcceptedNull<Input>, Input, Operators, Parameters>
+  transform<NewOutput extends {} | undefined>(
+    this: UnmappedType,
+    options: {
+      decode: (value: Exclude<Output, null>) => NewOutput
+    },
+  ): Type<NewOutput | AcceptedNull<Input>, Input, Operators, Parameters>
   /** Creates a type whose values include `null`, which stands for `NULL`. */
-  nullable(): Type<Output | null, Input | null, Operators, Parameters>
+  nullable(this: UnmappedType): Type<Output | null, Input | null, Operators, Parameters>
   /**
-   * Creates a nullable type that returns the value of `decodeNull` for `NULL` instead of `null`, such as `undefined`, which tells `NULL` of a `jsonb` column from a JSON `null` value.
-   *
-   * It applies to a type whose values include `null` apart from `NULL`, such as a JSON `null` value of `json` and `jsonb` without a shape of `of`.
-   * `decodeNull` is called for each `NULL`, so it can return a new object each time; it must return its value synchronously, and not `null`.
-   * Queries pass `NULL` to the type as `null`, as to every nullable type, and `isNull`, `coalesce`, and `where` with `null` match `NULL`.
-   * Its values are final: its `transform`, `of`, and `nullable` reject.
-   * Its `nullableAs` rejects too, so call it once with one function.
+   * Sets the final conversions between application values and SQL values, keeping the SQL nullability of the base type.
+   * Each SQL NULL calls `decodeNull` separately.
+   * A JavaScript null calls only `encodeNull`, even when `encode` can also produce SQL NULL.
    */
-  nullableAs<Null extends {} | undefined>(
-    // The types of expressions tell `NULL` by `null` among the values, which only such a type keeps beside the value of `decodeNull`.
-    this: null extends Exclude<Output, null>
-      ? Type<Output, Input, Operators, Parameters>
-      : ValuesWithoutNull,
-    decodeNull: () => Null & SynchronousResult<Null>,
-    // The result names the reason too: `this` is not checked where the method is passed as a callback, such as to `map` of an array.
-    // It is a derivable type of kern-db too, whose `nullableAs` applies whatever the values, so that `nullableAs` does not keep a type of kern-orm from a parameter of a derivable type, such as `t.text` from one of `DerivableType<string>`.
-  ): null extends Exclude<Output, null>
-    ? Type<Exclude<Output, null> | Null, Input | null, Operators, Parameters>
-    : ValuesWithoutNull & DerivableType<Exclude<Output, null> | Null, Input | null, Parameters>
+  transformWithNull<
+    const C extends {
+      decode?: unknown
+      decodeNull?: unknown
+      encode?: unknown
+      encodeNull?: unknown
+    },
+    In = NonNullable<Input>,
+  >(
+    this: UnmappedType,
+    options: C & NullTransform<Exclude<Output, null>, Input, In, C>,
+  ): NoInfer<
+    Type<
+      | MappedResult<C["decode"], Exclude<Output, null>>
+      | (null extends Input ? MappedResult<C["decodeNull"], null> : never),
+      // A possibly absent encoder must accept the same value as the base; keep the base union intact when all its inputs qualify.
+      | ([C] extends [{ encode: unknown }]
+          ? NonNullable<In>
+          : [NonNullable<Input>] extends [In]
+            ? NonNullable<Input>
+            : NonNullable<Input> & In)
+      | ([C] extends [{ encodeNull: unknown }] ? null : AcceptedNull<Input>),
+      Operators,
+      Parameters,
+      ValueMapping<
+        Input,
+        MappedResult<C["decode"], Exclude<Output, null>>,
+        MappedResult<C["decodeNull"], null>,
+        | NonNullInputsEncodingNull<C["encode"]>
+        | ([C] extends [{ encodeNull: unknown }] ? never : AcceptedNull<Input>),
+        Output
+      >
+    >
+  >
   /**
    * Narrows the values of this type to `T` in TypeScript, such as to a union of strings that a `CHECK` constraint allows, or to the shape of JSON values.
    *
    * The values are not validated at runtime.
    * `T` must be among the values that this type both returns and accepts, and `nullable` keeps `null` apart from it.
    */
-  of<T extends AcceptedValues<Exclude<Output, null>, Exclude<Input, null>>>(): Type<
-    T | AcceptedNull<Input>,
-    T | AcceptedNull<Input>,
-    Operators,
-    Parameters
-  >
+  of<T extends AcceptedValues<Exclude<Output, null>, Exclude<Input, null>>>(
+    this: UnmappedType,
+  ): Type<T | AcceptedNull<Input>, T | AcceptedNull<Input>, Operators, Parameters>
   /** Creates a column of this type with the given physical name. */
-  columnName(name: string): Column<Type<Output, Input, Operators, Parameters>, undefined, false>
+  columnName(
+    name: string,
+  ): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, false>
   /** Creates a primary key column of this type; the type must not be nullable. */
   primaryKey(
-    this: null extends Input ? NullablePrimaryKey : Type<Output, Input, Operators, Parameters>,
-  ): Column<Type<Output, Input, Operators, Parameters>, "primaryKey", false>
+    this: null extends SqlValue<Mapping, Input>
+      ? NullablePrimaryKey
+      : Type<Output, Input, Operators, Parameters, Mapping>,
+  ): Column<Type<Output, Input, Operators, Parameters, Mapping>, "primaryKey", false>
   /** Creates a column of this type that is a unique key. */
-  unique(): Column<Type<Output, Input, Operators, Parameters>, "unique", false>
+  unique(): Column<Type<Output, Input, Operators, Parameters, Mapping>, "unique", false>
   /** Creates a column of this type that the database gives a value when an insert omits it, such as by `DEFAULT` or an identity, so that inserts may omit it. */
-  hasDefault(): Column<Type<Output, Input, Operators, Parameters>, undefined, true>
+  hasDefault(): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, true>
   /**
    * Creates a column of this type with a default of kern-orm, so that inserts may omit it.
    *
@@ -170,8 +229,8 @@ export interface BaseType<
    * The default is inserted as a value of the record, so the database needs no default of its own.
    */
   default(
-    value: ColumnDefault<Output, Input>,
-  ): Column<Type<Output, Input, Operators, Parameters>, undefined, true>
+    value: ColumnDefault<this["types"]["assignment"]>,
+  ): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, true>
   /**
    * Creates a column of this type with a default of kern-orm for updates, such as the time of the last change, which an update sets when it sets other columns but not this one.
    *
@@ -182,8 +241,8 @@ export interface BaseType<
    * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
    */
   defaultOnUpdate(
-    value: ColumnDefault<Output, Input>,
-  ): Column<Type<Output, Input, Operators, Parameters>, undefined, false>
+    value: ColumnDefault<this["types"]["assignment"]>,
+  ): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, false>
 }
 
 /** Members of a type with PostgreSQL type parameters; see `Type`. */
@@ -192,14 +251,52 @@ export interface TypeWithParameters<
   Input,
   Operators extends OperatorDefinitions,
   Parameters extends unknown[],
+  Mapping = undefined,
 > {
   /** Creates this type with PostgreSQL type parameters, such as `varchar.with(255)` for `varchar(255)`; other changes of the type are kept. */
-  with(...parameters: Parameters): Type<Output, Input, Operators, Parameters>
+  with(...parameters: Parameters): Type<Output, Input, Operators, Parameters, Mapping>
 }
 
 /** Type of any values, operators, and parameters. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any type regardless of its value types, operators, and parameters
-export type AnyType = Type<any, any, any, any>
+export type AnyType = Type<any, any, any, any, any>
+
+/** Input of the codec that encodes a parameter after its final conversion. */
+type StorageValue<M, V> = M extends { storage: infer S } ? S : V
+/** Expression value before the final conversion, with the nullability of its SQL result. */
+export type SqlValue<M, V> = M extends { sqlValue: infer S } ? S : V
+/** The same conversions on a derived expression whose result can be SQL NULL when S includes null. */
+export type WithSqlNullability<M, S> = M extends { sqlValue: infer Original }
+  ? Omit<M, "sqlValue"> & { sqlValue: (Original & ({} | undefined)) | AcceptedNull<S> }
+  : undefined
+/** Decoded result of an expression with SQL value S and the value conversions of M. */
+export type DecodedValue<M, T, S> = M extends { nonNull: infer V; null: infer N }
+  ? V | (null extends S ? N : never)
+  : Exclude<T, null> | AcceptedNull<S>
+
+/** JavaScript result of decoding a SQL NULL. */
+export type DecodedNull<M> = M extends { null: infer N } ? N : null
+
+/** Values other than `null` that an encoder `F` may convert to `NULL`: all of them when its result includes `null`, since its signature does not tell which. */
+type NonNullInputsEncodingNull<F> = F extends (value: infer I) => infer R
+  ? null extends R
+    ? NonNullable<I>
+    : never
+  : never
+
+/** Representations of stored values, decoded results and inputs that can encode SQL NULL. */
+export interface ValueMapping<Storage, NonNull, Null, NullInput, BaseOutput = Storage> {
+  /** Values accepted by the underlying codec. */
+  readonly storage: Storage
+  /** Result of the base expression with SQL nullability from its accepted values. */
+  readonly sqlValue: (BaseOutput & ({} | undefined)) | AcceptedNull<Storage>
+  /** Values returned for stored values other than SQL NULL. */
+  readonly nonNull: NonNull
+  /** Value returned for SQL NULL, including one introduced by a missing scalar row. */
+  readonly null: Null
+  /** Inputs whose write conversion may return SQL NULL. */
+  readonly nullInput: NullInput
+}
 
 /** Values that a type decodes. */
 export type TypeOutput<T extends AnyType> = T[typeof typeValues]["output"]
@@ -214,20 +311,22 @@ export type TypeOperators<T extends AnyType> = T["operators"]
 /**
  * Defines a type from `type`, keeping its values and PostgreSQL type parameters, without its operators.
  *
- * It rejects a type that decodes `NULL` to a value, as it does for a type of kern-db.
+ * Apply `transformWithNull` to the defined type.
  */
-export function defineType<Output, Input, Parameters extends unknown[] | undefined>(
-  // oxlint-disable-next-line typescript/no-explicit-any -- the operators of the type are left out
-  type: Type<Output, Input, any, Parameters>,
-): Type<Output, Input, NoOperators, Parameters>
+export function defineType<
+  Output,
+  Input,
+  O extends OperatorDefinitions,
+  Parameters extends unknown[] | undefined,
+>(type: Type<Output, Input, O, Parameters>): Type<Output, Input, NoOperators, Parameters>
 /**
  * Defines a type from `dbType`, a type of kern-db, such as one defined without kern-orm, keeping its values and PostgreSQL type parameters.
  *
  * Its expressions have only `isNull` until `withOperators` adds operators.
- * It rejects a type that decodes `NULL` to a value when it is called: call `nullableAs` on the defined type, which checks its values in types.
+ * Apply `transformWithNull` to the defined type so its expressions carry the conversions.
  */
 export function defineType<Output, Input, Parameters extends unknown[] | undefined>(
-  dbType: DerivableType<Output, Input, Parameters>,
+  dbType: DerivableType<Output, Input, Parameters> & { readonly types?: { mapping: undefined } },
 ): Type<Output, Input, NoOperators, Parameters>
 /**
  * Defines a type whose values are the PostgreSQL text representations as they are.
@@ -242,19 +341,12 @@ export function defineType(definition: AnyDerivableType | TypeOptions): AnyType 
   const dbType = isDbType(definition)
     ? (definition as AnyDerivableType)
     : defineDbType(definition as TypeOptions)
-  // Only `nullableAs` of a type typed as one of kern-orm checks that the values of the type include `null`, by which the types of expressions tell `NULL`.
-  // A type of kern-orm is rejected too: typed as a type of kern-db, its `nullableAs` applies whatever its values and returns a type of kern-orm.
-  if (dbType.decodeNull !== undefined) {
+  if (dbType.parameterMapping || dbType.decodeNull) {
     throw new TypeError(
-      "defineType() of kern-orm takes no type that decodes NULL to a value; define the type without nullableAs(), and call nullableAs() on the defined type, which takes it when its values include null apart from NULL",
+      "defineType() of kern-orm received a mapped type; call defineType() on the base type before transformWithNull()",
     )
   }
   return createType(dbType, Object.freeze({}))
-}
-
-/** Type that a type of kern-orm that decodes `NULL` to a value is checked against when its values have no `null`, naming the reason. */
-export interface ValuesWithoutNull {
-  readonly "nullableAs applies in kern-orm to a type whose values include null apart from NULL, such as jsonb without of, since types tell NULL of an expression by null among its values": never
 }
 
 /** Type that the options of `defineType` are checked against when they are a type of kern-db typed without the methods that derive types, naming the reason. */
@@ -278,14 +370,18 @@ export function describeRejectedDbType(value: unknown): string | undefined {
     : undefined
 }
 
-/** Derivable type of kern-db that has `with`, of any values and parameters. */
-// oxlint-disable-next-line typescript/no-explicit-any -- any type regardless of its value types
-type DbTypeWithAnyParameters = DerivableTypeWithParameters<any, any, never[]>
+// A final database type retains SQL type parameters, but its contract exposes no further conversions.
+// oxlint-disable-next-line typescript/no-explicit-any -- runtime code accepts the codecs and parameters of any database type
+type DatabaseType = AnyDerivableType | MappedType<any, any, any, any, any>
 
 /** Creates the type of the values of `dbType` whose expressions have `operators`. */
-function createType(dbType: AnyDerivableType, operators: OperatorDefinitions): AnyType {
-  // Each derivation derives the type of kern-db and gives the result the operators of this type.
-  const derive = (derived: AnyDerivableType) => createType(derived, operators)
+export function createType(dbType: DatabaseType, operators: OperatorDefinitions): AnyType {
+  const derive = (derived: DatabaseType) => createType(derived, operators)
+  const base = (method: string) => {
+    if (!("nullable" in dbType) || dbType.parameterMapping)
+      throw new TypeError(`${method}() cannot follow transformWithNull()`)
+    return dbType
+  }
   const type: AnyType = Object.freeze({
     // The members of the type of kern-db with its brand, by which the database layer takes the type as its own; `encode` and `decode` are the functions of that type, without a call of this type for each value.
     ...dbType,
@@ -311,18 +407,19 @@ function createType(dbType: AnyDerivableType, operators: OperatorDefinitions): A
       return createType(dbType, Object.freeze(merged))
     },
     // oxlint-disable-next-line typescript/no-explicit-any -- the caller types the values
-    transform: (options: TypeTransform<any, any, any, any>) => derive(dbType.transform(options)),
+    transform: (options: TypeTransform<any, any, any, any>) =>
+      derive(base("transform").transform(options)),
     withParameters: (format: (...parameters: never[]) => string) =>
       derive(dbType.withParameters(format)),
     ...("with" in dbType && {
       with: (...parameters: never[]) =>
-        derive((dbType as DbTypeWithAnyParameters).with(...parameters)),
+        derive((dbType.with as (...values: never[]) => DatabaseType)(...parameters)),
     }),
-    nullable: () => derive(dbType.nullable()),
-    nullableAs: (decodeNull: () => {} | undefined) => derive(dbType.nullableAs(decodeNull)),
+    nullable: () => derive(base("nullable").nullable()),
+    transformWithNull: (options: NullTransform<unknown, {} | null, unknown, unknown>) =>
+      derive(base("transformWithNull").transformWithNull(options)),
     of: () => {
-      // The type of kern-db rejects narrowing a type that decodes `NULL` to a value.
-      dbType.of()
+      base("of").of()
       // The narrowed values exist only in TypeScript.
       return type
     },

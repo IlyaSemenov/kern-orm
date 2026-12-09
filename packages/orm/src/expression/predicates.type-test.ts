@@ -5,7 +5,9 @@ import { from } from "../query/select"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { count } from "./aggregates"
 import type { Expression } from "./expression"
+import { caseWhen } from "./functions"
 import type { Predicate } from "./predicates"
 import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
@@ -20,6 +22,54 @@ test("and, or, and not combine objects of column values and expressions", () => 
   from(form).where(columns => or({ published: true }, columns.name.in(["Survey"])))
   from(form).where(or({ published: true }, and({ hint: null }, not({ name: "Draft" }))))
   from(form).where(not(and({ published: true }, or({ hint: null }, { name: "Draft" }))))
+})
+
+test("conditions take stored Booleans in expressions and scalar queries", () => {
+  const forms = from(
+    declareTable("form", {
+      label: t.text.transformWithNull({ decode: text => text === "yes" }),
+      published: t.boolean.transformWithNull({ decode: value => (value ? "yes" : "no") }),
+    }),
+  )
+  forms.where(f => f.published)
+  forms.where(forms.get("published"))
+  forms.get(f => caseWhen(t.integer, [[f.published, 1]], 0))
+  forms.get(() => count({ filter: forms.get("published") }))
+
+  // @ts-expect-error PostgreSQL receives text in WHERE.
+  forms.where(f => f.label)
+  // @ts-expect-error The scalar query supplies text to WHERE.
+  forms.where(forms.get("label"))
+  // @ts-expect-error A Boolean decoder cannot turn SQL text into a CASE condition.
+  forms.get(() => caseWhen(t.integer, [[forms.get("label"), 1]], 0))
+  // @ts-expect-error An aggregate filter needs a SQL Boolean.
+  forms.get(f => count({ filter: f.label }))
+  // @ts-expect-error NOT takes a SQL Boolean.
+  forms.get(f => not(f.label))
+})
+
+test("a final conversion keeps predicate eligibility when the base encoder takes another type", () => {
+  const flag = t.boolean
+    .transform({ decode: value => value, encode: (input: "yes" | "no") => input === "yes" })
+    .transformWithNull({ decodeNull: () => false })
+  const label = t.text
+    .transform({ decode: value => value, encode: (input: boolean) => (input ? "yes" : "no") })
+    .transformWithNull({ decodeNull: () => false })
+
+  expectTypeOf(flag.encode).parameter(0).toEqualTypeOf<"yes" | "no">()
+  expectTypeOf(label.encode).parameter(0).toEqualTypeOf<boolean>()
+  not(param(flag, "yes"))
+  // @ts-expect-error The Boolean input encodes a text parameter.
+  not(param(label, true))
+  const forms = from(
+    declareTable("form", {
+      flag,
+      label,
+    }),
+  )
+  forms.where(forms.get("flag"))
+  // @ts-expect-error The scalar query supplies text to WHERE.
+  forms.where(forms.get("label"))
 })
 
 test("objects of column values are checked against the table", () => {

@@ -137,7 +137,7 @@ const largestFieldCount = await db.form.max(form => form.fields.count())
 // largestFieldCount: number | null
 ```
 
-Without its row, such a query gives `NULL`, which reads as `null`, or as the value of [`nullableAs`](../types#null-read-as-undefined) of its type, while a field of `select` keeps [how the query handles a missing row](./selecting#one-value).
+Without its row, such a query gives `NULL`, which reads as `null`, or as the value that its type [reads `NULL` as](../types#values-that-stand-for-null), while a field of `select` keeps [how the query handles a missing row](./selecting#one-value).
 
 ## Other queries
 

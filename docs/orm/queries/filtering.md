@@ -8,8 +8,8 @@ await db.form.where({ published: true, name: "Survey" }).select("id")
 
 Each `where` adds a condition combined with `AND` with the previous ones.
 
-To find records where a column is `NULL`, pass `null` as its value.
-A nullable `json` column can only be compared with `null` this way.
+To find records where a column is `NULL`, pass `null` as its value, or, for a type that [converts its values](../types#values-that-stand-for-null), the value that it stores as `NULL`.
+A nullable `json` column, which has no `=`, can only be matched with `NULL` this way.
 
 ## Operators
 

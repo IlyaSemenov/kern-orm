@@ -11,7 +11,9 @@ import {
   declareTable,
   defineSchema,
   defineType,
+  from,
   orderingOperators,
+  param,
   rowsOf,
   sql,
   textOperators,
@@ -23,6 +25,28 @@ export const email = defineType({ sqlType: "citext" }).withOperators({
   ...orderingOperators,
   ...textOperators,
 })
+
+/** Type accepting a JavaScript null as an empty stored email. */
+export const optionalEmail = email.transformWithNull({
+  decode: value => (value === "" ? null : value),
+  encodeNull: () => "",
+})
+const forms = from(
+  declareTable("form", {
+    id: t.integer.primaryKey(),
+    ownerEmail: optionalEmail,
+  }),
+)
+/** Scalar expression carrying the email conversion. */
+export const emailExpression = forms.get("ownerEmail").expr()
+/** Parameter that binds a JavaScript null as an empty email. */
+export const emptyEmail = param(emailExpression, null)
+/** Comparison binding a JavaScript null as an email. */
+export const emailMatches = emailExpression.eq(null)
+/** Aggregate retaining the email conversion. */
+export const firstEmail = forms.min("ownerEmail")
+/** Value query retaining the email conversion after a fallback. */
+export const fallbackEmail = forms.get("ownerEmail").coalesce("unknown")
 
 /** Custom type of another representation of its values, with type parameters; see the file header. */
 export const vector = defineType({ sqlType: "vector" })

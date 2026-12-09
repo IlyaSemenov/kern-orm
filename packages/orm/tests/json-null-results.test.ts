@@ -21,7 +21,7 @@ const queue = declareTable("queue", {
   id: t.integer.primaryKey(),
 })
 // The type of "JSON null values" of the Types page of the ORM group.
-const payloadType = t.jsonb.nullableAs(() => undefined)
+const payloadType = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 const job = declareTable("job", {
   id: t.integer.primaryKey(),
   queueId: t.integer.nullable().columnName("queue_id"),
@@ -107,11 +107,11 @@ describePostgres(
 
     test("rejects NULL of a type whose function of NULL returns a Promise, in a value of get, a field of a record, and a field of a nested record", () =>
       testTransaction(async () => {
+        const decodeNull = async () => undefined
         // @ts-expect-error The function returns its value synchronously.
-        const pendingType = t.jsonb.nullableAs(async () => undefined)
+        const pendingType = t.jsonb.nullable().transformWithNull({ decodeNull })
         const pending = param(pendingType, null)
-        const message =
-          "The function of nullableAs() must return the value of NULL synchronously, not a Promise or a query"
+        const message = "transformWithNull() decodeNull must return the value of NULL synchronously"
 
         for (const query of [
           db.job.find(2).get(() => pending),

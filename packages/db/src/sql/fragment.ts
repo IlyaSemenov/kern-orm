@@ -13,6 +13,8 @@ import {
   bindParameter,
   describeRejectedValue,
   encodeParameter,
+  encodePreparedParameter,
+  prepareParameter,
   rejectUntypedValue,
 } from "./parameter"
 
@@ -325,8 +327,8 @@ export function unsafeSql(text: string): SqlFragment {
  *
  * The cast omits type parameters, such as `$1::numeric` for `numeric(10,2)`, so that their precision, scale, or length do not constrain the value.
  */
-export function param<Output, Input>(
-  type: Type<Output, Input>,
+export function param<Output, Input, StoredInput = Input>(
+  type: Type<Output, Input, Output, StoredInput>,
   value: NoInfer<Input>,
 ): SqlFragment {
   if (!isType(type)) {
@@ -336,7 +338,10 @@ export function param<Output, Input>(
     rejectUntypedValue(value)
   }
   // Text after a cast could continue its type name, such as a subscript `[1]` after `integer[]`, so the cast is in parentheses.
-  return new SqlFragment(["(", `::${type.castType})`], [new TypedParameter(type, value)])
+  return new SqlFragment(
+    ["(", `::${type.castType})`],
+    [new TypedParameter(type, prepareParameter(value, type))],
+  )
 }
 
 /** Receives the parameters of a statement in the order of its text as a fragment renders, and returns their placeholders, such as `$1`. */
@@ -360,7 +365,7 @@ export function renderFragment(fragment: SqlFragment, binder: ParameterBinder): 
     if (value instanceof SqlFragment) {
       text += renderFragment(value, binder)
     } else if (value instanceof TypedParameter) {
-      text += binder.bindParam(value, encodeParameter(value.value, value.type))
+      text += binder.bindParam(value, encodePreparedParameter(value.value, value.type))
     } else {
       text += binder.bind(encodeParameter(value, undefined))
     }

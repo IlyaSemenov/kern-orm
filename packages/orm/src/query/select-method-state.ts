@@ -4,11 +4,16 @@ import type { OneRow } from "kern-db"
 
 import type { GroupValue } from "../expression/aggregates"
 import type { TypedOperandInput, TypedOperandOperators } from "../expression/functions"
-import type { OperandValue } from "../expression/operators/comparison"
-import type { AnyRowSource, ColumnOperators, ColumnValues, Selectable } from "../table/table"
+import type {
+  OperandMapping,
+  OperandValue,
+  SqlOperandValue,
+} from "../expression/operators/comparison"
+import type { AnyRowSource } from "../table/table"
+import type { DecodedNull, DecodedValue, SqlValue, WithSqlNullability } from "../type/type"
 
 import type { CountValueType } from "./aggregate"
-import type { OperandUses, TypedOperand } from "./operand"
+import type { OperandUses, QueryMapping, TypedOperand } from "./operand"
 import type { FilteredRows } from "./rows"
 import type { ChangeState } from "./select"
 import type { GroupedField, GroupedRecord, HelperFields, SelectedFieldTypes } from "./selection"
@@ -76,13 +81,16 @@ export type UnaggregatedValueQueryState = ValueQueryState & UnaggregatedQuerySta
 
 // A type of literal members rather than parameters of input and operators: an alias instantiates its arguments with each new mapper, also where no call reads them, and the operators of a type are object types that TypeScript instantiates again each time.
 /** Type of the value of a query of column `K` of table `T`. */
-export type ColumnValueType<T extends AnyRowSource, K extends keyof T["columns"]> = {
-  readonly input: ColumnValues<T>[K]
-  readonly operators: ColumnOperators<T, K>
-}
+export type ColumnValueType<
+  T extends AnyRowSource,
+  K extends keyof T["columns"],
+> = T["columns"][K]["type"]["types"]["valueType"]
 
 /** Type of the value of a query of `E`, an expression or a query of one value that a callback returns. */
-export type OperandValueType<E extends TypedOperand> = {
+export type OperandValueType<E extends TypedOperand, Aggregate = false> = {
+  readonly mapping: Aggregate extends true
+    ? WithSqlNullability<OperandMapping<E>, unknown>
+    : OperandMapping<E>
   readonly input: TypedOperandInput<E>
   readonly operators: TypedOperandOperators<E>
 }
@@ -112,6 +120,7 @@ type GroupedResult<S extends SelectQueryState> = S["value"] extends false
 
 /** Type of a selected operand, carrying its value in a group for a later call of `groupBy`. */
 export interface SelectedOperandType<E extends TypedOperand> extends QueryValueType {
+  readonly mapping: OperandMapping<E>
   readonly input: TypedOperandInput<E>
   readonly operators: TypedOperandOperators<E>
   readonly group: E extends GroupValue<infer V> ? V : unknown
@@ -151,23 +160,63 @@ export type OperandAggregateState<
 export type CountState<S extends SelectQueryState> = AggregateState<S, number, CountValueType>
 
 /** State of a query of an aggregate of the values of column `K` of the rows of a query of state `S`, `NULL` without values other than `NULL`. */
-export type ColumnAggregateState<
+export interface ColumnAggregateState<
   S extends SelectQueryState,
   K extends keyof S["table"]["columns"],
-> = AggregateState<S, Selectable<S["table"]>[K] | null, ColumnValueType<S["table"], K>>
+> extends SelectQueryState {
+  readonly table: S["table"]
+  readonly schema: S["schema"]
+  readonly result: S["table"]["columns"][K]["type"]["types"]["aggregate"]["output"]
+  readonly rows: "one"
+  readonly value: true
+  readonly valueType: S["table"]["columns"][K]["type"]["types"]["aggregate"]
+  readonly fieldTypes: S["fieldTypes"]
+  readonly uses: S["uses"]
+  readonly guaranteed: false
+  readonly aggregate: true
+}
 
 /** State of a query of an aggregate of the values of `E`, an expression or a query of one value that a callback returns, over the rows of a query of state `S`, `NULL` without values other than `NULL`. */
 export type OperandValueAggregateState<
   S extends SelectQueryState,
   E extends TypedOperand,
-> = OperandAggregateState<S, OperandValue<E> | null, OperandValueType<E>, E>
+> = OperandAggregateState<
+  S,
+  OperandValue<E> | DecodedNull<OperandMapping<E>>,
+  OperandValueType<E, true>,
+  E
+>
 
-// `null` among the values of a type stands for `NULL`, so `coalesce` removes only `null`: `undefined` that a decoder returns stays.
-// A fallback expression or query whose value can be `NULL` keeps `null`, while its other values are decoded by the type of the value.
-/** Value `V` of a query of values whose `NULL` `coalesce` replaces with fallback `F`. */
-export type CoalescedValue<V, F> =
-  | Exclude<V, null>
-  | (null extends V & OperandValue<F> ? null : never)
+/** Decoded result of a scalar query after replacing its SQL NULL with fallback F. */
+export type CoalescedValue<V, F, M = undefined> = DecodedValue<
+  M,
+  V,
+  SqlValue<M, V> & SqlOperandValue<F, M>
+>
+
+/** Query state after replacing SQL NULL with the fallback F. */
+export interface CoalescedState<S extends CoalesceQueryState, F> extends SelectQueryState {
+  readonly table: S["table"]
+  readonly schema: S["schema"]
+  readonly result: CoalescedValue<S["result"], F, QueryMapping<S>>
+  readonly rows: S["rows"]
+  readonly value: S["value"]
+  readonly valueType: {
+    readonly input: S["valueType"]["input"]
+    readonly operators: S["valueType"] extends { operators: infer O } ? O : never
+    readonly mapping: WithSqlNullability<
+      QueryMapping<S>,
+      | {}
+      | (null extends SqlValue<QueryMapping<S>, S["result"]> & SqlOperandValue<F, QueryMapping<S>>
+          ? null
+          : never)
+    >
+  }
+  readonly fieldTypes: S["fieldTypes"]
+  readonly uses: S["uses"]
+  readonly guaranteed: S["guaranteed"]
+  readonly aggregate: S["aggregate"]
+}
 
 /** State of a query of many rows, which `limit` and `offset` apply to. */
 export type ManyRowsQueryState = SelectQueryState & { readonly rows: "many" }

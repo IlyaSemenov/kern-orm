@@ -206,7 +206,7 @@ describe("nullable", () => {
     const payload = {
       key: "payload",
       name: "payload",
-      type: text.nullableAs(() => undefined),
+      type: text.nullable().transformWithNull({ decodeNull: () => undefined }),
     } as const
     const message =
       'Column "payload" is nullable, so its NULL does not tell a missing row of the record'

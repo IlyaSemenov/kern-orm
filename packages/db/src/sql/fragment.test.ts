@@ -488,6 +488,44 @@ describe("param", () => {
     })
   })
 
+  it("converts a mapped parameter once when constructing the fragment", () => {
+    const calls: string[] = []
+    const mapped = text.nullable().transformWithNull({
+      encode: (s: string) => {
+        calls.push(s)
+        return s.trim() || null
+      },
+    })
+    const piece = param(mapped, " Ada ")
+    expect(calls).toEqual([" Ada "])
+    expect(compileFragment(piece).parameters).toEqual(["Ada"])
+    expect(compileFragment(piece).parameters).toEqual(["Ada"])
+    expect(calls).toEqual([" Ada "])
+  })
+
+  it("captures element writes at construction, including through a nullable array type", () => {
+    const calls: (string | null)[] = []
+    const names = array(
+      text.nullable().transformWithNull({
+        encode: (value: string) => {
+          calls.push(value)
+          return value.trim() || null
+        },
+        encodeNull: () => {
+          calls.push(null)
+          return ""
+        },
+      }),
+    ).nullable()
+    const values = [" Ada ", "   ", null]
+    const piece = param(names, values)
+    expect(calls).toEqual(values)
+    values[0] = "changed"
+    for (let i = 0; i < 2; i++)
+      expect(compileFragment(piece).parameters).toEqual(['{"Ada",NULL,""}'])
+    expect(calls).toEqual([" Ada ", "   ", null])
+  })
+
   it("encodes its value each time the fragment is compiled", () => {
     const value = { choices: ["a"] }
     const fragment = param(jsonb, value)
@@ -503,6 +541,20 @@ describe("param", () => {
       text: "($1::integer)",
       parameters: [null],
     })
+  })
+
+  it("preserves SQL NULL accepted by a base transform when binding parameters", () => {
+    const name = text.transform({
+      decode: value => value,
+      encode: (value: string | null) => value?.trim() ?? "",
+    })
+    const decoded = name.transformWithNull({ decodeNull: () => "" })
+    const encoded = name.transformWithNull({ encode: value => (value === "" ? null : value) })
+
+    expect(compileFragment(param(name, null)).parameters).toEqual([null])
+    expect(compileFragment(param(decoded, null)).parameters).toEqual([null])
+    expect(compileFragment(param(decoded, " Survey ")).parameters).toEqual(["Survey"])
+    expect(compileFragment(param(encoded, "")).parameters).toEqual([null])
   })
 
   it("takes an object that copies the members of a type", () => {

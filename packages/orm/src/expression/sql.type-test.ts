@@ -4,6 +4,7 @@ import { sql as sqlFragment, unsafeSql as unsafeSqlFragment } from "kern-db"
 
 import { aliasOf } from "../query/alias-of"
 import { columnsOf } from "../query/columns-of"
+import type { ScalarQuery } from "../query/operand"
 import type { ResultOf } from "../query/select"
 import { from } from "../query/select"
 import type { ExpressionValue } from "../query/selection"
@@ -12,7 +13,8 @@ import { text } from "../type/builtins/text"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
-import type { AnyExpression } from "./expression"
+import type { AnyExpression, Expression } from "./expression"
+import { coalesce } from "./functions"
 import type { Operand } from "./operators/comparison"
 import { and } from "./predicates"
 import type { SqlPart } from "./sql"
@@ -172,6 +174,28 @@ describe("param", () => {
     from(coded).where(columns => param(columns.code, "a").eq("b"))
   })
 
+  test("types a new parameter by what it encodes, including after coalesce", () => {
+    const name = t.text.nullable().transformWithNull({
+      decodeNull: () => undefined,
+      encode: value => value.trim() || null,
+    })
+    const required = coalesce(param(name, "name"), sql(t.text)`'fallback'`)
+    const blank = param(required, " ")
+    expectTypeOf<ExpressionValue<typeof required>>().toEqualTypeOf<string>()
+    expectTypeOf<ExpressionValue<typeof blank>>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<ExpressionValue<ReturnType<typeof blank.length>>>().toEqualTypeOf<number | null>()
+
+    const slug = t.text.nullable().transformWithNull({
+      decodeNull: () => undefined,
+      encodeNull: () => "",
+    })
+    const stored = param(sql(slug)`NULL::text`, null)
+    expectTypeOf<ExpressionValue<typeof stored>>().toEqualTypeOf<string>()
+    expectTypeOf<ExpressionValue<ReturnType<typeof stored.length>>>().toEqualTypeOf<number>()
+    const ordinary = param(sql(t.integer.nullable())`NULL`, 1)
+    expectTypeOf<ExpressionValue<typeof ordinary>>().toEqualTypeOf<number>()
+  })
+
   test("returns an expression value with its own type", () => {
     const nullable = param(t.integer.nullable(), null)
     expectTypeOf(param(param(t.integer, 1), nullable)).toEqualTypeOf(nullable)
@@ -183,8 +207,14 @@ describe("param", () => {
     })
     const value = param(t.integer, 1)
 
-    expectTypeOf(param(value, from(item).get("id"))).toEqualTypeOf<AnyExpression<number | null>>()
-    expectTypeOf(param(value, from(item).count())).toEqualTypeOf<AnyExpression<number>>()
+    const id = param(value, from(item).get("id"))
+    const count = param(value, from(item).count())
+    expectTypeOf<ExpressionValue<typeof id>>().toEqualTypeOf<number | null>()
+    expectTypeOf<ExpressionValue<typeof count>>().toEqualTypeOf<number>()
+    expectTypeOf(value.eq(id)).toEqualTypeOf<Expression<boolean | null>>()
+    expectTypeOf(value.eq(count)).toEqualTypeOf<Expression<boolean>>()
+    const wrap = (query: ScalarQuery<number>) => param(value, query)
+    expectTypeOf<ExpressionValue<ReturnType<typeof wrap>>>().toEqualTypeOf<number | null>()
     const fallback = from(item)
       .max("id")
       .coalesce(param(value, from(item).get("id")))

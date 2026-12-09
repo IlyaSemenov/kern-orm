@@ -99,12 +99,10 @@ describe("jsonWithJsonNull and jsonbWithJsonNull", () => {
     >()
   })
 
-  test("reject null in a shape and `nullableAs`, whose values have no null apart from NULL", () => {
+  test("reject null in a shape and allow SQL NULL to be represented separately", () => {
     // @ts-expect-error `nullable` adds `null`, which a shape leaves out.
     t.jsonbWithJsonNull.of<Payload | null>()
-    // @ts-expect-error The values of the type have no `null` apart from `NULL`.
-    payloadType.nullableAs(() => undefined)
-    // @ts-expect-error The values of the type without a shape have no `null` either.
-    t.jsonbWithJsonNull.nullableAs(() => undefined)
+    const type = payloadType.nullable().transformWithNull({ decodeNull: () => undefined })
+    expectTypeOf<TypeOutput<typeof type>>().toEqualTypeOf<Payload | JsonNull | undefined>()
   })
 })

@@ -1,3 +1,4 @@
+import type { SqlValue } from "../../type/type"
 import type { AnyExpression } from "../expression"
 
 import type { OperatorDefinitions } from "./definitions"
@@ -10,9 +11,13 @@ const genericOperatorBrand = Symbol("kern-orm.genericOperator")
 /**
  * Signature of a generic operator: its method on an expression of values `T` that accepts compared values `I`, of a type with operators `O`.
  *
- * An interface extending it declares `method` with `this["T"]`, `this["I"]`, and `this["O"]`, such as `(value: Operand<this["T"], this["I"]>) => Expression<boolean>`.
+ * An interface extending it declares `method` with the members of `this` and the types that read them, such as `<V extends OperandOf<this>>(value: V) => Expression<BooleanResult<SqlValueOf<this, V>>>`.
  */
 export interface OperatorSignature {
+  /** Values of the expression before the conversions of `transformWithNull`, whose `null` tells that the expression can be `NULL`; `T` for a type without them; `SqlValueOf` adds those of operands. */
+  readonly sqlValue: unknown
+  /** Conversions of `transformWithNull` of the type, which `OperandOf` and `SqlValueOf` read; `undefined` without them. */
+  readonly mapping: unknown
   readonly T: unknown
   readonly I: unknown
   readonly O: OperatorDefinitions
@@ -31,7 +36,10 @@ export type ApplySignature<
   T,
   I,
   O extends OperatorDefinitions = OperatorDefinitions,
+  M = undefined,
 > = (S & {
+  readonly sqlValue: SqlValue<M, T>
+  readonly mapping: M
   readonly T: T
   readonly I: I
   readonly O: O

@@ -93,6 +93,34 @@ describe("values", () => {
     blog.post.insert({ title: sql(t.integer)`1` })
   })
 
+  test("check stored nullability and compatible values for assignments and defaults", () => {
+    const slug = t.text.transformWithNull({ decode: value => value || null, encodeNull: () => "" })
+    const name = t.text.nullable().transformWithNull({ decodeNull: () => "" })
+    const forms = from(
+      declareTable("form", {
+        slug,
+        name,
+      }),
+    )
+    const nullable = sql(t.text.nullable())`NULL::text`
+    forms.insert({ slug: null, name: nullable })
+    forms.all().update({ name: nullable })
+    forms.all().update(f => ({ name: f.slug }))
+    name.default(nullable)
+    name.columnName("label").defaultOnUpdate(() => nullable)
+
+    // @ts-expect-error A decoded null on a NOT NULL column does not permit SQL NULL.
+    forms.insert({ slug: nullable })
+    // @ts-expect-error The source may be SQL NULL even though its decoded value is a string.
+    forms.all().update(f => ({ slug: f.name }))
+    // @ts-expect-error A default expression can supply SQL NULL.
+    slug.default(nullable)
+    // @ts-expect-error A callback cannot supply SQL NULL to this column either.
+    slug.columnName("key").defaultOnUpdate(() => nullable)
+    // @ts-expect-error The non-NULL result values of the expression must also be compatible.
+    forms.all().update({ name: sql(t.text.transformWithNull({ decode: Number }))`'1'` })
+  })
+
   test("take the same SQL timestamp for string and Date columns, including as a default", () => {
     const now = sql`now()`
     const asDate = t.timestamptz.transform({ decode: text => new Date(text) })
@@ -103,6 +131,8 @@ describe("values", () => {
     const { event: events } = defineSchema({ event })
     events.insert({ createdAt: now, updatedAt: now })
     events.all().update({ createdAt: now, updatedAt: now })
+    const optionalDate = asDate.nullable().transformWithNull({ decodeNull: () => undefined })
+    optionalDate.default(sql(asDate.nullable())`now()`)
     // @ts-expect-error The timestamp column takes timestamp inputs.
     events.insert({ updatedAt: 123 })
   })

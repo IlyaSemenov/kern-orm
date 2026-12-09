@@ -1,9 +1,10 @@
 import { expectTypeOf, test } from "bun:test"
 
+import type { ScalarQuery } from "../../query/operand"
 import { from } from "../../query/select"
 import { declareTable } from "../../table/table"
 import * as t from "../../types"
-import type { Expression } from "../expression"
+import type { AnyExpression, Expression } from "../expression"
 import { param, sql } from "../sql"
 
 import { compare } from "./comparison"
@@ -46,6 +47,30 @@ test("comparisons are nullable when either side is", () => {
   // @ts-expect-error A nullable operand cannot be narrowed by the expected Boolean result.
   const result: Expression<boolean> = value.eq(nullable)
   void result
+})
+
+test("a widened SQL operand can be NULL even when it decodes to a string", () => {
+  const slugType = t.text.transformWithNull({ decode: text => text || null, encodeNull: () => "" })
+  const slug = param(slugType, "abc")
+  const name = t.text.nullable().transformWithNull({ decodeNull: () => "" })
+  const forms = from(
+    declareTable("form", {
+      name,
+    }),
+  )
+
+  const byExpression = (other: AnyExpression<string | null>) => slug.eq(other)
+  const result = byExpression(sql(t.text.nullable())`NULL::text`)
+  expectTypeOf(result).toEqualTypeOf<Expression<boolean | null>>()
+  const byName = (other: AnyExpression<string>) => slug.eq(other)
+  expectTypeOf(byName(sql(name)`NULL::text`)).toEqualTypeOf<Expression<boolean | null>>()
+  const asReceiver = (name: AnyExpression<string>) => compare(name, "=", "abc")
+  expectTypeOf(asReceiver(sql(name)`NULL::text`)).toEqualTypeOf<Expression<boolean | null>>()
+  const byQuery = (other: ScalarQuery<string>) => slug.eq(other)
+  expectTypeOf(byQuery(forms.get("name"))).toEqualTypeOf<Expression<boolean | null>>()
+  expectTypeOf(slug.eq(slug)).toEqualTypeOf<Expression<boolean>>()
+  const unmapped = (other: AnyExpression<string, unknown, undefined>) => slug.eq(other)
+  expectTypeOf(unmapped(param(t.text, "abc"))).toEqualTypeOf<Expression<boolean>>()
 })
 
 test("comparisons of JSON values without a shape are nullable, as the values include a JSON null value", () => {

@@ -10,11 +10,20 @@ import { isTableQuery } from "../query/node"
 import type { ScalarQuery, ScalarQueryValue } from "../query/operand"
 import { RecordQuery } from "../query/record"
 import { SelectQuery } from "../query/select"
+import type { ExpressionInput } from "../query/selection"
 import { SequenceReference } from "../schema/sequence"
-import type { AnyType, Type } from "../type/type"
+import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 
-import type { AnyExpression, Expression, UntypedExpression } from "./expression"
+import type {
+  AnyExpression,
+  Expression,
+  ExpressionOperand,
+  ExpressionOperators,
+  SqlValueSource,
+  TypedExpression,
+  UntypedExpression,
+} from "./expression"
 import {
   getType,
   isExpression,
@@ -23,7 +32,7 @@ import {
   toExpression,
   toValueNode,
 } from "./expression"
-import type { Operand } from "./operators/comparison"
+import type { OperandMapping, OperandValue, SqlOperandValue } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
 
 /**
@@ -34,10 +43,10 @@ import type { OperatorDefinitions } from "./operators/definitions"
 export type SqlPart = AnyExpression | SqlFragment
 
 /** Tagged template building a SQL fragment of values `T` that accepts compared values `I`. */
-export type SqlTemplate<T, O extends OperatorDefinitions, I = T> = (
+export type SqlTemplate<T, O extends OperatorDefinitions, I = T, M = undefined> = (
   strings: TemplateStringsArray,
   ...values: unknown[]
-) => Expression<T, O, I>
+) => Expression<T, O, I, M>
 
 /**
  * Builds a SQL fragment.
@@ -58,10 +67,10 @@ export function sql(strings: TemplateStringsArray, ...values: unknown[]): Untype
  *
  * The fragments have the operators of the type and encode compared values with it; the type adds no SQL cast.
  */
-export function sql<Output, Input, O extends OperatorDefinitions>(
+export function sql<Output, Input, O extends OperatorDefinitions, M = undefined>(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
-  type: Type<Output, Input, O, any>,
-): SqlTemplate<Output, O, Input>
+  type: Type<Output, Input, O, any, M>,
+): SqlTemplate<Output, O, Input, M>
 export function sql(first: TemplateStringsArray | AnyType, ...values: unknown[]): unknown {
   if (isTemplateStrings(first)) {
     return createFragment(first, values, undefined)
@@ -154,6 +163,36 @@ export function unsafeSql(text: string): UntypedExpression {
   return toExpression(createNode({ kind: "fragment", fragment: createUnsafeSql(text) }))
 }
 
+/** Expression that `param` gives for an expression `E` and a plain value `V`: it has the type of `E`, and can be `NULL` only when that type can encode `V` as `NULL`. */
+type PlainParameterExpression<
+  E extends AnyExpression,
+  V,
+  M = OperandMapping<E>,
+  S = SqlOperandValue<V, M>,
+  T = DecodedValue<M, OperandValue<E>, S>,
+> = E extends TypedExpression
+  ? Expression<T, ExpressionOperators<E>, ExpressionInput<E>, WithSqlNullability<M, S>>
+  : M extends { sqlValue: unknown }
+    ? AnyExpression<T, ExpressionInput<E>, WithSqlNullability<M, S>> &
+        SqlValueSource<WithSqlNullability<M, S>["sqlValue"]>
+    : E
+
+// A query remains a SQL operand when wrapped by param, including when neither type has a mapping.
+type QueryParameterExpression<
+  E,
+  Q extends ScalarQuery,
+  S = SqlOperandValue<Q>,
+> = SqlValueSource<S> &
+  (OperandMapping<E> extends { nonNull: infer V; null: infer N }
+    ? AnyExpression<
+        V | (null extends S ? N : never),
+        unknown,
+        WithSqlNullability<OperandMapping<E>, S>
+      >
+    : OperandMapping<Q> extends { storage: unknown }
+      ? AnyExpression<Exclude<OperandValue<E>, null> | (null extends S ? null : never)>
+      : AnyExpression<ScalarQueryValue<Q> | (null extends S ? null : never)>)
+
 /**
  * Creates an expression of a query parameter encoded with a type, for a value interpolated into `sql` or compared on its own.
  *
@@ -163,26 +202,30 @@ export function unsafeSql(text: string): UntypedExpression {
  * With an expression, such as `param(self, other)` in an operator definition, the type of the expression encodes the value, and the parameter is not cast: PostgreSQL types it by the expression it is used with.
  * `value` may then also be an expression, such as an operand of a generic operator, which is returned as it is, with its own type and nullability.
  * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query.
+ * The parameter of a plain value can be `NULL` only when the type of the expression can encode that value as `NULL`, whatever the nullability of the expression.
  * With a raw first argument, a plain value or query gives a raw expression typed as possibly `NULL`, even if you called `assumeNotNull()` on the first argument.
  */
-export function param<Output, Input, O extends OperatorDefinitions>(
+export function param<Output, Input, O extends OperatorDefinitions, M = undefined>(
   // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
-  type: Type<Output, Input, O, any>,
-  value: Input,
-): Expression<Output, O, Input>
-export function param<
-  E extends AnyExpression,
-  V extends (E extends AnyExpression<infer T, infer I> ? Operand<T, I> : never),
->(
+  type: Type<Output, Input, O, any, M>,
+  value: NoInfer<Input>,
+): Expression<Output, O, Input, M>
+// `E` itself is the result when its type has no conversions of `NULL` and it is not nullable.
+// `NoInfer` keeps the result out of inference, which would instantiate it again in operator definitions.
+export function param<E extends AnyExpression, V extends ExpressionOperand<E>>(
   type: E,
   value: V,
 ): V extends AnyExpression
   ? V
-  : E extends UntypedExpression
-    ? UntypedExpression
-    : V extends ScalarQuery
-      ? AnyExpression<ScalarQueryValue<V>>
-      : E
+  : NoInfer<
+      E extends UntypedExpression
+        ? UntypedExpression
+        : V extends ScalarQuery
+          ? QueryParameterExpression<E, V>
+          : E extends AnyExpression<{} | undefined, unknown, undefined>
+            ? E
+            : PlainParameterExpression<E, V>
+    >
 export function param(type: AnyType | AnyExpression, value: unknown): AnyExpression {
   if (!isType(type) && !isExpression(type)) {
     throw new TypeError(

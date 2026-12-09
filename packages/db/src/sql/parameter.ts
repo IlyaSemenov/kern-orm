@@ -4,6 +4,7 @@ import type { TextValue } from "../driver"
 import { encodeBoolean } from "../type/builtins/boolean"
 import { encodeBytea } from "../type/builtins/bytea"
 import type { AnyType } from "../type/type"
+import { prepareText, toStoredValue } from "../type/type"
 
 /** Value that a parameter takes without a type, encoded by its JavaScript type; `null` is `NULL`. */
 export type UntypedValue = string | number | bigint | boolean | null | Date | Uint8Array
@@ -61,13 +62,27 @@ export function describeRejectedValue(value: unknown): string {
 // The values without a type are encoded by a function of their own, which keeps this one small for the parameters with a type, such as the values of an insert.
 /** Encodes the value of a parameter with `type`, or by its JavaScript type without one; it rejects `undefined`, and a value that a parameter does not take without a type. */
 export function encodeParameter(value: unknown, type: AnyType | undefined): TextValue {
-  if (value === undefined) {
-    rejectUntypedValue(value)
-  }
+  return encodePreparedParameter(prepareParameter(value, type), type)
+}
+
+/**
+ * Converts the value of a parameter by the functions of `transformWithNull` of `type`, also of the elements of an array, when a builder takes it, and returns `null` for `NULL`, or a value for `encodePreparedParameter`.
+ *
+ * Encode the result with `encodePreparedParameter` and the same type; `encodeParameter` would convert it again.
+ */
+export function prepareParameter(value: unknown, type: AnyType | undefined): unknown {
+  const stored = toStoredValue(value, type)
+  return stored != null && type?.[prepareText] ? type.encode(stored) : stored
+}
+
+/** Encodes a value returned by `prepareParameter` with the same `type`. */
+export function encodePreparedParameter(value: unknown, type: AnyType | undefined): TextValue {
+  if (value === undefined) rejectUntypedValue(value)
   if (value === null) {
     return null
   }
-  return type !== undefined ? type.encode(value) : encodeUntypedValue(value)
+  if (!type) return encodeUntypedValue(value)
+  return type[prepareText] ? (value as string) : type.encode(value)
 }
 
 /** Encodes a value other than `null` of a parameter without a type by its JavaScript type. */

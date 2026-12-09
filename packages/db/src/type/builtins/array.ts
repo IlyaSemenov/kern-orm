@@ -2,7 +2,7 @@
 
 import type { TextValue } from "../../driver"
 import type { DerivableType, Type } from "../type"
-import { decodeNull, defineType } from "../type"
+import { decodeNull, defineTextType, hasParameterWrites, toStoredValue } from "../type"
 
 /**
  * Creates a type of one-dimensional arrays of `element` values.
@@ -11,8 +11,8 @@ import { decodeNull, defineType } from "../type"
  * Elements are separated by commas, as in arrays of all built-in types; a custom type with another delimiter, such as `box`, is not supported.
  * It rejects an `element` type with a read expression.
  */
-export function array<Output, Input>(
-  element: Type<Output, Input>,
+export function array<Output, Input, StoredInput = Input>(
+  element: Type<Output, Input, Output, StoredInput>,
 ): DerivableType<Output[], Input[]> {
   // The expression reads a value of the type, whereas PostgreSQL returns the elements of an array in their own text representations.
   if (element.read !== undefined) {
@@ -20,13 +20,18 @@ export function array<Output, Input>(
       `array() cannot use element type "${element.sqlType}" because its read expression does not apply to array elements`,
     )
   }
-  const encodeElement = (value: Input) =>
-    value === null ? null : element.encode(value as NonNullable<Input>)
+  const encodeElement = (value: Input) => {
+    const stored = toStoredValue(value, element)
+    return stored === null ? null : element.encode(stored as NonNullable<StoredInput>)
+  }
   // The type parameters of the element, such as the length of `varchar(255)`, stay in the SQL type and not in the cast type.
-  return defineType({
-    sqlType: `${element.sqlType}[]`,
-    castType: `${element.castType}[]`,
-  }).transform({
+  return defineTextType(
+    {
+      sqlType: `${element.sqlType}[]`,
+      castType: `${element.castType}[]`,
+    },
+    hasParameterWrites(element),
+  ).transform({
     decode(text) {
       const values: unknown[] = parseArray(text)
       for (let index = 0; index < values.length; index++) {

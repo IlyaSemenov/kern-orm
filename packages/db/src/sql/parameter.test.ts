@@ -61,7 +61,7 @@ describe("encodeParameter", () => {
   })
 
   it("passes null as NULL and rejects undefined with a type that decodes NULL to undefined", () => {
-    const optional = text.nullableAs(() => undefined)
+    const optional = text.nullable().transformWithNull({ decodeNull: () => undefined })
 
     expect(encodeParameter(null, optional)).toBeNull()
     expect(getThrownError(() => encodeParameter(undefined, optional))).toEqual(

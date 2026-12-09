@@ -76,19 +76,25 @@ describe("defineType", () => {
     expect(text.read).toBeUndefined()
   })
 
-  it("rejects a type that decodes NULL to a value, whose values only nullableAs of the defined type checks", () => {
+  it("requires transformWithNull after defineType so expressions retain the NULL decoder", () => {
     const error = new TypeError(
-      "defineType() of kern-orm takes no type that decodes NULL to a value; define the type without nullableAs(), and call nullableAs() on the defined type, which takes it when its values include null apart from NULL",
+      "defineType() of kern-orm received a mapped type; call defineType() on the base type before transformWithNull()",
     )
     const decodeNull = () => undefined
     const dbJson = defineDbType({ sqlType: "jsonb" })
-    // A type of kern-orm typed as one of kern-db, whose nullableAs applies whatever its values and returns a type of kern-orm.
+    // A caller can also reach the ORM implementation through the database type contract.
     const dbText: DerivableType<string> = text
 
-    expect(getThrownError(() => defineType(dbJson.nullableAs(decodeNull)))).toEqual(error)
-    expect(getThrownError(() => defineType(dbText.nullableAs(decodeNull)))).toEqual(error)
-    expect(getThrownError(() => defineType(jsonb.nullableAs(decodeNull)))).toEqual(error)
-    expect(defineType(dbJsonb).nullableAs(decodeNull).decodeNull).toBe(decodeNull)
+    for (const mapped of [
+      dbJson.transformWithNull({ decodeNull }),
+      dbText.transformWithNull({ decodeNull }),
+      jsonb.transformWithNull({ decodeNull }),
+    ]) {
+      // @ts-expect-error A mapped type cannot be wrapped again.
+      expect(getThrownError(() => defineType(mapped))).toEqual(error)
+    }
+    const payload = defineType(dbJsonb).nullable().transformWithNull({ decodeNull })
+    expect(payload.decodeNull).toBe(decodeNull)
   })
 
   it("defines a type that is a type of kern-db, unlike a column of it", () => {
@@ -147,11 +153,11 @@ describe("operators", () => {
   })
 })
 
-describe("nullableAs", () => {
+describe("transformWithNull", () => {
   const decodeMissing = () => undefined
 
-  it("creates a nullable type that decodes NULL to its value, which a type created from it keeps with its operators and type parameters", () => {
-    const payload = jsonb.nullableAs(decodeMissing)
+  it("keeps the NULL decoder through changes of operators and type parameters", () => {
+    const payload = jsonb.nullable().transformWithNull({ decodeNull: decodeMissing })
 
     expect(payload.isNullable).toBe(true)
     expect(payload.decodeNull).toBe(decodeMissing)
@@ -162,29 +168,29 @@ describe("nullableAs", () => {
     expect(jsonb.nullable().decodeNull).toBeUndefined()
   })
 
-  it("takes at runtime a type whose values have no null, which only types reject", () => {
-    // @ts-expect-error The values of numeric have no null, by which types tell NULL of an expression.
-    expect(numeric.nullableAs(decodeMissing).decodeNull).toBe(decodeMissing)
+  it("reads NULL of a numeric type as undefined", () => {
+    const amount = numeric.nullable().transformWithNull({ decodeNull: decodeMissing })
+    expect(amount.decodeNull).toBe(decodeMissing)
   })
 
   it("rejects a later change of the values of a type that decodes NULL to a value", () => {
-    const payload = jsonb.nullableAs(decodeMissing)
+    const payload = jsonb.nullable().transformWithNull({ decodeNull: decodeMissing })
 
     for (const [method, change] of [
+      // @ts-expect-error A final conversion rejects further changes.
       ["transform", () => payload.transform({ decode: value => ({ value }) })],
+      // @ts-expect-error A final conversion rejects further changes.
       ["of", () => payload.of<{ url: string }>()],
+      // @ts-expect-error A final conversion rejects further changes.
       ["nullable", () => payload.nullable()],
     ] as const) {
       expect(getThrownError(change)).toEqual(
-        new TypeError(
-          `${method}() cannot change a type that decodes NULL to a value, which nullableAs() creates`,
-        ),
+        new TypeError(`${method}() cannot follow transformWithNull()`),
       )
     }
-    expect(getThrownError(() => payload.nullableAs(() => false))).toEqual(
-      new TypeError(
-        "nullableAs() cannot change a type that decodes NULL to a value; call it once with one function",
-      ),
+    // @ts-expect-error A final conversion rejects further changes.
+    expect(getThrownError(() => payload.transformWithNull({ decodeNull: () => false }))).toEqual(
+      new TypeError("transformWithNull() cannot follow transformWithNull()"),
     )
   })
 })
