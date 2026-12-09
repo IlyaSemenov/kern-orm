@@ -128,3 +128,8 @@ export interface FoundKey<K extends string> {
 export interface Grouped {
   readonly grouped: true
 }
+
+/** Mark of `guaranteed: true` of the query of a helper callback, whose rows a filter keeps: the effect of the helper records only that the callback filters. */
+export interface HelperGuarantee {
+  readonly helper: true
+}

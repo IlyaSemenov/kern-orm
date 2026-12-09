@@ -115,6 +115,34 @@ describe("defineHelper", () => {
     expectTypeOf<Awaited<typeof takenValue>>().toEqualTypeOf<string | undefined>()
   })
 
+  test("keeps the rows mode of a query of one row through a filter after map", () => {
+    const published = defineHelper(schema.form, (form, all: boolean) =>
+      all ? form : form.where({ published: true }),
+    )
+    const nameLength = defineHelper(schema.form, form =>
+      form
+        .select("name")
+        .map(row => row.name.length)
+        .take()
+        .where({ published: true }),
+    )
+    const maybeNameLength = defineHelper(schema.form, (form, all: boolean) =>
+      form
+        .select("name")
+        .map(row => row.name.length)
+        .take()
+        .use(published, all)
+        .where({ name: "Survey" }),
+    )
+
+    const many = db.form.use(nameLength)
+    expectTypeOf<Awaited<typeof many>>().toEqualTypeOf<number>()
+    const optional = db.form.take().optional().use(nameLength)
+    expectTypeOf<Awaited<typeof optional>>().toEqualTypeOf<number | undefined>()
+    const maybeFiltered = db.form.take().optional().use(maybeNameLength, flag)
+    expectTypeOf<Awaited<typeof maybeFiltered>>().toEqualTypeOf<number | undefined>()
+  })
+
   test("types required like take, keeping the rows mode of a query of one row", () => {
     const required = defineHelper(schema.form, form => form.take().optional().required())
 
@@ -430,17 +458,22 @@ describe("defineHelper", () => {
   })
 })
 
-describe("queries of a required relation", () => {
+describe("queries of relations", () => {
   const keyedForm = declareTable("form", {
     id: t.uuid.primaryKey(),
     name: t.text,
     published: t.boolean,
+    parentId: t.uuid.nullable(),
   })
   const formField = declareTable("form_field", {
     id: t.uuid,
     formId: t.uuid,
   })
   const forms = defineSchema({ form: keyedForm, field: formField }).$relations({
+    form: {
+      parent: one(keyedForm, { from: "parentId", to: "id" }),
+      fields: many(formField, { from: "id", to: "formId" }),
+    },
     field: {
       form: one(keyedForm, { from: "formId", to: "id", required: true }),
     },
@@ -474,6 +507,75 @@ describe("queries of a required relation", () => {
         takenInner: { name: string } | null
       }[]
     >()
+  })
+
+  test("gives one query of a required relation after a helper that filters in some branches", () => {
+    const maybePublished = defineHelper(forms.form, (form, all: boolean) =>
+      all ? form : form.where({ published: true }),
+    )
+    const nested = defineHelper(forms.form, (form, all: boolean) => form.use(maybePublished, all))
+    const taken = defineHelper(forms.form, (form, all: boolean) =>
+      all ? form.take() : form.where({ published: true }),
+    )
+    const withName = defineHelper(forms.form, (form, all: boolean) =>
+      all ? form.select("name") : form.where({ published: true }).select("name"),
+    )
+    const query = forms.field
+      .where(field => field.form.use(maybePublished, flag).exists())
+      .select(field => ({
+        form: field.form.use(maybePublished, flag).select("name"),
+        called: maybePublished(field.form, flag).where({ name: "Survey" }).select("name"),
+        nested: field.form.use(nested, flag).select("name"),
+        taken: field.form.use(taken, flag).select("name"),
+        withName: field.form.use(withName, flag).select("id"),
+        name: field.form.use(maybePublished, flag).get("name"),
+        // A filter after map gives null without a row of a query that the helper did not filter.
+        mapped: field.form
+          .get("name")
+          .use(maybePublished, flag)
+          .map(name => name.length)
+          .none(),
+      }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      {
+        form: { name: string } | null
+        called: { name: string } | null
+        nested: { name: string } | null
+        taken: { name: string } | null
+        withName: { name: string; id: string } | null
+        name: string | undefined
+        mapped: number | null | undefined
+      }[]
+    >()
+  })
+
+  test("gives one query of a relation many or an optional relation one after a helper that filters in some branches", () => {
+    const maybePublished = defineHelper(forms.form, (form, all: boolean) =>
+      all ? form : form.where({ published: true }),
+    )
+    const maybeOfForm = defineHelper(forms.field, (field, formId: string | undefined) =>
+      formId === undefined ? field : field.where({ formId }),
+    )
+    const query = forms.form.select(form => ({
+      parent: form.parent.use(maybePublished, flag).select("name"),
+      fieldIds: form.fields.use(maybeOfForm, "form-id").pluck("id"),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      { parent: { name: string } | null; fieldIds: string[] }[]
+    >()
+  })
+
+  test("keeps the rows of a branch beside one that returns undefined without a row", () => {
+    const maybeOptional = defineHelper(forms.form, (form, optional: boolean) =>
+      optional ? form.select("name").take().optional() : form.select("name"),
+    )
+    const query = forms.field.select(field => ({
+      form: field.form.use(maybeOptional, flag),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ form: { name: string } | undefined }[]>()
   })
 
   test("makes a value of type never of a required relation optional when the helper filters", () => {

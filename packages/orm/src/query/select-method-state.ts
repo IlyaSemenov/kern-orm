@@ -16,19 +16,16 @@ import type { CountValueType } from "./aggregate"
 import type { OperandUses, QueryMapping, TypedOperand } from "./operand"
 import type { FilteredRows } from "./rows"
 import type { ChangeState } from "./select"
-import type { GroupedField, GroupedRecord, HelperFields, SelectedFieldTypes } from "./selection"
-import type { FoundKey, Grouped, QueryValueType, SelectQueryState } from "./state"
+import type { GroupedField, GroupedRecord, SelectedFieldTypes } from "./selection"
+import type { FoundKey, Grouped, HelperGuarantee, QueryValueType, SelectQueryState } from "./state"
 
 // Non-distributive over the guarantee, so that a state that may be guaranteed relaxes its rows.
-// The guarantee of the query of a helper callback, whose records are the marker, records only whether the callback filters, so its rows stay.
-// The marker is checked with `value`, since a value of type `never` also matches it, and outside a tuple, so that a result of `any` gives the rows of both branches.
+// The guarantee of the query of a helper callback records only whether the callback filters, so its rows stay.
 /** Rows mode of a query of state `S` after a filter: `FilteredRows` of a query whose row is guaranteed, and the rows of other queries. */
 export type FilteredStateRows<S extends SelectQueryState> = [S["guaranteed"]] extends [false]
   ? S["rows"]
-  : [S["value"]] extends [false]
-    ? S["result"] extends HelperFields
-      ? S["rows"]
-      : FilteredRows<S["rows"], false>
+  : Extract<S["guaranteed"], true> extends HelperGuarantee
+    ? S["rows"]
     : FilteredRows<S["rows"], S["value"]>
 
 /** State `S` after a filter, which ends the guarantee of its row. */

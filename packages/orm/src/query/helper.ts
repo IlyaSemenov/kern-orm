@@ -15,7 +15,7 @@ import type {
   SelectedFieldTypesOf,
   WithoutHelperFields,
 } from "./selection"
-import type { EmptyRecord, Grouped, QueryStateOf, SelectQueryState } from "./state"
+import type { EmptyRecord, Grouped, HelperGuarantee, QueryStateOf, SelectQueryState } from "./state"
 
 /**
  * State of the query that the callback of a helper of table `T` with schema context `C` receives: the fields of the query the helper is applied to, and all its rows.
@@ -29,7 +29,7 @@ interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends Q
   readonly rows: "many"
   readonly value: false
   readonly uses: never
-  readonly guaranteed: true
+  readonly guaranteed: true & HelperGuarantee
   readonly aggregate: false
 }
 
@@ -56,8 +56,11 @@ export interface HelperEffect {
 }
 
 // The effect holds the selected fields without the marker, so that the declarations of a module exporting a helper never name the marker.
-/** Effect of a helper whose callback returns a query of state `S`, for each state of a union. */
-type ReadEffect<S extends SelectQueryState> = S extends SelectQueryState
+/** Effect of a helper whose callback returns a query of state `S`, for each state of a union; `Branches` is the union of the states of all its branches. */
+type ReadEffect<
+  S extends SelectQueryState,
+  Branches extends SelectQueryState = S,
+> = S extends SelectQueryState
   ? {
       readonly grouped: S["aggregate"] extends Grouped ? true : false
       readonly fields: S["value"] extends "mapped"
@@ -71,9 +74,26 @@ type ReadEffect<S extends SelectQueryState> = S extends SelectQueryState
       // Relations of the schema context that the uses match, so that uses widened to any relation require all of them.
       readonly reads: Extract<UsableRelation<S["schema"]["relations"]>, S["uses"]>
       readonly key: S["schema"]["key"]
-      readonly guaranteed: S["guaranteed"]
+      readonly guaranteed: EffectGuarantee<S, Branches>
     }
   : never
+
+// A branch that ends with rows `optional` or `nullable` sets the rows mode itself, so its guarantee does not join those of the other branches.
+// The first check spares comparing the states of most helpers, which keep the guarantee in every branch.
+/** Whether a branch of state `S` of a callback whose branches return queries of states `Branches` keeps the guarantee: `boolean` when some of the branches that leave the rows mode to the query keep it and others end it, so that branches that differ only by a filter give one query rather than a union, which rejects the methods that change the state. */
+type EffectGuarantee<
+  S extends SelectQueryState,
+  Branches extends SelectQueryState,
+> = false extends Branches["guaranteed"]
+  ? UnmarkedGuarantee<
+      S["rows"] extends "many" | "one"
+        ? Extract<Branches, { readonly rows: "many" | "one" }>["guaranteed"]
+        : S["guaranteed"]
+    >
+  : true
+
+/** Guarantee `Guaranteed` without the mark of the callback of a helper, so that the declarations of a module exporting a helper never name it. */
+type UnmarkedGuarantee<Guaranteed> = Guaranteed extends true ? true : false
 
 /** Error of a helper that a query does not accept, or whose callback returns a query it does not accept. */
 export interface HelperError<Message extends string> {
@@ -161,20 +181,26 @@ type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = 
     aggregate: E["mapped"] extends true ? true : S["aggregate"]
     // `required` also leaves `one`, which the effect cannot tell from `take`, so a query of one row keeps its mode in types while `required` changes it to `one`.
     rows: E["rows"] extends "many"
-      ? EffectRows<S, E>
+      ? EffectRows<S, E["guaranteed"]>
       : E["rows"] extends "one"
-        ? OneRow<EffectRows<S, E>>
+        ? OneRow<EffectRows<S, E["guaranteed"]>>
         : E["rows"]
     uses: S["uses"] | E["uses"]
-    guaranteed: E["guaranteed"] extends true ? S["guaranteed"] : false
+    guaranteed: AppliedGuarantee<S, E["guaranteed"]>
   }
 >
 
 // The effect does not record whether the callback filters or calls `required`, which both end the guarantee, so `required` relaxes the rows in types while it makes them `one` at runtime.
-/** Rows mode of a query of state `S` after a helper of effect `E` that keeps the rows, before `take`: relaxed as after a filter when the helper ends the guarantee. */
-type EffectRows<S extends SelectQueryState, E extends HelperEffect> = E["guaranteed"] extends true
+/** Rows mode of a query of state `S` after a helper that keeps the rows, before `take`: relaxed as after a filter when the helper ends the guarantee, and either of them when `Guaranteed` is `boolean`. */
+type EffectRows<S extends SelectQueryState, Guaranteed extends boolean> = Guaranteed extends true
   ? S["rows"]
   : FilteredStateRows<S>
+
+/** Guarantee of a query of state `S` after a helper, which ends it when `Guaranteed` is `false` and may end it when it is `boolean`. */
+type AppliedGuarantee<
+  S extends SelectQueryState,
+  Guaranteed extends boolean,
+> = Guaranteed extends true ? S["guaranteed"] : false
 
 /**
  * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query of the same kind.
