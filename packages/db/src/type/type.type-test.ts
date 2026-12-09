@@ -219,9 +219,11 @@ describe("transformWithNull", () => {
     text.nullable().transformWithNull({ decodeNull: async () => undefined })
     // @ts-expect-error The function returns its value synchronously.
     text.nullable().transformWithNull({ decodeNull: (): false | Promise<false> => false })
+    // oxlint-disable-next-line unicorn/no-thenable -- the thenable is what the test passes
     const thenable = { then: (resolve: (value: number) => void) => resolve(1) }
     // @ts-expect-error A thenable is asynchronous even when it does not implement all of PromiseLike.
     text.transformWithNull({ decodeNull: () => thenable })
+    // oxlint-disable-next-line unicorn/no-thenable -- a member `then` that is not a function does not make a thenable
     text.nullable().transformWithNull({ decodeNull: () => ({ then: 1 }) })
   })
 })

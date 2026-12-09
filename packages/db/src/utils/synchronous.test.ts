@@ -9,6 +9,7 @@ describe("rejectThenable", () => {
   const message = "The callback must return its result synchronously"
 
   it("takes a result that is not a thenable", () => {
+    // oxlint-disable-next-line unicorn/no-thenable -- a member `then` that is not a function does not make a thenable
     for (const result of [undefined, null, 0, "a", {}, { then: 1 }, () => 1]) {
       expect(() => rejectThenable(result, message)).not.toThrow()
     }
@@ -54,6 +55,7 @@ describe("rejectThenable", () => {
       }
     }
     const withThrowingGetter = Promise.reject(new Error("Rejected"))
+    // oxlint-disable-next-line unicorn/no-thenable -- the getter is what the test checks
     Object.defineProperty(withThrowingGetter, "then", {
       get: () => {
         throw new Error("getter of then")

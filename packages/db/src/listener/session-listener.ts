@@ -139,6 +139,7 @@ export function createSessionListener(options: SessionListenerOptions): Listener
           }
           const subscriptions = channels.get(channel)
           if (subscriptions) {
+            // oxlint-disable-next-line unicorn/no-useless-spread -- a handler may subscribe to the channel while the loop runs
             for (const subscription of [...subscriptions]) {
               runHandler(subscription, handlers => handlers.onNotification(payload))
             }
@@ -187,6 +188,7 @@ export function createSessionListener(options: SessionListenerOptions): Listener
         state.confirmed.add(channel)
         reconnects = 0
         state.retries = 0
+        // oxlint-disable-next-line unicorn/no-useless-spread -- a handler may subscribe to the channel while the loop runs
         for (const subscription of [...(channels.get(channel) ?? [])]) {
           notifyListening(state, subscription)
         }
@@ -212,6 +214,7 @@ export function createSessionListener(options: SessionListenerOptions): Listener
           },
           getDelay(++state.retries),
         )
+        // oxlint-disable-next-line unicorn/no-useless-spread -- a handler may subscribe to the channel while the loop runs
         for (const subscription of [...(channels.get(channel) ?? [])]) {
           reportError(subscription, error)
         }

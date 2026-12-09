@@ -143,11 +143,11 @@ describe("sql of the database layer", () => {
     })
 
     // @ts-expect-error An expression is not a fragment of the database layer.
-    sqlFragment`${sql`now()`}`
+    void sqlFragment`${sql`now()`}`
     // @ts-expect-error A reference to a column is not a fragment of the database layer.
-    sqlFragment`${aliasOf(job, "j").runAt}`
+    void sqlFragment`${aliasOf(job, "j").runAt}`
     // @ts-expect-error An expression is not a fragment of the database layer.
-    sqlFragment`${unsafeSql("now()")}`
+    void sqlFragment`${unsafeSql("now()")}`
   })
 })
 

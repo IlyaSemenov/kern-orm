@@ -409,6 +409,7 @@ describe("createSessionListener", () => {
       const failing = createRecordingHandlers({
         // A result whose `then` cannot be read.
         onNotification: () => ({
+          // oxlint-disable-next-line unicorn/no-thenable -- the getter is what the test checks
           get then() {
             throw thrown
           },
@@ -440,6 +441,7 @@ describe("createSessionListener", () => {
       const { listener, last } = createFakeListener()
       const { calls, handlers } = createRecordingHandlers({
         onListening: () => ({
+          // oxlint-disable-next-line unicorn/no-thenable -- the thenable is what the test passes
           then(resolve: (value: number) => void) {
             queueMicrotask(() => resolve(42))
           },

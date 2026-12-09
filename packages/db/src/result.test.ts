@@ -440,7 +440,13 @@ describe("flat results", () => {
           // A sparse row of all the columns, with the title NULL and without the value of the id.
           createDriverResult(
             1,
-            [Object.assign(new Array<TextValue>(4), { 0: null, 1: "5", 3: "9" })],
+            [
+              Object.assign<TextValue[], Record<number, TextValue>>([], {
+                0: null,
+                1: "5",
+                3: "9",
+              }),
+            ],
             columns,
           ),
         ),

@@ -79,6 +79,7 @@ export function createSubscriptionRecorder(
   function update() {
     // A condition that throws settles only its own wait, so that the other waits keep checking theirs.
     // The waits are taken before any condition runs, and each settled one is removed alone, so that a wait that a condition starts stays, and one that an update from inside a condition settled is skipped.
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a condition may start a wait while the loop runs
     for (const waiter of [...waiters]) {
       if (waiters.has(waiter) && waiter.settle()) {
         waiters.delete(waiter)

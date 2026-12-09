@@ -116,7 +116,7 @@ export function createRegistrationListener(options: RegistrationListenerOptions)
     },
     async close() {
       closed = true
-      for (const subscription of [...subscriptions]) {
+      for (const subscription of subscriptions) {
         stop(subscription, false)
       }
     },
