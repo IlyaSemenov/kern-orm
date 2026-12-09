@@ -179,7 +179,9 @@ export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } f
 export { isQueryError, isUniqueViolation } from "kern-db"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-db"
 export type {
+  ConvertedScalarQuery,
   OperandUses,
+  RequiredScalarQuery,
   ScalarOperand,
   ScalarQuery,
   TypedOperand,

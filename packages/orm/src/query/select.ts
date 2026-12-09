@@ -1037,6 +1037,7 @@ export class SelectQuery<
    *
    * A column omitted or given as `undefined` gets its default, so only columns with a default, of `hasDefault` or `default`, and nullable columns may be omitted.
    * A value is what the type of its column takes, `null` for `NULL`, an expression, such as a `sql` fragment, or a query of one value, which gives `NULL` without its row.
+   * A column that is not nullable takes a query that requires its row, such as one of `get` without `optional`, and whose value is never `NULL`.
    * Select the fields that it returns after it, such as `insert(values).get("id")`.
    * To handle a conflict of the record with an existing one on a key, call `onConflict` right after `insert`.
    */

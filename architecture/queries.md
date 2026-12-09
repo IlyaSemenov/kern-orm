@@ -129,7 +129,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   A query has this value as a member for types only, from which `and`, `or`, `not`, and the operators infer it for each operand.
 - `ScalarOperand` accepts an expression or a query of one value, as in counting, sorting, and grouping.
   `TypedOperand` requires the runtime type of the value for operations that decode it.
-- Types take a query in an expression as `ScalarQuery`, an interface of the state, the value, and the method `exists` of a query, rather than as a query, which would compare every method of the query.
+- Types take a query in an expression as `ScalarQuery`, an interface of the state, the value, and two methods of a query, `exists` and `[operandNode]`, rather than as a query, which would compare every method of the query.
   So they reject a copy of a query, whose type lacks its methods, but not a copy of a value of type `ScalarQuery`, whose type has `exists`; at runtime, such a copy is a value of a parameter, or an object of column values in a condition, whose keys the compiler rejects as unknown columns.
 - `Operand`, the operand of the built-in operators, includes `ScalarQuery`, and `OperandValue` reads the value of a query without inferring it from `ScalarQuery`, which would add instantiations to each call of an operator.
   An object condition reads the operand of the `eq` of `equalityOperators` from the type of its column, which costs less in types than inferring it from the method of the column ([decision](../decisions/expressions/object-condition-operand.md)).

@@ -44,6 +44,34 @@ await db.field.insert({
 
 Without its row, such a query gives `NULL`, so PostgreSQL rejects the statement for a column that is not nullable.
 
+When the value of the query may be `NULL`, such as that of a nullable column or of an [aggregate](./aggregates#aggregates), give a column that is not nullable a fallback with [`coalesce`](./selecting#one-value):
+
+```ts
+await db.form.find(formId).update(form => ({
+  lastPosition: form.fields.max("position").coalesce(0),
+}))
+```
+
+When the query allows its row to be missing, such as after `optional` or of a [singleton table](../singleton-tables), add `required` to the query for such a column:
+
+```ts
+await db.form.insert({
+  name: db.settings.get("defaultName").required(),
+  published: false,
+})
+```
+
+Or give a fallback for the missing row with the [function `coalesce`](./expressions#replacing-null):
+
+```ts
+import { coalesce } from "kern-orm"
+
+await db.form.insert({
+  name: coalesce(db.settings.get("defaultName"), "Untitled"),
+  published: false,
+})
+```
+
 ## Updating
 
 To update records, choose them with `where`, `find`, or `findBy`, and pass the new values to `update`:

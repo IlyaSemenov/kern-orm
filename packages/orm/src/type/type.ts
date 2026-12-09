@@ -23,7 +23,12 @@ import type {
 } from "../expression/operators/definitions"
 import type { EqualityOperators } from "../expression/operators/equality"
 import { isGenericOperator } from "../expression/operators/generic"
-import type { AssignmentValue, ColumnDefault, NullablePrimaryKey } from "../table/column"
+import type {
+  AssignmentQuery,
+  AssignmentValue,
+  ColumnDefault,
+  NullablePrimaryKey,
+} from "../table/column"
 import { checkDefault, Column, noColumnAttributes } from "../table/column"
 
 /** Runtime mark of types, which tells them apart from columns, types of kern-db without operators, and other objects. */
@@ -85,6 +90,7 @@ export interface BaseType<
       : AcceptedNull<Input>
     operand: NoInfer<Operand<Output, Input, Mapping>>
     assignment: AssignmentValue<Output, Input, Mapping>
+    assignmentQuery: NoInfer<AssignmentQuery<Output, Input, Mapping>>
   }
   /** SQL type name used in DDL, such as `numeric` or `vector(1536)`. */
   readonly sqlType: string

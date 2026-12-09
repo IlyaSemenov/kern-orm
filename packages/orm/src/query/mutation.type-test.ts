@@ -4,6 +4,7 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
+import { coalesce } from "../expression/functions"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
@@ -12,6 +13,8 @@ import * as t from "../types"
 
 import { defineHelper } from "./helper"
 import type { SelectQueryKind } from "./kind"
+import type { AnyMutationQuery } from "./mutation"
+import type { RequiredScalarQuery } from "./operand"
 import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
 import type { EmptyRecord, FoundKey, QueryStateOf } from "./state"
@@ -178,9 +181,6 @@ describe("values", () => {
   test("take a query of one value of the values of their columns", () => {
     blog.post.insert({ title: "Hello", subtitle: blog.comment.get("id") })
     blog.post.insert({ title: blog.comment.min("id").coalesce("Hello") })
-    // A column that is not nullable takes a query that is `NULL` without its row, which PostgreSQL rejects.
-    blog.post.insert({ title: blog.comment.get("id") })
-    blog.post.find("post-id").update({ title: blog.comment.get("id") })
     blog.post.insertMany([{ title: "Hello", subtitle: blog.comment.max("id") }])
     blog.post.find("post-id").update({ subtitle: blog.comment.get("id") })
     blog.post.find("post-id").update(() => ({
@@ -195,6 +195,187 @@ describe("values", () => {
     blog.post.find("post-id").update({ subtitle: blog.comment.select("id") })
   })
 
+  test("reject a query of a mutation", () => {
+    // Annotated with a state of `any`, so that the state alone does not tell it from a query of one value.
+    const mutation: AnyMutationQuery = blog.comment.find("comment-id").delete().get("id")
+
+    // @ts-expect-error A mutation is not a value of a column.
+    blog.post.find("post-id").update({ title: mutation })
+    // @ts-expect-error A mutation is not a value of a column.
+    blog.post.find("post-id").update({ subtitle: mutation })
+  })
+
+  test("take a query that requires its row for a column that is not nullable", () => {
+    const found = blog.post.find("post-id")
+    const commentId = blog.comment.get("id")
+
+    blog.post.insert({ title: commentId })
+    blog.post.insertMany([{ title: blog.comment.find("comment-id").get("id") }])
+    found.upsert({ title: commentId })
+    found.update({ title: commentId })
+    found.update(() => ({ title: commentId }))
+    found.update({ title: blog.comment.take().optional().required().get("id") })
+    blog.post.insert({ title: "Hello" }).onConflict("id").update({ title: commentId })
+
+    const optional = blog.comment.take().optional().get("id")
+    found.update({ subtitle: optional })
+    found.update({ title: coalesce(optional, "Hello") })
+    // @ts-expect-error The query allows a missing row.
+    blog.post.insert({ title: optional })
+    // @ts-expect-error The query allows a missing row.
+    blog.post.insertMany([{ title: optional }])
+    // @ts-expect-error The query allows a missing row.
+    found.upsert({ title: optional })
+    // @ts-expect-error The query allows a missing row.
+    found.update({ title: optional })
+    // @ts-expect-error The query allows a missing row.
+    found.update(() => ({ title: optional }))
+    // @ts-expect-error The query allows a missing row.
+    blog.post.insert({ title: "Hello" }).onConflict("id").update({ title: optional })
+    // @ts-expect-error The method `coalesce` keeps a missing row missing.
+    found.update({ title: optional.coalesce("Hello") })
+    // @ts-expect-error A query of a record that allows a missing row does not require its value either.
+    found.update({ title: blog.comment.take().nullable().get("id") })
+    // @ts-expect-error An expression of the value does not require the row.
+    found.update({ title: commentId.expr() })
+
+    const settings = declareTable("settings", { locale: t.text }, { singleton: true })
+    const { settings: current } = defineSchema({ settings })
+    found.update({ title: current.required().get("locale") })
+    // @ts-expect-error The row of a singleton table may be missing.
+    found.update({ title: current.get("locale") })
+  })
+
+  test("take a query of a relation that requires its row for a column that is not nullable", () => {
+    const reply = declareTable("reply", {
+      id: t.uuid.primaryKey(),
+      parentId: t.uuid.nullable(),
+      threadId: t.uuid,
+    })
+    const thread = declareTable("thread", {
+      id: t.uuid.primaryKey(),
+    })
+    const replies = defineSchema({ reply, thread })
+      .$relations({
+        reply: {
+          parent: one(reply, { from: "parentId", to: "id" }),
+          thread: one(thread, { from: "threadId", to: "id", required: true }),
+        },
+      })
+      .reply.all()
+
+    replies.update(({ thread }) => ({ threadId: thread.get("id") }))
+    replies.update(({ thread }) => ({ threadId: thread.where({ id: "x" }).required().get("id") }))
+    replies.update(({ parent }) => ({ threadId: parent.required().get("threadId") }))
+    // @ts-expect-error The relation does not guarantee a record that also passes a filter.
+    replies.update(({ thread }) => ({ threadId: thread.where({ id: "x" }).get("id") }))
+    // @ts-expect-error The record of a relation that is not required may be missing.
+    replies.update(({ parent }) => ({ threadId: parent.get("threadId") }))
+  })
+
+  test("take a query whose value is never NULL for a column that is not nullable", () => {
+    const found = blog.post.find("post-id")
+
+    found.update({ title: blog.post.get("title") })
+    found.update({ title: blog.post.get("subtitle").coalesce("Hello") })
+    found.update({ title: blog.post.max("title").coalesce("Hello") })
+    votes.vote.find("vote-id").update({ votes: blog.post.count() })
+
+    // @ts-expect-error The column of the query is nullable.
+    found.update({ title: blog.post.get("subtitle") })
+    // @ts-expect-error The column of the query is nullable.
+    found.update({ title: blog.post.get(columns => columns.subtitle) })
+    // @ts-expect-error An aggregate without values is `NULL`.
+    found.update({ title: blog.post.max("title") })
+    // @ts-expect-error An aggregate without values is `NULL`.
+    votes.vote.find("vote-id").update({ votes: votes.vote.sum("votes") })
+  })
+
+  test("take a query by its stored value for a column that is not nullable", () => {
+    const schema = defineSchema({
+      form: declareTable("form", {
+        title: t.text,
+        note: t.text.nullable(),
+        // Never `NULL`, though its values include `null`.
+        slug: t.text.transformWithNull({ decode: value => value || null, encodeNull: () => "" }),
+        // May be `NULL`, though its values do not include `null`.
+        name: t.text.nullable().transformWithNull({ decodeNull: () => "" }),
+      }),
+    })
+
+    schema.form.all().update({ title: schema.form.get("slug") })
+    schema.form.all().update({ slug: schema.form.get("slug") })
+    schema.form.all().update({ slug: schema.form.get("title") })
+    schema.form.all().update({ name: schema.form.max("name") })
+    schema.form.all().update({ title: schema.form.get("name").coalesce("Hello") })
+
+    // @ts-expect-error The stored value may be `NULL`.
+    schema.form.all().update({ title: schema.form.get("name") })
+    // @ts-expect-error The stored value may be `NULL`.
+    schema.form.all().update({ slug: schema.form.get("name") })
+    // @ts-expect-error The stored value may be `NULL`.
+    schema.form.all().update({ title: schema.form.get(columns => columns.name) })
+    // @ts-expect-error An aggregate without values is `NULL`.
+    schema.form.all().update({ slug: schema.form.max("slug") })
+    // @ts-expect-error `null` of a value without conversions is `NULL`, though the values of the column include `null`.
+    schema.form.all().update({ slug: schema.form.max("title") })
+    // @ts-expect-error `null` of a value without conversions is `NULL`, though the values of the column include `null`.
+    schema.form.all().update({ slug: schema.form.get("note") })
+    // @ts-expect-error A query of other stored values is rejected.
+    schema.form.all().update({ title: schema.form.count() })
+  })
+
+  test("take a value typed by a column that is not nullable for a nullable column", () => {
+    const value = null! as InsertValues<typeof post>["title"]
+
+    blog.post.insert({ title: value, subtitle: value })
+    blog.post.all().update({ subtitle: value })
+
+    const item = declareTable("item", {
+      // Its values include `null`, which is not `NULL`.
+      title: t.text.transformWithNull({ decode: value => value || null, encodeNull: () => "" }),
+      note: t.text.nullable(),
+      size: t.integer.nullable(),
+    })
+    const converted = null! as Extract<
+      InsertValues<typeof item>["title"],
+      RequiredScalarQuery<string | null>
+    >
+    defineSchema({ item }).item.insert({ title: converted, note: converted })
+    // @ts-expect-error A value of another type is rejected.
+    defineSchema({ item }).item.all().update({ size: converted })
+  })
+
+  test("take a query by its stored value for a nullable column", () => {
+    const schema = defineSchema({
+      form: declareTable("form", {
+        title: t.text,
+        note: t.text.nullable(),
+        name: t.text.nullable().transformWithNull({ decodeNull: () => undefined }),
+        slug: t.text.transformWithNull({ decode: value => value || null, decodeNull: () => 0 }),
+        size: t.integer.nullable().transformWithNull({ decodeNull: () => "" }),
+      }),
+    })
+
+    schema.form.all().update({ note: schema.form.get("name") })
+    schema.form.all().update({ note: schema.form.get("name").optional() })
+    schema.form.all().update({ note: schema.form.max("name") })
+    schema.form.all().update({ note: schema.form.get("slug") })
+    schema.form.all().update({ name: schema.form.get("slug") })
+    schema.form.all().update({ name: schema.form.get("title") })
+    schema.form.all().update({ name: schema.form.get("note") })
+    schema.form.all().update({ size: schema.form.get("size") })
+
+    // @ts-expect-error A query of other stored values is rejected.
+    schema.form.all().update({ note: schema.form.get("size") })
+    // @ts-expect-error A query of other stored values is rejected.
+    schema.form.all().update({ size: schema.form.get("name") })
+    // @ts-expect-error A value that the column decodes `NULL` to is not its stored value.
+    schema.form.all().update({ size: schema.form.get("title") })
+    // @ts-expect-error The query has no one value.
+    schema.form.all().update({ note: schema.form.pluck("name") })
+  })
+
   test("take a query of a relation of the changed rows in a callback", () => {
     blog.post.find("post-id").update(columns => ({
       subtitle: columns.comments.get("id"),
@@ -205,7 +386,6 @@ describe("values", () => {
       postId: columns.post.get("id"),
     }))
 
-    // A column that is not nullable takes a query that is `NULL` without its row, which PostgreSQL rejects.
     blog.post.find("post-id").update(columns => ({
       title: columns.comments.get("id"),
     }))
@@ -386,6 +566,40 @@ describe("results", () => {
     }))
     // @ts-expect-error The annotation tells no relations.
     other.$execute(annotated)
+    // The columns of the table are not nullable.
+    const required = blog.comment.all().update((columns): UpdateValues<typeof comment> => ({
+      postId: columns.post.get("id"),
+    }))
+    // @ts-expect-error The annotation tells no relations.
+    other.$execute(required)
+
+    // An object of JSON whose `types` is `any` is no query, and does not hide the relations used by queries in the same update.
+    const event = declareTable("event", {
+      postId: t.uuid,
+      payload: t.jsonb,
+    })
+    const events = defineSchema({ post, event }).$relations({
+      event: {
+        post: one(post, { from: "postId", to: "id", required: true }),
+      },
+    }).event
+    // With the relation `posts` instead of `post`, since a Db without relations would also reject relations of `any`.
+    const eventDb = bindSchema(
+      defineSchema({ post, event }).$relations({
+        event: {
+          posts: many(post, { from: "postId", to: "id" }),
+        },
+      }),
+      createDatabase({ driver: createRecordingDriver().driver }),
+    )
+    const payload = { types: JSON.parse("[]"), exists: false }
+    const withoutRelation = events.all().update(() => ({ payload }))
+    expectTypeOf<(typeof withoutRelation)["types"]["uses"]>().toBeNever()
+    // @ts-expect-error A UUID column rejects a plain JSON object.
+    events.all().update({ postId: payload })
+    const withRelation = events.all().update(({ post }) => ({ payload, postId: post.get("id") }))
+    // @ts-expect-error The schema of the Db lacks the relation `post`.
+    eventDb.$execute(withRelation)
   })
 
   test("reject get of many rows and select after get or pluck", () => {
@@ -472,6 +686,15 @@ describe("conflicts", () => {
     expectTypeOf(db.$execute(updated)).resolves.toEqualTypeOf<number>()
     // @ts-expect-error The schema of the Db lacks the relation.
     other.$execute(updated)
+
+    const annotated = blog.comment
+      .insert({ id: "comment-id", postId: "post-id" })
+      .onConflict("id")
+      .update((existing): UpdateValues<typeof comment> => ({
+        postId: existing.post.get("id"),
+      }))
+    // @ts-expect-error The annotation tells no relations.
+    other.$execute(annotated)
   })
 
   test("take the columns of exactly one key", () => {

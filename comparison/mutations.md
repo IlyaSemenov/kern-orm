@@ -27,6 +27,14 @@ An update increments a column with `add` in its callback, such as `update(form =
 - Prisma ORM, differs: `increment`, `decrement`, `multiply`, and `divide` are values of a number field in `update`, one of them for each field ([docs](https://www.prisma.io/docs/orm/v7/reference/prisma-client-reference#atomic-number-operations)).
 - Kysely, same: `set` takes `eb('age', '+', 1)` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L125-L141)).
 
+## Queries as values of columns that are not nullable
+
+A column that is not nullable takes a query of one value that requires its row, such as of `get`, and types reject a query that allows a missing row or whose value may be `NULL`.
+
+- Orchid ORM, differs: the callback of a value takes a query whose value is that of the column, so types accept `get` and reject `getOptional`, whose value includes `undefined`, and `get` of a nullable column, but they also accept `takeOptional` after `get`, which keeps the value that they check ([callback](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/update.ts#L86-L95), [`get` and `getOptional`](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/get/get.utils.ts#L49-L70), [`takeOptional`](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query.ts#L243-L253)).
+- Kysely, differs: a value takes a select query of a column of its values, so types reject a query of a nullable column, but a query does not tell whether its row may be missing ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/expression-parser.ts#L17-L27)).
+- Drizzle ORM, lacks: a value takes a `sql` fragment, whose value types do not check, and no query, which goes there in a fragment ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/insert.ts#L42-L54)).
+
 ## Update and delete without a restriction
 
 `update` and `delete` reject a query whose filters combine into `TRUE`, such as of `where({})`, unless `all` allows it, and a filter that matches no row, such as `in([])`, restricts the rows.

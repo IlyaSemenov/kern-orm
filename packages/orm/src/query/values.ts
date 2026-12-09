@@ -5,21 +5,22 @@ import { toValueNode } from "../expression/expression"
 import type { NoRelations, SchemaContext } from "../schema/relation"
 import type { AnyColumn, columnDefault } from "../table/column"
 import { getColumnName } from "../table/column"
-import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
+import type { AnyRowSource, AnyTable } from "../table/table"
 import { requireColumn } from "../table/table"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs, noContext } from "./column-refs"
-import type { ScalarQuery } from "./operand"
 
 /**
  * Value of column `K` of table `T` that an insert or an update sets: a value that its type encodes, `null` for a nullable column, raw SQL, an expression of its values, or a query of one such value.
  *
- * A query may be `NULL` without its row, which PostgreSQL rejects for a column that is not nullable.
+ * A column that is not nullable takes a query only when the query requires its row, such as one of `get` without `optional`, and the value of the row is never `NULL`.
+ * Without the row, the query gives `NULL`, which PostgreSQL rejects for such a column.
  */
-export type ColumnValue<T extends AnyTable, K extends keyof T["columns"]> =
-  | T["columns"][K]["type"]["types"]["assignment"]
-  | ScalarQuery<Selectable<T>[K] | null>
+export type ColumnValue<
+  T extends AnyTable,
+  K extends keyof T["columns"],
+> = T["columns"][K]["type"]["types"]["assignment" | "assignmentQuery"]
 
 /** Key of a column of table `T` that an insert may omit, which gets its default: one with a default of the database or of kern-orm, as `hasDefault` and `default` give it, or a nullable one, whose default is `NULL` unless the database declares another. */
 type OptionalColumnKey<T extends AnyTable> = {

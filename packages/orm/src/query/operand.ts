@@ -1,6 +1,6 @@
 // Scalar operands of expressions and queries of values for `in`.
 
-import type { AnyExpression, TypedExpression } from "../expression/expression"
+import type { AnyExpression, OperandSource, TypedExpression } from "../expression/expression"
 import { isExpression } from "../expression/expression"
 import type { DecodedNull, SqlValue, WithSqlNullability } from "../type/type"
 
@@ -36,25 +36,30 @@ export type ScalarValue<S extends SelectQueryState> = S["aggregate"] extends tru
     ? S["result"]
     : S["result"] | DecodedNull<QueryMapping<S>>
 
+// The method of `OperandSource` tells a query from an object of JSON with the other members.
+/** Query of one value, regardless of its value in an expression. */
+interface OperandQuery extends OperandSource {
+  readonly types: ScalarQueryState
+  // A method of `SelectQuery`, which a query of a mutation lacks, and which TypeScript drops from the type of a spread copy of a query of the class.
+  readonly exists: unknown
+}
+
 /**
  * Query of one value of a table, such as of `get`, of an aggregate, or of `exists`, which an expression takes as a scalar subquery of its value, or as `EXISTS` of the rows of a query of `exists`.
  *
  * `T` is its value there: without its row, a query of `get` is `NULL`, unless a required relation guarantees the row, such as of `field.form`.
  */
 // An interface rather than an intersection with `QueryOf`, which TypeScript would compare with every method of the query.
-export interface ScalarQuery<T = unknown> {
+export interface ScalarQuery<T = unknown> extends OperandQuery {
   /** Value of the query in an expression, from which an expression infers `T`. */
   readonly [scalarValue]: T
-  readonly types: ScalarQueryState
-  // A method of a query, which TypeScript drops from the type of a spread copy of a query, so that such a copy is rejected.
-  readonly exists: unknown
 }
 
 /** Value of query `Q` of one value in an expression. */
 export type ScalarQueryValue<Q extends ScalarQuery> = Q[typeof scalarValue]
 
 /** Relations whose records `E`, an expression or a query of one value that a callback returns, selects: those of a query, as an expression does not carry the relations of its queries. */
-export type OperandUses<E> = E extends ScalarQuery ? E["types"]["uses"] : never
+export type OperandUses<E> = E extends OperandQuery ? E["types"]["uses"] : never
 
 /** State of a query of one value, which an expression takes. */
 export interface ScalarQueryState extends SelectQueryState {
@@ -71,6 +76,53 @@ export interface ExpressionQueryState extends ScalarQueryState {
 // An interface rather than an intersection with `QueryOf`, as `ScalarQuery` is.
 export interface TypedScalarQuery extends ScalarQuery {
   readonly types: ExpressionQueryState
+}
+
+/**
+ * Query of one value with conversions of `transformWithNull` that decode a stored value other than `NULL` to `T` or `null`, which a nullable column takes whatever its `NULL` is decoded to.
+ *
+ * `T` is the value of the column other than of its `NULL`.
+ */
+// An `OperandQuery` rather than a `ScalarQuery`, whose value in an expression, which a column does not read, would cost instantiations in mutations.
+export interface ConvertedScalarQuery<T = unknown> extends OperandQuery {
+  readonly types: ConvertedScalarQueryState<T>
+}
+
+// PostgreSQL assigns the stored value, so its `NULL` is `NULL` of the column, and the conversions may decode another value to `null`.
+/** State of a query of a value whose conversions of `transformWithNull` decode a stored value other than `NULL` to `T` or `null`. */
+interface ConvertedScalarQueryState<T> extends ScalarQueryState {
+  readonly valueType: { readonly mapping: { readonly nonNull: T | null } }
+}
+
+/**
+ * Query of one value that a column that is not nullable takes: it requires its row, such as one of `get` without `optional`, and the value of the row is never `NULL`.
+ *
+ * `T` is the value of the column.
+ */
+// An `OperandQuery`, as `ConvertedScalarQuery` is.
+export interface RequiredScalarQuery<T = unknown> extends OperandQuery {
+  readonly types: RequiredScalarQueryStateWithMapping<T> | RequiredScalarQueryState<T>
+}
+
+// PostgreSQL assigns the stored value, so only its `NULL` counts, and the conversions may decode another value to `null`.
+/** State of a query that requires its row, of a value whose conversions of `transformWithNull` decode a stored value, which is never `NULL`, to `T` or `null`. */
+interface RequiredScalarQueryStateWithMapping<T> extends ScalarQueryState {
+  readonly rows: "one"
+  readonly valueType: {
+    readonly mapping: { readonly nonNull: T | null; readonly sqlValue: {} | undefined }
+  }
+}
+
+/** State of a query that requires its row, whose result is assignable to `T` and excludes `null`, and whose value is never `NULL`, also where the conversions of its type read `NULL` as another value. */
+interface RequiredScalarQueryState<T> extends ScalarQueryState {
+  readonly rows: "one"
+  // `T` includes `null` when the conversions of the column decode a stored value to it, but a query of nullable values without conversions must not match it.
+  readonly result: T & ({} | undefined)
+  readonly valueType: {
+    // The type of every value has it, so that a type without `mapping`, such as of a count, shares a property with this one.
+    readonly input: unknown
+    readonly mapping?: { readonly sqlValue: {} | undefined } | undefined
+  }
 }
 
 /** Query of values of a table of any rows, such as of `pluck`, whose value is `T`, which `in` takes as a subquery of its values. */

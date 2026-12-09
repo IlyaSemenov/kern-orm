@@ -1,6 +1,7 @@
 import type { AcceptedNull } from "kern-db"
 
 import type { AnyExpression, SqlValueSource, UntypedExpression } from "../expression/expression"
+import type { ConvertedScalarQuery, RequiredScalarQuery, ScalarQuery } from "../query/operand"
 import type { AnyType, DecodedValue, SqlValue } from "../type/type"
 
 /** Kind of a key of a table: its primary key, or a unique key. */
@@ -149,6 +150,23 @@ export type AssignmentValue<Output, Input, Mapping> =
       Exclude<DecodedValue<Mapping, Output, never>, null>,
       AcceptedNull<SqlValue<Mapping, Input>>
     >
+
+/** Query of one value assignable to a nullable column whose values other than `NULL` are `V`. */
+// A query typed as a value of a column that is not nullable has no value in an expression, so `ScalarQuery` does not take it; its values may include `null` that is decoded from another value.
+type NullableAssignmentQuery<V> =
+  | ScalarQuery<V | null>
+  | ConvertedScalarQuery<V>
+  | RequiredScalarQuery<V | null>
+
+/**
+ * Query of one value assignable to a column of the given value types: for a nullable column, also one that is `NULL` without its row, and for another, only one that requires its row and whose value is never `NULL`.
+ *
+ * Without its row, the query gives `NULL`, which PostgreSQL rejects for a column that is not nullable.
+ */
+export type AssignmentQuery<Output, Input, Mapping> =
+  null extends SqlValue<Mapping, Input>
+    ? NullableAssignmentQuery<DecodedValue<Mapping, Output, never>>
+    : RequiredScalarQuery<Output>
 
 /** Default of kern-orm of a column that accepts `Value`, for inserts or updates: a value, such as a plain value or an expression, or a function that returns one each time it applies. */
 export type ColumnDefault<Value> = Value | (() => Value)

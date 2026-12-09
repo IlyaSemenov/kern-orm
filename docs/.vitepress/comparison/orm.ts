@@ -809,6 +809,31 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "nullability-of-query-values",
+          title: "Nullability of query values",
+          description:
+            "Set a column that is not nullable from a query in an insert or an update, with types that reject a query that allows a missing row or a `NULL` value.",
+          research: research("mutations.md#queries-as-values-of-columns-that-are-not-nullable"),
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/mutations#inserting" },
+            drizzle: {
+              status: "unsupported",
+              note: "A value takes a query only in a `sql` fragment, whose value types do not check.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/insert.ts#L42-L54`,
+            },
+            kysely: {
+              status: "limited",
+              note: "Types reject a query of a nullable column, but do not tell a query that allows a missing row.",
+              href: `${kysely}/src/parser/expression-parser.ts#L17-L27`,
+            },
+            orchid: {
+              status: "limited",
+              note: "Types reject `getOptional` and a query of a nullable column, but accept `takeOptional` after `get`.",
+              href: `${orchid}/packages/pqb/src/query/query.ts#L243-L253`,
+            },
+          },
+        },
+        {
           id: "upserts",
           title: "Upserts in one statement",
           description:

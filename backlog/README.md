@@ -20,6 +20,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 
 - [Arithmetic of dates and intervals](arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
 - [Irreversible migrations in verification](irreversible-migrations-in-verification.md): migrations whose `down` cannot restore the structure, such as of an added enum value.
+- [Keys of `upsert` that may be `NULL`](keys-of-upsert-that-may-be-null.md): a key from a query or an expression that may be `NULL`.
 - [Upsert](upsert.md): telling an inserted row from an updated one, partial unique indexes, and a condition of the update.
 - [Scopes and soft delete](scopes-and-soft-delete.md): predicates that a table applies to its queries, and `delete` that sets a column.
 - [Concatenation of text](concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.
@@ -61,7 +62,6 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Migration helpers of enums](migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Changes outside a transaction in verification](changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.
-- [Queries that may be `NULL` as values of columns that are not nullable](queries-that-may-be-null-as-values-of-columns-that-are-not-nullable.md): rejecting them unless marked as having their row.
 - [Narrowing returned and accepted values apart](narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.
 - [Branded types of columns](branded-types-of-columns.md): an opt-in `brand()` that rejects a mixed-up identifier.
 - [Singleton tables whose row always exists](singleton-tables-whose-row-always-exists.md): an option of the table whose queries start in rows `one`.
@@ -106,6 +106,7 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Other runtimes](other-runtimes.md): Deno and runtimes of edge functions.
 - [Read replicas](read-replicas.md): reads sent to replicas, and writes to the primary.
 - [Backfill of added columns](backfill-of-added-columns.md): filling the rows of a new column from other columns by an `UPDATE`, which `initialDefault` cannot do.
+- [`assumeNotNull` of expressions and queries](assume-not-null.md): a function that tells TypeScript that a value is never `NULL`, where the application knows it.
 
 ## Keeping the backlog
 
