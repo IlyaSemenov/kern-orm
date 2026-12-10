@@ -1,10 +1,10 @@
-// Functions of expressions: SQL functions of several operands and `CASE`, whose results are `NULL` by rules of their own, which their types follow.
+// Functions of expressions, whose types follow the rules by which their results are `NULL`.
 
 import type { ExpressionNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
 import type { TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
-import type { ExpressionInput } from "../query/selection"
+import type { ExpressionInput, ExpressionValue } from "../query/selection"
 import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 
@@ -102,6 +102,24 @@ export function least<F extends TypedOperand, const R extends readonly Following
 ): NullSkippingResult<F, R>
 export function least(first: unknown, ...rest: unknown[]): unknown {
   return callFunction("least", first, rest)
+}
+
+/** Expression `E` whose value is never `NULL`, with the operators of its type; a value of conversions of `transformWithNull` keeps what they decode other values to, also `null`. */
+export type NonNullExpression<E extends TypedExpression> = Expression<
+  DecodedValue<OperandMapping<E>, ExpressionValue<E>, never>,
+  ExpressionOperators<E>,
+  ExpressionInput<E>,
+  WithSqlNullability<OperandMapping<E>, never>
+>
+
+/**
+ * Returns the same expression with the caller's guarantee that its SQL value is never `NULL`, such as `assumeNotNull(field.hint)` in a query whose filter leaves out fields without a hint.
+ *
+ * It changes only the type of the value; the guarantee is not checked.
+ * A `sql` fragment without a type has a method of the same name.
+ */
+export function assumeNotNull<E extends TypedExpression>(expression: E): NonNullExpression<E> {
+  return expression as unknown as NonNullExpression<E>
 }
 
 /** Condition of a branch of `caseWhen`: a predicate, or a query of one Boolean value, such as of `exists`. */

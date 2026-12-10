@@ -79,11 +79,12 @@ export type {
   CaseCondition,
   CaseValue,
   FollowingOperand,
+  NonNullExpression,
   NullSkippingResult,
   TypedOperandInput,
   TypedOperandOperators,
 } from "./expression/functions"
-export { caseWhen, coalesce, greatest, least } from "./expression/functions"
+export { assumeNotNull, caseWhen, coalesce, greatest, least } from "./expression/functions"
 export type {
   AggregateExpression,
   AggregateOptions,

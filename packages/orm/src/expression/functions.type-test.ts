@@ -10,8 +10,9 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import { caseWhen, coalesce, greatest, least } from "./functions"
-import { and, or } from "./predicates"
+import { min } from "./aggregates"
+import { assumeNotNull, caseWhen, coalesce, greatest, least } from "./functions"
+import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
 
 const scoreType = t.integer.transform({
@@ -251,6 +252,86 @@ describe("rejected operands", () => {
     coalesce(from(form).select("position").take(), 0)
     // @ts-expect-error A query of rows `many` has no value.
     from(form).select(form => ({ value: coalesce(form.limit, from(form).pluck("position")) }))
+  })
+})
+
+describe("assumeNotNull", () => {
+  test("leaves null out of the values of select, pluck, and get", () => {
+    const base = from(form).where(form => not(form.hint.isNull()))
+    const selected = base.select(form => ({
+      hint: assumeNotNull(form.hint),
+      name: assumeNotNull(form.name),
+      kind: assumeNotNull(form.kind),
+      tags: assumeNotNull(form.tags),
+      score: assumeNotNull(form.score),
+    }))
+    const values = base.pluck(form => assumeNotNull(form.hint))
+    const value = base.get(form => assumeNotNull(form.hint))
+
+    expectTypeOf<ResultOf<typeof selected>>().toEqualTypeOf<{
+      hint: string
+      name: string
+      kind: "a" | "b"
+      tags: string[]
+      score: { value: number }
+    }>()
+    expectTypeOf<ResultOf<typeof values>>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof value>>().toEqualTypeOf<string>()
+  })
+
+  test("keeps the operators of the type, whose results are NULL only when another operand can be", () => {
+    const query = from(form).select(form => ({
+      equal: assumeNotNull(form.limit).eq(1),
+      sum: assumeNotNull(form.limit).add(1),
+      comparison: assumeNotNull(form.limit.gt(1)),
+      nullableOperand: assumeNotNull(form.limit).eq(form.limit),
+      fallback: coalesce(form.hint, assumeNotNull(form.hint)),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      equal: boolean
+      sum: number
+      comparison: boolean
+      nullableOperand: boolean | null
+      fallback: string
+    }>()
+    // @ts-expect-error `integer` takes a number.
+    from(form).where(form => assumeNotNull(form.limit).eq("1"))
+  })
+
+  test("takes the expression of a query of one value", () => {
+    const query = schema.form.select(form => ({
+      value: assumeNotNull(form.fields.max("position").expr()),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ value: number }>()
+  })
+
+  test("takes an aggregate of a group", () => {
+    const base = from(form).where(form => not(form.limit.isNull()))
+    const before = base.groupBy("name").pluck(form => assumeNotNull(min(form.limit)))
+    const after = base.pluck(form => assumeNotNull(min(form.limit))).groupBy("name")
+
+    expectTypeOf<ResultOf<typeof before>>().toEqualTypeOf<number>()
+    expectTypeOf<ResultOf<typeof after>>().toEqualTypeOf<number>()
+  })
+
+  test("sets a column that is not nullable", () => {
+    const hints = from(form).take().get("hint")
+
+    // @ts-expect-error The column is nullable.
+    from(form).update(form => ({ name: form.hint }))
+    from(form).update(form => ({ name: assumeNotNull(form.hint) }))
+    from(form).update({ name: assumeNotNull(hints.expr()) })
+  })
+
+  test("takes only an expression with a type", () => {
+    // @ts-expect-error A fragment without a type has a method instead.
+    assumeNotNull(sql`1`)
+    // @ts-expect-error A query of one value gives its expression by `expr`.
+    assumeNotNull(from(form).get("hint"))
+    // @ts-expect-error A plain value is not an expression.
+    assumeNotNull("a")
   })
 })
 

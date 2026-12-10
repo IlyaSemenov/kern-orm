@@ -1,9 +1,10 @@
-// Exports custom types, queries of SQL text, a table alias and its columns, bound operators of a column and a SQL fragment, a fragment asserted non-null, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
+// Exports custom types, queries of SQL text, a table alias and its columns, bound operators of a column and a SQL fragment, a fragment and an expression asserted non-null, named rows, and a schema of a sequence from a module that imports only the root of `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test emits its declarations in a program of its own of a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
 
 import type { AnyDb, Database, RecordOf } from "kern-orm"
 import {
   aliasOf,
+  assumeNotNull,
   columnNameOf,
   columnsOf,
   declareRows,
@@ -41,6 +42,8 @@ const forms = from(
 export const emailExpression = forms.get("ownerEmail").expr()
 /** Parameter that binds a JavaScript null as an empty email. */
 export const emptyEmail = param(emailExpression, null)
+/** Email asserted non-null, whose declaration names `NonNullExpression` (see the file header). */
+export const knownEmail = assumeNotNull(emailExpression)
 /** Comparison binding a JavaScript null as an email. */
 export const emailMatches = emailExpression.eq(null)
 /** Aggregate retaining the email conversion. */

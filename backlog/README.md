@@ -108,7 +108,7 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Other runtimes](other-runtimes.md): Deno and runtimes of edge functions.
 - [Read replicas](read-replicas.md): reads sent to replicas, and writes to the primary.
 - [Backfill of added columns](backfill-of-added-columns.md): filling the rows of a new column from other columns by an `UPDATE`, which `initialDefault` cannot do.
-- [`assumeNotNull` of expressions and queries](assume-not-null.md): a function that tells TypeScript that a value is never `NULL`, where the application knows it.
+- [`assumeNotNull` of queries](assume-not-null-of-queries.md): an assertion that the value of a query is never `NULL`, without `expr`.
 
 ## Keeping the backlog
 

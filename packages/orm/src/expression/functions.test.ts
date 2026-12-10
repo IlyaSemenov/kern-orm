@@ -18,7 +18,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { getType, toNode } from "./expression"
-import { caseWhen, coalesce, greatest, least } from "./functions"
+import { assumeNotNull, caseWhen, coalesce, greatest, least } from "./functions"
 import { and } from "./predicates"
 import { sql } from "./sql"
 
@@ -178,6 +178,14 @@ describe("a query of a Db among the operands", () => {
         })),
       ),
     ).not.toThrow()
+  })
+})
+
+describe("assumeNotNull", () => {
+  it("returns the same expression", () => {
+    const expression = sql(t.integer.nullable())`1`
+
+    expect<unknown>(assumeNotNull(expression)).toBe(expression)
   })
 })
 

@@ -35,6 +35,7 @@ Filters, queries in expressions, and SQL fragments.
 - [`identifier` as a function of its own](expressions/identifier-function.md).
 - [`joinSql` as a function of its own](expressions/join-sql-function.md): rather than `sql.join`, with an empty array rejected when it is called rather than joined into empty SQL.
 - [Raw SQL operands](expressions/raw-sql-operands.md): a runtime type to read a fragment, `assumeNotNull()` to assert only its nullability, and no type argument on `sql` or `joinSql`.
+- [`assumeNotNull` of expressions](expressions/assumed-nullability.md): an assertion by a function, rather than types narrowed by the filter of a query or a method of every expression.
 - [Fragments of `kern-db` in the templates of `kern-orm`](expressions/fragments-of-both-packages.md): interpolation goes one way, with `SqlPart` for a part of either kind, rather than a template of `kern-db` that takes expressions or one type of both.
 - [`literal` of a value and `unsafeSql` of text](expressions/literal-and-unsafe-sql.md): numbers as numeric constants and strings as `quote_literal` writes them, rather than quoted numbers, and text that the name marks as unchecked, rather than `rawSql` or a function of keywords.
 - [`matches` checks its object by its own keys](expressions/matches-checks-own-keys.md).

@@ -12,6 +12,7 @@ import type {
 } from "kern-orm"
 import {
   and,
+  assumeNotNull,
   caseWhen,
   coalesce,
   declareTable,
@@ -96,6 +97,24 @@ test("distinguishes decoded values from SQL nullability in built-in and custom c
     slug: string | null
     name: string
   }>()
+})
+
+test("assumeNotNull keeps what the conversions decode values other than NULL to", () => {
+  const forms = from(form).select(f => {
+    expectTypeOf(assumeNotNull(f.name).eq(assumeNotNull(f.name))).toEqualTypeOf<
+      Expression<boolean>
+    >()
+    return {
+      name: assumeNotNull(f.name),
+      slug: assumeNotNull(f.slug),
+    }
+  })
+  expectTypeOf(forms.types.result).toEqualTypeOf<{ name: string; slug: string | null }>()
+
+  const fields = from(field).select(f => ({
+    settings: assumeNotNull(f.settings),
+  }))
+  expectTypeOf(fields.types.result).toEqualTypeOf<{ settings: { label: string } | null }>()
 })
 
 test("types a custom signature by the stored values of the expression and its operands", () => {

@@ -475,6 +475,24 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "non-null-assertions",
+          title: "Non-null assertions",
+          description:
+            "Tell TypeScript that a selected expression is never `NULL`, such as a nullable column whose `NULL` values the query leaves out.",
+          research: research("expressions.md#nullability-of-expressions"),
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/orm/queries/expressions#values-that-are-never-null",
+            },
+            kysely: {
+              status: "supported",
+              note: "`$notNull()` of an expression, or `$narrowType` of the result of a query.",
+              href: `${kysely}/src/query-builder/select-query-builder.ts#L302-L335`,
+            },
+          },
+        },
+        {
           id: "json-operators",
           title: "JSON operators",
           description:

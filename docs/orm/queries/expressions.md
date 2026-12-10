@@ -39,6 +39,25 @@ const forms = await db.form.select(form => ({
 A query without a row gives `NULL` here, so the function replaces a missing row too.
 To keep a missing row missing, call the [method `coalesce`](./selecting#one-value) of the query instead.
 
+## Values that are never NULL
+
+To get the values of a nullable column without `null` in their type from a query that leaves out `NULL`, pass the column to `assumeNotNull`:
+
+```ts
+import { assumeNotNull, not } from "kern-orm"
+
+const hints = await db.field
+  .where(field => not(field.hint.isNull()))
+  .pluck(field => assumeNotNull(field.hint))
+// hints: string[]
+```
+
+A filter alone does not change the type of the column.
+
+`assumeNotNull` takes any expression with a type and changes neither the SQL nor the result, so make sure that the value is never `NULL`.
+
+To pass a [query of one value](#values-of-other-queries), call `expr` on it.
+
 ## Largest and smallest values
 
 To take the largest of several values, such as the time of the last change of a form or of its fields, pass them to `greatest`; `least` takes the smallest one:

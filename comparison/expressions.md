@@ -57,6 +57,13 @@ Calling `assumeNotNull()` on a raw fragment tells TypeScript its SQL value is ne
 - Kysely, differs: `$notNull()` on a `RawBuilder<T>` returns a builder for the same SQL with the result type `Exclude<T, null>`.
   This narrows an explicit `string | null` to `string`, while a fragment with the default type `unknown` still has type `unknown` ([SQL template](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/sql.ts#L121-L124), [raw builder](https://github.com/kysely-org/kysely/blob/v0.29.8/src/raw-builder/raw-builder.ts#L98-L107)).
 
+## Nullability of expressions
+
+A filter such as `not(field.hint.isNull())` does not change the type of a nullable column, and `assumeNotNull(field.hint)` leaves `null` out of it.
+
+- Kysely, same: `where("last_name", "is not", null)` keeps `null` in the result type ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L302-L307)), and `$notNull()` of an expression leaves it out ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-wrapper.ts#L254-L263)).
+  `$narrowType<{ last_name: NotNull }>()` of a query also leaves it out of fields that the query has already selected ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L2043-L2069)).
+
 ## Identifiers in SQL fragments
 
 `identifier` is a function of its own, as `sql` and `param` are.

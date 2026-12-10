@@ -7,6 +7,7 @@ import * as t from "kern-orm/types"
 import {
   addToJobId,
   jobIdIn,
+  knownEmail,
   matchesJobId,
   matchesLockedBy,
   now,
@@ -45,4 +46,10 @@ test("an exported non-null fragment works with either timestamp decoder", () => 
   const asDate = coalesce(param(timestamptzDate.nullable(), null), now)
   expectTypeOf<ExpressionValue<typeof asString>>().toEqualTypeOf<string>()
   expectTypeOf<ExpressionValue<typeof asDate>>().toEqualTypeOf<Date>()
+})
+
+test("an exported non-null expression keeps null that a value other than NULL is decoded to", () => {
+  expectTypeOf<ExpressionValue<typeof knownEmail>>().toEqualTypeOf<string | null>()
+  // `optionalEmail` encodes null as an empty email.
+  expectTypeOf(knownEmail.eq(null)).toEqualTypeOf<Expression<boolean>>()
 })

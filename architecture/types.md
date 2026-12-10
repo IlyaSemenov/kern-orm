@@ -106,7 +106,7 @@
   A raw expression, such as a fragment of `sql`, has `isNull` and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../decisions/expressions/raw-sql-operands.md)).
   Only a raw expression can bypass the JavaScript value check of a SQL operand.
   Operations that infer nullability treat a raw expression as possibly `NULL` by default.
-  Calling `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
+  Calling its method `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
 
 ## Values of `NULL`
 
@@ -188,6 +188,9 @@
   The following operands are `const`, since TypeScript otherwise widens a literal of a union of literals, such as of an enum, which fails the constraint and leaves the constraint itself, whose operands can be `NULL`; a plain array, which the mutable values of an array type do not take as `const`, keeps `null` in the same way, unlike the expression of `param`.
 - Unlike the method `coalesce` of a query, which keeps a missing row missing, a query among the operands of `coalesce` is `NULL` without its row, as in any expression, so the function replaces a missing row too.
 - A call is a raw node of `createList`, so lowering takes it for a SQL fragment in a page after an offset ([SQL generation](sql.md#nested-rows)), which only costs the speed of the page.
+- `assumeNotNull` returns its argument, an expression with a type, and tells TypeScript to trust the caller that its SQL value is never `NULL` ([decision](../decisions/expressions/assumed-nullability.md)).
+  - Its result keeps the operators of the type and the values that they take, and a value of [conversions](#values-of-null) keeps what they decode values other than `NULL` to.
+  - It does not carry the group mark of an aggregate, as no other function of one does.
 - `caseWhen` is a searched SQL `CASE` expression of its branches in order, of a type given as its first argument rather than read from an operand, since its values are often plain values, which have no SQL type.
   - The type decodes the result and gives it its operators.
     It casts each plain value to the cast type, as `param` with a type does, since PostgreSQL resolves `CASE` of parameters alone as `text`, whose `max` compares strings, so that `50` is above `100`.
