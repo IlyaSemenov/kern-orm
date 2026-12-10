@@ -61,6 +61,10 @@ export type ScalarQueryValue<Q extends ScalarQuery> = Q[typeof scalarValue]
 /** Relations whose records `E`, an expression or a query of one value that a callback returns, selects: those of a query, as an expression does not carry the relations of its queries. */
 export type OperandUses<E> = E extends OperandQuery ? E["types"]["uses"] : never
 
+// Distributes over a union of objects first, as `SelectionUses` does.
+/** Relations read by queries returned as update values, across every branch of `V`. */
+export type UpdateUses<V> = V extends unknown ? OperandUses<V[keyof V]> : never
+
 /** State of a query of one value, which an expression takes. */
 export interface ScalarQueryState extends SelectQueryState {
   readonly rows: "one" | "optional"

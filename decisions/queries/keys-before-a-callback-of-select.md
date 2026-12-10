@@ -19,7 +19,7 @@ select<const Keys extends readonly Key[]>(...args: [...keys: Keys, last: Key | (
 select<Sel extends Selection>(callback: (columns: Columns) => Sel)
 ```
 
-With this order, no [benchmark of types](../../benchmarks/types/queries.bench.ts) of other calls changes, and a column key before a callback takes 533 instantiations, compared with 568 for a call of the key followed by one of the callback.
+With this order, no [benchmark of types](../../benchmarks/types/queries.bench.ts) of other calls changes, and a column key before a callback takes 535 instantiations, compared with 570 for a call of the key followed by one of the callback.
 
 TypeScript reports the error of the last overload that takes as many arguments:
 

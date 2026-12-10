@@ -187,6 +187,7 @@ export type {
   ScalarQuery,
   TypedOperand,
   TypedScalarQuery,
+  UpdateUses,
   ValuesQuery,
 } from "./query/operand"
 export type {

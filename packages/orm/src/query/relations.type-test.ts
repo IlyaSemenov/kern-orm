@@ -12,6 +12,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { ColumnRefs, RelationRefs } from "./column-refs"
 import { asc, desc } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -403,6 +404,32 @@ describe("select", () => {
         answers: field.answers,
       })),
     }))
+  })
+
+  test("adds the relations of each branch of a union of selections to the state, which a Db must have", () => {
+    type FieldRefs = ColumnRefs<typeof field> &
+      RelationRefs<(typeof tenant.field)["types"]["schema"]>
+    const withAnswers = (columns: FieldRefs) => ({
+      answers: columns.answers.select("id"),
+    })
+    const withLabel = (columns: FieldRefs) => ({
+      label: columns.label,
+    })
+    const selectByFlag = (columns: FieldRefs) => (flag ? withLabel : withAnswers)(columns)
+    const selected = tenant.field.select(selectByFlag)
+    const selectedAfterKey = tenant.field.select("id", selectByFlag)
+    const deleted = tenant.field.all().delete().select("id", selectByFlag)
+    const shared = bindSchema(forms, createDatabase({ driver: createRecordingDriver().driver }))
+
+    tenantDb.$compile(selected)
+    tenantDb.$compile(selectedAfterKey)
+    tenantDb.$compile(deleted)
+    // @ts-expect-error The schema of the Db lacks the relation.
+    shared.$compile(selected)
+    // @ts-expect-error The schema of the Db lacks the relation.
+    shared.$compile(selectedAfterKey)
+    // @ts-expect-error The schema of the Db lacks the relation.
+    shared.$compile(deleted)
   })
 
   test("gives an unbound query of a relation to a query of a Db", async () => {

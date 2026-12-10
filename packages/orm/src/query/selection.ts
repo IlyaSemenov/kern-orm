@@ -66,10 +66,13 @@ type FieldValue<V> = V extends NestedQuery
     ? T
     : ExpressionValue<V>
 
-/** Relations whose records the nested queries of a selection select. */
-export type SelectionUses<S extends Selection> = S[keyof S] extends infer V
-  ? V extends NestedQuery
-    ? V["types"]["uses"]
+// Distributes over a union of selections first, since the keys of the union are only those that every branch has.
+/** Relations whose records the nested queries of a selection select, for every branch of a union of selections. */
+export type SelectionUses<S extends Selection> = S extends unknown
+  ? S[keyof S] extends infer V
+    ? V extends NestedQuery
+      ? V["types"]["uses"]
+      : never
     : never
   : never
 

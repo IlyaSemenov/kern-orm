@@ -11,6 +11,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { ColumnRefs, RelationRefs } from "./column-refs"
 import { defineHelper } from "./helper"
 import type { SelectQueryKind } from "./kind"
 import type { AnyMutationQuery } from "./mutation"
@@ -19,6 +20,8 @@ import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
 import type { EmptyRecord, FoundKey, QueryStateOf } from "./state"
 import type { InsertValues, UpdateSet, UpdateValues } from "./values"
+
+declare const flag: boolean
 
 const post = declareTable("post", {
   id: t.uuid.primaryKey().hasDefault(),
@@ -595,6 +598,18 @@ describe("results", () => {
     // An expression does not carry the relations of its queries, so only the `Db` that runs it rejects them.
     expectTypeOf<(typeof byExpression)["types"]["uses"]>().toBeNever()
 
+    type PostRefs = ColumnRefs<typeof post> & RelationRefs<(typeof blog.post)["types"]["schema"]>
+    const withCount = (columns: PostRefs) => ({
+      commentCount: columns.comments.count(),
+    })
+    const withSubtitle = (columns: PostRefs) => ({
+      subtitle: columns.title,
+    })
+    const byBranch = blog.post.find("post-id").update(flag ? withCount : withSubtitle)
+    db.$execute(byBranch)
+    // @ts-expect-error The schema of the Db lacks the relation that one branch uses.
+    other.$execute(byBranch)
+
     // The values of an annotated callback may hold a query of any relation, as may a `Selection`, so types reject them on a Db of known relations.
     const annotated = blog.post.find("post-id").update((columns): UpdateValues<typeof post> => ({
       commentCount: columns.comments.count(),
@@ -721,6 +736,21 @@ describe("conflicts", () => {
     expectTypeOf(db.$execute(updated)).resolves.toEqualTypeOf<number>()
     // @ts-expect-error The schema of the Db lacks the relation.
     other.$execute(updated)
+
+    type PostRefs = ColumnRefs<typeof post> & RelationRefs<(typeof blog.post)["types"]["schema"]>
+    const withCount = (existing: PostRefs) => ({
+      commentCount: existing.comments.count(),
+    })
+    const withSubtitle = (existing: PostRefs) => ({
+      subtitle: existing.title,
+    })
+    const updatedByBranch = blog.post
+      .insert({ title: "Hello" })
+      .onConflict("id")
+      .update(flag ? withCount : withSubtitle)
+    db.$execute(updatedByBranch)
+    // @ts-expect-error The schema of the Db lacks the relation that one branch uses.
+    other.$execute(updatedByBranch)
 
     const annotated = blog.comment
       .insert({ id: "comment-id", postId: "post-id" })

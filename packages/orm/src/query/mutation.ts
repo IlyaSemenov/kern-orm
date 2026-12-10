@@ -44,7 +44,7 @@ import {
 } from "./kind"
 import type { MutationNode, QueryNode, SelectedNode } from "./node"
 import { isTableQuery } from "./node"
-import type { OperandUses, TypedOperand } from "./operand"
+import type { OperandUses, TypedOperand, UpdateUses } from "./operand"
 import { mergeProjections, projectValue } from "./projections"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery } from "./select"
@@ -688,10 +688,7 @@ export class ConflictTarget<
   >(
     this: ConflictTarget<S, Kind, K> & ConflictKeyCheck<S, K>,
     callback: F,
-  ): MutationQuery<
-    ChangeMutationState<S, { uses: S["uses"] | OperandUses<ReturnType<F>[keyof ReturnType<F>]> }>,
-    Kind
-  >
+  ): MutationQuery<ChangeMutationState<S, { uses: S["uses"] | UpdateUses<ReturnType<F>> }>, Kind>
   /**
    * Updates the existing record of each row that conflicts with the values of `set`, as `DO UPDATE SET`, and returns the mutation of the inserted and the updated rows.
    *

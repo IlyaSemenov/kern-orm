@@ -6,13 +6,13 @@
 // Chosen
 update<F extends (columns: ColumnRefs<T> & RelationRefs<C>) => UpdateValues<T>>(
   callback: F,
-): MutationQuery<InitialMutationState<T, C, Rows, OperandUses<ReturnType<F>[keyof ReturnType<F>]>>>
+): MutationQuery<InitialMutationState<T, C, Rows, UpdateUses<ReturnType<F>>>>
 update(set: UpdateSet<T, C>): MutationQuery<InitialMutationState<T, C, Rows>>
 
 // An overload that infers the values of the callback
 update<V extends UpdateValues<T>>(
   callback: (columns: ColumnRefs<T> & RelationRefs<C>) => V,
-): MutationQuery<InitialMutationState<T, C, Rows, OperandUses<V[keyof V]>>>
+): MutationQuery<InitialMutationState<T, C, Rows, UpdateUses<V>>>
 ```
 
 - One signature that infers the values of a callback takes about 10% more instantiations for a callback and 1% for an object ([benchmark](../../benchmarks/types/queries.bench.ts)), and a variable of `UpdateSet` could not be passed to a signature of a callback and one of an object.

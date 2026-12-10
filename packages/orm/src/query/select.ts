@@ -79,6 +79,7 @@ import type {
   ScalarValue,
   scalarValue,
   TypedOperand,
+  UpdateUses,
 } from "./operand"
 import type { OrderKey, OrderTerms, SelectedRefs } from "./order"
 import { addOrder } from "./order"
@@ -1210,12 +1211,7 @@ export class SelectQuery<
     this: SelectQuery<S, Kind>,
     callback: F,
   ): MutationQuery<
-    InitialMutationState<
-      S["table"],
-      S["schema"],
-      S["rows"],
-      OperandUses<ReturnType<F>[keyof ReturnType<F>]>
-    >,
+    InitialMutationState<S["table"], S["schema"], S["rows"], UpdateUses<ReturnType<F>>>,
     Kind
   >
   /**
