@@ -36,6 +36,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Lock timeout of one statement](lock-timeout-of-one-statement.md): limit each lock wait of a parameterized statement from its first table lock, with one round trip on the pool where the driver supports it.
 - [Migrating every tenant](migrating-every-tenant.md): a migration command for every schema of a target.
 - [Generated columns](generated-columns.md): columns that inserts and updates must not set.
+- [Read-only tables](read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
 - [Bulk inserts beyond the parameter limit](bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Keyset pagination](keyset-pagination.md): pages after the sort keys of the last row.
 - [Helpers of a mutation in types](helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.

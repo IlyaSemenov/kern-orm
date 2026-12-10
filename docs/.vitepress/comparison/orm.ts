@@ -1120,6 +1120,35 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "read-only-tables",
+          title: "Read-only tables",
+          description:
+            "Declare a table that the application must not change, such as one that another application owns, so that types reject its inserts, updates, and deletes.",
+          cells: {
+            kern: { status: "unsupported", plan: backlog("read-only-tables.md") },
+            drizzle: {
+              status: "unsupported",
+              note: "`insert`, `update`, and `delete` take any `PgTable`.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/async/db.ts#L172-L234`,
+            },
+            kysely: {
+              status: "limited",
+              note: "The type `ReadonlyKysely` rejects changes of every table of an instance, and `ColumnType` with `never` rejects the values of a column, but not deletes of its table.",
+              href: `${kysely}/src/readonly/readonly-kysely.ts#L28-L61`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "Every model has queries that change its records; only the model of a view lacks them.",
+              href: `${prisma}/prisma-schema/data-model/models#queries-crud`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`readOnly: true` of `defineTable`.",
+              href: `${orchid}/docs/src/guide/define-tables.md#readonly-tables`,
+            },
+          },
+        },
+        {
           id: "singleton-tables",
           title: "Singleton tables",
           description:
