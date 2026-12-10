@@ -3,7 +3,13 @@
 
 import { measure, measureExecution, measureRoundTrip, runBenchmark } from "../harness"
 import type { Field } from "../nested-rows"
-import { createNestedTables, packRow, packValue, selectNested, selectParents } from "../nested-rows"
+import {
+  createNestedTables,
+  packColumn,
+  packRow,
+  selectNested,
+  selectParents,
+} from "../nested-rows"
 
 /** Decodes the arrays of packed rows of `texts` into records, reading the values of `fields` by position or by key, and returns the number of records. */
 function decodeRows(texts: string[], fields: readonly Field[], positional: boolean): number {
@@ -30,7 +36,7 @@ await runBenchmark(async run => {
       { name: "array", row: packRow(fields) },
       {
         name: "object",
-        row: `json_build_object(${fields.map(field => `'${field.name}', ${packValue(`s.${field.name}`)}`).join(", ")})`,
+        row: `json_build_object(${fields.map(field => `'${field.name}', ${packColumn(field)}`).join(", ")})`,
       },
     ]
     for (const { name, row } of variants) {

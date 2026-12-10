@@ -2,20 +2,24 @@
 // Without the barrier, PostgreSQL merges the source into the aggregating query and can evaluate an expression of a packed value twice; the expressions are `md5` of the columns.
 
 import { measureExecution, runBenchmark } from "../harness"
-import { createNestedTables, packRow, selectNested, selectParents } from "../nested-rows"
+import { createNestedTables, packRow, packValue, selectNested, selectParents } from "../nested-rows"
 
 await runBenchmark(async run => {
   for (const table of await createNestedTables(run)) {
     const { fields } = table
-    const row = packRow(fields)
     const sources = [
-      { name: "columns", projections: fields.map(field => `c.${field.name}`) },
+      {
+        name: "columns",
+        projections: fields.map(field => `c.${field.name}`),
+        row: packRow(fields),
+      },
       {
         name: "expressions",
         projections: fields.map(field => `md5(c.${field.name}::text) AS ${field.name}`),
+        row: packRow(fields, field => packValue(`s.${field.name}`)),
       },
     ]
-    for (const { name, projections } of sources) {
+    for (const { name, projections, row } of sources) {
       const times: number[] = []
       for (const suffix of [undefined, "OFFSET 0"]) {
         const nested = selectNested(table, ["c.position", ...projections], suffix)

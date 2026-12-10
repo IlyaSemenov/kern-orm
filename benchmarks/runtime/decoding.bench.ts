@@ -108,7 +108,7 @@ const decoding: Topic = {
   "100 records with 10 nested records each": async () => {
     const rows: TextValue[][] = []
     for (let form = 0; form < 100; form++) {
-      // A packed row holds the text of each value, as `format('%s')` gives it.
+      // A packed row holds the PostgreSQL text of each value.
       const fields: TextValue[][] = []
       for (let position = 0; position < 10; position++) {
         fields.push([createUuid(form * 10 + position), String(position), `Field ${position}`])

@@ -84,7 +84,7 @@ describe("relation queries", () => {
     }))
 
     expect(query.toSQL().text).toBe(
-      `SELECT (SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."label") END)), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery") AS "fields" FROM "form" AS "form"`,
+      `SELECT (SELECT coalesce(json_agg(json_build_array("subquery"."label"::text)), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery") AS "fields" FROM "form" AS "form"`,
     )
   })
 
@@ -97,7 +97,7 @@ describe("relation queries", () => {
     }))
 
     expect(query.toSQL().text).toBe(
-      `SELECT (SELECT json_build_array(CASE WHEN "subquery"."name" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."name") END) AS "rows" FROM (SELECT "form"."name" AS "name" FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "subquery") AS "form" FROM "form_field" AS "form_field"`,
+      `SELECT (SELECT json_build_array("subquery"."name"::text) AS "rows" FROM (SELECT "form"."name" AS "name" FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "subquery") AS "form" FROM "form_field" AS "form_field"`,
     )
     expect(taken.toSQL().text).toBe(query.toSQL().text)
   })

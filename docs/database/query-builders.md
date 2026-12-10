@@ -104,6 +104,9 @@ Select each value that a statement returns by the [read expression](./custom-typ
 Pass it the SQL of one operand, in parentheses when it is a compound expression, such as `(a + b)`, since the expression may place it beside an operator.
 Keep the value itself where the statement only computes with it, such as in a condition or a sort key.
 
+To return a column inside JSON that the statement builds and decode it by its type, write it in the JSON as the text that the type decodes: `type.castToText(value)`, if the type has `castToText`.
+Otherwise, also for an expression other than a column, whose PostgreSQL type may differ from its type, write `CASE WHEN value IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', read_value) END`, where `read_value` is the value by the read expression of its type, or `value` itself for a type without one; `format` alone turns `NULL` into an empty string.
+
 ## Fragments of your users
 
 Render a fragment of `sql`, `identifier`, or `param` with `renderFragment` and a `ParameterBinder` of your statement: it returns the SQL text of the fragment and adds its parameters through the binder in the order of the text, among the parameters of your statement.

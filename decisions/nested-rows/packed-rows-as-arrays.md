@@ -22,4 +22,4 @@ An object with keys, built with `json_build_object('label', ..., 'position', ...
 [{"label" : "Email", "position" : "1"}, {"label" : "Name", "position" : "2"}]
 ```
 
-- On records of 3 to 30 fields, PostgreSQL builds it 23 to 35% faster than an object with keys, and it is 40 to 48% smaller ([benchmark](../../benchmarks/suites/nested-transport.ts)).
+- On records of 3 to 30 fields, PostgreSQL builds it 25 to 41% faster than an object with keys, and it is 40 to 48% smaller ([benchmark](../../benchmarks/suites/nested-transport.ts)).

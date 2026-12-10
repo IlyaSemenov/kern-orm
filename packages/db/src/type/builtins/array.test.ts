@@ -64,6 +64,13 @@ describe("array", () => {
     expect(array(varchar.with(255)).castType).toBe("varchar[]")
   })
 
+  it("casts an array of any element type to text", () => {
+    expect(array(text).castToText!("tags")).toBe("textin(array_out(tags))")
+    expect(array(defineType({ sqlType: "mood" })).castToText!("moods")).toBe(
+      "textin(array_out(moods))",
+    )
+  })
+
   it("rejects an element type with a read expression, which does not apply to the elements", () => {
     const epoch = defineType({
       sqlType: "timestamptz",

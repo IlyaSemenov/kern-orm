@@ -1,9 +1,9 @@
 import { Buffer } from "node:buffer"
 
-import { defineType } from "../type"
+import { defineBuiltinType } from "../type"
 
 /** Binary data; PostgreSQL represents it in hex, which requires the default `bytea_output` setting. */
-export const bytea = /* @__PURE__ */ defineType({ sqlType: "bytea" }).transform({
+export const bytea = /* @__PURE__ */ defineBuiltinType("bytea").transform({
   decode: decodeBytea,
   encode: encodeBytea,
 })

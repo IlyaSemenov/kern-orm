@@ -1,4 +1,4 @@
-import { defineType } from "../type"
+import { defineBuiltinType, defineType } from "../type"
 import { formatTypeName } from "../type-name"
 
 // Date and time values are strings in fixed ISO 8601 formats, so that no precision or time zone is lost and string order is chronological for years 1 to 9999.
@@ -7,7 +7,7 @@ import { formatTypeName } from "../type-name"
 // `with(precision)` sets the number of fractional digits of seconds that PostgreSQL stores.
 
 /** Point in time as a UTC ISO 8601 string with microseconds, such as `2026-01-15T07:00:00.123456Z`; accepts a `Date` too. */
-export const timestamptz = /* @__PURE__ */ defineType({ sqlType: "timestamptz" })
+export const timestamptz = /* @__PURE__ */ defineBuiltinType("timestamptz")
   .transform({ decode: normalizeTimestamptz, encode: encodeTimestamptz })
   .withParameters(/* @__PURE__ */ createPrecisionFormatter("timestamptz"))
 
@@ -26,23 +26,23 @@ export const timestamptzPortable = /* @__PURE__ */ defineType({
   .withParameters(/* @__PURE__ */ createPrecisionFormatter("timestamptz"))
 
 /** Date and time without a time zone as an ISO 8601 string with microseconds, such as `2026-01-15T10:00:00.000000`. */
-export const timestamp = /* @__PURE__ */ defineType({ sqlType: "timestamp" })
+export const timestamp = /* @__PURE__ */ defineBuiltinType("timestamp")
   .transform({ decode: normalizeTimestamp, encode: toPostgresYear })
   .withParameters(/* @__PURE__ */ createPrecisionFormatter("timestamp"))
 
 /** Calendar date as an ISO 8601 string, such as `2026-01-15`. */
-export const date = /* @__PURE__ */ defineType({ sqlType: "date" }).transform({
+export const date = /* @__PURE__ */ defineBuiltinType("date").transform({
   decode: normalizeDate,
   encode: toPostgresYear,
 })
 
 /** Time of day as a string with microseconds, such as `10:00:00.000000`. */
-export const time = /* @__PURE__ */ defineType({ sqlType: "time" })
+export const time = /* @__PURE__ */ defineBuiltinType("time")
   .transform({ decode: normalizeTime })
   .withParameters(/* @__PURE__ */ createPrecisionFormatter("time"))
 
 /** Interval in the PostgreSQL output format, such as `1 day 02:00:00`. */
-export const interval = /* @__PURE__ */ defineType({ sqlType: "interval" })
+export const interval = /* @__PURE__ */ defineBuiltinType("interval")
 
 /** Encodes a point in time, as a UTC ISO 8601 string or a `Date`, in the PostgreSQL format of its year. */
 function encodeTimestamptz(value: string | Date): string {

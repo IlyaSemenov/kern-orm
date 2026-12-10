@@ -16,7 +16,8 @@ import { deriveSeparateSource } from "./order"
 
 /** Returns `value`, the expression of a result that `type` decodes, read by the read expression of the type, or `value` itself for a type without one. */
 export function readValue(value: ExpressionNode, type: AnyType): ExpressionNode {
-  return type.read === undefined ? value : createNode({ kind: "read", operand: value, type })
+  const { read } = type
+  return read === undefined ? value : createNode({ kind: "read", operand: value, read })
 }
 
 /**

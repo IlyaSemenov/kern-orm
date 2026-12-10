@@ -103,6 +103,7 @@ The SQL that loads nested queries and relations.
 - [Pages and first rows from derived sources](nested-rows/pages-from-derived-sources.md).
 - [Nested aggregate queries unpacked](nested-rows/nested-aggregates-unpacked.md).
 - [Packed rows as positional arrays](nested-rows/packed-rows-as-arrays.md).
+- [Columns of packed rows cast to `text`](nested-rows/packed-scalars.md): by a function of the type of the column, rather than by `format` of every value.
 - [`OFFSET 0` only on sources of scalar expressions](nested-rows/offset-barrier.md).
 - [Sort keys of packed rows](nested-rows/sort-keys-of-packed-rows.md): rather than `row_number()`.
 

@@ -740,7 +740,7 @@ bench("query of SQL text of fields of types", async () => {
     id: t.uuid,
     name: t.text,
   })
-}).types([83, "instantiations"])
+}).types([87, "instantiations"])
 
 bench("columns of a table", () => {
   columnsOf(tenantDb.form, "*")

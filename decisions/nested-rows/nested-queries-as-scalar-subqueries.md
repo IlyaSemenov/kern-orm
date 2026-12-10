@@ -36,4 +36,4 @@ LIMIT $1
 ```
 
 - With a limit, PostgreSQL evaluates a scalar subquery of the select list after the sort of the parent and stops once it has the rows of the limit, while it joins a `LATERAL` subquery to every row before them unless an index gives the order.
-- On a page of 20 of 1000 parents ordered by a column without an index, the scalar subquery is 38 to 48 times faster, and the two are within 8% for all parents and for a page ordered by an index ([benchmark](../../benchmarks/suites/nested-placement.ts)).
+- On a page of 20 of 1000 parents ordered by a column without an index, the scalar subquery is 30 to 48 times faster, and the two are within their noise for all parents and for a page ordered by an index ([benchmark](../../benchmarks/suites/nested-placement.ts)).

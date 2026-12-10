@@ -90,7 +90,7 @@ it("puts the value of a read expression in parentheses unless it is a name, a pa
 })
 
 it("keeps a value read by a read expression as it is in an interpolation, and in parentheses elsewhere", () => {
-  const read = createNode({ kind: "read", operand: createParameter(1), type: integer })
+  const read = createNode({ kind: "read", operand: createParameter(1), read: value => `-${value}` })
 
   expect(needsParentheses(read, "interpolation")).toBe(false)
   expect(needsParentheses(read, "value")).toBe(true)

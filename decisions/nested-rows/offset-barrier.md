@@ -26,4 +26,4 @@ FROM (SELECT upper("form_field_2"."label") AS "label" FROM "form_field" AS "form
 
 Without the barrier, PostgreSQL can merge the source into the aggregating query and evaluate the expression at both places.
 
-- A barrier on a source of table columns would add up to 8% there; with `md5` of each column instead, the barrier makes the query 38 to 45% faster ([benchmark](../../benchmarks/suites/offset-barrier.ts)).
+- A barrier on a source of table columns would add up to 8% there; with `md5` of each column instead, the barrier makes the query 39 to 48% faster ([benchmark](../../benchmarks/suites/offset-barrier.ts)).

@@ -7,6 +7,7 @@ import { createDerivedSource, createOrder, createParameter, createRef } from "..
 import { compileStatement } from "../compiler/postgres/compile"
 import type { TypedExpression } from "../expression/expression"
 import { toExpression, toNode } from "../expression/expression"
+import { caseWhen } from "../expression/functions"
 import { sql } from "../expression/sql"
 import { from } from "../query/select"
 import { createColumnRefs } from "../query/testing"
@@ -73,7 +74,7 @@ describe("packRows", () => {
     })
 
     expect(compileStatement(packRows(labels)).text).toBe(
-      `SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."label") END) ORDER BY "subquery"."$order1" DESC NULLS LAST), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" ORDER BY 2 DESC NULLS LAST LIMIT $1) AS "subquery"`,
+      `SELECT coalesce(json_agg(json_build_array("subquery"."label"::text) ORDER BY "subquery"."$order1" DESC NULLS LAST), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" ORDER BY 2 DESC NULLS LAST LIMIT $1) AS "subquery"`,
     )
   })
 
@@ -81,7 +82,7 @@ describe("packRows", () => {
     const labels = change(lower(allFields.select("label")), { orderBy: [createOrder(position)] })
 
     expect(compileStatement(packRows(labels)).text).toBe(
-      `SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."label") END) ORDER BY "subquery"."$order1"), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field") AS "subquery"`,
+      `SELECT coalesce(json_agg(json_build_array("subquery"."label"::text) ORDER BY "subquery"."$order1"), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field") AS "subquery"`,
     )
   })
 
@@ -123,7 +124,7 @@ describe("packRows", () => {
     const labels = lower(allFields.pluck("label").distinct().orderBy("label").limit(2))
 
     expect(compileStatement(packRows(labels)).text).toBe(
-      `SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."label") END) ORDER BY "subquery"."label"), '[]'::json) AS "rows" FROM (SELECT DISTINCT "form_field"."label" AS "label" FROM "form_field" AS "form_field" ORDER BY 1 LIMIT $1) AS "subquery"`,
+      `SELECT coalesce(json_agg(json_build_array("subquery"."label"::text) ORDER BY "subquery"."label"), '[]'::json) AS "rows" FROM (SELECT DISTINCT "form_field"."label" AS "label" FROM "form_field" AS "form_field" ORDER BY 1 LIMIT $1) AS "subquery"`,
     )
   })
 
@@ -133,7 +134,7 @@ describe("packRows", () => {
     )
 
     expect(compileStatement(packRows(labels)).text).toBe(
-      `SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."id" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."id") END) ORDER BY "subquery"."$order1", "subquery"."$order2" DESC), '[]'::json) AS "rows" FROM (SELECT DISTINCT ON (2) "form_field"."id" AS "id", "form_field"."form_id" AS "$order1", "form_field"."label" AS "$order2" FROM "form_field" AS "form_field" ORDER BY 2, 3 DESC) AS "subquery"`,
+      `SELECT coalesce(json_agg(json_build_array("subquery"."id"::text) ORDER BY "subquery"."$order1", "subquery"."$order2" DESC), '[]'::json) AS "rows" FROM (SELECT DISTINCT ON (2) "form_field"."id" AS "id", "form_field"."form_id" AS "$order1", "form_field"."label" AS "$order2" FROM "form_field" AS "form_field" ORDER BY 2, 3 DESC) AS "subquery"`,
     )
   })
 
@@ -143,7 +144,88 @@ describe("packRows", () => {
     })
 
     expect(compileStatement(packRows(first)).text).toBe(
-      `SELECT json_build_array(CASE WHEN "subquery"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."label") END) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" ORDER BY 2 LIMIT 1) AS "subquery"`,
+      `SELECT json_build_array("subquery"."label"::text) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" ORDER BY 2 LIMIT 1) AS "subquery"`,
+    )
+  })
+
+  it("casts to text the columns of types with a cast to text, and formats the other columns", () => {
+    const castColumns = declareTable("cast_columns", {
+      smallint: t.smallint,
+      integer: t.integer,
+      bigint: t.bigint,
+      real: t.real,
+      doublePrecision: t.doublePrecision,
+      numeric: t.numeric,
+      numericWithParameters: t.numeric.with(10, 2),
+      text: t.text,
+      nullable: t.text.nullable(),
+      transformed: t.text.transform({ decode: value => value.length }),
+      varchar: t.varchar,
+      varcharWithParameters: t.varchar.with(255),
+      uuid: t.uuid,
+      date: t.date,
+      time: t.time,
+      timestamp: t.timestamp,
+      timestamptz: t.timestamptz,
+      interval: t.interval,
+      bytea: t.bytea,
+      cidr: t.cidr,
+      json: t.json,
+      jsonb: t.jsonb,
+    })
+    const outputColumns = declareTable("output_columns", {
+      boolean: t.boolean,
+      char: t.char,
+      charWithParameters: t.char.with(3),
+      inet: t.inet,
+      array: t.array(t.text),
+      domainArray: t.array(defineType({ sqlType: "text_domain" })),
+    })
+    const formattedColumns = declareTable("formatted_columns", {
+      enum: t.enum("mood", ["happy"]),
+      vector: t.vector.with(3),
+      readByExpression: t.timestamptzPortable,
+      domain: defineType({ sqlType: "text_domain" }),
+      uuidDomain: defineType({ sqlType: "uuid" }),
+      castAsText: defineType({ sqlType: "char(3)", castType: "text" }),
+    })
+
+    /** Packs the rows of `table` and returns the SQL of its scalars, without that of the derived source. */
+    const packScalars = (
+      table: typeof castColumns | typeof outputColumns | typeof formattedColumns,
+    ) => compileStatement(packRows(lower(from(table).select("*")))).text.split(" FROM ")[0]!
+    const castText = packScalars(castColumns)
+    for (const key of Object.keys(castColumns.columns)) {
+      expect(castText).toContain(`"subquery"."${key}"::text`)
+    }
+    const outputText = packScalars(outputColumns)
+    expect(outputText).toContain(`textin(boolout("subquery"."boolean"))`)
+    expect(outputText).toContain(`textin(bpcharout("subquery"."char"))`)
+    expect(outputText).toContain(`textin(bpcharout("subquery"."charWithParameters"))`)
+    expect(outputText).toContain(`textin(inet_out("subquery"."inet"))`)
+    expect(outputText).toContain(`textin(array_out("subquery"."array"))`)
+    expect(outputText).toContain(`textin(array_out("subquery"."domainArray"))`)
+    expect(packScalars(formattedColumns)).not.toMatch(/::text|textin/)
+  })
+
+  it("formats an expression, whose type may differ from the PostgreSQL type of its values", () => {
+    const labels = allFields.select(columns => ({
+      label: caseWhen(t.text, [[columns.id.eq(1), columns.label]]),
+    }))
+
+    expect(compileStatement(packRows(lower(labels))).text).not.toContain("::text")
+  })
+
+  it("formats a column read by the read expression of another type", () => {
+    const event = declareTable("event", {
+      at: t.timestamptz,
+    })
+    const times = from(event).select(columns => ({
+      at: caseWhen(t.timestamptzPortable, [], columns.at),
+    }))
+
+    expect(compileStatement(packRows(lower(times))).text).toContain(
+      `format('%s', (to_jsonb("subquery"."at" AT TIME ZONE`,
     )
   })
 
@@ -257,11 +339,20 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       CREATE TABLE form_field (id integer, form_id integer, label text, position integer);
       CREATE TABLE field_option (id integer, field_id integer, value text);
       CREATE TYPE pair AS (a integer, b text);
+      CREATE TYPE mood AS ENUM ('sad', 'happy');
+      CREATE FUNCTION mood_to_text(mood) RETURNS text LANGUAGE sql AS $$ SELECT upper(textin(enum_out($1))) $$;
+      CREATE CAST (mood AS text) WITH FUNCTION mood_to_text(mood);
+      CREATE FUNCTION moods_to_text(mood[]) RETURNS text LANGUAGE sql AS $$ SELECT upper(textin(array_out($1))) $$;
+      CREATE CAST (mood[] AS text) WITH FUNCTION moods_to_text(mood[]);
+      CREATE TABLE mood_sample (mood mood, moods mood[]);
+      INSERT INTO mood_sample VALUES ('happy', '{sad,happy}');
+      CREATE TABLE cast_sample (id integer, form_id integer, small smallint, single real, double double precision, price numeric(10,2), name varchar(10), key uuid, day date, hour time, local timestamp, at timestamptz(3), span interval, document jsonb, prices numeric(10,2)[], flags boolean[], codes char(3)[], addresses inet[], flag boolean, code char(3), address inet);
       CREATE TABLE sample (id integer, form_id integer, big bigint, amount numeric, at timestamptz, flag boolean, code char(3), address inet, network cidr, document jsonb, settings json, pair pair, tags text[], bytes bytea, score integer);
       INSERT INTO form VALUES (1, 'Survey'), (2, 'Feedback'), (3, 'Empty');
       INSERT INTO form_field VALUES (1, 1, 'Name', 1), (2, 1, 'Email', 2), (3, 1, NULL, 3), (4, 2, 'Comment', 1);
       INSERT INTO field_option VALUES (1, 1, 'First'), (2, 1, 'Last'), (3, 4, 'Short');
       INSERT INTO sample VALUES (1, 1, 9007199254740993, 1.000000000000000000000001, '2026-01-15 10:00:00.123456+03', TRUE, 'a', '192.168.0.1/32', '10.0.0.0/8', 'null', '{"b": 1, "a": [true, null]}', ROW(NULL, NULL), '{"a b",NULL}', '\\x00ff', 7), (2, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL), (3, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '{}', '[]', NULL, '{}', '\\x', NULL);
+      INSERT INTO cast_sample VALUES (1, 1, -1, 0.1, 0.1::double precision + 0.2, 1.5, 'a ', '00000000-0000-0000-0000-00000000000a', '10000-01-02', '10:00', '0001-01-02 10:00:00 BC', '2026-01-15 10:00:00.1234+03', '1 day 02:00', '{"b": 1, "a": null}', '{1.5,NULL}', '{t,f,NULL}', '{a,NULL}', '{10.0.0.1,10.0.0.0/8}', FALSE, 'b', '10.0.0.1');
     `),
   )
 
@@ -343,6 +434,111 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         }),
       ),
     ).toEqual([{ samples: rows }])
+  })
+
+  it("decodes nested columns cast to text as their types decode the values of a row", async () => {
+    const castSample = declareTable("cast_sample", {
+      id: t.integer,
+      formId: t.integer.columnName("form_id"),
+      small: t.smallint,
+      single: t.real,
+      double: t.doublePrecision,
+      price: t.numeric.with(10, 2),
+      name: t.varchar.with(10),
+      key: t.uuid,
+      day: t.date,
+      hour: t.time,
+      local: t.timestamp,
+      at: t.timestamptz.with(3),
+      span: t.interval,
+      document: t.jsonb,
+      prices: t.array(t.numeric.with(10, 2).nullable()),
+      flags: t.array(t.boolean.nullable()),
+      codes: t.array(t.char.with(3).nullable()),
+      addresses: t.array(t.inet),
+      flag: t.boolean,
+      code: t.char.with(3),
+      address: t.inet,
+    })
+    const record = {
+      id: 1,
+      formId: 1,
+      small: -1,
+      single: 0.1,
+      double: 0.1 + 0.2,
+      price: "1.50",
+      name: "a ",
+      key: "00000000-0000-0000-0000-00000000000a",
+      day: "+010000-01-02",
+      hour: "10:00:00.000000",
+      local: "0000-01-02T10:00:00.000000",
+      at: "2026-01-15T07:00:00.123000Z",
+      span: "1 day 02:00:00",
+      document: { b: 1, a: null },
+      prices: ["1.50", null],
+      flags: [true, false, null],
+      codes: ["a  ", null],
+      addresses: ["10.0.0.1", "10.0.0.0/8"],
+      flag: false,
+      code: "b  ",
+      address: "10.0.0.1",
+    }
+    const samples = from(castSample).select("*")
+    const formSamples = samples.where(columns => columns.formId.eq(formColumns.id))
+
+    expect(await execute(lower(samples))).toEqual([record])
+    expect(
+      await execute(
+        change(lower(forms.where({ id: 1 })), {
+          projections: [projectRows("samples", lower(formSamples))],
+        }),
+      ),
+    ).toEqual([{ samples: [record] }])
+  })
+
+  it("decodes nested values of a type of the application, and of its array, with casts to text of their own as in a row", async () => {
+    const mood = t.enum("mood", ["sad", "happy"])
+    const moodSample = declareTable("mood_sample", {
+      mood,
+      moods: t.array(mood),
+    })
+    const samples = from(moodSample).select("*")
+    const record = { mood: "happy", moods: ["sad", "happy"] }
+
+    expect(await execute(lower(samples))).toEqual([record])
+    expect(
+      await execute(
+        change(lower(forms.where({ id: 1 })), {
+          projections: [projectRows("samples", lower(samples))],
+        }),
+      ),
+    ).toEqual([{ samples: [record] }])
+  })
+
+  it("decodes a nested expression of another type than that of its values as in a row", async () => {
+    const samples = from(sample)
+      .where({ id: 1 })
+      .select(columns => ({
+        code: caseWhen(t.text.nullable(), [[columns.id.eq(1), columns.code]]),
+        codeWithoutBranches: caseWhen(t.text.nullable(), [], columns.code),
+        address: caseWhen(t.text.nullable(), [[columns.id.eq(1), columns.address]]),
+        flag: sql(t.text.nullable())`${columns.flag}`,
+      }))
+    const record = {
+      code: "a  ",
+      codeWithoutBranches: "a  ",
+      address: "192.168.0.1",
+      flag: "t",
+    }
+
+    expect(await execute(lower(samples))).toEqual([record])
+    expect(
+      await execute(
+        change(lower(forms.where({ id: 1 })), {
+          projections: [projectRows("samples", lower(samples))],
+        }),
+      ),
+    ).toEqual([{ samples: [record] }])
   })
 
   it("tells apart a missing row, a row of NULL values, a row without fields, and no rows", async () => {

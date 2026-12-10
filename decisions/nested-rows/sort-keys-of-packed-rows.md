@@ -24,4 +24,4 @@ SELECT coalesce(json_agg(json_build_array(...) ORDER BY "subquery"."number"), '[
 FROM (SELECT row_number() OVER (ORDER BY "form_field"."position") AS "number", "form_field"."id" AS "id", "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery"
 ```
 
-- Numbering would be 8 to 26% slower ([benchmark](../../benchmarks/suites/sort-keys.ts)), and could not sort by a window function, which PostgreSQL rejects in a window definition.
+- Numbering would be 11 to 40% slower ([benchmark](../../benchmarks/suites/sort-keys.ts)), and could not sort by a window function, which PostgreSQL rejects in a window definition.

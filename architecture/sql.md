@@ -91,7 +91,7 @@
 
 ## Read expressions
 
-- A value of a type with a [read expression](types.md) is selected by the expression where it leaves a statement as a field of its result, as a `read` node of its expression and its type, which only lowering creates (`lowering/read.ts`) and the compiler compiles by `read` of the type:
+- A value of a type with a [read expression](types.md) is selected by the expression where it leaves a statement as a field of its result, as a `read` node: lowering, which alone creates it (`lowering/read.ts`), gives it the expression of the value and `read` of the type, and the compiler calls `read` with the SQL of the expression:
   - the scalar projections of the statement that a query executes (`lowerStatement`): the select list of a query, also of `$select` and of an aggregate query, and `RETURNING` of a mutation, or the select list that an update without assignments compiles its returned fields to;
   - the scalars of [packed rows](#nested-rows), which packing reads.
 - A value that a statement only computes with keeps its PostgreSQL type: a condition, a sort key, a key of `GROUP BY` or `DISTINCT ON`, an argument of an aggregate, a projection of a derived source, and the projections of a subquery of an expression, of `IN`, or of SQL text, which the statement or the text reads.
@@ -150,14 +150,17 @@
   - A packed row is a positional JSON array of the values of the projections in their order, also for a query of values and for a query without projections, whose `[]` differs from a missing row.
     It is smaller and faster to build than an object with keys ([decision](../decisions/nested-rows/packed-rows-as-arrays.md)).
     A row wider than the limit of 100 arguments of a PostgreSQL function is built from an array of JSON values.
-  - A scalar value is its PostgreSQL text representation from `format('%s', value)`, which uses the output function of the type, so one `decode` serves the values of a driver row and of a packed row alike, including extension types; an SQL array or a JSON column is a scalar too.
-    A scalar of a type with a [read expression](#read-expressions) is the text of the result of the expression, `format('%s', extract(epoch from value))`, as a driver row has it.
-    A cast to `text` is not used: those of `boolean`, `inet`, `cidr`, and `char` differ from their output, such as `true` instead of `t`.
-  - SQL `NULL` is JSON `null` through `IS NOT DISTINCT FROM NULL`, since `format` turns it into an empty string, and `IS NULL` also holds for a composite whose fields are all `NULL`; decoding reads it as `NULL` of a driver row, by `decodeNull` of the type of its field.
+  - A scalar value is its PostgreSQL text representation, the result of the output function of its type, so one `decode` serves the values of a driver row and of a packed row alike, including extension types; an SQL array or a JSON column is a scalar too.
+    - A column of a table is cast to `text` by [`castToText`](types.md) of its type, in a `read` node, such as `value::text` of an `integer`, when the type has it and the field has no [read expression](#read-expressions) ([decision](../decisions/nested-rows/packed-scalars.md)).
+      The column must be of the PostgreSQL type of its type, as the [table check](schemas.md#table-check) verifies, and `text` must name the type of PostgreSQL in the search path.
+    - Any other value is formatted with `format('%s', value)`: a column of another type, such as an enum, whose cast to `text` the application may define; and an expression, since its type tells how to decode it and not its PostgreSQL type.
+      A scalar of a type with a read expression is the text of the result of the expression, `format('%s', extract(epoch from value))`, as a driver row has it.
+  - SQL `NULL` is JSON `null`, which decoding reads as `NULL` of a driver row, by `decodeNull` of the type of its field.
+    `format` turns it into an empty string, so a formatted value is tested with `IS NOT DISTINCT FROM NULL`, since `IS NULL` also holds for a composite whose fields are all `NULL`.
     The test reads the value itself rather than the result of its read expression, which is `NULL` only for `NULL`, so the expression is evaluated once.
-  - Nested rows stay JSON inside a packed row and never pass through `format`.
+  - Nested rows stay JSON inside a packed row and are neither cast nor formatted.
   - A row lock of the nested query stays in the derived source that reads its rows, since PostgreSQL rejects it beside the aggregate.
-  - Packing reads the projections of the nested query through a derived source, whose expressions are evaluated once per row as long as PostgreSQL does not merge the source into the aggregating query, where packing refers to a scalar twice.
+  - Packing reads the projections of the nested query through a derived source, whose expressions are evaluated once per row as long as PostgreSQL does not merge the source into the aggregating query, where packing refers to a formatted scalar twice.
     This relies on the planner, which merges no derived source with `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, an offset, or a volatile function in its select list ([PostgreSQL](https://github.com/postgres/postgres/blob/REL_18_6/src/backend/optimizer/prep/prepjointree.c)):
     - A volatile expression, such as `random()`, is evaluated once per row in any derived source.
     - A derived source that selects scalar expressions other than table columns gets `OFFSET 0` unless it has `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, or an offset, so that a stable expression, such as a correlated subquery, is not evaluated twice.

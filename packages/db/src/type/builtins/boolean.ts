@@ -1,7 +1,11 @@
-import { defineType } from "../type"
+import { defineBuiltinType } from "../type"
 
 /** `boolean` values. */
-export const boolean = /* @__PURE__ */ defineType({ sqlType: "boolean" }).transform({
+export const boolean = /* @__PURE__ */ defineBuiltinType(
+  "boolean",
+  // The cast to `text` gives `true` and `false`.
+  value => `textin(boolout(${value}))`,
+).transform({
   decode: decodeBoolean,
   encode: encodeBoolean,
 })

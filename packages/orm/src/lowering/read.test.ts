@@ -61,7 +61,7 @@ describe("readValue", () => {
   const runAt = createRef(from(job).node.from, "runAt")
 
   it("reads a value of a type with a read expression by it, and keeps a value of another type", () => {
-    expect(readValue(runAt, epoch)).toEqual({ kind: "read", operand: runAt, type: epoch })
+    expect(readValue(runAt, epoch)).toEqual({ kind: "read", operand: runAt, read: epoch.read! })
     expect(readValue(runAt, t.timestamptz)).toBe(runAt)
   })
 })
@@ -86,7 +86,7 @@ describe("readFields", () => {
     expect(fields[0]).toBe(projections[0]!)
     expect(fields[1]).toEqual({
       key: "last",
-      expression: { kind: "read", operand: projections[1]!.expression, type: epoch },
+      expression: { kind: "read", operand: projections[1]!.expression, read: epoch.read! },
       type: epoch,
     })
     expect(fields[2]).toBe(projections[2]!)

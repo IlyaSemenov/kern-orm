@@ -479,8 +479,7 @@ function compileExpression(
       return `${value}::${node.type.castType}`
     }
     case "read":
-      // Lowering reads only a value of a type that has the expression.
-      return node.type.read!(compileOperand(context, scope, node.operand, "read"))
+      return node.read(compileOperand(context, scope, node.operand, "read"))
     case "boolean":
       return node.value ? "TRUE" : "FALSE"
     case "and":

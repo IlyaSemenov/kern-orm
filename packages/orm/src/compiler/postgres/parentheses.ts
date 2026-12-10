@@ -7,7 +7,7 @@ import type { BinaryNode, ExpressionNode } from "../../ast/nodes"
  * - `cast`: the operand of a cast.
  * - `condition`: an operand of `AND`, `OR`, or `NOT`.
  * - `interpolation`: an expression interpolated into a SQL fragment.
- * - `read`: the value of a read expression of a type, which the expression places anywhere in its SQL.
+ * - `read`: the operand of a `read` node, a value that a function of a type places anywhere in its SQL.
  * - `BinaryPosition`: an operand of a binary operator.
  */
 export type OperandPosition =
@@ -83,7 +83,7 @@ export function needsParentheses(node: ExpressionNode, position: OperandPosition
       return position === "interpolation" || position === "read"
     case "raw":
     case "fragment":
-    // The SQL of a read expression is of a type, as the text of a fragment is of a user.
+    // The type supplies the SQL of a `read` node, just as the caller supplies the text of a fragment.
     case "read":
       // An interpolated fragment stays as it is, since its text may be a list or a clause rather than a value.
       return position !== "interpolation"

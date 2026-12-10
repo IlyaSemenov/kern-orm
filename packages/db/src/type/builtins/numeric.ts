@@ -1,4 +1,4 @@
-import { defineType } from "../type"
+import { defineBuiltinType } from "../type"
 import { formatTypeName } from "../type-name"
 
 /** 2-byte integer as a `number`. */
@@ -8,7 +8,7 @@ export const smallint = /* @__PURE__ */ defineNumberType("smallint")
 export const integer = /* @__PURE__ */ defineNumberType("integer")
 
 /** 8-byte integer as a `bigint`, which keeps values beyond `Number.MAX_SAFE_INTEGER`; accepts a `number` too. */
-export const bigint = /* @__PURE__ */ defineType({ sqlType: "bigint" }).transform({
+export const bigint = /* @__PURE__ */ defineBuiltinType("bigint").transform({
   decode: BigInt,
   encode: (value: bigint | number) => String(value),
 })
@@ -20,7 +20,7 @@ export const real = /* @__PURE__ */ defineNumberType("real")
 export const doublePrecision = /* @__PURE__ */ defineNumberType("double precision")
 
 /** Exact number as a decimal string, so that no precision is lost; `numeric.with(precision, scale)` constrains it. */
-export const numeric = /* @__PURE__ */ defineType({ sqlType: "numeric" })
+export const numeric = /* @__PURE__ */ defineBuiltinType("numeric")
   .transform({ decode: value => value, encode: (value: string | number | bigint) => String(value) })
   .withParameters((precision: number, scale?: number) =>
     formatTypeName("numeric", precision, scale),
@@ -28,7 +28,7 @@ export const numeric = /* @__PURE__ */ defineType({ sqlType: "numeric" })
 
 /** Defines a type of a PostgreSQL type of numbers whose values are JavaScript numbers. */
 function defineNumberType(sqlType: string) {
-  return defineType({ sqlType }).transform({
+  return defineBuiltinType(sqlType).transform({
     decode: Number,
     encode: (value: number) => String(value),
   })

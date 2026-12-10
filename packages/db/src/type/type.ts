@@ -38,6 +38,13 @@ export interface Type<
    * It omits type parameters, so that their precision, scale, or length do not constrain a parameter.
    */
   readonly castType: string
+  /**
+   * Optional function that maps the SQL of a value to the SQL of its PostgreSQL text representation as a value of `text`, such as `"label"::text` for `"label"`; it does not read `this`.
+   *
+   * It takes the SQL of one operand, in parentheses when it is a compound expression, such as `(a + b)`, and the text of `NULL` is `NULL`.
+   * The built-in types have it, apart from `timestamptzPortable`, `enum`, and `vector`; a type that `defineType` creates from options does not, since its PostgreSQL type may have a cast to `text` that gives other text.
+   */
+  readonly castToText: ((value: string) => string) | undefined
   readonly isNullable: boolean
   // A property of a function type rather than a method, whose parameters TypeScript compares bivariantly: a type is not one of more accepted values.
   /** Converts a non-null value to its PostgreSQL text representation; it does not read `this`. */
@@ -263,13 +270,28 @@ export function defineType(
   // A type has the members of the options, so the options are checked not to be one: it would give a type of strings of its SQL type, without its conversion and nullability.
   options: TypeOptions & { readonly [typeValues]?: NotTypeOptions },
 ): DerivableType<string> {
-  return defineTextType(options, false)
+  return defineTextType(options, {})
 }
 
-/** Defines the base text codec, optionally capturing encoders with nested writes when a parameter is built. */
+/** Defines a type of the built-in PostgreSQL type `sqlType`, whose values `castToText` casts to `text`, by default with the cast of PostgreSQL. */
+export function defineBuiltinType(
+  sqlType: string,
+  castToText: (value: string) => string = value => `${value}::text`,
+): DerivableType<string> {
+  return defineTextType({ sqlType }, { castToText })
+}
+
+/** Members of a type that its options do not give. */
+interface TextTypeMembers {
+  readonly castToText?: (value: string) => string
+  /** Whether a parameter is encoded when it is built, which captures encoders with nested writes. */
+  readonly [prepareText]?: boolean
+}
+
+/** Defines the base text codec with `members`. */
 export function defineTextType(
   options: TypeOptions,
-  prepareEncodedText: boolean,
+  members: TextTypeMembers,
 ): DerivableType<string> {
   if (isType(options)) {
     throw new TypeError("defineType() of kern-db takes options, not a type")
@@ -294,12 +316,13 @@ export function defineTextType(
   return createType({
     sqlType: options.sqlType,
     castType: options.castType ?? options.sqlType,
+    castToText: members.castToText,
     encode: keepText,
     decode: keepText,
     read,
     decodeNull: undefined,
     parameterMapping: undefined,
-    [prepareText]: prepareEncodedText,
+    [prepareText]: members[prepareText] ?? false,
     isNullable: false,
   })
 }
@@ -383,6 +406,7 @@ function createType(
     [typeBrand]: true,
     sqlType: state.sqlType,
     castType: state.castType,
+    castToText: state.castToText,
     isNullable: state.isNullable,
     encode: state.encode,
     decode: state.decode,

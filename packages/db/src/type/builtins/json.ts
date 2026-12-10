@@ -1,5 +1,5 @@
 import type { DerivableType } from "../type"
-import { defineType } from "../type"
+import { defineBuiltinType } from "../type"
 
 // A symbol of `Symbol.for`, so that every copy of the package has one marker: an application passes it as a plain value to a type of another copy.
 /** Marker for a top-level JSON `null` value read or written with `jsonWithJsonNull` or `jsonbWithJsonNull`. */
@@ -46,7 +46,7 @@ export function stringifyJson(value: unknown): string {
 // The accepted values are `{}`, since a `null` that a query passes is `NULL`, so that `nullable` adds SQL NULL explicitly.
 function defineJsonType(sqlType: string): DerivableType<unknown, {}> {
   // `transform` rejects a decoder that may return `null`, which a JSON `null` value is here.
-  return defineType({ sqlType }).transform<{}, {}>({
+  return defineBuiltinType(sqlType).transform<{}, {}>({
     decode: text => JSON.parse(text),
     encode: stringifyJson,
   }) as DerivableType<unknown, {}>
@@ -54,7 +54,7 @@ function defineJsonType(sqlType: string): DerivableType<unknown, {}> {
 
 // The values are `{}`, the type of every value other than `null` and `undefined`, which includes the marker: a JSON `null` value is the marker, so `null` among the values is only `NULL`, which `nullable` adds.
 function defineJsonTypeWithJsonNull(sqlType: string): DerivableType<{}, {}> {
-  return defineType({ sqlType }).transform<{}, {}>({
+  return defineBuiltinType(sqlType).transform<{}, {}>({
     decode(text) {
       // The parsed value is compared rather than the text, which `json` keeps as written, such as with spaces around `null`; a `null` inside a value stays `null`.
       const value: unknown = JSON.parse(text)

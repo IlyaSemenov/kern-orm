@@ -100,6 +100,13 @@ export interface BaseType<
    * It omits type parameters, so that their precision, scale, or length do not constrain a parameter.
    */
   readonly castType: string
+  /**
+   * Optional function that maps the SQL of a value to the SQL of its PostgreSQL text representation as a value of `text`, such as `"label"::text` for `"label"`; it does not read `this`.
+   *
+   * It takes the SQL of one operand, in parentheses when it is a compound expression, such as `(a + b)`, and the text of `NULL` is `NULL`.
+   * The built-in types have it, apart from `timestamptzPortable`, `enum`, and `vector`; a type that `defineType` creates from options does not, since its PostgreSQL type may have a cast to `text` that gives other text.
+   */
+  readonly castToText: ((value: string) => string) | undefined
   readonly isNullable: boolean
   /** Optional final conversions for non-null parameters and JavaScript null, shared with kern-db. */
   readonly parameterMapping?: ParameterMapping<NonNullable<Input>, StorageValue<Mapping, Input>>

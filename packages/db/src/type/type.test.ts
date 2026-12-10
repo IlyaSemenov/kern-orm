@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
+import { numeric } from "./builtins/numeric"
 import { decodeNull, defineType, isType, toStoredValue } from "./type"
 
 const vector = defineType({ sqlType: "vector" })
@@ -337,6 +338,24 @@ describe("read expression", () => {
     const epoch = defineType({ sqlType: "timestamptz", read: readEpoch })
 
     expect({ ...epoch, operators: {} }.read).toBe(readEpoch)
+  })
+})
+
+describe("castToText", () => {
+  it("is kept by the types derived from the type", () => {
+    for (const type of [
+      numeric,
+      numeric.transform({ decode: Number }),
+      numeric.transformWithNull({ decode: Number }),
+      numeric.nullable(),
+      numeric.with(10, 2),
+    ]) {
+      expect(type.castToText!("price")).toBe("price::text")
+    }
+  })
+
+  it("is absent from a type of defineType, also of the name of a built-in type", () => {
+    expect(defineType({ sqlType: "numeric" }).castToText).toBeUndefined()
   })
 })
 

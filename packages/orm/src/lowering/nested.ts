@@ -6,13 +6,14 @@ import type {
   ExpressionNode,
   ProjectionNode,
   RawSqlNode,
+  ScalarProjection,
   SelectNode,
 } from "../ast/nodes"
 import { createList, createNode, createSelectNode } from "../ast/nodes"
 import type { NestedField, ResultPlan } from "../result/result"
 import type { AnyType } from "../type/type"
 
-import { deriveSeparateSource } from "./order"
+import { deriveSeparateSource, isTableColumn } from "./order"
 import { readValue } from "./read"
 
 /** Maximum number of arguments of a PostgreSQL function, `FUNC_MAX_ARGS` of its default build. */
@@ -39,7 +40,7 @@ export function projectRows(key: string, query: SelectNode): ProjectionNode {
 export function packRows(query: SelectNode): SelectNode {
   const { projections } = query
   const many = query.rows === "many"
-  // Packing and ordering read the values of `query` through a derived source, and packing refers to each scalar twice.
+  // Packing and ordering read the values of `query` through a derived source, and packing refers to each formatted scalar twice.
   const { source, order } = deriveSeparateSource(query, many)
 
   // A function takes at most 100 arguments, so a wider row is an array of JSON values.
@@ -51,7 +52,7 @@ export function packRows(query: SelectNode): SelectNode {
       // Nested rows are JSON already, so they stay JSON in the packed row.
       values.push(value)
     } else {
-      const scalar = packScalar(value, projection.type)
+      const scalar = packScalar(value, projection)
       values.push(wide ? createList("to_json(", [scalar], ")") : scalar)
     }
   }
@@ -96,18 +97,32 @@ export function packRows(query: SelectNode): SelectNode {
 }
 
 /**
- * Packs a scalar of `type` as the PostgreSQL text representation that the type decodes, of the value or of the result of the read expression of the type, or `NULL`.
- *
- * `format` uses the output function of the type, as the driver receives the values of a row; a cast to `text` differs from it for types such as `boolean`, `inet`, and `char`.
+ * Packs `value`, the scalar of `projection` in the derived source, as the PostgreSQL text representation that its type decodes, of the value or of the result of the read expression of the type, or `NULL`.
  */
-function packScalar(value: ColumnRefNode, type: AnyType): RawSqlNode {
+function packScalar(value: ColumnRefNode, projection: ScalarProjection): ExpressionNode {
+  const castToText = getTextCast(projection)
+  if (castToText !== undefined) {
+    return createNode({ kind: "read", operand: value, read: castToText })
+  }
   // `format` turns `NULL` into an empty string, so `NULL` is tested apart, and `IS NULL` would also hold for a composite whose fields are all `NULL`.
   // The test reads the value itself: a read expression is `NULL` only for `NULL`, so it is evaluated once.
   return createNode({
     kind: "raw",
     fragments: ["CASE WHEN ", " IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', ", ") END"],
-    values: [value, readValue(value, type)],
+    values: [value, readValue(value, projection.type)],
   })
+}
+
+/**
+ * Returns the cast to text of the type of the scalar of `projection`, which PostgreSQL evaluates faster than `format` with a test of `NULL`, or `undefined` for a scalar that takes `format`.
+ *
+ * Only a column of a table tells the PostgreSQL type of its values: the type of another expression tells only how to decode it, such as `text` of a `CASE` that gives a `char(3)` value.
+ * The type of the projection, which may differ from the one of the column, gives the read expression.
+ */
+function getTextCast({ expression, type }: ScalarProjection): AnyType["castToText"] {
+  return type.read === undefined && isTableColumn(expression)
+    ? expression.source.table.columns[expression.key]!.type.castToText
+    : undefined
 }
 
 function createRef(source: DerivedSourceNode, key: string): ColumnRefNode {

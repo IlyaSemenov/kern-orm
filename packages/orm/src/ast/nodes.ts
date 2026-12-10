@@ -91,15 +91,14 @@ export interface CastNode {
 }
 
 /**
- * Value of `operand` read by the read expression of `type`, whose result the type decodes.
+ * Value of `operand` as the SQL that `read`, a function of a type, gives for it: the read expression of the type, whose result it decodes, or the cast of the value to text.
  *
- * Only lowering creates it, where a value of such a type leaves a statement as a field of its result; a value that a statement computes with keeps its PostgreSQL type.
+ * Only lowering creates it, where a value leaves a statement as a field of its result; a value that a statement computes with keeps its PostgreSQL type.
  */
 export interface ReadNode {
   readonly kind: "read"
   readonly operand: ExpressionNode
-  /** Type with a read expression. */
-  readonly type: AnyType
+  readonly read: (value: string) => string
 }
 
 export interface BooleanNode {
