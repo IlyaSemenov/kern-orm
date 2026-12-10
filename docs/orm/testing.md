@@ -362,7 +362,7 @@ test("the tables match the database", async () => {
 })
 ```
 
-It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in the test transaction, and reports each mismatch with the key of its table in the schema and what does not match:
+It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in the test transaction, and reports each mismatch with the key of its table in the schema, what does not match, and whether it affects reads:
 
 - each table and view has its declared columns under their physical names and with their declared types;
 - the object described by `declareTable` is a table or a view, and the object described by `declareView` is an ordinary or materialized view;
@@ -374,7 +374,28 @@ It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in t
 
 The check compares only the columns and their types of a view, and requires PostgreSQL 17 or newer.
 
-To accept the mismatches of a table on purpose, such as a `NOT NULL` column of a table that your application only reads, filter them out by `table`.
+If your application only reads the tables, such as those of another application, ignore the mismatches that do not affect reads:
+
+```ts
+const mismatches = await findTableMismatches(db)
+assert.deepEqual(
+  mismatches.filter(mismatch => mismatch.affectsReads),
+  [],
+)
+```
+
+This leaves out the mismatches that affect only inserts, updates, and deletes, such as a length limit of a column that you declare as `t.varchar`, a `NOT NULL` column that you do not declare, or a deferrable foreign key.
+
+If it only reads some of the tables, ignore such mismatches by their `table`:
+
+```ts
+const readOnlyTables = ["user", "group"]
+const mismatches = await findTableMismatches(db)
+assert.deepEqual(
+  mismatches.filter(({ table, affectsReads }) => affectsReads || !readOnlyTables.includes(table)),
+  [],
+)
+```
 
 ## Notifications
 

@@ -99,10 +99,26 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         await findTableMismatches(bindSchema(schema, database, { schemaName: "tenant" })),
       ).toEqual([])
       expect(await findTableMismatches(db)).toEqual([
-        { table: "user", message: 'Table "user" does not exist in schema "public"' },
-        { table: "form", message: 'Table "form" does not exist in schema "public"' },
-        { table: "field", message: 'Table "form_field" does not exist in schema "public"' },
-        { table: "settings", message: 'Table "settings" does not exist in schema "public"' },
+        {
+          table: "user",
+          message: 'Table "user" does not exist in schema "public"',
+          affectsReads: true,
+        },
+        {
+          table: "form",
+          message: 'Table "form" does not exist in schema "public"',
+          affectsReads: true,
+        },
+        {
+          table: "field",
+          message: 'Table "form_field" does not exist in schema "public"',
+          affectsReads: true,
+        },
+        {
+          table: "settings",
+          message: 'Table "settings" does not exist in schema "public"',
+          affectsReads: true,
+        },
       ])
     }))
 
@@ -114,7 +130,11 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       })
 
       expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
-        { table: "item", message: '"item" in schema "public" is not a table or a view' },
+        {
+          table: "item",
+          message: '"item" in schema "public" is not a table or a view',
+          affectsReads: true,
+        },
       ])
     }))
 
@@ -143,10 +163,69 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "item",
           message:
             'Column "title" is of type character varying(100) rather than character varying(255)',
+          affectsReads: true,
         },
-        { table: "item", message: 'Column "address" is of type email rather than text' },
-        { table: "item", message: 'Column "createdAt" (created_at) does not exist' },
-        { table: "item", message: 'Column "code" does not exist' },
+        {
+          table: "item",
+          message: 'Column "address" is of type email rather than text',
+          affectsReads: true,
+        },
+        {
+          table: "item",
+          message: 'Column "createdAt" (created_at) does not exist',
+          affectsReads: true,
+        },
+        { table: "item", message: 'Column "code" does not exist', affectsReads: true },
+      ])
+    }))
+
+  it("tells other type parameters of a type declared without them, which affect only writes, from those of a type that has them", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE EXTENSION IF NOT EXISTS vector;
+        CREATE TABLE item (
+          title varchar(100) NOT NULL,
+          price numeric(10, 2) NOT NULL,
+          tags varchar(100)[] NOT NULL,
+          code char(3) NOT NULL,
+          embedding vector(3) NOT NULL
+        )
+      `)
+      const item = declareTable("item", {
+        title: t.varchar,
+        price: t.numeric,
+        tags: t.array(t.varchar),
+        code: t.char,
+        embedding: t.vector.with(2),
+      })
+
+      expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
+        {
+          table: "item",
+          message: 'Column "title" is of type character varying(100) rather than character varying',
+          affectsReads: false,
+        },
+        {
+          table: "item",
+          message: 'Column "price" is of type numeric(10,2) rather than numeric',
+          affectsReads: false,
+        },
+        {
+          table: "item",
+          message:
+            'Column "tags" is of type character varying(100)[] rather than character varying[]',
+          affectsReads: false,
+        },
+        {
+          table: "item",
+          message: 'Column "code" is of type character(3) rather than character(1)',
+          affectsReads: true,
+        },
+        {
+          table: "item",
+          message: 'Column "embedding" is of type vector(3) rather than vector(2)',
+          affectsReads: true,
+        },
       ])
     }))
 
@@ -158,7 +237,11 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       })
 
       expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
-        { table: "item", message: 'Column "code" is of type "item_code", which does not exist' },
+        {
+          table: "item",
+          message: 'Column "code" is of type "item_code", which does not exist',
+          affectsReads: true,
+        },
       ])
     }))
 
@@ -180,19 +263,23 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         {
           table: "item",
           message: 'Column "title" is nullable, but the table declares it as not nullable',
+          affectsReads: true,
         },
         {
           table: "item",
           message: 'Column "note" is NOT NULL, but the table declares it as nullable',
+          affectsReads: false,
         },
         {
           table: "item",
           message:
             'Column "code" has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable',
+          affectsReads: true,
         },
         {
           table: "item",
           message: 'Column "comment" is NOT NULL, but the table declares it as nullable',
+          affectsReads: false,
         },
       ])
     }))
@@ -221,6 +308,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "item",
           message:
             'Column "updatedAt" (updated_at) has no default, but the table marks it with hasDefault()',
+          affectsReads: false,
         },
       ])
     }))
@@ -246,11 +334,13 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "item",
           message:
             'Column "code" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
+          affectsReads: false,
         },
         {
           table: "item",
           message:
             'Column "legacy" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
+          affectsReads: false,
         },
       ])
     }))
@@ -268,6 +358,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "item",
           message:
             'Column "heading" (title) is nullable, but the table declares it as not nullable',
+          affectsReads: true,
         },
       ])
     }))
@@ -309,21 +400,41 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       )
 
       expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
-        { table: "item", message: "Primary key (id) has no unique index" },
+        { table: "item", message: "Primary key (id) has no unique index", affectsReads: true },
         {
           table: "item",
           message:
             'Unique key (code) has deferrable unique index "item_code_key", which ON CONFLICT rejects as an arbiter',
+          affectsReads: false,
         },
         {
           table: "item",
           message: 'Unique key (slug) has no usable unique index: "item_slug_key" is partial',
+          affectsReads: true,
         },
-        { table: "item", message: "Unique key (email) has no unique index" },
+        { table: "item", message: "Unique key (email) has no unique index", affectsReads: true },
         {
           table: "item",
           message:
             'Unique key (number) has deferrable unique index "item_number_deferrable_key", which ON CONFLICT rejects as an arbiter',
+          affectsReads: false,
+        },
+      ])
+    }))
+
+  it("tells that a deferrable primary key affects reads", () =>
+    testTransaction(async () => {
+      await database.script("CREATE TABLE item (id integer PRIMARY KEY DEFERRABLE)")
+      const item = declareTable("item", {
+        id: t.integer.primaryKey(),
+      })
+
+      expect(await findTableMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
+        {
+          table: "item",
+          message:
+            'Primary key (id) has deferrable unique index "item_pkey", which ON CONFLICT rejects as an arbiter',
+          affectsReads: true,
         },
       ])
     }))
@@ -340,6 +451,7 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "settings",
           message:
             'Singleton table has no usable unique index of (true): "settings_theme_key" is partial',
+          affectsReads: true,
         },
       ])
     }))
@@ -396,10 +508,12 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         {
           table: "swapped",
           message: "Required relation swapped.parent has no foreign key of its columns",
+          affectsReads: true,
         },
         {
           table: "missing",
           message: "Required relation missing.parent has no foreign key of its columns",
+          affectsReads: true,
         },
       ])
     }))
@@ -412,6 +526,8 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         CREATE TABLE unvalidated (parent_id integer NOT NULL);
         ALTER TABLE unvalidated ADD CONSTRAINT unvalidated_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES parent NOT VALID;
         CREATE TABLE unenforced (parent_id integer NOT NULL REFERENCES parent NOT ENFORCED);
+        CREATE TABLE several (parent_id integer NOT NULL CONSTRAINT several_b REFERENCES parent DEFERRABLE);
+        ALTER TABLE several ADD CONSTRAINT several_a FOREIGN KEY (parent_id) REFERENCES parent NOT VALID;
       `)
       const parent = declareTable("parent", {
         id: t.integer.primaryKey(),
@@ -425,8 +541,17 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       const unenforced = defineSnakeTable("unenforced", {
         parentId: t.integer,
       })
+      const several = defineSnakeTable("several", {
+        parentId: t.integer,
+      })
       const keys = { from: "parentId", to: "id", required: true } as const
-      const relations = defineSchema({ parent, deferred, unvalidated, unenforced }).$relations({
+      const relations = defineSchema({
+        parent,
+        deferred,
+        unvalidated,
+        unenforced,
+        several,
+      }).$relations({
         deferred: {
           parent: one(parent, keys),
         },
@@ -436,6 +561,9 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         unenforced: {
           parent: one(parent, keys),
         },
+        several: {
+          parent: one(parent, keys),
+        },
       })
 
       expect(await findTableMismatches(bindSchema(relations, database))).toEqual([
@@ -443,16 +571,25 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
           table: "deferred",
           message:
             'Required relation deferred.parent has no usable foreign key of its columns: "deferred_parent_id_fkey" is deferrable',
+          affectsReads: false,
         },
         {
           table: "unvalidated",
           message:
             'Required relation unvalidated.parent has no usable foreign key of its columns: "unvalidated_parent_id_fkey" is not valid',
+          affectsReads: true,
         },
         {
           table: "unenforced",
           message:
             'Required relation unenforced.parent has no usable foreign key of its columns: "unenforced_parent_id_fkey" is not valid and not enforced',
+          affectsReads: true,
+        },
+        {
+          table: "several",
+          message:
+            'Required relation several.parent has no usable foreign key of its columns: "several_b" is deferrable',
+          affectsReads: false,
         },
       ])
     }))
@@ -472,8 +609,12 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         missing: declareView("missing_form", columns),
       })
       expect(await findTableMismatches(bindSchema(sources, database))).toEqual([
-        { table: "form", message: '"form" in schema "public" is not a view' },
-        { table: "missing", message: 'View "missing_form" does not exist in schema "public"' },
+        { table: "form", message: '"form" in schema "public" is not a view', affectsReads: true },
+        {
+          table: "missing",
+          message: 'View "missing_form" does not exist in schema "public"',
+          affectsReads: true,
+        },
       ])
     }))
 
@@ -503,8 +644,9 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         {
           table: "activeUser",
           message: 'Column "email" is of type text rather than character varying(255)',
+          affectsReads: true,
         },
-        { table: "activeUser", message: 'Column "name" does not exist' },
+        { table: "activeUser", message: 'Column "name" does not exist', affectsReads: true },
       ])
     }))
 })

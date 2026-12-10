@@ -18,7 +18,16 @@ export interface TableMismatch {
   readonly table: string
   /** What does not match, such as a missing column. */
   readonly message: string
+  /**
+   * Whether it can affect queries that read the table, such as a missing column.
+   *
+   * It is `false` for a mismatch that affects only writes of the table, such as a `NOT NULL` column that the table does not declare, so that a test of a table that the application only reads can ignore it.
+   */
+  readonly affectsReads: boolean
 }
+
+/** Mismatch without the key of its table. */
+type Problem = Omit<TableMismatch, "table">
 
 /** Relation of the catalog: a table or a view, with its columns by name. */
 interface CatalogRelation {
@@ -28,6 +37,8 @@ interface CatalogRelation {
 }
 
 interface CatalogColumn {
+  /** OID of the type of the column. */
+  readonly typeId: string
   /** `format_type` of the type of the column, with its type modifier. */
   readonly type: string
   /** Whether the column has a not-null constraint, which rejects `NULL` of new rows even when it is `NOT VALID`. */
@@ -65,14 +76,22 @@ interface CatalogForeignKey {
   readonly period: boolean
 }
 
+/** SQL type resolved in the catalog. */
+interface CatalogType {
+  readonly id: string
+  /** `format_type` of the type, with its type modifier. */
+  readonly name: string
+  readonly hasModifier: boolean
+}
+
 /** Catalog of the tables of a `Db` in its PostgreSQL schema. */
 interface Catalog {
   readonly schemaName: string
   readonly relations: Map<string, CatalogRelation>
   readonly indexes: Map<string, CatalogIndex[]>
   readonly foreignKeys: Map<string, CatalogForeignKey[]>
-  /** `format_type` of each SQL type of the columns, or `null` for a type that does not exist. */
-  readonly types: Map<string, string | null>
+  /** Each SQL type of the columns, or `null` for a type that does not exist. */
+  readonly types: Map<string, CatalogType | null>
 }
 
 // `to_regtypemod` appeared in PostgreSQL 17.
@@ -90,14 +109,15 @@ export async function findTableMismatches(db: AnyDb): Promise<TableMismatch[]> {
   const catalog = await readCatalog(database, db.$schemaName, Object.values(tables))
   const mismatches: TableMismatch[] = []
   for (const key of Object.keys(tables)) {
-    for (const message of findTableProblems(tables[key]!, catalog)) {
-      mismatches.push({ table: key, message })
+    for (const { message, affectsReads } of findTableProblems(tables[key]!, catalog)) {
+      mismatches.push({ table: key, message, affectsReads })
     }
   }
   for (const definition of collectDefinitions(db.$schema[schemaRelations])) {
-    const message = findRelationProblem(definition, catalog)
-    if (message !== undefined) {
-      mismatches.push({ table: definition.key, message })
+    const problem = findRelationProblem(definition, catalog)
+    if (problem !== undefined) {
+      const { message, affectsReads } = problem
+      mismatches.push({ table: definition.key, message, affectsReads })
     }
   }
   return mismatches
@@ -151,6 +171,7 @@ async function readRelations(
   const rows = await database.query`
     SELECT relation.relname::text AS name, relation.relkind::text AS kind,
       attribute.attname::text AS column_name,
+      attribute.atttypid::text AS type_id,
       pg_catalog.format_type(attribute.atttypid, attribute.atttypmod) AS type,
       attribute.attnotnull AS rejects_null,
       attribute.attnotnull AND NOT EXISTS (
@@ -167,6 +188,7 @@ async function readRelations(
     name: t.text,
     kind: t.text,
     column_name: t.text.nullable(),
+    type_id: t.text.nullable(),
     type: t.text.nullable(),
     rejects_null: t.boolean.nullable(),
     not_null_validated: t.boolean.nullable(),
@@ -182,6 +204,7 @@ async function readRelations(
     // A relation without columns has one row without a column.
     if (row.column_name !== null) {
       relation.columns.set(row.column_name, {
+        typeId: row.type_id!,
         type: row.type!,
         rejectsNull: row.rejects_null!,
         notNullValidated: row.not_null_validated!,
@@ -310,41 +333,55 @@ async function readForeignKeys(
 }
 
 /**
- * Resolves `sqlTypes` in the search path of the connection, as the casts of queries do, to `format_type` of their types and type modifiers, or to `null` for a type that does not exist.
+ * Resolves `sqlTypes` in the search path of the connection, as the casts of queries do, or to `null` for a type that does not exist.
  *
  * `format_type` gives one text of each type and modifier, qualified when the search path does not find the type, so that aliases, such as `int4` and `integer`, give the same text.
  */
 async function resolveTypes(
   database: Database,
   sqlTypes: string[],
-): Promise<Map<string, string | null>> {
+): Promise<Map<string, CatalogType | null>> {
   const rows = await database.query`
-    SELECT sql_type, pg_catalog.format_type(to_regtype(sql_type), to_regtypemod(sql_type)) AS type
+    SELECT sql_type, to_regtype(sql_type)::oid::text AS id,
+      pg_catalog.format_type(to_regtype(sql_type), to_regtypemod(sql_type)) AS name,
+      to_regtypemod(sql_type) <> -1 AS has_modifier
     FROM unnest(${param(t.array(t.text), sqlTypes)}) AS sql_type
-  `.select({ sql_type: t.text, type: t.text.nullable() })
-  const types = new Map<string, string | null>()
+  `.select({
+    sql_type: t.text,
+    id: t.text.nullable(),
+    name: t.text.nullable(),
+    has_modifier: t.boolean.nullable(),
+  })
+  const types = new Map<string, CatalogType | null>()
   for (const row of rows) {
-    types.set(row.sql_type, row.type)
+    types.set(
+      row.sql_type,
+      row.id === null ? null : { id: row.id, name: row.name!, hasModifier: row.has_modifier! },
+    )
   }
   return types
 }
 
 /** Returns the problems of `table` in `catalog`, such as a missing column. */
-function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
+function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
   const relation = catalog.relations.get(table.name)
   if (relation === undefined) {
     return [
-      `${capitalize(table.kind)} "${table.name}" does not exist in schema "${catalog.schemaName}"`,
+      createProblem(
+        `${capitalize(table.kind)} "${table.name}" does not exist in schema "${catalog.schemaName}"`,
+      ),
     ]
   }
   const isView = isViewKind(relation.kind)
   if (table.kind === "view" && !isView) {
-    return [`"${table.name}" in schema "${catalog.schemaName}" is not a view`]
+    return [createProblem(`"${table.name}" in schema "${catalog.schemaName}" is not a view`)]
   }
   if (!isView && !isTableKind(relation.kind)) {
-    return [`"${table.name}" in schema "${catalog.schemaName}" is not a table or a view`]
+    return [
+      createProblem(`"${table.name}" in schema "${catalog.schemaName}" is not a table or a view`),
+    ]
   }
-  const problems: string[] = []
+  const problems: Problem[] = []
   const definedNames = new Set<string>()
   for (const key of Object.keys(table.columns)) {
     const column = table.columns[key]!
@@ -353,31 +390,32 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
     const subject = formatColumn(key, name)
     const actual = relation.columns.get(name)
     if (actual === undefined) {
-      problems.push(`${subject} does not exist`)
+      problems.push(createProblem(`${subject} does not exist`))
       continue
     }
-    const expectedType = catalog.types.get(column.type.sqlType)
-    if (expectedType === null) {
-      problems.push(`${subject} is of type "${column.type.sqlType}", which does not exist`)
-    } else if (expectedType !== actual.type) {
-      problems.push(`${subject} is of type ${actual.type} rather than ${expectedType}`)
-    }
+    pushDefined(problems, findTypeProblem(subject, column.type.sqlType, actual, catalog))
     // The catalog does not tell the nullability of the columns of a view or whether an insert into it gives them values.
     if (isView) {
       continue
     }
     if (column.type.isNullable && actual.rejectsNull) {
-      problems.push(`${subject} is NOT NULL, but the table declares it as nullable`)
+      problems.push(
+        createWriteProblem(`${subject} is NOT NULL, but the table declares it as nullable`),
+      )
     } else if (!column.type.isNullable && !actual.notNullValidated) {
       problems.push(
-        actual.rejectsNull
-          ? `${subject} has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable`
-          : `${subject} is nullable, but the table declares it as not nullable`,
+        createProblem(
+          actual.rejectsNull
+            ? `${subject} has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable`
+            : `${subject} is nullable, but the table declares it as not nullable`,
+        ),
       )
     }
     // A default of a column without `hasDefault()` is not a mismatch, since it breaks no insert or query of the table.
     if (column.attributes.hasDefault && !actual.hasDefault) {
-      problems.push(`${subject} has no default, but the table marks it with hasDefault()`)
+      problems.push(
+        createWriteProblem(`${subject} has no default, but the table marks it with hasDefault()`),
+      )
     }
   }
   if (isView) {
@@ -386,14 +424,20 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
   for (const [name, actual] of relation.columns) {
     if (!definedNames.has(name) && actual.rejectsNull && !actual.hasDefault) {
       problems.push(
-        `Column "${name}" is NOT NULL without a default, so every insert of the table, which does not declare it, fails`,
+        createWriteProblem(
+          `Column "${name}" is NOT NULL without a default, so every insert of the table, which does not declare it, fails`,
+        ),
       )
     }
   }
   const indexes = catalog.indexes.get(table.name) ?? []
   const { primaryKey, unique } = table.keys
   if (primaryKey !== undefined) {
-    pushDefined(problems, findKeyProblem(table, "Primary key", primaryKey, indexes))
+    const problem = findKeyProblem(table, "Primary key", primaryKey, indexes)
+    if (problem !== undefined) {
+      // PostgreSQL rejects a query that groups by a deferrable primary key and selects other columns, so this problem affects reads too.
+      problems.push(createProblem(problem.message))
+    }
   }
   for (const key of unique) {
     pushDefined(problems, findKeyProblem(table, "Unique key", key, indexes))
@@ -411,6 +455,27 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): string[] {
   return problems
 }
 
+/** Returns the problem of the type of column `actual`, declared with `sqlType`, or `undefined` when they match. */
+function findTypeProblem(
+  subject: string,
+  sqlType: string,
+  actual: CatalogColumn,
+  catalog: Catalog,
+): Problem | undefined {
+  const expected = catalog.types.get(sqlType) ?? null
+  if (expected === null) {
+    return createProblem(`${subject} is of type "${sqlType}", which does not exist`)
+  }
+  if (expected.name === actual.type) {
+    return undefined
+  }
+  const message = `${subject} is of type ${actual.type} rather than ${expected.name}`
+  // Type parameters of a column declared with a type that has none, such as the length of `varchar(255)` declared as `varchar`, constrain only the values that the column stores.
+  return expected.id === actual.typeId && !expected.hasModifier
+    ? createWriteProblem(message)
+    : createProblem(message)
+}
+
 /**
  * Returns the problem of key `columns` of `table`, or `undefined` when a unique index backs it.
  *
@@ -422,7 +487,7 @@ function findKeyProblem(
   kind: string,
   columns: KeyColumns,
   indexes: readonly CatalogIndex[],
-): string | undefined {
+): Problem | undefined {
   const names = new Set(columns.map(key => getColumnName(table.columns[key]!, key)))
   // An index may repeat a column, such as `(code, code)`, which PostgreSQL infers for `ON CONFLICT (code)`.
   const matching = indexes.filter(index => {
@@ -441,17 +506,20 @@ function findArbiterProblem(
   subject: string,
   description: string,
   matching: readonly CatalogIndex[],
-): string | undefined {
+): Problem | undefined {
   const arbiters = matching.filter(index => index.valid && !index.partial)
   const deferrable = arbiters.find(index => !index.immediate)
   if (deferrable !== undefined) {
-    return `${subject} has deferrable ${description} "${deferrable.name}", which ON CONFLICT rejects as an arbiter`
+    // A deferrable index lets rows repeat only within the transaction that writes them.
+    return createWriteProblem(
+      `${subject} has deferrable ${description} "${deferrable.name}", which ON CONFLICT rejects as an arbiter`,
+    )
   }
   if (arbiters.length > 0) {
     return undefined
   }
   if (matching.length === 0) {
-    return `${subject} has no ${description}`
+    return createProblem(`${subject} has no ${description}`)
   }
   const index = matching[0]!
   const flaws: string[] = []
@@ -461,11 +529,16 @@ function findArbiterProblem(
   if (!index.valid) {
     flaws.push("not valid")
   }
-  return `${subject} has no usable ${description}: "${index.name}" is ${flaws.join(" and ")}`
+  return createProblem(
+    `${subject} has no usable ${description}: "${index.name}" is ${flaws.join(" and ")}`,
+  )
 }
 
 /** Returns the problem of a required relation `one` of `definition` to a table, or `undefined` when a foreign key backs it or the relation is not checked. */
-function findRelationProblem(definition: RelationDefinition, catalog: Catalog): string | undefined {
+function findRelationProblem(
+  definition: RelationDefinition,
+  catalog: Catalog,
+): Problem | undefined {
   if (definition.kind !== "one" || !definition.required) {
     return undefined
   }
@@ -497,18 +570,17 @@ function findRelationProblem(definition: RelationDefinition, catalog: Catalog): 
       foreignKey.from.every((name, index) => pairs.has(formatPair(name, foreignKey.to[index]!))),
   )
   const subject = `Required relation ${formatRelationName(definition.key, definition.name)}`
-  if (
-    matching.some(
-      foreignKey =>
-        !foreignKey.deferrable && foreignKey.validated && foreignKey.enforced && !foreignKey.period,
-    )
-  ) {
+  // A deferrable foreign key lets a record be missing only within the transaction that writes it.
+  const keysValidAtCommit = matching.filter(
+    foreignKey => foreignKey.validated && foreignKey.enforced && !foreignKey.period,
+  )
+  if (keysValidAtCommit.some(foreignKey => !foreignKey.deferrable)) {
     return undefined
   }
   if (matching.length === 0) {
-    return `${subject} has no foreign key of its columns`
+    return createProblem(`${subject} has no foreign key of its columns`)
   }
-  const foreignKey = matching[0]!
+  const foreignKey = keysValidAtCommit[0] ?? matching[0]!
   const flaws: string[] = []
   if (foreignKey.deferrable) {
     flaws.push("deferrable")
@@ -522,7 +594,18 @@ function findRelationProblem(definition: RelationDefinition, catalog: Catalog): 
   if (foreignKey.period) {
     flaws.push("of a period")
   }
-  return `${subject} has no usable foreign key of its columns: "${foreignKey.name}" is ${flaws.join(" and ")}`
+  const message = `${subject} has no usable foreign key of its columns: "${foreignKey.name}" is ${flaws.join(" and ")}`
+  return keysValidAtCommit.length > 0 ? createWriteProblem(message) : createProblem(message)
+}
+
+/** Creates a problem that can affect reads. */
+function createProblem(message: string): Problem {
+  return { message, affectsReads: true }
+}
+
+/** Creates a problem that affects only writes. */
+function createWriteProblem(message: string): Problem {
+  return { message, affectsReads: false }
 }
 
 /** Returns the subject of a message of the column of `key`, with its physical name when it differs. */
@@ -554,7 +637,7 @@ function addToGroup<T>(groups: Map<string, T[]>, key: string, item: T): void {
   }
 }
 
-function pushDefined(problems: string[], problem: string | undefined): void {
+function pushDefined(problems: Problem[], problem: Problem | undefined): void {
   if (problem !== undefined) {
     problems.push(problem)
   }

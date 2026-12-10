@@ -105,7 +105,7 @@ Column keys must not start with `$` either, which keeps such names free for memb
 
 ## Table check
 
-`findTableMismatches` (`inspection/tables.ts`, exported from `kern-orm/testing`) resolves to the mismatches of the tables of a `Db` and its PostgreSQL schema, each with the key of its table in the schema and a message, so that a test compares them with an empty list in any test runner and filters out those of a table it accepts.
+`findTableMismatches` (`inspection/tables.ts`, exported from `kern-orm/testing`) resolves to the mismatches of the tables of a `Db` and its PostgreSQL schema, each with the key of its table in the schema, a message, and whether it affects reads, so that a test compares them with an empty list in any test runner and filters out those it accepts.
 
 - It reads `pg_catalog` through `$database` of the `Db`, so that it runs in the ambient transaction, such as a test transaction in which migrations have created the tables, and in the PostgreSQL schema that `$schemaName` gives, read once, or `current_schema()` for a `Db` bound without one.
   `information_schema` omits unique indexes that no constraint creates, such as partial ones and those of expressions, and hides objects by privileges.
@@ -123,6 +123,15 @@ Column keys must not start with `$` either, which keeps such names free for memb
   One of them must exist, and none may be deferrable, since PostgreSQL rejects an insert with a deferrable arbiter even beside one that is not.
   A singleton table is backed by such an index of the single expression `(true)`.
 - Each required relation `one` between tables is backed by a foreign key of the same pairs of columns, compared as a set, that is valid, enforced, not deferrable, and not of a period, since a deferrable one allows a missing record within a transaction.
+- A mismatch has `affectsReads: false` when it changes neither the rows nor the success of a query in a transaction that does not write its table and, for a relation, the target ([decision](../decisions/schemas/effect-of-mismatches-on-reads.md)):
+  - a column of the declared type with type parameters, when the declared type resolves to one without them, such as `varchar(255)` declared as `varchar`, unlike `char(3)` declared as `char`, which is `char(1)`;
+  - a column declared as nullable that has a not-null constraint;
+  - a column marked with `hasDefault` without a default;
+  - a column that the table does not declare and every insert must give;
+  - a unique key, a singleton table, or a required relation whose only flaw is a deferrable index or foreign key, whose violations only the transaction that makes them sees.
+
+  Every other mismatch has `affectsReads: true`, also a doubtful one.
+
 - A message names a column by its key, followed by its physical name when it differs, and a key by its column keys.
 
 ## Open questions
