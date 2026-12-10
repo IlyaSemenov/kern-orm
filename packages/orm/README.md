@@ -21,12 +21,9 @@ Load forms with their fields in one SQL statement, and insert a form with its fi
 ```ts
 import { db } from "./db"
 
-const forms = await db.form
-  .where({ published: true })
-  .select("id", "name")
-  .select(form => ({
-    fields: form.fields.select("id", "label"),
-  }))
+const forms = await db.form.where({ published: true }).select("id", "name", form => ({
+  fields: form.fields.select("id", "label"),
+}))
 // forms: { id: string; name: string; fields: { id: string; label: string }[] }[]
 
 // Queries in the callback, including in called functions, join the transaction.

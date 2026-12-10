@@ -14,7 +14,7 @@ export const selectFormFields = defineHelper(formsSchema.field, field =>
 
 /** Selects a form with its fields, the same for the forms of a tenant and the templates of the SaaS. */
 export const selectForm = defineHelper(formsSchema.form, form =>
-  form.select("id", "name").select(columns => ({
+  form.select("id", "name", columns => ({
     fields: columns.fields.use(selectFormFields),
   })),
 )
@@ -84,8 +84,7 @@ export async function lockFieldWithForm(db: DbOf<typeof formsSchema>, fieldId: s
     async () =>
       await db.field
         .find(fieldId)
-        .select("label")
-        .select(field => ({
+        .select("label", field => ({
           published: field.form.get("published").forShare(),
         }))
         .forNoKeyUpdate(),
@@ -107,12 +106,9 @@ export async function getFormPage(db: DbOf<typeof formsSchema>, formId: string) 
 
 /** Returns a field with the name of its form through the `Db` of a tenant or of the SaaS. */
 export async function getField(db: DbOf<typeof formsSchema>, fieldId: string) {
-  return await db.field
-    .find(fieldId)
-    .select("id", "label")
-    .select(field => ({
-      formName: field.form.get("name"),
-    }))
+  return await db.field.find(fieldId).select("id", "label", field => ({
+    formName: field.form.get("name"),
+  }))
 }
 
 /** Returns the labels of the fields of a form in their order through the `Db` of a tenant or of the SaaS. */
@@ -123,8 +119,7 @@ export async function getFieldLabels(db: DbOf<typeof formsSchema>, formId: strin
 /** Selects a form as a card of a list, the same for a form that a query reads and one that an insert creates. */
 export const selectFormCard = defineHelper(formsSchema.form, form =>
   form
-    .select("id", "name")
-    .select(columns => ({
+    .select("id", "name", columns => ({
       fieldCount: columns.fields.count(),
     }))
     .map(card => ({
@@ -177,8 +172,7 @@ export async function listFieldConditions(db: DbOf<typeof formsSchema>, formId: 
   return await db.field
     .where({ formId })
     .orderBy("position")
-    .select("label")
-    .select(field => ({
+    .select("label", field => ({
       shownAfter: field.condition.get("label"),
       dependents: field.dependents.orderBy("position").pluck("label"),
     }))
@@ -189,8 +183,7 @@ export async function listFormSummaries(db: DbOf<typeof formsSchema>) {
   return await db.form
     .where({ published: true })
     .orderBy("name", "id")
-    .select("id", "name")
-    .select(form => ({
+    .select("id", "name", form => ({
       fieldCount: form.fields.count(),
       labels: form.fields.orderBy("position").stringAgg("label", ", ").coalesce(""),
     }))
@@ -217,20 +210,16 @@ export async function listFormPreviews(db: DbOf<typeof formsSchema>, fieldCount:
   return await db.form
     .where({ published: true })
     .orderBy("name", "id")
-    .select("id", "name")
-    .select(form => ({
+    .select("id", "name", form => ({
       fields: form.fields.use(selectFormFields).limit(fieldCount),
     }))
 }
 
 /** Returns the submissions of a form with the emails of their users through the `Db` of a tenant. */
 export async function listSubmissions(db: DbOf<typeof tenantSchema>, formId: string) {
-  return await db.submission
-    .where({ formId })
-    .select("id")
-    .select(submission => ({
-      user: submission.user.select("id", "email"),
-    }))
+  return await db.submission.where({ formId }).select("id", submission => ({
+    user: submission.user.select("id", "email"),
+  }))
 }
 
 /** Returns the names of the forms that have submissions through the `Db` of a tenant. */
@@ -268,25 +257,21 @@ export async function listLatestComments(db: DbOf<typeof tenantSchema>) {
   return await db.comment
     .distinctOn("submissionId")
     .orderBy("submissionId", { createdAt: "desc" })
-    .select("text")
-    .select(comment => ({
+    .select("text", comment => ({
       author: comment.author.get("email"),
     }))
 }
 
 /** Returns the users of a tenant by email with the numbers of the submissions they filled in and reviewed, and their comments with the answers they are on. */
 export async function listUserActivity(db: DbOf<typeof tenantSchema>) {
-  return await db.user
-    .orderBy("email")
-    .select("email")
-    .select(user => ({
-      submitted: user.submissions.count(),
-      reviewed: user.reviews.count(),
-      comments: user.comments.orderBy("createdAt").select(comment => ({
-        text: comment.text,
-        answer: comment.answer.get("value"),
-      })),
-    }))
+  return await db.user.orderBy("email").select("email", user => ({
+    submitted: user.submissions.count(),
+    reviewed: user.reviews.count(),
+    comments: user.comments.orderBy("createdAt").select(comment => ({
+      text: comment.text,
+      answer: comment.answer.get("value"),
+    })),
+  }))
 }
 
 /**
@@ -297,8 +282,7 @@ export async function listUserActivity(db: DbOf<typeof tenantSchema>) {
 export const formActivity = tenantSchema.form
   .where({ published: true })
   .orderBy("name", "id")
-  .select("id", "name")
-  .select(form => ({
+  .select("id", "name", form => ({
     fields: form.fields.orderBy("position").select(field => ({
       label: field.label,
       shownAfter: field.condition.get("label"),

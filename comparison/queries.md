@@ -27,6 +27,13 @@ A fixed field never reaches PostgreSQL: the result takes its value from code.
 
 - Orchid ORM, differs: `sql.val` of its query builder, pqb, sends the value as a parameter and reads back what the driver gives, so the value has to survive the round trip ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/expressions/val-expression.ts)).
 
+## Columns and expressions in one selection
+
+`select` takes the keys of columns and, after them, a callback that returns expressions and nested queries under the keys of their fields.
+
+- Orchid ORM, same: the last argument of `select` after column names is an object of fields, each a column name, a query, a SQL expression, or a callback of its own ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#select)).
+- Kysely, same: `select` takes an array of column names, aliased expressions, and callbacks of aliased expressions, or a callback that returns an array of column names and aliased expressions ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/select-parser.ts#L28-L38)).
+
 ## The first row of each group
 
 `distinctOn` of keys is a method apart from `distinct`, and rejects an empty list of keys.

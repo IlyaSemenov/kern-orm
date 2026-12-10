@@ -22,7 +22,8 @@ import { SelectQuery } from "./select"
 /**
  * Creates the fields of `select` over `source`, appending new keys and replacing existing ones in place.
  *
- * `args` are the arguments of `select`: `"*"`, column keys, or a callback that receives the references of `source` with the relations of `context` and returns a selection.
+ * `args` are the arguments of `select`: `"*"` first or column keys, followed by an optional callback.
+ * The callback receives the references of `source` with the relations of `context`, and returns a selection.
  */
 export function mergeProjections(
   projections: readonly SelectedNode[],
@@ -31,18 +32,25 @@ export function mergeProjections(
   context: QueryContext,
 ): SelectedNode[] {
   const result = projections.slice()
-  const first = args[0]
-  if (typeof first === "function") {
-    addSelection(
-      result,
-      (first as (columns: unknown) => Record<PropertyKey, unknown>)(
-        createSelectionRefs(source, context),
-      ),
-    )
-  } else {
-    const keys = first === "*" ? Object.keys(source.table.columns) : (args as string[])
-    for (const key of keys) {
-      setProjection(result, projectValue(source, key, "select", context))
+  const last = args.length - 1
+  for (let index = 0; index <= last; index++) {
+    const arg = args[index]
+    if (typeof arg === "function") {
+      if (index < last) {
+        throw new TypeError("The callback of select must be its last argument")
+      }
+      addSelection(
+        result,
+        (arg as (columns: unknown) => Record<PropertyKey, unknown>)(
+          createSelectionRefs(source, context),
+        ),
+      )
+    } else if (index === 0 && arg === "*") {
+      for (const key of Object.keys(source.table.columns)) {
+        setProjection(result, projectValue(source, key, "select", context))
+      }
+    } else {
+      setProjection(result, projectValue(source, arg, "select", context))
     }
   }
   return result

@@ -160,6 +160,134 @@ describe("select", () => {
     >()
   })
 
+  test("takes column keys or * before a callback as calls of select one after another", () => {
+    const key = flag ? "id" : "hint"
+    const keys: readonly (typeof key)[] = []
+    const listed = db.post.select("title").select("id", "hint", columns => ({
+      title: columns.title.length(),
+      posts: from(post).select("id", () => ({
+        source: fixed("post"),
+      })),
+    }))
+    expectTypeOf(listed).resolves.toEqualTypeOf<
+      {
+        title: number
+        id: string
+        hint: string | null
+        posts: { id: string; source: "post" }[]
+      }[]
+    >()
+    expectTypeOf(listed).toEqualTypeOf(
+      db.post
+        .select("title")
+        .select("id", "hint")
+        .select(columns => ({
+          title: columns.title.length(),
+          posts: from(post)
+            .select("id")
+            .select(() => ({
+              source: fixed("post"),
+            })),
+        })),
+    )
+    expectTypeOf(
+      db.post.select("*", columns => ({
+        title: columns.title.length(),
+      })),
+    ).toEqualTypeOf(
+      db.post.select("*").select(columns => ({
+        title: columns.title.length(),
+      })),
+    )
+    expectTypeOf(
+      db.post.select(key, ...keys, "title", columns => ({
+        heading: columns.title,
+      })),
+    ).toEqualTypeOf(
+      db.post.select(key, ...keys, "title").select(columns => ({
+        heading: columns.title,
+      })),
+    )
+    expectTypeOf(
+      db.post.select("title", columns => ({
+        heading: columns.title,
+        ...(flag ? { title: columns.title.length() } : {}),
+      })),
+    ).toEqualTypeOf(
+      db.post.select("title").select(columns => ({
+        heading: columns.title,
+        ...(flag ? { title: columns.title.length() } : {}),
+      })),
+    )
+  })
+
+  test("types the fields of a generic callback after column keys or * by the columns of the table", () => {
+    const hintAsId = <T>(columns: { hint: T }) => ({
+      id: columns.hint,
+    })
+    const query = db.post.select("id", hintAsId)
+    const all = db.post.select("*", hintAsId)
+
+    expectTypeOf(query).toEqualTypeOf(db.post.select("id").select(hintAsId))
+    expectTypeOf(all).toEqualTypeOf(db.post.select("*").select(hintAsId))
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ id: string | null }>()
+  })
+
+  test("rejects alternatives of the arguments with a callback", () => {
+    const lists = flag ? ([] as const) : (["id", "hint"] as const)
+    const fixedTitle = () => ({
+      title: fixed(1),
+    })
+    const fixedHint = () => ({
+      hint: fixed(1),
+    })
+    const deletion = db.post.all().delete()
+
+    // @ts-expect-error The last argument may be a key or a callback.
+    db.post.select("id", flag ? "title" : fixedTitle)
+    // @ts-expect-error The callback may be one of two.
+    db.post.select("id", flag ? fixedHint : fixedTitle)
+    // @ts-expect-error The keys may be one of two lists.
+    db.post.select(...lists, fixedTitle)
+    // @ts-expect-error The last argument may be a key or a callback.
+    deletion.select("id", flag ? "title" : fixedTitle)
+  })
+
+  test("takes column keys before a callback in a query of groups", () => {
+    const groups = db.post.groupBy("title").select("title", columns => ({
+      total: count(),
+      first: min(columns.hint),
+    }))
+
+    expectTypeOf(groups).toEqualTypeOf(
+      db.post
+        .groupBy("title")
+        .select("title")
+        .select(columns => ({
+          total: count(),
+          first: min(columns.hint),
+        })),
+    )
+    groups.having((_columns, selected) => selected.total.gt(1))
+  })
+
+  test("rejects an unknown column key before a callback, and a callback before other arguments", () => {
+    // @ts-expect-error The table has no such column.
+    db.post.select("missing", columns => ({ heading: columns.title }))
+    // @ts-expect-error A callback comes last.
+    db.post.select((columns: ColumnRefs<typeof post>) => ({ heading: columns.title }), "id")
+    // @ts-expect-error All columns come before a callback without other keys.
+    db.post.select("*", "id", () => ({ one: sql(t.integer)`1` }))
+  })
+
+  test("reports a wrong field of a callback alone at the field", () => {
+    db.post.select(columns => ({
+      heading: columns.title,
+      // @ts-expect-error A field must be an expression, a query, or a fixed field.
+      one: 1,
+    }))
+  })
+
   test("requires selected columns whose keys name Object methods", () => {
     const entries = from(
       declareTable("entry", {
@@ -333,6 +461,18 @@ describe("select with open column keys", () => {
       expectTypeOf<undefined>().toMatchTypeOf<(typeof selected)[string]>()
       return selected.name.eq("known")
     })
+  })
+
+  test("keeps the operators of an explicit column listed before a callback", () => {
+    const definitions: Record<string, typeof t.integer | typeof t.text> & {
+      title: typeof t.text
+    } = { title: t.text }
+    const query = from(declareTable("post", definitions))
+      .groupBy("title")
+      .select("title", () => ({
+        total: count(),
+      }))
+    query.having((_columns, selected) => selected.title.ilike("draft%"))
   })
 
   test("includes an overlapping field in indexed reads in either selection order", () => {

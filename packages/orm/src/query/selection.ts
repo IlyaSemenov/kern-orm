@@ -1,4 +1,4 @@
-import type { IsIndexKey } from "kern-db"
+import type { IsIndexKey, PickSelectedColumns } from "kern-db"
 
 import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"
@@ -25,6 +25,23 @@ export interface Selection {
 export type NestedQuery =
   | QueryOf<SelectQueryState>
   | TransformedQuery<TransformedQueryState, SelectQueryKind>
+
+/** Arguments of `select` of a query over table `T` before a callback: `"*"` for all columns, or column keys. */
+export type KeysBeforeCallback<T extends AnyRowSource> =
+  | readonly ["*"]
+  | readonly (keyof T["columns"] & string)[]
+
+/** Fields of `Row`, a record of all columns, that arguments `Keys` of `select` before a callback select. */
+export type ColumnsBeforeCallback<Row, Keys> = Keys extends readonly ["*"]
+  ? Row
+  : Keys extends readonly (keyof Row)[]
+    ? PickSelectedColumns<Row, Keys>
+    : never
+
+/** Type that no callback of `select` has, naming the reason to reject arguments with alternatives, such as a key or a callback: their type does not tell which fields they select together. */
+export interface AmbiguousSelection {
+  readonly "select takes one list of columns and one callback, without alternatives": never
+}
 
 /** Record of the values of the expressions, of the nested rows, and of the fixed fields of a selection. */
 export type SelectionResult<S extends Selection> = {

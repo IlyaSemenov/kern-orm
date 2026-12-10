@@ -15,12 +15,9 @@ export async function copyForm(
   formId: string,
 ): Promise<string> {
   return await targetDb.$transaction(async () => {
-    const source = await sourceDb.form
-      .find(formId)
-      .select("name")
-      .select(form => ({
-        fields: form.fields.select("id", "position", "label", "conditionFieldId"),
-      }))
+    const source = await sourceDb.form.find(formId).select("name", form => ({
+      fields: form.fields.select("id", "position", "label", "conditionFieldId"),
+    }))
     const copyId = await targetDb.form.insert({ name: source.name, published: false }).get("id")
     if (source.fields.length > 0) {
       // The copies of the fields get their IDs before the insert, so that a field refers to the copy of the field it is shown after in the same statement.

@@ -457,6 +457,41 @@ describe("results", () => {
     }>()
   })
 
+  test("are the columns of keys or * and the fields of a callback after them", () => {
+    const changed = db.post.find("post-id").update({ title: "Hello" })
+    const keys: ("id" | "title")[] = []
+
+    expectTypeOf(
+      changed.select("id", ...keys, columns => ({
+        length: columns.title.length(),
+      })),
+    ).toEqualTypeOf(
+      changed.select("id", ...keys).select(columns => ({
+        length: columns.title.length(),
+      })),
+    )
+    expectTypeOf(
+      changed.select("id", "title", columns => ({
+        title: columns.title.length(),
+        comments: columns.comments.select("id"),
+      })),
+    ).toEqualTypeOf(
+      changed.select("id", "title").select(columns => ({
+        title: columns.title.length(),
+        comments: columns.comments.select("id"),
+      })),
+    )
+    expectTypeOf(
+      changed.select("*", columns => ({
+        title: columns.title.length(),
+      })),
+    ).toEqualTypeOf(
+      changed.select("*").select(columns => ({
+        title: columns.title.length(),
+      })),
+    )
+  })
+
   test("include a previously selected field in an open key lookup", () => {
     const columns: Record<string, typeof t.text> = { title: t.text }
     const changed = from(declareTable("post", columns)).all().delete()

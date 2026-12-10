@@ -15,6 +15,7 @@ Query objects, their types, and the methods that choose rows.
 - [`catch` and `finally` typed by the kind](queries/catch-and-finally-typed-by-kind.md): accessors that return `undefined` for an unbound query, rather than methods typed by `this`, which cost less to check.
 - [Dynamic column keys in `select`](queries/dynamic-column-keys.md): optional fields for keys a call may omit.
 - [Column keys typed as string literals](queries/string-literal-column-keys.md): a key typed as a member of a string enum is not told as the column of its value, rather than naming each field of every selection by the name of its key.
+- [Column keys before a callback of `select`](queries/keys-before-a-callback-of-select.md): an overload after that of a callback and two more for errors, rather than one that infers all arguments as one tuple, which loses the fields of a generic callback.
 - [Row locks rejected by the state in types](queries/row-lock-state.md).
 - [Relations in the references of callbacks](queries/relations-in-callbacks.md).
 - [One parameter of `$execute` for every class of query](queries/execute-parameter.md).

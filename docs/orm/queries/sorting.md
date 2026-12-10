@@ -86,8 +86,7 @@ import { desc, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 const forms = await db.form
-  .select("id", "name")
-  .select(form => ({
+  .select("id", "name", form => ({
     score: sql(t.real)`similarity(${form.name}, ${search})`,
   }))
   .orderBy((form, selected) => desc(selected.score))
@@ -118,8 +117,7 @@ To also get the number, select it and sort by the selected field, so that the st
 import { desc } from "kern-orm"
 
 const forms = await db.form
-  .select("id", "name")
-  .select(form => ({
+  .select("id", "name", form => ({
     fieldCount: form.fields.count(),
   }))
   .orderBy((form, selected) => desc(selected.fieldCount))

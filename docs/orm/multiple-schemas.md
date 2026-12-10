@@ -101,8 +101,7 @@ Such a query is not bound to a database, and every `Db` whose schema includes it
 ```ts
 export const publishedForms = formsSchema.form
   .where({ published: true })
-  .select("id", "name")
-  .select(form => ({
+  .select("id", "name", form => ({
     fields: form.fields.select("id", "label"),
   }))
 ```

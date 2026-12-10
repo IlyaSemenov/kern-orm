@@ -24,8 +24,7 @@ To lock a related record too, even one whose fields the query of its parent does
 ```ts
 const field = await db.field
   .find(fieldId)
-  .select("label")
-  .select(field => ({
+  .select("label", field => ({
     published: field.form.get("published").forUpdate(),
   }))
   .forUpdate()

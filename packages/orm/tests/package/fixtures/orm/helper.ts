@@ -226,7 +226,7 @@ export function filterSurveys<Q extends typeof surveys>(
 }
 
 /** Query that selects the records of a relation; see the file header. */
-export const namesWithFields = schema.form.select("name").select(form => ({
+export const namesWithFields = schema.form.select("name", form => ({
   fields: form.fields.select("id"),
 }))
 

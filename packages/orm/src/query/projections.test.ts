@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
@@ -185,6 +186,52 @@ describe("mergeProjections", () => {
 
     expect(selected).toHaveLength(1)
     expect(selected[0]).toMatchObject({ key: "0", type: t.integer })
+  })
+
+  it("projects the columns of keys or * and then the fields of a callback after them", () => {
+    const callback = (columns: PostColumns) => ({
+      title: columns.createdAt,
+      heading: columns.title,
+    })
+
+    for (const keys of [["id", "title"], ["*"]]) {
+      const given = mergeProjections([], source, keys, noContext)
+      expect(mergeProjections([], source, [...keys, callback], noContext)).toEqual(
+        mergeProjections(given, source, [callback], noContext),
+      )
+    }
+  })
+
+  it("selects all columns only with * before other arguments", () => {
+    const entry = declareTable("entry", {
+      id: t.uuid,
+      "*": t.text,
+      note: t.text,
+    })
+
+    expect(
+      mergeProjections([], from(entry).node.from, ["id", "*"], noContext).map(
+        projection => projection.key,
+      ),
+    ).toEqual(["id", "*"])
+    expect(getThrownError(() => mergeProjections([], source, ["id", "*"], noContext))).toEqual(
+      new Error('Unknown column "*" of table "post"'),
+    )
+  })
+
+  it("rejects a callback before another argument", () => {
+    const callback = (columns: PostColumns) => ({
+      heading: columns.title,
+    })
+
+    for (const args of [
+      [callback, "id"],
+      ["id", callback, callback],
+    ]) {
+      expect(getThrownError(() => mergeProjections([], source, args, noContext))).toEqual(
+        new TypeError("The callback of select must be its last argument"),
+      )
+    }
   })
 
   it("keeps a field absent from the callback result", () => {

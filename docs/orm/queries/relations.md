@@ -3,7 +3,7 @@
 To load the related records of each row, such as the fields of each form, select the [relation](../schemas#relations) in the callback of `select`:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   fields: form.fields.select("id", "label"),
 }))
 // forms: { id: string; fields: { id: string; label: string }[] }[]
@@ -15,7 +15,7 @@ The callback receives the relations of the table beside its columns.
 A relation gives a query of the related records of the row, which you refine like any query:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   nameLabels: form.fields.where(field => field.label.ilike("%name%")).pluck("label"),
 }))
 // forms: { id: string; nameLabels: string[] }[]
@@ -24,8 +24,8 @@ const forms = await db.form.select("id").select(form => ({
 The query of a relation has the relations of its own table, so related records nest at any depth, such as the answers to each field:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
-  fields: form.fields.select("label").select(field => ({
+const forms = await db.form.select("id", form => ({
+  fields: form.fields.select("label", field => ({
     answers: field.answers.pluck("value"),
   })),
 }))
@@ -37,7 +37,7 @@ const forms = await db.form.select("id").select(form => ({
 To load the related record of a relation declared with `one`, such as the form of each field, select the relation; it gives the record instead of an array:
 
 ```ts
-const fields = await db.field.select("id").select(field => ({
+const fields = await db.field.select("id", field => ({
   form: field.form.select("id", "name"),
 }))
 // fields: { id: string; form: { id: string; name: string } }[]
@@ -49,7 +49,7 @@ Add `optional` to get `undefined` instead, or `nullable` to get `null` from a re
 To get the related record only when it matches a filter, such as the form of each field only when it is published, call `where` on the relation; a required relation then gives `null` without a matching record:
 
 ```ts
-const fields = await db.field.select("id").select(field => ({
+const fields = await db.field.select("id", field => ({
   publishedForm: field.form.where({ published: true }).select("name"),
 }))
 // fields: { id: string; publishedForm: { name: string } | null }[]
@@ -63,7 +63,7 @@ Without the record, it gives `undefined` for a relation that is not required or 
 To get one record of a relation declared with `many`, such as the email field of each form, call `take` on its query; when the record may be missing, add `nullable` to get `null` instead, or `optional` to get `undefined`, as for [one row](./selecting#one-row):
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   emailField: form.fields.where({ label: "Email" }).select("id").take().nullable(),
 }))
 // forms: { id: string; emailField: { id: string } | null }[]
@@ -74,7 +74,7 @@ const forms = await db.form.select("id").select(form => ({
 To load related records in order, such as the fields of each form by position, call [`orderBy`](./sorting) on the relation; `limit` and `offset` then apply to the records of each row:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   fields: form.fields.orderBy("position").select("id", "label"),
   firstLabels: form.fields.orderBy("position").limit(3).pluck("label"),
 }))
@@ -90,7 +90,7 @@ To sort the rows by their related records, such as forms by the number of their 
 To get the number of the related records of each row, such as the number of fields of each form, or [another aggregate](./aggregates#aggregates) of them, select it on the relation:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   fieldCount: form.fields.count(),
   lastPosition: form.fields.max("position"),
 }))
@@ -102,7 +102,7 @@ To get a value instead of `null` for a row without related records, pass it to [
 To select the result of an operator on such a value, such as whether each form has more than 3 fields, call [`expr`](./expressions#values-of-other-queries) on the query and the operator on its result:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   hasManyFields: form.fields.count().expr().gt(3),
 }))
 // forms: { id: string; hasManyFields: boolean }[]
@@ -113,7 +113,7 @@ const forms = await db.form.select("id").select(form => ({
 To tell whether each row has related records, such as whether each form has fields, select [`exists`](./selecting#whether-rows-exist) of the relation:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   hasFields: form.fields.exists(),
   hasEmail: form.fields.where({ label: "Email" }).exists(),
 }))
@@ -144,7 +144,7 @@ Without its row, such a query gives `NULL`, which reads as `null`, or as the val
 A field can also hold the rows of another query, such as the submissions of each form when the schema relates only a submission to its form:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   submissions: db.submission.where(submission => submission.formId.eq(form.id)).select("id"),
 }))
 // forms: { id: string; submissions: { id: string }[] }[]

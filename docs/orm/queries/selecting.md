@@ -12,58 +12,65 @@ A record has no fields without `select`, so a result never carries data that the
 
 To select all columns of the table, call `select("*")`.
 
-To rename columns or select results of [operators](./operators), [functions](./expressions), and [`sql` fragments](./sql-fragments), pass a callback that returns them under keys of your choice:
+To add computed fields, such as results of [operators](./operators), [functions](./expressions), and [`sql` fragments](./sql-fragments), or [related records](./relations), pass a callback as the last argument, after the columns or `"*"`:
 
 ```ts
 import { sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const forms = await db.form.select(form => ({
-  id: form.id,
-  title: form.name,
+const forms = await db.form.select("id", "name", form => ({
   isDraft: form.name.ilike("draft%"),
   slug: sql(t.text)`regexp_replace(lower(${form.name}), '[^a-z0-9]+', '-', 'g')`,
 }))
-// forms: { id: string; title: string; isDraft: boolean; slug: string }[]
+// forms: { id: string; name: string; isDraft: boolean; slug: string }[]
 ```
 
 A field keeps the type of its expression, so a column or a fragment of `sql(type)` returns values of its type.
 A selected fragment needs a type, such as `t.text` of `slug` above.
 
-Each `select` adds new fields to those selected before:
+To rename a column, return it from the callback under another key:
 
 ```ts
-const forms = await db.form.select("id").select(form => ({
+const forms = await db.form.select("id", form => ({
   title: form.name,
 }))
 // forms: { id: string; title: string }[]
 ```
 
-Selecting an existing key replaces its expression and type; the last selection wins:
+To select only such fields, pass the callback alone.
+
+When the callback returns a field under the key of a listed column, the field replaces the column:
 
 ```ts
-const forms = await db.form.select("id", "name").select(form => ({
+const forms = await db.form.select("id", "name", form => ({
   name: form.name.length(),
 }))
 // forms: { id: string; name: number }[]
 ```
 
-`select("*")` also replaces fields under column keys and keeps the other fields.
-
-In `select("id", ...keys)`, `id` is required and fields selected only through a runtime list are optional.
-
-`clearSelect` removes all selected fields and keeps the other clauses:
+To add fields to a query that already selects some, call `select` again:
 
 ```ts
 const publishedForms = db.form.where({ published: true }).select("id", "name")
 
+const forms = await publishedForms.select(form => ({
+  fieldCount: form.fields.count(),
+}))
+// forms: { id: string; name: string; fieldCount: number }[]
+```
+
+Selecting a key again replaces its field and keeps the others.
+
+To select other fields instead, call `clearSelect` first, which removes all selected fields and keeps the other clauses:
+
+```ts
 const names = await publishedForms.clearSelect().select("name")
 // names: { name: string }[]
 ```
 
-The keys of selected fields name only the fields of records: `where` keeps filtering by the columns of the table.
+To select columns that the code chooses when it runs, spread a list of their keys, such as `select("id", ...keys)`: `id` is required, and the fields that the list may lack are optional.
 
-To select the related records of each row, such as the fields of each form, see [Related Records](./relations).
+The keys of selected fields name only the fields of records: `where` keeps filtering by the columns of the table.
 
 ## One row
 

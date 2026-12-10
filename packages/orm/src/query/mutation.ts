@@ -49,7 +49,15 @@ import { mergeProjections, projectValue } from "./projections"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery } from "./select"
 import { requireDerived } from "./select"
-import type { MergeSelection, Selection, SelectionResult, SelectionUses } from "./selection"
+import type {
+  AmbiguousSelection,
+  ColumnsBeforeCallback,
+  KeysBeforeCallback,
+  MergeSelection,
+  Selection,
+  SelectionResult,
+  SelectionUses,
+} from "./selection"
 import type { EmptyRecord, QueryState } from "./state"
 import type { ConflictUpdateSet, UpdateValues } from "./values"
 import { toAssignments, toInsertRows } from "./values"
@@ -261,6 +269,45 @@ export class MutationQuery<
    * `callback` receives the columns of the changed row, with their values after an insert or an update and those of the deleted row, and the queries of the relations of the table, as the callback of `select` of a select query does.
    * A nested query reads the database as it was before the change, apart from the changed row.
    */
+  select<S extends RecordMutationState, Kind extends SelectQueryKind, Sel extends Selection>(
+    this: MutationQuery<S, Kind>,
+    callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
+  ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Kind>
+  /** Returns the listed columns of each changed row, or all columns for `"*"`, and then the fields that `callback` returns for it, as calls of `select` one after another. */
+  select<
+    S extends RecordMutationState,
+    Kind extends SelectQueryKind,
+    const Keys extends KeysBeforeCallback<S["table"]>,
+    Sel extends Selection,
+  >(
+    this: MutationQuery<S, Kind>,
+    ...args: [
+      ...keys: Keys,
+      callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
+    ]
+  ): MutationQuery<
+    RecordsState<
+      RecordsState<S, ColumnsBeforeCallback<Selectable<S["table"]>, Keys>>,
+      SelectionResult<Sel>,
+      SelectionUses<Sel>
+    >,
+    Kind
+  >
+  // The last two overloads are for errors, as in `SelectQuery`.
+  select<
+    S extends RecordMutationState,
+    Kind extends SelectQueryKind,
+    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+  >(
+    this: MutationQuery<S, Kind>,
+    ...args: [
+      ...keys: Keys,
+      callback:
+        | (keyof S["table"]["columns"] & string)
+        | (((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Selection) &
+            AmbiguousSelection),
+    ]
+  ): never
   select<S extends RecordMutationState, Kind extends SelectQueryKind, Sel extends Selection>(
     this: MutationQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,

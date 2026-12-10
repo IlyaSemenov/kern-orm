@@ -34,12 +34,9 @@ features:
 Load forms with their fields in one SQL statement:
 
 ```ts
-const forms = await db.form
-  .where({ published: true })
-  .select("id", "name")
-  .select(form => ({
-    fields: form.fields.select("id", "label"),
-  }))
+const forms = await db.form.where({ published: true }).select("id", "name", form => ({
+  fields: form.fields.select("id", "label"),
+}))
 // forms: { id: string; name: string; fields: { id: string; label: string }[] }[]
 ```
 

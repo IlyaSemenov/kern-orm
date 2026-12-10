@@ -136,6 +136,9 @@ bench.baseline(async () => {
         form: field.form.where({ name: "baseline" }).select("id"),
       })),
   )
+  await tenantDb.field.select("label", field => ({
+    isFirst: field.position.eq(0),
+  }))
   await tenantDb.field.find("baseline").select("label")
   await tenantDb.field.findBy({ id: "baseline" }).select("label")
   await tenantDb.field.where({ label: "baseline" }).count()
@@ -271,6 +274,18 @@ bench("bound query", async () => {
 bench("select of two column keys", async () => {
   await tenantDb.form.select("id", "name")
 }).types([268, "instantiations"])
+
+bench("select of a column key and a callback", async () => {
+  await tenantDb.form.select("id", form => ({
+    isSurvey: form.name.eq("Survey"),
+  }))
+}).types([533, "instantiations"])
+
+bench("select of a column key followed by one of a callback", async () => {
+  await tenantDb.form.select("id").select(form => ({
+    isSurvey: form.name.eq("Survey"),
+  }))
+}).types([568, "instantiations"])
 
 bench("filter of a callback", async () => {
   await tenantDb.form.where(form => form.name.eq("x")).pluck("name")

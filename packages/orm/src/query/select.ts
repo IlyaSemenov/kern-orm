@@ -112,9 +112,12 @@ import type {
   ValueQueryState,
 } from "./select-method-state"
 import type {
+  AmbiguousSelection,
   ColumnFieldTypes,
+  ColumnsBeforeCallback,
   GroupOperandValue,
   GroupSelectionResult,
+  KeysBeforeCallback,
   MergeSelection,
   SelectedFieldTypes,
   Selection,
@@ -285,6 +288,79 @@ export class SelectQuery<
   select<S extends RecordQueryState, Kind extends SelectQueryKind, Sel extends Selection>(
     this: SelectQuery<S, Kind>,
     // An intersection rather than one alias of both, so that queries of one table compare the same column references.
+    callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
+  ): SelectQuery<
+    ChangeState<
+      S,
+      {
+        result: MergeSelection<
+          S["result"],
+          S["aggregate"] extends Grouped ? GroupSelectionResult<Sel> : SelectionResult<Sel>
+        >
+        uses: S["uses"] | SelectionUses<Sel>
+        fieldTypes: SelectedFieldTypes<S["fieldTypes"], SelectionFieldTypes<Sel>>
+      }
+    >,
+    Kind
+  >
+  /** Selects the listed columns, or all columns of the table for `"*"`, and then the fields returned by `callback`, as calls of `select` one after another. */
+  select<
+    S extends RecordQueryState,
+    Kind extends SelectQueryKind,
+    const Keys extends KeysBeforeCallback<S["table"]>,
+    Sel extends Selection,
+  >(
+    this: SelectQuery<S, Kind>,
+    ...args: [
+      ...keys: Keys,
+      callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
+    ]
+  ): SelectQuery<
+    ChangeState<
+      S,
+      {
+        // Written out rather than as two changes of the state, which would cost more instantiations.
+        result: MergeSelection<
+          MergeSelection<S["result"], ColumnsBeforeCallback<Selectable<S["table"]>, Keys>>,
+          S["aggregate"] extends Grouped ? GroupSelectionResult<Sel> : SelectionResult<Sel>
+        >
+        uses: S["uses"] | SelectionUses<Sel>
+        fieldTypes: SelectedFieldTypes<
+          SelectedFieldTypes<
+            S["fieldTypes"],
+            ColumnsBeforeCallback<
+              ColumnFieldTypes<
+                S["table"],
+                Keys extends readonly ["*"] ? keyof S["table"]["columns"] : Keys[number]
+              >,
+              Keys
+            >
+          >,
+          SelectionFieldTypes<Sel>
+        >
+      }
+    >,
+    Kind
+  >
+  // The last two overloads are for errors: TypeScript reports the error of the last overload that takes as many arguments.
+  // The first of them lists the columns in the error of an unknown last key, which the overload of keys and a callback would report as not a callback.
+  select<
+    S extends RecordQueryState,
+    Kind extends SelectQueryKind,
+    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+  >(
+    this: SelectQuery<S, Kind>,
+    ...args: [
+      ...keys: Keys,
+      callback:
+        | (keyof S["table"]["columns"] & string)
+        | (((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Selection) &
+            AmbiguousSelection),
+    ]
+  ): never
+  // The overload of a callback alone is repeated for the error to point at a wrong field of the callback.
+  select<S extends RecordQueryState, Kind extends SelectQueryKind, Sel extends Selection>(
+    this: SelectQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
   ): SelectQuery<
     ChangeState<

@@ -299,6 +299,7 @@ export type { GroupTerms } from "./query/group"
 export type { AnyHelper, Helper, HelperEffect } from "./query/helper"
 export { defineHelper } from "./query/helper"
 export type {
+  AmbiguousSelection,
   ColumnFieldTypes,
   ExpressionInput,
   ExpressionValue,
