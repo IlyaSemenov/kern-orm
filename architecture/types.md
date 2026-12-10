@@ -41,8 +41,11 @@
     `array` of the layer builds only the representation of an array of a type, whose `NULL` elements decode as its element type decodes `NULL`, and the type of the ORM adds `equalityOperators` when its element type has them; `enum` of the layer narrows its values with `of`, and the type of the ORM adds `orderingOperators`.
   - The decoder of a built-in type converts the text that PostgreSQL writes for its type and does not validate it: it rejects only text that it cannot convert, such as of another `DateStyle` or a multidimensional array, and text that a check costing next to nothing tells from the value that it would otherwise read, such as `true` that `boolean` would read as `false`.
     Result decoding wraps its error in `ResultDecodeError`.
-    Other text, such as `1e3` of an `integer`, decodes to whatever the conversion reads, since a check of the format would cost for each value and only text from a source other than PostgreSQL, such as a fake driver, fails it.
+    Other text, such as `1e3` of an `integer`, decodes to whatever the conversion reads, since a check of the format would cost for each value; such text comes from a fake driver, or from PostgreSQL when an expression or a column is declared with the type of another one, such as `sql(t.integer)` of a `numeric` value.
     - `boolean` accepts only `t` and `f`.
+    - `smallint`, `integer`, `real`, and `doublePrecision` reject text that `Number` reads as `NaN`; only `real` and `doublePrecision` accept the text `NaN`.
+      These types and `bigint` reject blank text, which would be read as zero.
+      `smallint` and `integer` accept a fractional number, since the [average](queries.md#aggregates) of their values is one.
     - The one-dimensional array decoder reads a quoted element in slices separated by backslash escapes, so a run of ordinary characters costs one slice ([decision](../decisions/types/quoted-array-elements.md)).
     - Date and time decoders reuse the ISO date and local time fields where PostgreSQL returns them in output order, padding seconds to microseconds and converting the session offset to UTC for `timestamptz` ([decision](../decisions/types/decoding-dates.md)).
     - `bytea` rejects text with an odd number of hex digits, whose last digit it would lose, and text that its conversion does not decode in full, and does not check the digits otherwise.

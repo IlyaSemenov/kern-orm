@@ -224,7 +224,7 @@ function toArgumentType(argument: AnyType): AnyType {
   return argument
 }
 
-// PostgreSQL sums `smallint` and `integer` values as a `bigint`, which their `Number` decodes without an error outside the safe integer range.
+// PostgreSQL sums `smallint` and `integer` values as a `bigint`, which they decode without an error outside the safe integer range.
 /**
  * Returns the type of the sum of the values of type `argument`: for `smallint` and `integer` values, a `bigint` with the operators of `argument` that rejects a sum that a number cannot hold exactly and decodes `NULL` as `argument` does, and `argument` for others.
  *
@@ -262,7 +262,7 @@ function toSumType(argument: AnyType): AnyType {
 }
 
 // PostgreSQL averages `bigint` values as a `numeric`, which can have a fractional part that a type of `bigint` values cannot represent.
-/** Returns the type of the average of the values of type `argument`, which decodes a fractional value where PostgreSQL gives one, such as `Number` of `integer`; rejects a type of the SQL type `bigint`. */
+/** Returns the type of the average of the values of type `argument`, which is `argument` itself; rejects a type whose cast type is `bigint`. */
 function toAverageType(argument: AnyType): AnyType {
   if (argument.castType === "bigint") {
     throw new TypeError(

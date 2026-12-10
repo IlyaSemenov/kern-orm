@@ -495,9 +495,9 @@ describe("flat results", () => {
     })
 
     it("name the group and the field whose value fails to decode", () => {
-      const failure = new Error("not a number")
-      const failing = integer.transform({
-        decode: (): number => {
+      const failure = new Error("not a title")
+      const failing = text.transform({
+        decode: (): string => {
           throw failure
         },
       })
@@ -516,7 +516,7 @@ describe("flat results", () => {
           decodeFlatResult(plan, createDriverResult(1, [["Draft", "5", "1", "9"]], columns)),
         ),
       ).toMatchObject({
-        message: 'Cannot decode result field "job.title": not a number',
+        message: 'Cannot decode result field "job.title": not a title',
         path: "job.title",
         cause: failure,
       })
