@@ -102,16 +102,22 @@ Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before 
 Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
 To discard the entire selection, return values, an aggregate, or whether rows exist instead of records, or convert the whole result, call `clearSelect`, `get`, `pluck`, the aggregate, `exists`, or `transform` on the query rather than in a helper.
 
-A helper can also convert the fields that it selects with [`map`](./selecting#results-converted-in-code), and then choose the rows after it where you apply it:
+To add a field computed in code to the fields that a query selects, spread the record in the callback of [`map`](./selecting#results-converted-in-code):
 
 ```ts
 const selectFormWithSlug = defineHelper(db.form, form =>
   form.select("id", "name").map(row => ({ ...row, slug: slugify(row.name) })),
 )
 
-const forms = await db.form.use(selectFormWithSlug).where({ published: true }).orderBy("name")
-// forms: { id: string; name: string; slug: string }[]
+const forms = await db.form.select("published").use(selectFormWithSlug).orderBy("name")
+// forms: { published: boolean; id: string; name: string; slug: string }[]
 ```
+
+After such a helper, keep choosing the rows, such as with `where` and `orderBy`.
+
+In the callback, change or remove only the fields that the helper selects or adds, and spread the rest: the type of the result keeps the other fields of the query as the query selects them.
+To convert every field, such as with a serializer, or to remove a field that the helper does not select, call `map` on the query instead.
+A function passed as the callback keeps the other fields in the type of the result only when it is generic over the record, such as `<Row extends { name: string }>(row: Row) => ({ ...row, slug: slugify(row.name) })`.
 
 To return the same result from an insert, an update, or a delete, apply the helper to it with `use`:
 

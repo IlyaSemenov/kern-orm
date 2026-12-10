@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import type { Driver } from "kern-db"
+import type { Driver, SynchronousResult } from "kern-db"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
@@ -12,8 +12,9 @@ import * as t from "../types"
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
 import { defineHelper } from "./helper"
 import type { SelectQueryKind } from "./kind"
-import type { ResultOf } from "./select"
+import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
+import type { SelectQueryState } from "./state"
 
 const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -41,6 +42,7 @@ const schema = defineSchema({ form, field }).$relations({
   },
 })
 
+declare const flag: boolean
 declare const driver: Driver
 const database = createDatabase({ driver })
 const db = bindSchema(schema, database)
@@ -119,6 +121,23 @@ describe("map", () => {
           return length > 1
         }),
     ).toEqualTypeOf<boolean[]>()
+  })
+
+  test("gives what the callback returns in a function generic over the query", () => {
+    function chain<S extends SelectQueryState, R>(
+      query: SelectQuery<S>,
+      convert: (row: S["result"]) => R & SynchronousResult<R>,
+      read: (value: R) => string,
+    ) {
+      return query.map<S, "unbound", R>(convert).map(read)
+    }
+    const names = chain(
+      from(form).select("name"),
+      row => row.name.length,
+      length => length.toFixed(),
+    )
+
+    expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
   })
 
   test("keeps the kind of the query", () => {
@@ -676,6 +695,9 @@ describe("helpers", () => {
       return { ...row, slug: row.name.toLowerCase() }
     }),
   )
+  const withTitle = defineHelper(schema.form, query =>
+    query.select("name").map(row => ({ ...row, title: row.name })),
+  )
   type View = { id: number; name: string; slug: string }
 
   test("select and map on a query of a table, without the marker in their result", async () => {
@@ -695,6 +717,335 @@ describe("helpers", () => {
     expectTypeOf(await db.form.use(toLength)).toEqualTypeOf<number[]>()
     expectTypeOf(await db.form.use(toLabels)).toEqualTypeOf<string[][]>()
     expectTypeOf(await db.form.find(1).use(toLabels)).toEqualTypeOf<string[]>()
+  })
+
+  describe("that map the fields selected before them", () => {
+    // Fields that the helpers do not select, one of them under a key that they map to another type.
+    const forms = db.form.select(columns => ({
+      id: columns.id,
+      slug: columns.fields.count(),
+    }))
+    // A selection under keys of a pattern, and fields under one of them.
+    const keyMeta = <E>(key: string, value: E): Record<`meta_${string}`, E> => ({
+      [`meta_${key}`]: value,
+    })
+    const metaForms = db.form.select(columns => ({
+      id: columns.id,
+      meta_id: columns.id,
+    }))
+
+    test("keep those that map spreads, replacing the fields that it gives", async () => {
+      expectTypeOf(await db.form.select("id").use(withTitle)).toEqualTypeOf<
+        { id: number; name: string; title: string }[]
+      >()
+      const withTextSlug = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ ...row, slug: row.name.toLowerCase() })),
+      )
+      expectTypeOf(await forms.use(withTextSlug)).toEqualTypeOf<View[]>()
+      expectTypeOf(await forms.take().optional().use(withTextSlug)).toEqualTypeOf<
+        View | undefined
+      >()
+    })
+
+    test("keep those that map passes through a function", async () => {
+      const addTitle = <T extends { name: string }>(row: T) => ({ ...row, title: row.name })
+      const withAdded = defineHelper(schema.form, query => query.select("name").map(addTitle))
+      const withAssigned = defineHelper(schema.form, query =>
+        query.select("name").map(row => Object.assign(row, { title: row.name })),
+      )
+
+      expectTypeOf(await forms.use(withAdded)).toEqualTypeOf<
+        { id: number; slug: number; name: string; title: string }[]
+      >()
+      expectTypeOf(await forms.use(withAssigned)).toEqualTypeOf<
+        { id: number; slug: number; name: string; title: string }[]
+      >()
+    })
+
+    test("drop those that map replaces with another record or value", async () => {
+      const toTitle = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ title: row.name })),
+      )
+      const toKnownFields = defineHelper(schema.form, query =>
+        query.select("name").map((row: { name: string }) => ({ ...row, title: row.name })),
+      )
+      const toName = defineHelper(schema.form, query => query.select("name").map(row => row.name))
+      const toLabels = defineHelper(schema.form, query => query.map(() => ["label"]))
+
+      expectTypeOf(await forms.use(toTitle)).toEqualTypeOf<{ title: string }[]>()
+      expectTypeOf(await forms.use(toKnownFields)).toEqualTypeOf<
+        { name: string; title: string }[]
+      >()
+      expectTypeOf(await forms.use(toName)).toEqualTypeOf<string[]>()
+      expectTypeOf(await forms.use(toLabels)).toEqualTypeOf<string[][]>()
+    })
+
+    test("drop those that a selected key of any name may replace", async () => {
+      const withKey = defineHelper(schema.form, (query, key: string) =>
+        query
+          .select(columns => ({
+            [key]: columns.name,
+          }))
+          .map(row => ({ ...row, rank: 1 })),
+      )
+      const withMeta = defineHelper(schema.form, (query, key: string) =>
+        query.select(columns => keyMeta(key, columns.name)).map(row => ({ ...row, rank: 1 })),
+      )
+
+      expectTypeOf(await forms.use(withKey, "id")).toEqualTypeOf<{ rank: number }[]>()
+      expectTypeOf(await metaForms.use(withMeta, "id")).toEqualTypeOf<
+        { id: number; rank: number }[]
+      >()
+    })
+
+    test("drop those that map converts whatever they are", async () => {
+      const toLengths = <T extends object>(row: T) => row as { [K in keyof T]: number }
+      const withLengths = defineHelper(schema.form, query => query.select("name").map(toLengths))
+      const withNoLengths = defineHelper(schema.form, query => query.map(toLengths))
+
+      expectTypeOf(await forms.use(withLengths)).toEqualTypeOf<{ name: number }[]>()
+      expectTypeOf(await forms.use(withNoLengths)).toEqualTypeOf<{}[]>()
+    })
+
+    test("drop the one that map removes, also when selected before the helper", async () => {
+      const named = db.form.select("id", "name")
+      const renamed = defineHelper(schema.form, query =>
+        query.select("name").map(({ name, ...row }) => ({ ...row, title: name })),
+      )
+      const omitName = <T extends { name: string }>(row: T): Omit<T, "name"> => row
+      const omitted = defineHelper(schema.form, query =>
+        query.select("name").map(row => omitName(row)),
+      )
+
+      expectTypeOf(await named.use(renamed)).toEqualTypeOf<{ id: number; title: string }[]>()
+      expectTypeOf(await named.use(omitted)).toEqualTypeOf<{ id: number }[]>()
+    })
+
+    test("drop the one that a later map removes after an earlier one adds it", async () => {
+      const sorted = defineHelper(schema.form, query =>
+        query
+          .map(row => ({ ...row, slug: "a" }))
+          .map(({ slug, ...row }) => ({ ...row, rank: slug.length })),
+      )
+      const branched = defineHelper(schema.form, query =>
+        query
+          .map(row => (flag ? { ...row, slug: "a" } : "none"))
+          .map(row => {
+            if (typeof row === "string") {
+              return row
+            }
+            const { slug: _, ...rest } = row
+            return rest
+          }),
+      )
+      const replaced = defineHelper(schema.form, query =>
+        query.map(() => ({ slug: "a" })).map(row => ({ ...row, rank: 1 })),
+      )
+      const added = defineHelper(schema.form, query =>
+        query.map(row => ({ ...row, 1: "a" })).map(({ 1: _, ...row }) => row),
+      )
+
+      expectTypeOf(await forms.use(sorted)).toEqualTypeOf<{ id: number; rank: number }[]>()
+      expectTypeOf(await forms.use(branched)).toEqualTypeOf<("none" | { id: number })[]>()
+      expectTypeOf(await forms.use(replaced)).toEqualTypeOf<{ slug: string; rank: number }[]>()
+      expectTypeOf(
+        await db.form.select(columns => ({ 1: columns.id, 2: columns.id })).use(added),
+      ).toEqualTypeOf<{ "2": number }[]>()
+    })
+
+    test("drop the one that only some results of an earlier map give", async () => {
+      const maybeAdded = defineHelper(schema.form, query =>
+        query
+          .select("name")
+          .map(row => {
+            if (flag) {
+              return { ...row, slug: row.name }
+            }
+            return row
+          })
+          .map(row => ({ ...row, title: row.name })),
+      )
+      const nested = defineHelper(schema.form, query => query.use(maybeAdded))
+
+      // Without `slug`, the record keeps the one of the query, which types leave out.
+      expectTypeOf(await forms.use(maybeAdded)).toEqualTypeOf<
+        (
+          | { id: number; name: string; slug: string; title: string }
+          | { id: number; name: string; title: string }
+        )[]
+      >()
+      expectTypeOf(await forms.use(nested)).toEqualTypeOf(await forms.use(maybeAdded))
+    })
+
+    test("drop them where a later map takes the record out of what an earlier one gives", async () => {
+      const wrapped = defineHelper(schema.form, query =>
+        query
+          .map(row => ({
+            wrapped: { ...row, slug: "a" },
+          }))
+          .map(({ wrapped: { slug: _, ...row } }) => row),
+      )
+      const listed = defineHelper(schema.form, query =>
+        query.map(row => [{ ...row, slug: "a" }] as const).map(([{ slug: _, ...row }]) => row),
+      )
+      const maybeWrapped = defineHelper(schema.form, query =>
+        query
+          .map(row => (flag ? row : { wrapped: row }))
+          .map(row => ("wrapped" in row ? row.wrapped : row)),
+      )
+      const wrap = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          wrapped: { ...row, slug: "a" },
+        })),
+      )
+      const unwrapped = defineHelper(schema.form, query =>
+        query.use(wrap).map(({ wrapped: { slug: _, ...row } }) => row),
+      )
+
+      // The keys do not tell the fields of the record inside, such as `slug`, so types take every field of the query for removed.
+      expectTypeOf(await forms.use(wrapped)).toEqualTypeOf<{}[]>()
+      expectTypeOf(await forms.use(listed)).toEqualTypeOf<{}[]>()
+      expectTypeOf(await forms.use(maybeWrapped)).toEqualTypeOf<{}[]>()
+      expectTypeOf(await forms.use(unwrapped)).toEqualTypeOf<{ name: string }[]>()
+    })
+
+    test("make optional the one that map may remove", async () => {
+      const maybeHidden = defineHelper(schema.form, query =>
+        query.select("name").map(({ name, ...row }) => ({ ...row, ...(flag ? { name } : {}) })),
+      )
+      const maybeReplaced = defineHelper(schema.form, query =>
+        query
+          .map(row => ({ ...row, ...(flag ? { slug: "a" } : {}) }))
+          .map(row => ({ ...row, rank: 1 })),
+      )
+      const nested = defineHelper(schema.form, query => query.use(maybeHidden))
+
+      expectTypeOf(await db.form.select("id", "name").use(maybeHidden)).toEqualTypeOf<
+        { id: number; name?: string }[]
+      >()
+      expectTypeOf(await db.form.select("id", "name").use(nested)).toEqualTypeOf<
+        { id: number; name?: string }[]
+      >()
+      // The record keeps `slug` of the query where the earlier `map` does not give it.
+      expectTypeOf(await forms.use(maybeReplaced)).toEqualTypeOf<
+        { id: number; slug?: string | number; rank: number }[]
+      >()
+    })
+
+    test("make optional the one that map may replace where the helper knows every key", async () => {
+      const withKey = defineHelper(schema.form, (query, key: string) =>
+        query
+          .select(columns => ({
+            [key]: columns.name,
+          }))
+          .map(row => ({ ...row, ...(flag ? { slug: "a" } : {}) })),
+      )
+      const withMeta = defineHelper(schema.form, (query, key: string) =>
+        query
+          .select(columns => keyMeta(key, columns.name))
+          .map(row => ({ ...row, ...(flag ? { meta_id: "a" } : {}) })),
+      )
+      const unwrapped = defineHelper(schema.form, query =>
+        query
+          .map(row => ({
+            wrapped: row,
+          }))
+          .map(({ wrapped }) => ({ ...wrapped, ...(flag ? { slug: "a" } : {}) })),
+      )
+
+      // The record keeps the field of the query where `map` does not give it.
+      expectTypeOf(await forms.use(withKey, "id")).toEqualTypeOf<{ slug?: string | number }[]>()
+      expectTypeOf(await metaForms.use(withMeta, "id")).toEqualTypeOf<
+        { id: number; meta_id?: string | number }[]
+      >()
+      expectTypeOf(await forms.use(unwrapped)).toEqualTypeOf<{ slug?: string | number }[]>()
+    })
+
+    test("keep those of a branch that spreads them, with the fields that it adds", async () => {
+      const toEither = defineHelper(schema.form, query =>
+        query.select("name").map(row => (flag ? { ...row, slug: row.name } : null)),
+      )
+      const onlyInOne = defineHelper(schema.form, query =>
+        query.select("name").map(row => {
+          if (flag) {
+            return { ...row, slug: row.name }
+          }
+          return row
+        }),
+      )
+      const maybeAdded = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ ...row, ...(flag ? { title: row.name } : {}) })),
+      )
+      const maybeReplaced = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ ...row, ...(flag ? { slug: row.name } : {}) })),
+      )
+      const maybeSpread = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ ...(flag && row), title: "a" })),
+      )
+
+      expectTypeOf(await forms.use(toEither)).toEqualTypeOf<(View | null)[]>()
+      expectTypeOf(await forms.use(onlyInOne)).toEqualTypeOf<
+        (View | { id: number; slug: number; name: string })[]
+      >()
+      expectTypeOf(await forms.use(maybeAdded)).toEqualTypeOf<
+        { id: number; slug: number; name: string; title?: string }[]
+      >()
+      expectTypeOf(await forms.use(maybeReplaced)).toEqualTypeOf<
+        { id: number; name: string; slug: string | number | undefined }[]
+      >()
+      // The record may have none of them.
+      expectTypeOf(await forms.use(maybeSpread)).toEqualTypeOf<{ name?: string; title: string }[]>()
+    })
+
+    test("keep them in each branch of the helper", async () => {
+      const maybeSlug = defineHelper(schema.form, (query, slug: boolean) => {
+        const named = query.select("name")
+        return slug
+          ? named.map(row => ({ ...row, slug: row.name }))
+          : named.map(row => ({ ...row }))
+      })
+
+      expectTypeOf(await forms.use(maybeSlug, flag)).toEqualTypeOf<
+        View[] | { id: number; slug: number; name: string }[]
+      >()
+    })
+
+    test("keep them through another helper", async () => {
+      const renamed = defineHelper(schema.form, query =>
+        query.select("name").map(({ name, ...row }) => ({ ...row, title: name })),
+      )
+      const inner = defineHelper(schema.form, query => query.select("id").use(renamed))
+      const mapped = defineHelper(schema.form, query =>
+        query.use(renamed).map(({ title, ...row }) => ({ ...row, rank: title.length })),
+      )
+      const named = db.form.select(columns => ({
+        name: columns.name,
+        title: columns.id,
+        slug: columns.id,
+      }))
+
+      expectTypeOf(await named.use(inner)).toEqualTypeOf<
+        { id: number; title: string; slug: number }[]
+      >()
+      expectTypeOf(await named.use(mapped)).toEqualTypeOf<{ slug: number; rank: number }[]>()
+    })
+
+    test("keep any of the selection of the query or of what map gives", async () => {
+      // oxlint-disable-next-line typescript/no-explicit-any -- a selection of any fields
+      const anyFields = db.form.select((): any => ({}))
+      const toAny = defineHelper(schema.form, query =>
+        // oxlint-disable-next-line typescript/no-explicit-any -- a conversion to any type
+        query.select("name").map((row): any => row),
+      )
+
+      expectTypeOf((await anyFields.use(withTitle))[0]?.other).toBeAny()
+      // oxlint-disable-next-line typescript/no-explicit-any -- a conversion to any type
+      expectTypeOf(await forms.use(toAny)).toEqualTypeOf<any[]>()
+    })
+
+    test("leave them out of ResultOf of the helper", () => {
+      expectTypeOf<ResultOf<typeof withTitle>>().toEqualTypeOf<{ name: string; title: string }>()
+    })
   })
 
   test("take the methods that keep the fields after them", async () => {
@@ -761,6 +1112,24 @@ describe("helpers", () => {
         View | undefined
       >()
       expectTypeOf(await db.form.where({ id: 1 }).delete().use(withSlug)).toEqualTypeOf<View[]>()
+    })
+
+    test("keep the fields selected before them that map spreads", async () => {
+      const renamed = defineHelper(schema.form, query =>
+        query.select("name").map(({ name, ...row }) => ({ ...row, title: name })),
+      )
+      const insert = db.form.insert(values)
+
+      expectTypeOf(await insert.select("id").use(withTitle)).toEqualTypeOf<{
+        id: number
+        name: string
+        title: string
+      }>()
+      expectTypeOf(await insert.select("id", "name").use(renamed)).toEqualTypeOf<{
+        id: number
+        title: string
+      }>()
+      expectTypeOf(await insert.use(withTitle)).toEqualTypeOf<{ name: string; title: string }>()
     })
 
     test("reject one that selects or maps after a conversion", () => {

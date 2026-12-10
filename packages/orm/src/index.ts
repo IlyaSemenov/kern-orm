@@ -308,6 +308,7 @@ export type {
   GroupedRecord,
   GroupOperandValue,
   GroupSelectionResult,
+  MappedFieldTypes,
   MergeSelection,
   NestedQuery,
   SelectedFieldTypes,

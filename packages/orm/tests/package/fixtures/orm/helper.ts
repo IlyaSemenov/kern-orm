@@ -2,7 +2,14 @@
 // The package test emits their declarations, which fail, such as with TS4023 or TS4058, when they name a type that the package does not export.
 // Each export covers a kind of such code; the type tests of `declaration-consumer/` import some of them to check the emitted types, and nothing uses the others.
 
-import type { DbOf, QueryStateOf, SelectQuery, SelectQueryKind, WhereFilter } from "kern-orm"
+import type {
+  DbOf,
+  QueryStateOf,
+  SelectQuery,
+  SelectQueryKind,
+  SynchronousResult,
+  WhereFilter,
+} from "kern-orm"
 import {
   caseWhen,
   coalesce,
@@ -243,6 +250,11 @@ export const withNameLength = defineHelper(schema.form, form =>
   form.select("name").map(record => ({ ...record, length: record.name.length })),
 )
 
+/** Helper whose `map` removes a field of the record and keeps the others; see the file header. */
+export const withTitle = defineHelper(schema.form, form =>
+  form.select("name").map(({ name, ...record }) => ({ ...record, title: name })),
+)
+
 /** Inserts a form and returns what a helper of `map` makes of it; see the file header. */
 export function insertFormWithLength(name: string) {
   return schema.form.insert({ id: name, name }).use(withNameLength)
@@ -426,6 +438,14 @@ export function selectNameAsTitle<
   return query.select(form => ({
     title: form.name,
   }))
+}
+
+/** Converts the rows of a query over forms of any state and kind; see the file header. */
+export function mapRows<S extends QueryStateOf<typeof form>, Kind extends SelectQueryKind, R>(
+  query: SelectQuery<S, Kind>,
+  convert: (row: S["result"]) => R & SynchronousResult<R>,
+) {
+  return query.map<S, Kind, R>(convert)
 }
 
 /** Replaces the fields of a query over forms of any state and kind with the expression of the name; see the file header. */

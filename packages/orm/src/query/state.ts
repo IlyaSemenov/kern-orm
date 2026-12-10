@@ -44,7 +44,7 @@ export interface SelectQueryState extends QueryState {
   readonly valueType: unknown
   // `result` holds only the decoded values, which do not tell the operators of a field.
   // `SelectedFieldTypes` defers the merge of each selection until the types are read, such as by `having` or a structural comparison of states, so that most queries do not merge the types of their fields.
-  /** Types of the values of the selected fields of a query of records, the values that each encodes and its operators, which the callback of `having` gives its references: a `SelectedFieldTypes`, or `EmptyRecord` without selected fields. */
+  /** Types of the values of the selected fields of a query of records, the values that each encodes and its operators, which the callback of `having` gives its references: a `SelectedFieldTypes`, or `EmptyRecord` without selected fields; after `map` in a helper, the keys of the fields that it gives as well, as `MappedFieldTypes` adds them. */
   readonly fieldTypes: unknown
   /**
    * Whether a required relation guarantees the row of the query, such as of `field.form`.

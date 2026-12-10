@@ -119,6 +119,7 @@ import type {
   GroupOperandValue,
   GroupSelectionResult,
   KeysBeforeCallback,
+  MappedFieldTypes,
   MergeSelection,
   SelectedFieldTypes,
   Selection,
@@ -1266,7 +1267,18 @@ export class SelectQuery<
   map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
     this: SelectQuery<S, Kind>,
     callback: (row: S["result"]) => R & SynchronousResult<R>,
-  ): SelectQuery<ChangeState<S, { result: R; value: "mapped"; aggregate: true }>, Kind>
+  ): SelectQuery<
+    ChangeState<
+      S,
+      {
+        result: R
+        fieldTypes: MappedFieldTypes<S["fieldTypes"], S["result"], R>
+        value: "mapped"
+        aggregate: true
+      }
+    >,
+    Kind
+  >
   map(callback: (row: unknown) => unknown): unknown {
     return this.derive({ conversion: addMap(this.node.conversion, callback) })
   }

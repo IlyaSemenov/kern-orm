@@ -658,7 +658,7 @@ describe.each([
     run([...tsc, "-p", "tsconfig.found-key.json"], ormConsumer)
   }, 60_000)
 
-  test("rejects undefined in where and takes it in whereDefined of a consumer with exactOptionalPropertyTypes", () => {
+  test("rejects undefined in where, takes it in whereDefined, and makes optional the fields that map of a helper may remove, of a consumer with exactOptionalPropertyTypes", () => {
     run([...tsc, "-p", "tsconfig.exact-optional-properties.json"], ormConsumer)
   }, 60_000)
 

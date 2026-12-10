@@ -25,6 +25,7 @@ import {
   isNamed,
   licenseQuery,
   licenseSchema,
+  mapRows,
   namesWithFields,
   pageOfForms,
   plainNumeric,
@@ -42,6 +43,7 @@ import {
   upsertLicense,
   withFieldIds,
   withNameLength,
+  withTitle,
 } from "../declarations/helper.js"
 
 declare const flag: boolean
@@ -119,6 +121,15 @@ describe("emitted declarations of a converted query", () => {
     type View = { name: string; length: number }
 
     expectTypeOf(db.$execute(schema.form.use(withNameLength))).toEqualTypeOf<Promise<View[]>>()
+    expectTypeOf(db.$execute(schema.form.select("id").use(withNameLength))).toEqualTypeOf<
+      Promise<{ id: string; name: string; length: number }[]>
+    >()
+    expectTypeOf(db.$execute(schema.form.select("id", "name").use(withTitle))).toEqualTypeOf<
+      Promise<{ id: string; title: string }[]>
+    >()
+    expectTypeOf(
+      db.$execute(mapRows(schema.form.select("id"), row => row.id.length)),
+    ).toEqualTypeOf<Promise<number[]>>()
     expectTypeOf(db.$execute(firstFormByName)).toEqualTypeOf<Promise<View>>()
     expectTypeOf(db.$execute(insertFormWithLength("name"))).toEqualTypeOf<Promise<View>>()
     expectTypeOf(db.$execute(deleteForm("id"))).toEqualTypeOf<Promise<boolean>>()

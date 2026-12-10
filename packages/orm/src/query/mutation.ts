@@ -52,6 +52,7 @@ import { requireDerived } from "./select"
 import type {
   AmbiguousSelection,
   ColumnsBeforeCallback,
+  ExtendedRow,
   KeysBeforeCallback,
   MergeSelection,
   Selection,
@@ -163,7 +164,7 @@ type HelperMutationState<
   ? ChangeMutationState<
       S,
       {
-        result: E["output"]
+        result: E["output"] | ExtendedRow<ReturnedRecord<S>, E["extension"]>
         rows: S["changed"]
         value: "mapped"
         returning: true

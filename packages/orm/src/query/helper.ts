@@ -8,12 +8,15 @@ import type { AnySelectQuery, ChangeState, SelectQuery, TableOrQuery } from "./s
 import { requireDerived } from "./select"
 import type { FilteredStateRows, GroupedState } from "./select-method-state"
 import type {
+  ExtendedRow,
+  ExtendingRow,
   GroupedRecord,
   HelperFields,
   MergeSelection,
+  ReplacingRow,
+  RowExtension,
   SelectedFieldTypes,
   SelectedFieldTypesOf,
-  WithoutHelperFields,
 } from "./selection"
 import type { EmptyRecord, Grouped, HelperGuarantee, QueryStateOf, SelectQueryState } from "./state"
 
@@ -46,8 +49,10 @@ export interface HelperEffect {
   readonly fieldTypes: unknown
   /** Whether `map` converts the rows, whose fields the result no longer tells, so that `fields` are empty. */
   readonly mapped: boolean
-  /** What `map` gives for each row of a query the helper is applied to; `never` when `mapped` is `false`. */
+  /** What `map` gives in place of each row of a query the helper is applied to; `never` when it only extends the rows, and when `mapped` is `false`. */
   readonly output: unknown
+  /** What `map` changes in each row of a query the helper is applied to, keeping its other fields; `never` when it only replaces the rows, and when `mapped` is `false`. */
+  readonly extension: RowExtension
   readonly rows: ResultRows
   readonly uses: UsedRelation
   readonly reads: UsedRelation
@@ -68,7 +73,10 @@ type ReadEffect<
         : { [K in keyof S["result"] as K extends keyof HelperFields ? never : K]: S["result"][K] }
       readonly fieldTypes: S["value"] extends "mapped" ? EmptyRecord : S["fieldTypes"]
       readonly mapped: S["value"] extends "mapped" ? true : false
-      readonly output: S["value"] extends "mapped" ? WithoutHelperFields<S["result"]> : never
+      readonly output: S["value"] extends "mapped" ? ReplacingRow<S["result"]> : never
+      readonly extension: S["value"] extends "mapped"
+        ? ExtendingRow<S["result"], S["fieldTypes"]>
+        : never
       readonly rows: S["rows"]
       readonly uses: S["uses"]
       // Relations of the schema context that the uses match, so that uses widened to any relation require all of them.
@@ -102,7 +110,7 @@ export interface HelperError<Message extends string> {
 
 // Clearing the selection would discard the marker, so the effect could not describe which input fields survive.
 // `value` is checked as well, since the value of `get` or `pluck` of an expression of `any` passes for the marker.
-// `map` replaces the marker, and `valueType` tells a query of records that it converts, whose fields `map` read, from a query of values.
+// After `map`, `valueType` tells a query of records that it converts, whose fields `map` read, from a query of values.
 /** `unknown` when every result state retains the input marker and returns records, or converts such records with `map`, or the error. */
 type CheckResult<S extends SelectQueryState> = [S] extends [
   | { readonly result: HelperFields; readonly value: false }
@@ -167,7 +175,7 @@ type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = 
   S,
   {
     result: E["mapped"] extends true
-      ? E["output"]
+      ? E["output"] | ExtendedRow<S["result"], E["extension"]>
       : [keyof E["fields"]] extends [never]
         ? S["result"]
         : MergeSelection<
@@ -223,7 +231,7 @@ export type AnyHelper = Helper<AnyRowSource, any, any>
 /** Type of a record of the fields that a helper of effect `E` selects, or of what its `map` gives, for each effect of a union. */
 export type HelperResult<E extends HelperEffect> = E extends HelperEffect
   ? E["mapped"] extends true
-    ? E["output"]
+    ? E["output"] | E["extension"]["fields"]
     : E["fields"]
   : never
 

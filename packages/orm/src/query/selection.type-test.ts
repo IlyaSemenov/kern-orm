@@ -48,8 +48,8 @@ describe("MergeSelection", () => {
     type Named = MergeSelection<HelperFields<never>, { name: string }>
     type Identified = MergeSelection<Named, { id: number; name: boolean }>
 
-    expectTypeOf<Named[keyof HelperFields]>().toEqualTypeOf<"name">()
-    expectTypeOf<Identified[keyof HelperFields]>().toEqualTypeOf<"name" | "id">()
+    expectTypeOf<Named[keyof HelperFields]["keys"]>().toEqualTypeOf<"name">()
+    expectTypeOf<Identified[keyof HelperFields]["keys"]>().toEqualTypeOf<"name" | "id">()
     expectTypeOf<Omit<Identified, keyof HelperFields>>().toEqualTypeOf<{
       id: number
       name: boolean

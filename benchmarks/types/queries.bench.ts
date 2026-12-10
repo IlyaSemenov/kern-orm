@@ -47,6 +47,9 @@ const withMappedLabel = defineHelper(formsSchema.field, field =>
 const withMappedName = defineHelper(formsSchema.form, form =>
   form.select("name").map(row => row.name.length),
 )
+const withMappedField = defineHelper(formsSchema.form, form =>
+  form.select("name").map(row => ({ ...row, length: row.name.length })),
+)
 
 bench.baseline(async () => {
   await tenantDb.form.where({ name: "baseline" }).pluck("id")
@@ -516,14 +519,14 @@ bench("map of records", async () => {
     .where({ published: true })
     .select("id", "name")
     .map(form => form.name)
-}).types([599, "instantiations"])
+}).types([602, "instantiations"])
 
 bench("filter after map of records", async () => {
   await tenantDb.form
     .select("id", "name")
     .map(form => form.name)
     .where({ published: true })
-}).types([706, "instantiations"])
+}).types([711, "instantiations"])
 
 bench("transform of values", async () => {
   await tenantDb.form
@@ -536,15 +539,19 @@ bench("relation many of map", async () => {
   await tenantDb.form.where({ id: "x" }).select(form => ({
     fields: form.fields.pluck("label").map(label => label.length),
   }))
-}).types([752, "instantiations"])
+}).types([756, "instantiations"])
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([931, "instantiations"])
+}).types([1012, "instantiations"])
+
+bench("helper of map that keeps the fields of a query", async () => {
+  await tenantDb.form.select("id").use(withMappedField)
+}).types([1680, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1069, "instantiations"])
+}).types([1152, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -555,15 +562,15 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1183, "instantiations"])
+}).types([1186, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1311, "instantiations"])
+}).types([1314, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1268, "instantiations"])
+}).types([1271, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(

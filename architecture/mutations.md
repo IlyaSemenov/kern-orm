@@ -135,7 +135,7 @@
   - The effect of the helper tells whether it filters or takes one row, which types reject on a mutation, so that the error names what it can do; it does not tell `groupBy`, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, and the row locks, which fail at runtime as a method the mutation lacks, as a helper of pagination fails on a query of one row.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.
   - The effect does not tell a selection of no fields from no selection, so types keep the number of the rows, whereas that selection returns empty records; a selection that `use` adds to a mutation of the number of its rows must therefore have at least one field, also in a callback, which `use` does not tell from a helper, and `use` rejects it before the mutation runs.
-  - The effect gives a mutation of the fields it selects or of what `map` gives, in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.
+  - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries.md#helpers), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.
   - A mutation applies a helper only with `use`, not as a function of a query: an overload of `Helper` for a mutation would make `use` of a query infer from its last overload only, whereas `use` of a mutation infers the parameters of `Helper` by its alias.
   - A callback of `use` comes first among the overloads, since TypeScript keeps the type that the first overload gives to the parameter of a callback.
 

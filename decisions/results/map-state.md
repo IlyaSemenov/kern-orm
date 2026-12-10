@@ -7,7 +7,18 @@ In types, `map` sets the `value` part of the state to `"mapped"` and the `aggreg
 map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
   this: SelectQuery<S, Kind>,
   callback: (row: S["result"]) => R & SynchronousResult<R>,
-): SelectQuery<ChangeState<S, { result: R; value: "mapped"; aggregate: true }>, Kind>
+): SelectQuery<
+  ChangeState<
+    S,
+    {
+      result: R
+      fieldTypes: MappedFieldTypes<S["fieldTypes"], S["result"], R>
+      value: "mapped"
+      aggregate: true
+    }
+  >,
+  Kind
+>
 
 // select and clearSelect
 type RecordQueryState = SelectQueryState & { readonly value: false }

@@ -531,6 +531,26 @@ describe("helpers", () => {
     ).toEqual([view])
   })
 
+  it("keep the fields selected before them that map spreads", async () => {
+    const withTitle = defineHelper(schema.form, query =>
+      query.select("name").map(({ name, ...row }) => ({ ...row, title: name })),
+    )
+    const view = { id: 1, title: "a" }
+
+    expect(
+      await connect([["1", "a"]])
+        .db.form.select("id")
+        .find(1)
+        .use(withTitle),
+    ).toEqual(view)
+    expect(
+      await connect([["1", "a"]])
+        .db.form.insert({ id: 1, name: "a" })
+        .select("id")
+        .use(withTitle),
+    ).toEqual(view)
+  })
+
   it("keep the SQL that select gives there", () => {
     const fields = schema.form.select("id", "name")
     const insert = schema.form.insert({ id: 1, name: "a" })

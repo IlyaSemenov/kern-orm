@@ -84,18 +84,118 @@ export type ExpressionInput<E> = E extends AnyExpression<unknown, infer I> ? I :
 
 declare const helperFields: unique symbol
 
-/** Marker of the input fields of a helper, carrying the keys selected by its callback. */
+/** Marker of the input fields of a helper, carrying the keys of the fields that its callback has selected, also through another helper, and of those that the `map` of that helper removes. */
 export interface HelperFields<Keys extends PropertyKey = PropertyKey> {
-  readonly [helperFields]: Keys
+  // An object, so that a conversion of every field of a record, such as to strings, changes the marker too.
+  readonly [helperFields]: FieldKeys<Keys>
 }
 
-/** Result `R` of a callback of a helper without the marker, which a record of the callback keeps, also through a spread, so that the declarations of a module exporting a helper never name it; `any` stays `any`. */
-export type WithoutHelperFields<R> =
+/** Keys of the marker of the input fields of a helper. */
+interface FieldKeys<Keys> {
+  readonly keys: Keys
+}
+
+// A conditional type, since declarations name an alias of a mapped type with its argument, which has the marker.
+/** Record `R` without the marker of the input fields of a helper, if any, so that the declarations of a module exporting a helper never name it; `any` stays `any`. */
+type WithoutHelperFields<R> =
   IsAny<R> extends true
     ? R
-    : R extends HelperFields
-      ? { [K in keyof R as K extends keyof HelperFields ? never : K]: R[K] }
-      : R
+    : R extends unknown
+      ? keyof HelperFields extends keyof R
+        ? { [K in keyof R as K extends keyof HelperFields ? never : K]: R[K] }
+        : R
+      : never
+
+// In the `fieldTypes` part rather than in the result, so that `map` gives the result of its callback as it is, also in generic code.
+/** `fieldTypes` part of the state of a query after `map` gives `R` for a row `Row`, which follows part `F`: in a helper, it adds the keys of the fields of `R`, which a later `map` may remove. */
+export type MappedFieldTypes<F, Row, R> = R extends HelperFields
+  ? MappedFields<F, Row, keyof RecordFields<R>>
+  : F
+
+/** Keys of the fields that the calls of `map` give in a helper. */
+interface MappedKeys {
+  // They also keep the state of a branch of a helper that gives extra fields from being reduced to one that gives fewer, as the keys of the marker do for `select`.
+  /** Keys that a result of the last call gives. */
+  readonly last: PropertyKey
+  /** Keys that a result of an earlier call gives, so that a result without one of them has removed its field; every key when the last call receives an object without the marker. */
+  readonly earlier: PropertyKey
+}
+
+/** `fieldTypes` part of the state after `map` in a helper, which follows part `F` and gives the fields `Keys` for a row `Row`, for each member of its result. */
+interface MappedFields<F, Row, Keys extends PropertyKey> extends MappedKeys {
+  readonly last: Keys
+  // A marker that the row lacks comes from inside it, such as from a record that an earlier `map` wrapped, whose fields the keys do not tell.
+  readonly earlier: [Row] extends [HelperFields | Primitive]
+    ? LastMappedKeys<F>["last" | "earlier"]
+    : string
+}
+
+/** Value that is not an object, so that it holds no record. */
+type Primitive = string | number | bigint | boolean | symbol | null | undefined
+
+/** `MappedKeys` of the `fieldTypes` part `F` of a state, also before a helper that only filters; `never` without `map` in a helper. */
+type LastMappedKeys<F> = F extends MappedKeys
+  ? F
+  : F extends SelectedFieldTypes<infer P, unknown>
+    ? LastMappedKeys<P>
+    : never
+
+/** What `map` of a helper gives in place of a record, for the members of its result `R` without the marker; `any` stays `any`. */
+export type ReplacingRow<R> = R extends HelperFields ? never : WithoutHelperFields<R>
+
+/** Fields that `map` of a helper adds to a record or replaces, and the keys of those that it removes from the record, always or possibly. */
+export interface RowExtension {
+  readonly fields: object
+  readonly removed: PropertyKey
+  readonly maybeRemoved: PropertyKey
+}
+
+// TypeScript copies the marker through a spread and through the rest of a destructured row, which lacks the fields taken from it: the keys that the helper has selected or an earlier `map` has given tell such a field from those of `R`.
+/** What `map` of a helper changes in a record, for the members of its result `R` with the marker, where `F` is the `fieldTypes` part of its state. */
+export type ExtendingRow<R, F> =
+  IsAny<R> extends true
+    ? never
+    : R extends HelperFields<infer Keys>
+      ? RowExtensionOf<RecordFields<R>, Keys | LastMappedKeys<F>["earlier"]>
+      : never
+
+/** `RowExtension` of a record `R` of a helper that knows the fields `Known`: those that it has selected and those that an earlier `map` has given. */
+type RowExtensionOf<R, Known extends PropertyKey> = {
+  readonly fields: WithoutHelperFields<R>
+  readonly removed: Exclude<Known, keyof R>
+  // An optional field of `R` may be one that `map` removes and adds back only sometimes.
+  // Its key is taken from those of `R`, since `Known` may hold a key of any string instead, such as after a selection under one.
+  readonly maybeRemoved: Extract<OptionalKeys<R>, Known>
+}
+
+/** Keys of the optional fields of record `R`. */
+type OptionalKeys<R> =
+  R extends Required<R> ? never : { [K in keyof R]-?: {} extends Pick<R, K> ? K : never }[keyof R]
+
+/** Record `Previous` after `map` of a helper that extends it by `E`, for each member of a union of extensions. */
+export type ExtendedRow<Previous, E extends RowExtension> = E extends RowExtension
+  ? MergeSelection<RemainingFields<Previous, E["removed"], E["maybeRemoved"]>, E["fields"]>
+  : never
+
+// The marker gets the keys `MaybeRemoved` with the fields that the record then merges, which have them.
+/** Record `R` without the fields `Removed`, whose keys the marker of a helper keeps, and with the fields `MaybeRemoved` optional; `any` stays `any`. */
+type RemainingFields<R, Removed extends PropertyKey, MaybeRemoved extends PropertyKey> = [
+  Removed | MaybeRemoved,
+] extends [never]
+  ? R
+  : IsAny<R> extends true
+    ? R
+    : R extends unknown
+      ? {
+          [
+            K in keyof R as K extends Removed | MaybeRemoved ? never : K
+          ]: K extends keyof HelperFields ? ExtendedKeys<R[K], Removed> : R[K]
+        } & { [K in keyof R as K extends MaybeRemoved ? K : never]?: R[K] }
+      : never
+
+/** Marker keys `Previous` with the keys `Keys` of fields that the helper has selected or removed. */
+type ExtendedKeys<Previous, Keys> =
+  Previous extends FieldKeys<infer K> ? FieldKeys<K | Keys> : never
 
 /** Records with `Fields` added or replaced, for each branch of either record type; `any` stays `any`. */
 export type MergeSelection<Previous, Fields> = Previous extends unknown
@@ -131,7 +231,7 @@ type MergeFields<Previous, Fields> = Simplify<
         : K
     ]: K extends typeof helperFields
       ? // A branch selecting extra keys must not be reduced to one selecting fewer fields or none.
-        Previous[K] | keyof Fields
+        ExtendedKeys<Previous[K], keyof Fields>
       : IsIndexKey<K> extends true
         ? // An open key can name a field selected on either side of the merge.
           Previous[K] | Fields[K & keyof Fields] | undefined
