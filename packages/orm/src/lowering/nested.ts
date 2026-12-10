@@ -1,19 +1,19 @@
 // Packs the rows of a nested query as positional JSON arrays in one value of the row of its parent, which result decoding reads by the result plan of the nested query.
 
 import type {
-  ColumnRefNode,
-  DerivedSourceNode,
   ExpressionNode,
   ProjectionNode,
   RawSqlNode,
   ScalarProjection,
   SelectNode,
+  SourceNode,
 } from "../ast/nodes"
-import { createList, createNode, createSelectNode } from "../ast/nodes"
+import { createList, createNode, createSelectNode, noOrder } from "../ast/nodes"
+import { bindsSource, mayAggregateSource, readsOnlySource } from "../ast/references"
 import type { NestedField, ResultPlan } from "../result/result"
 import type { AnyType } from "../type/type"
 
-import { deriveSeparateSource, isTableColumn } from "./order"
+import { deriveSeparateSource, isMergeable, isTableColumn } from "./order"
 import { readValue } from "./read"
 
 /** Maximum number of arguments of a PostgreSQL function, `FUNC_MAX_ARGS` of its default build. */
@@ -40,14 +40,18 @@ export function projectRows(key: string, query: SelectNode): ProjectionNode {
 export function packRows(query: SelectNode): SelectNode {
   const { projections } = query
   const many = query.rows === "many"
-  // Packing and ordering read the values of `query` through a derived source, and packing refers to each formatted scalar twice.
-  const { source, order } = deriveSeparateSource(query, many)
+  // A derived source, if the query needs one, evaluates each expression of the query once.
+  const derived = packsOverSource(query) ? undefined : deriveSeparateSource(query, many)
+  const order = derived === undefined ? query.orderBy : derived.order
 
   // A function takes at most 100 arguments, so a wider row is an array of JSON values.
   const wide = projections.length > maxFunctionArguments
   const values: ExpressionNode[] = []
   for (const projection of projections) {
-    const value = createRef(source, projection.key)
+    const value: ExpressionNode =
+      derived === undefined
+        ? projection.expression
+        : createNode({ kind: "column", source: derived.source, key: projection.key })
     if (projection.nested !== undefined) {
       // Nested rows are JSON already, so they stay JSON in the packed row.
       values.push(value)
@@ -93,13 +97,66 @@ export function packRows(query: SelectNode): SelectNode {
     expression: packed,
     nested: plan,
   })
-  return createSelectNode(source, [projection])
+  return derived === undefined
+    ? Object.freeze({
+        kind: "select",
+        from: query.from,
+        joins: query.joins,
+        projections: [projection],
+        filters: query.filters,
+        // Rows `many` are sorted in the aggregate, and one packed row has no order to keep.
+        orderBy: noOrder,
+        limit: undefined,
+        offset: undefined,
+        rows: "many",
+        value: false,
+        guaranteedBy: undefined,
+      })
+    : createSelectNode(derived.source, [projection])
 }
 
 /**
- * Packs `value`, the scalar of `projection` in the derived source, as the PostgreSQL text representation that its type decodes, of the value or of the result of the read expression of the type, or `NULL`.
+ * Tells whether `packRows` packs the rows of `query` over its source, such as its table, rather than over a derived source of its rows, which a query needs unless all of these hold:
+ *
+ * - It has no clause that applies before its rows are packed, such as `DISTINCT` or a limit: the clauses that make it not mergeable, as `isMergeable` tells.
+ * - Its scalars are columns of its source, a table or a derived source that PostgreSQL does not merge, since packing may read a value twice.
+ * - Its fields, and its sort keys with rows `many`, read its source and no source of an enclosing query, so that PostgreSQL assigns the aggregate of the packed rows to this query, and `lowerPage` of an enclosing query does not take the SQL of the packing for an aggregate of its rows.
+ * - Its nested queries hold no aggregate of its rows, which the aggregate of the packed rows could not contain.
  */
-function packScalar(value: ColumnRefNode, projection: ScalarProjection): ExpressionNode {
+function packsOverSource(query: SelectNode): boolean {
+  const { from } = query
+  if (from === undefined || !isMergeable(query)) {
+    return false
+  }
+  if (query.rows === "many") {
+    for (const { expression } of query.orderBy) {
+      if (!isColumnOf(expression, from)) {
+        return false
+      }
+    }
+  }
+  const evaluatedOnce = from.kind === "table" || !isMergeable(from.query)
+  for (const { expression, nested } of query.projections) {
+    if (
+      nested === undefined
+        ? !evaluatedOnce || !isColumnOf(expression, from)
+        : !readsOnlySource(expression, from) || mayAggregateSource(expression, from)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Tells whether `node` is a column of `source`, also of the table that it replaces. */
+function isColumnOf(node: ExpressionNode, source: SourceNode): boolean {
+  return node.kind === "column" && bindsSource(source, node.source)
+}
+
+/**
+ * Packs `value`, the scalar of `projection` or the column of its derived source, as the PostgreSQL text representation that its type decodes, of the value or of the result of the read expression of the type, or `NULL`.
+ */
+function packScalar(value: ExpressionNode, projection: ScalarProjection): ExpressionNode {
   const castToText = getTextCast(projection)
   if (castToText !== undefined) {
     return createNode({ kind: "read", operand: value, read: castToText })
@@ -123,8 +180,4 @@ function getTextCast({ expression, type }: ScalarProjection): AnyType["castToTex
   return type.read === undefined && isTableColumn(expression)
     ? expression.source.table.columns[expression.key]!.type.castToText
     : undefined
-}
-
-function createRef(source: DerivedSourceNode, key: string): ColumnRefNode {
-  return createNode({ kind: "column", source, key })
 }

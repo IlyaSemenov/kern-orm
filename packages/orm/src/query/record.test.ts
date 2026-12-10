@@ -41,7 +41,7 @@ describe("queries of $select", () => {
       .toSQL({ schemaName: "app" })
 
     expect(text).toStartWith('SELECT 1 AS "number", (SELECT coalesce(json_agg(')
-    expect(text).toEndWith('FROM "app"."form" AS "form") AS "subquery") AS "names"')
+    expect(text).toEndWith('FROM "app"."form" AS "form") AS "names"')
   })
 
   it("reject a query of $select as a field", () => {

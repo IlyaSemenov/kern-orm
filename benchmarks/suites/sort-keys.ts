@@ -1,4 +1,4 @@
-// Packed nested rows aggregated by a sort key projected from their derived source, which packing does, against numbering the rows with `row_number()` in the derived source and aggregating by the number: time in PostgreSQL.
+// Packed nested rows aggregated by a sort key, which packing does, against numbering the rows with `row_number()` in the derived source and aggregating by the number: time in PostgreSQL.
 
 import { measureExecution, runBenchmark } from "../harness"
 import { createNestedTables, packRow, selectNested, selectParents } from "../nested-rows"

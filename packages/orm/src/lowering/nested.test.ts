@@ -12,6 +12,8 @@ import { sql } from "../expression/sql"
 import { from } from "../query/select"
 import { createColumnRefs } from "../query/testing"
 import { decodeResult } from "../result/result"
+import { many } from "../schema/relation"
+import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
@@ -78,11 +80,22 @@ describe("packRows", () => {
     )
   })
 
-  it("orders rows only in the aggregate without a limit or an offset", () => {
-    const labels = change(lower(allFields.select("label")), { orderBy: [createOrder(position)] })
+  it("orders rows only in the aggregate without a limit or an offset, also of a derived source", () => {
+    const upper = sql(
+      t.text,
+    )`upper(${toExpression(createRef(allFields.node.from, "label"), t.text)})`
+    const labels = change(lower(allFields.select("label").where({ id: 1 })), {
+      orderBy: [createOrder(position, "desc", "last")],
+    })
+    const upperLabels = change(lower(allFields.pluck(() => upper)), {
+      orderBy: [createOrder(position)],
+    })
 
     expect(compileStatement(packRows(labels)).text).toBe(
-      `SELECT coalesce(json_agg(json_build_array("subquery"."label"::text) ORDER BY "subquery"."$order1"), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field") AS "subquery"`,
+      `SELECT coalesce(json_agg(json_build_array("form_field"."label"::text) ORDER BY "form_field"."position" DESC NULLS LAST), '[]'::json) AS "rows" FROM "form_field" AS "form_field" WHERE "form_field"."id" = $1`,
+    )
+    expect(compileStatement(packRows(upperLabels)).text).toEndWith(
+      ` ORDER BY "subquery"."$order1"), '[]'::json) AS "rows" FROM (SELECT upper("form_field"."label") AS "value", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" OFFSET 0) AS "subquery"`,
     )
   })
 
@@ -138,11 +151,16 @@ describe("packRows", () => {
     )
   })
 
-  it("packs a query of one row without aggregating it", () => {
-    const first = change(lower(allFields.select("label").take()), {
-      orderBy: [createOrder(position)],
-    })
+  it("packs a query of one row without aggregating it, in a derived source with a limit, which PostgreSQL does not merge", () => {
+    const any = lower(allFields.select("label").take())
+    const first = change(any, { orderBy: [createOrder(position)] })
 
+    expect(compileStatement(packRows(change(first, { limit: undefined }))).text).toBe(
+      `SELECT json_build_array("form_field"."label"::text) AS "rows" FROM "form_field" AS "form_field"`,
+    )
+    expect(compileStatement(packRows(any)).text).toBe(
+      `SELECT json_build_array("subquery"."label"::text) AS "rows" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field" LIMIT 1) AS "subquery"`,
+    )
     expect(compileStatement(packRows(first)).text).toBe(
       `SELECT json_build_array("subquery"."label"::text) AS "rows" FROM (SELECT "form_field"."label" AS "label", "form_field"."position" AS "$order1" FROM "form_field" AS "form_field" ORDER BY 2 LIMIT 1) AS "subquery"`,
     )
@@ -190,21 +208,21 @@ describe("packRows", () => {
       castAsText: defineType({ sqlType: "char(3)", castType: "text" }),
     })
 
-    /** Packs the rows of `table` and returns the SQL of its scalars, without that of the derived source. */
+    /** Packs the rows of `table` and returns the SQL of its scalars. */
     const packScalars = (
       table: typeof castColumns | typeof outputColumns | typeof formattedColumns,
     ) => compileStatement(packRows(lower(from(table).select("*")))).text.split(" FROM ")[0]!
     const castText = packScalars(castColumns)
     for (const key of Object.keys(castColumns.columns)) {
-      expect(castText).toContain(`"subquery"."${key}"::text`)
+      expect(castText).toContain(`"cast_columns"."${key}"::text`)
     }
     const outputText = packScalars(outputColumns)
-    expect(outputText).toContain(`textin(boolout("subquery"."boolean"))`)
-    expect(outputText).toContain(`textin(bpcharout("subquery"."char"))`)
-    expect(outputText).toContain(`textin(bpcharout("subquery"."charWithParameters"))`)
-    expect(outputText).toContain(`textin(inet_out("subquery"."inet"))`)
-    expect(outputText).toContain(`textin(array_out("subquery"."array"))`)
-    expect(outputText).toContain(`textin(array_out("subquery"."domainArray"))`)
+    expect(outputText).toContain(`textin(boolout("output_columns"."boolean"))`)
+    expect(outputText).toContain(`textin(bpcharout("output_columns"."char"))`)
+    expect(outputText).toContain(`textin(bpcharout("output_columns"."charWithParameters"))`)
+    expect(outputText).toContain(`textin(inet_out("output_columns"."inet"))`)
+    expect(outputText).toContain(`textin(array_out("output_columns"."array"))`)
+    expect(outputText).toContain(`textin(array_out("output_columns"."domainArray"))`)
     expect(packScalars(formattedColumns)).not.toMatch(/::text|textin/)
   })
 
@@ -225,7 +243,7 @@ describe("packRows", () => {
     }))
 
     expect(compileStatement(packRows(lower(times))).text).toContain(
-      `format('%s', (to_jsonb("subquery"."at" AT TIME ZONE`,
+      `format('%s', (to_jsonb("event"."at" AT TIME ZONE`,
     )
   })
 
@@ -242,8 +260,58 @@ describe("packRows", () => {
       .pluck("value")
     const withValues = addProjections(lower(allFields), projectRows("values", lower(values)))
 
-    expect(compileStatement(packRows(withValues)).text).toStartWith(
+    expect(compileStatement(packRows(withValues)).text).toBe(
+      `SELECT coalesce(json_agg(json_build_array((SELECT coalesce(json_agg(json_build_array("field_option"."value"::text)), '[]'::json) AS "rows" FROM "field_option" AS "field_option" WHERE "field_option"."field_id" = "form_field"."id"))), '[]'::json) AS "rows" FROM "form_field" AS "form_field"`,
+    )
+    expect(
+      compileStatement(packRows({ ...withValues, limit: createParameter(2) })).text,
+    ).toStartWith(
       `SELECT coalesce(json_agg(json_build_array("subquery"."values")), '[]'::json) AS "rows"`,
+    )
+  })
+
+  it("reads from a derived source rows whose fields or order read an enclosing query, or whose nested query does not read them", () => {
+    const formName = formColumns.name
+    const formsOf = (id: unknown) =>
+      projectRows(
+        "forms",
+        lower(
+          from(form)
+            .where({ id: id as number })
+            .select("name"),
+        ),
+      )
+    const isDerived = (query: SelectNode) =>
+      compileStatement(selectForms(projectRows("rows", query))).text.includes('AS "subquery"')
+
+    expect(isDerived(lower(fields.select("label")))).toBe(false)
+    expect(isDerived(addProjections(lower(fields), formsOf(fieldColumns.formId)))).toBe(false)
+    expect(isDerived(lower(fields.pluck(() => formName)))).toBe(true)
+    expect(isDerived(lower(fields.select("label").select(() => ({ formName }))))).toBe(true)
+    expect(isDerived(lower(fields.select("label").orderBy(() => formName)))).toBe(true)
+    expect(isDerived(addProjections(lower(fields), formsOf(formColumns.id)))).toBe(true)
+    expect(isDerived(addProjections(lower(fields), formsOf(1)))).toBe(true)
+  })
+
+  it("packs the rows of a page, and the first rows of distinctOn, over their derived source, also their expressions, which it evaluates once", () => {
+    const schema = defineSchema({ field, option }).$relations({
+      field: {
+        options: many(option, { from: "id", to: "fieldId" }),
+      },
+    })
+    const sorted = schema.field
+      .orderBy("position")
+      .select("label")
+      .select(columns => ({
+        upper: columns.label.upper(),
+        options: columns.options.pluck("value"),
+      }))
+
+    expect(compileStatement(packRows(lower(sorted.offset(1)))).text).toBe(
+      `SELECT coalesce(json_agg(json_build_array("form_field"."label"::text, CASE WHEN "form_field"."$field2" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "form_field"."$field2") END, (SELECT coalesce(json_agg(json_build_array("field_option"."value"::text)), '[]'::json) AS "rows" FROM "field_option" AS "field_option" WHERE "field_option"."field_id" = "form_field"."id")) ORDER BY "form_field"."$order1"), '[]'::json) AS "rows" FROM (SELECT "form_field_2"."label" AS "label", "form_field_2"."id" AS "id", upper("form_field_2"."label") AS "$field2", "form_field_2"."position" AS "$order1" FROM "form_field" AS "form_field_2" ORDER BY 4 OFFSET $1) AS "form_field"`,
+    )
+    expect(compileStatement(packRows(lower(sorted.distinctOn("position")))).text).toBe(
+      `SELECT coalesce(json_agg(json_build_array("form_field"."label"::text, CASE WHEN "form_field"."$field2" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "form_field"."$field2") END, (SELECT coalesce(json_agg(json_build_array("field_option"."value"::text)), '[]'::json) AS "rows" FROM "field_option" AS "field_option" WHERE "field_option"."field_id" = "form_field"."id")) ORDER BY "form_field"."$key1"), '[]'::json) AS "rows" FROM (SELECT DISTINCT ON (4) "form_field_2"."label" AS "label", "form_field_2"."id" AS "id", upper("form_field_2"."label") AS "$field2", "form_field_2"."position" AS "$key1" FROM "form_field" AS "form_field_2" ORDER BY 4) AS "form_field"`,
     )
   })
 

@@ -155,6 +155,31 @@ describe("page after an offset", () => {
     )
   })
 
+  it("derives a page after an offset when the fields of a nested query read its columns, also in the queries nested in it", () => {
+    const page = schema.field.orderBy("id").offset(20)
+    const mixedColumns = page.select(field => ({
+      options: field.options.select(option => ({
+        fieldId: option.fieldId,
+        formId: field.formId,
+      })),
+    }))
+    const nestedColumns = page.select(field => ({
+      options: field.options.select(option => ({
+        fieldId: option.fieldId,
+        forms: schema.form
+          .where(form => and(form.id.gt(option.fieldId), form.id.lt(field.formId)))
+          .pluck("id"),
+      })),
+    }))
+
+    for (const query of [mixedColumns, nestedColumns]) {
+      const text = compile(query)
+      expect(text).toEndWith(' OFFSET $1) AS "form_field" ORDER BY "form_field"."id"')
+      expect(text).toContain('"form_field_2"."id" AS "id"')
+      expect(text).toContain('"form_field_2"."formId" AS "formId"')
+    }
+  })
+
   it("keeps the page of a query on its table without an offset, without nested queries, also with queries in the expressions of its fields, or with a SQL fragment of its columns in a nested query", () => {
     const limited = schema.form.orderBy("id").limit(20)
     const nested = limited.select(form => ({

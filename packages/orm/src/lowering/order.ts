@@ -111,20 +111,31 @@ const zeroNode = /* @__PURE__ */ createNode<RawSqlNode>({
  * Creates the derived source of the rows of `query` as `deriveOrderedSource` does, for a reader that refers to a scalar of a row more than once, such as packing, which tests an expression for `NULL` and then reads it.
  *
  * The expressions of a derived source are evaluated once per row unless PostgreSQL merges it into the query that reads it, which would evaluate them at each reference.
- * PostgreSQL merges no derived source with `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, an offset, or a volatile function in its select list, so `OFFSET 0` keeps it from merging any other source that selects scalars other than table columns.
+ * So `OFFSET 0` keeps PostgreSQL from merging a source that selects scalars other than table columns, if it is mergeable, as `isMergeable` tells.
  */
 export function deriveSeparateSource(query: SelectNode, ordered: boolean): OrderedSource {
   const separate =
+    isMergeable(query) &&
+    query.projections.some(
+      projection => projection.nested === undefined && !isTableColumn(projection.expression),
+    )
+  return deriveOrderedSource(query, ordered, separate ? zeroNode : query.offset)
+}
+
+/**
+ * Tells whether PostgreSQL may merge a derived source of the rows of `query` into the query that reads it: `query` has no `DISTINCT`, `DISTINCT ON`, `GROUP BY`, row lock, limit, or offset, which prevent that.
+ *
+ * PostgreSQL merges no source with a volatile function in its select list either, which lowering cannot tell, so such a source counts as mergeable.
+ */
+export function isMergeable(query: SelectNode): boolean {
+  return (
     !query.distinct &&
     query.distinctOn === undefined &&
     query.groupBy === undefined &&
     query.lock === undefined &&
     query.limit === undefined &&
-    query.offset === undefined &&
-    query.projections.some(
-      projection => projection.nested === undefined && !isTableColumn(projection.expression),
-    )
-  return deriveOrderedSource(query, ordered, separate ? zeroNode : query.offset)
+    query.offset === undefined
+  )
 }
 
 /** Tells whether `node` is a column of a table, which PostgreSQL reads rather than evaluates, so it can be repeated. */

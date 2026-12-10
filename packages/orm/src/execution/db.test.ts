@@ -988,7 +988,7 @@ it("compiles a nested query bound to it into the statement of its parent", () =>
   }))
 
   expect(db.$compile(query).text).toContain(
-    'FROM "app"."post" AS "post_2" WHERE "post_2"."title" = "post"."title") AS "subquery") AS "sameTitle" FROM "app"."post" AS "post"',
+    'FROM "app"."post" AS "post_2" WHERE "post_2"."title" = "post"."title") AS "sameTitle" FROM "app"."post" AS "post"',
   )
 })
 

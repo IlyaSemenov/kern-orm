@@ -989,7 +989,7 @@ describe("returned fields", () => {
     }))
 
     expect(query.toSQL().text).toBe(
-      `INSERT INTO "form" AS "form" ("name") VALUES ($1) RETURNING (SELECT coalesce(json_agg(json_build_array("subquery"."label"::text)), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery") AS "fields"`,
+      `INSERT INTO "form" AS "form" ("name") VALUES ($1) RETURNING (SELECT coalesce(json_agg(json_build_array("form_field"."label"::text)), '[]'::json) AS "rows" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "fields"`,
     )
   })
 

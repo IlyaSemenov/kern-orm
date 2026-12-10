@@ -18,19 +18,19 @@ The compiler builds a scalar subquery of the select list, shown without the pack
 
 ```sql
 SELECT "form"."id" AS "id",
-  (SELECT coalesce(json_agg(json_build_array(...) ORDER BY "subquery"."$order1"), '[]'::json) AS "rows"
-    FROM (SELECT ... FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery") AS "fields"
+  (SELECT coalesce(json_agg(json_build_array(...) ORDER BY "form_field"."position"), '[]'::json) AS "rows"
+    FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "fields"
 FROM "form" AS "form"
 ORDER BY "form"."name"
 LIMIT $1
 ```
 
-A `LATERAL` join, as the benchmark builds it, joins the same subquery to the forms:
+A `LATERAL` join would join the same subquery to the forms:
 
 ```sql
 SELECT "form"."id" AS "id", "fields"."rows" AS "fields"
 FROM "form" AS "form"
-LEFT JOIN LATERAL (SELECT coalesce(json_agg(...), '[]'::json) AS "rows" FROM (...) AS "subquery") AS "fields" ON TRUE
+LEFT JOIN LATERAL (SELECT coalesce(json_agg(...), '[]'::json) AS "rows" FROM "form_field" AS "form_field" WHERE ...) AS "fields" ON TRUE
 ORDER BY "form"."name"
 LIMIT $1
 ```

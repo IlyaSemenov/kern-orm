@@ -146,7 +146,7 @@ describe("shared relations", () => {
     expect(await getForm(saasDb, "form-id")).toEqual(survey)
     for (const [index, schemaName] of ["tenant_1", "saas"].entries()) {
       expect(texts[index]).toContain(`FROM "${schemaName}"."form_field"`)
-      expect(texts[index]).toContain('ORDER BY "subquery"."$order1", "subquery"."id"')
+      expect(texts[index]).toContain('ORDER BY "form_field"."position", "form_field"."id"')
     }
   })
 

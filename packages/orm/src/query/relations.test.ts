@@ -5,6 +5,7 @@ import { createDatabase, NotFoundError } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
+import { sum } from "../expression/aggregates"
 import { and, not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
@@ -84,7 +85,7 @@ describe("relation queries", () => {
     }))
 
     expect(query.toSQL().text).toBe(
-      `SELECT (SELECT coalesce(json_agg(json_build_array("subquery"."label"::text)), '[]'::json) AS "rows" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery") AS "fields" FROM "form" AS "form"`,
+      `SELECT (SELECT coalesce(json_agg(json_build_array("form_field"."label"::text)), '[]'::json) AS "rows" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "fields" FROM "form" AS "form"`,
     )
   })
 
@@ -97,7 +98,7 @@ describe("relation queries", () => {
     }))
 
     expect(query.toSQL().text).toBe(
-      `SELECT (SELECT json_build_array("subquery"."name"::text) AS "rows" FROM (SELECT "form"."name" AS "name" FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "subquery") AS "form" FROM "form_field" AS "form_field"`,
+      `SELECT (SELECT json_build_array("form"."name"::text) AS "rows" FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "form" FROM "form_field" AS "form_field"`,
     )
     expect(taken.toSQL().text).toBe(query.toSQL().text)
   })
@@ -349,7 +350,7 @@ describe("relation queries", () => {
 
     expect(returned.toSQL().text).toBe(spread.toSQL().text)
     expect(returned.toSQL().text).toStartWith(
-      'SELECT "form_field"."id" AS "id", "form_field"."form_id" AS "formId", "form_field"."label" AS "label", "form_field"."weight" AS "weight", (SELECT json_build_array() AS "rows" FROM (SELECT FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "subquery") AS "form", (SELECT coalesce(json_agg(json_build_array()), \'[]\'::json) AS "rows" FROM (SELECT FROM "field_option" AS "field_option" WHERE "field_option"."field_id" = "form_field"."id") AS "subquery_2") AS "options"',
+      'SELECT "form_field"."id" AS "id", "form_field"."form_id" AS "formId", "form_field"."label" AS "label", "form_field"."weight" AS "weight", (SELECT json_build_array() AS "rows" FROM "form" AS "form" WHERE "form"."id" = "form_field"."form_id") AS "form", (SELECT coalesce(json_agg(json_build_array()), \'[]\'::json) AS "rows" FROM "field_option" AS "field_option" WHERE "field_option"."field_id" = "form_field"."id") AS "options"',
     )
   })
 
@@ -666,6 +667,70 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     ])
   })
 
+  it("nests relations without columns beside them, and sorts the records of each", async () => {
+    const nested = db.form.orderBy("id").select(form => ({
+      fields: form.fields.orderBy({ label: "desc nulls first" }).select(field => ({
+        options: field.options.orderBy({ id: "desc" }).select("value"),
+      })),
+    }))
+
+    expect(await testTransaction(async () => await nested)).toStrictEqual([
+      {
+        fields: [
+          { options: [] },
+          { options: [{ value: "Last" }, { value: "First" }] },
+          { options: [] },
+        ],
+      },
+      { fields: [{ options: [{ value: "Short" }] }] },
+      { fields: [] },
+    ])
+  })
+
+  // PostgreSQL assigns an aggregate whose arguments refer only to the sources of an enclosing query, such as of packed rows, to that query.
+  it("keeps each related record when its fields or the order read only the parent", async () => {
+    const names = db.form.orderBy("id").select(form => ({
+      id: form.id,
+      names: form.fields.select(() => ({ name: form.name })),
+      sorted: form.fields.orderBy(() => form.name).select(),
+      nested: form.fields.select(() => ({
+        ownForm: db.form.where({ id: form.id }).select("name").take(),
+      })),
+    }))
+
+    expect(await testTransaction(async () => await names)).toStrictEqual([
+      {
+        id: 1,
+        names: [{ name: "Survey" }, { name: "Survey" }, { name: "Survey" }],
+        sorted: [{}, {}, {}],
+        nested: [
+          { ownForm: { name: "Survey" } },
+          { ownForm: { name: "Survey" } },
+          { ownForm: { name: "Survey" } },
+        ],
+      },
+      {
+        id: 2,
+        names: [{ name: "Feedback" }],
+        sorted: [{}],
+        nested: [{ ownForm: { name: "Feedback" } }],
+      },
+      { id: 3, names: [], sorted: [], nested: [] },
+    ])
+  })
+
+  it("aggregates the related records in a query nested in them", async () => {
+    const sums = db.form.where({ id: 1 }).select(form => ({
+      fields: form.fields.select(field => ({
+        options: db.option.where({ id: 1 }).select(() => ({ sum: sum(field.id) })),
+      })),
+    }))
+
+    expect(await testTransaction(async () => await sums)).toEqual([
+      { fields: [{ options: [{ sum: 6 }] }] },
+    ])
+  })
+
   it("sorts and paginates the records of a relation for each parent", async () => {
     const paginated = db.form.orderBy({ id: "desc" }).select(form => ({
       id: form.id,
@@ -692,6 +757,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           .offset(1)
           .select(field => ({
             id: field.id,
+            upper: field.label.upper(),
             options: field.options.orderBy("id").pluck("value"),
           })),
       }))
@@ -709,8 +775,8 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         {
           id: 1,
           fields: [
-            { id: 2, options: [] },
-            { id: 1, options: ["First", "Last"] },
+            { id: 2, upper: "EMAIL", options: [] },
+            { id: 1, upper: "NAME", options: ["First", "Last"] },
           ],
         },
       ],

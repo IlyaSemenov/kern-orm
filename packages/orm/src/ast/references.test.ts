@@ -9,7 +9,12 @@ import * as t from "../types"
 
 import type { ExpressionNode, SelectNode } from "./nodes"
 import { createList, createNode, createSelectNode } from "./nodes"
-import { aggregatesOuterSource, collectColumnKeys, mayAggregateSource } from "./references"
+import {
+  aggregatesOuterSource,
+  collectColumnKeys,
+  mayAggregateSource,
+  readsOnlySource,
+} from "./references"
 import {
   createDerivedSource,
   createExists,
@@ -148,6 +153,12 @@ describe("mayAggregateSource", () => {
     },
   )
 
+  it("finds the columns of the table that a derived source replaces", () => {
+    const derived = createDerivedSource(createSelectNode(inner), { replaces: outer })
+
+    expect(mayAggregateSource(nest(createAggregate(createRef(outer, "id"))), derived)).toBe(true)
+  })
+
   it("does not count a column of a source outside an aggregate and a SQL fragment", () => {
     expect(mayAggregateSource(nest(createRef(outer, "id")), outer)).toBe(false)
   })
@@ -200,5 +211,48 @@ describe("aggregatesOuterSource", () => {
       filters: { user: createRef(outer, "threshold") },
     }
     expect(aggregatesOuterSource(toNode(createSubquery(query, t.integer)), local)).toBe(false)
+  })
+})
+
+describe("readsOnlySource", () => {
+  const local = from(form).node.from
+  const outer = from(form).node.from
+  const inner = from(form).node.from
+  const nest = (value: ExpressionNode) =>
+    toNode(
+      createSubquery(
+        createSelectNode(inner, [{ key: "value", expression: value, type: t.integer }]),
+        t.integer,
+      ),
+    )
+
+  it("tells a node that refers to the source, also in its subqueries, and to no source of an enclosing query", () => {
+    expect(readsOnlySource(createRef(local, "id"), local)).toBe(true)
+    expect(readsOnlySource(nest(createRef(local, "id")), local)).toBe(true)
+    expect(
+      readsOnlySource(
+        createList("f(", [createRef(outer, "id"), createRef(local, "id")], ")"),
+        local,
+      ),
+    ).toBe(false)
+    expect(
+      readsOnlySource(
+        nest(createList("f(", [createRef(local, "id"), nest(createRef(outer, "id"))], ")")),
+        local,
+      ),
+    ).toBe(false)
+  })
+
+  it("rejects a node without references to the source", () => {
+    expect(readsOnlySource(nest(createRef(inner, "id")), local)).toBe(false)
+    expect(readsOnlySource(createList("1", [], ""), local)).toBe(false)
+  })
+
+  it("takes a reference to the table that a derived source replaces for one to the source", () => {
+    const derived = createDerivedSource(createSelectNode(inner), { replaces: local })
+
+    expect(readsOnlySource(createRef(local, "id"), derived)).toBe(true)
+    expect(readsOnlySource(createRef(derived, "id"), derived)).toBe(true)
+    expect(readsOnlySource(createRef(inner, "id"), derived)).toBe(false)
   })
 })

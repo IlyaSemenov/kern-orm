@@ -141,7 +141,9 @@ describe("lowerStatement", () => {
       labels: form.fields.orderBy("label").pluck("label"),
     }))
 
-    expect(compileStatement(lowerStatement(node)).text).toContain('ORDER BY "subquery"."label"')
+    expect(compileStatement(lowerStatement(node)).text).toContain(
+      'ORDER BY "form_field"."label"), \'[]\'::json)',
+    )
   })
 
   it("sorts the rows of a nested query by a selected field of an aggregate through its projection", () => {

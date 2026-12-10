@@ -162,7 +162,7 @@ describe("fields of a result", () => {
       .toSQL()
 
     expect(text).toBe(
-      `SELECT (SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery"."runAt" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', extract(epoch from "subquery"."runAt")) END) ORDER BY "subquery"."runAt"), '[]'::json) AS "rows" FROM (SELECT "job"."run_at" AS "runAt" FROM "job" AS "job" WHERE "job"."queue_id" = "queue"."id") AS "subquery") AS "jobs" FROM "queue" AS "queue"`,
+      `SELECT (SELECT coalesce(json_agg(json_build_array(CASE WHEN "job"."run_at" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', extract(epoch from "job"."run_at")) END) ORDER BY "job"."run_at"), '[]'::json) AS "rows" FROM "job" AS "job" WHERE "job"."queue_id" = "queue"."id") AS "jobs" FROM "queue" AS "queue"`,
     )
   })
 

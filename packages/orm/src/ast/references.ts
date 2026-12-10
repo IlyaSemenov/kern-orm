@@ -27,14 +27,18 @@ export function collectColumnKeys(
 export function mayAggregateSource(node: ExpressionNode, source: SourceNode): boolean {
   let found = false
   const check = (value: ExpressionNode) => {
-    if (value.kind === "column" && value.source === source) {
+    if (value.kind === "column" && bindsSource(source, value.source)) {
       found = true
     }
+    return found
   }
   visitNodes(node, child => {
-    if (!found && (child.kind === "aggregate" || child.kind === "raw")) {
-      visitNodes(child, check)
+    if (found || (child.kind !== "aggregate" && child.kind !== "raw")) {
+      return found
     }
+    visitNodes(child, check)
+    // The check covers the calls in this one too.
+    return true
   })
   return found
 }
@@ -42,49 +46,75 @@ export function mayAggregateSource(node: ExpressionNode, source: SourceNode): bo
 /**
  * Tells whether an aggregate belongs to an enclosing query rather than the query of `source`.
  *
- * Only references free in its arguments, order, and filter decide its owner: columns bound by a subquery do not count, but references through that subquery to its enclosing queries do.
+ * Only references free in its arguments, order, and filter decide its owner, as `findFreeReferences` finds them.
  * Without such references, an aggregate of constants belongs to the query that contains it.
  * The node must have been lowered, so that subqueries expose their sources.
  */
 export function aggregatesOuterSource(node: ExpressionNode, source: SourceNode): boolean {
+  const { local, outer } = findFreeReferences(node, source)
+  return outer && !local
+}
+
+/**
+ * Tells whether `node`, a lowered expression of the query of `source`, refers to columns of `source` and, apart from the sources of the queries nested in it, of no other source, so that an aggregate of it belongs to the query of `source`.
+ */
+export function readsOnlySource(node: ExpressionNode, source: SourceNode): boolean {
+  const { local, outer } = findFreeReferences(node, source)
+  return local && !outer
+}
+
+/**
+ * Finds whether `node` refers to a column of `source` as `local`, and to one of another source as `outer`, at any depth.
+ *
+ * Columns bound by a subquery of `node` do not count, but references through that subquery to its enclosing queries do.
+ */
+function findFreeReferences(
+  node: ExpressionNode,
+  source: SourceNode,
+): { local: boolean; outer: boolean } {
   let local = false
   let outer = false
   const queries: SelectNode[] = []
   visitNodes(
     node,
     child => {
-      if (child.kind !== "column" || local) return
-      for (const query of queries) {
+      if (local && outer) return true
+      if (child.kind !== "column") return
+      // Most columns are of the innermost query.
+      for (let index = queries.length - 1; index >= 0; index--) {
+        const query = queries[index]!
         if (bindsSource(query.from, child.source)) return
         for (const join of query.joins) {
           if (bindsSource(join.source, child.source)) return
         }
       }
-      if (child.source === source) local = true
+      if (bindsSource(source, child.source)) local = true
       else outer = true
     },
     queries,
   )
-  return outer && !local
+  return { local, outer }
 }
 
 /** Tells whether a declared source binds a reference, including the table occurrence a derived source replaces. */
-function bindsSource(declared: SourceNode | undefined, source: SourceNode): boolean {
+export function bindsSource(declared: SourceNode | undefined, source: SourceNode): boolean {
   return declared === source || (declared?.kind === "derived" && declared.replaces === source)
 }
 
 /**
- * Calls `visit` for `node` and each expression node in it at any depth, including the queries nested in it.
+ * Calls `visit` for `node` and each expression node in it at any depth, including the queries nested in it, apart from the nodes in a node for which `visit` returns `true`.
  * When supplied, `queries` holds the nested queries enclosing each node passed to `visit`.
  *
  * Before lowering, a query in an expression, a `nestedQuery` node, is passed to `visit` without its nodes, which are of a semantic query rather than of a statement, and the `nestedQuery` node of the query of `inQuery` is not passed at all: `visit` reads it from the `inQuery` node.
  */
 export function visitNodes(
   node: ExpressionNode,
-  visit: (node: ExpressionNode) => void,
+  visit: (node: ExpressionNode) => boolean | void,
   queries?: SelectNode[],
 ): void {
-  visit(node)
+  if (visit(node) === true) {
+    return
+  }
   switch (node.kind) {
     case "column":
     case "aliasColumn":
@@ -153,12 +183,12 @@ export function visitNodes(
 }
 
 /**
- * Calls `visit` for each expression node in the clauses and the derived sources of `query` at any depth.
+ * Calls `visit` for each expression node in the clauses and the derived sources of `query` at any depth, as `visitNodes` does.
  * When supplied, `queries` holds the nested queries enclosing each node passed to `visit`; this call adds `query` for its duration.
  */
 function visitQuery(
   query: SelectNode,
-  visit: (node: ExpressionNode) => void,
+  visit: (node: ExpressionNode) => boolean | void,
   queries?: SelectNode[],
 ): void {
   queries?.push(query)

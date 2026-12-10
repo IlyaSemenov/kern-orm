@@ -141,6 +141,7 @@
   The check is conservative, which costs only the speed of the page: an `aggregate` node whose arguments and filter read both such a column and its own query, such as of `every(field => field.position.eq(form.position))` of a nested query, belongs to its own query, yet keeps the page on its table, since the check does not tell a source of its own query from one of an enclosing query.
   So does a scalar fragment, also one that reads the table only through a query correlated with it, such as ``sql`${field.position} < ${form.fields.count()}` `` of a nested query of fields.
   An aggregate method of only such a column reads it from a derived source, so its `aggregate` node does not refer to the column and leaves the page derived.
+  The SQL that [packs](#nested-rows) the rows of a nested query also leaves the page of the enclosing query derived, since its fragments and its aggregate refer to a column of that query only through a derived source.
 - A nested aggregate query without a conversion is selected as a scalar subquery of its statement, decoded by the type of the aggregate, rather than packed: it always returns one row of one value ([decision](../decisions/nested-rows/nested-aggregates-unpacked.md)).
 - A nested query of `exists` without a conversion is selected as `EXISTS` of its rows, decoded as a Boolean, rather than packed: it always has one value, which is never `NULL`.
 - A nested aggregate query or query of `exists` that [`map` or `transform` converts](queries.md#converting-results) is packed, since only a result plan holds a conversion, whereas a field of a value has only the type that decodes it.
@@ -160,13 +161,24 @@
     The test reads the value itself rather than the result of its read expression, which is `NULL` only for `NULL`, so the expression is evaluated once.
   - Nested rows stay JSON inside a packed row and are neither cast nor formatted.
   - A row lock of the nested query stays in the derived source that reads its rows, since PostgreSQL rejects it beside the aggregate.
-  - Packing reads the projections of the nested query through a derived source, whose expressions are evaluated once per row as long as PostgreSQL does not merge the source into the aggregating query, where packing refers to a formatted scalar twice.
+  - Packing reads the rows of the nested query over its source, such as its table or the derived source of its page, and takes the filters of the query beside it ([decision](../decisions/nested-rows/packing-over-the-source.md)), unless the query needs a derived source of its rows:
+    - `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, and an offset apply before the rows are packed.
+      PostgreSQL merges no derived source with them, so one with a limit of one row also evaluates a column of a view that is an expression once.
+    - A scalar field other than a column of its source must be evaluated once, also a nested aggregate query or query of `exists`.
+      The derived source of a page already evaluates such a field once, so the field is a column of the source of the query there.
+    - A sort key of rows `many` other than a column of its source is a projection of the derived source.
+    - A field that reads a column of an enclosing query, also in the queries nested in it, would make `mayAggregateSource` take the SQL of the packing for an aggregate of the rows of that query, which keeps its page on its table.
+      If no field reads the source, PostgreSQL would also assign the aggregate of the packed rows to the enclosing query.
+      A nested query that reads no column of the source can read the enclosing query by an alias of SQL text.
+    - A nested query that `mayAggregateSource` tells may aggregate the rows of the query, which the aggregate of the packed rows could not contain.
+  - The expressions of a derived source are evaluated once per row as long as PostgreSQL does not merge the source into the packing query, where packing refers to a formatted scalar twice.
     This relies on the planner, which merges no derived source with `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, an offset, or a volatile function in its select list ([PostgreSQL](https://github.com/postgres/postgres/blob/REL_18_6/src/backend/optimizer/prep/prepjointree.c)):
     - A volatile expression, such as `random()`, is evaluated once per row in any derived source.
-    - A derived source that selects scalar expressions other than table columns gets `OFFSET 0` unless it has `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, or an offset, so that a stable expression, such as a correlated subquery, is not evaluated twice.
-      The aggregating query has no conditions of its own, so the barrier keeps nothing from being pushed down, and the conditions of the nested query and their indexes stay inside the source.
-      A source of table columns has no barrier ([decision](../decisions/nested-rows/offset-barrier.md)).
-  - The order of the query is read from sort keys, projections of the derived source that stay out of the records, so each sort expression is evaluated once:
+    - A derived source with a field that is a scalar expression other than a table column gets `OFFSET 0` unless it has `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, or an offset, so that a stable expression, such as a correlated subquery, is not evaluated twice.
+      The packing query has no conditions of its own, so the barrier keeps nothing from being pushed down, and the conditions of the nested query and their indexes stay inside the source.
+      A source whose fields are table columns has no barrier, also with a sort key that is an expression ([decision](../decisions/nested-rows/offset-barrier.md)).
+  - The order of rows `many` packed over their source is the order of the query, in the aggregate; one row packed over its source has no order, since it has no limit.
+    The order of a query packed over a derived source is read from sort keys, projections of the source that stay out of the records, so each sort expression is evaluated once:
     - A sort key is the projection that has the value of the sort expression, as for an executed query, or a projection of the sort expression.
     - With a limit or an offset, the derived source sorts by the positions of the sort keys, such as `ORDER BY 2`, so the rows it chooses, their values, and their order in the aggregate come from one evaluation; so it does with `DISTINCT ON`, whose order chooses the first row of each group, and with a [row lock](queries.md#row-locks), which takes the rows in that order; without them, it has no order.
     - Rows `many` are aggregated in the order of the query, since the order of a derived source does not carry into an aggregate: the aggregate sorts by the sort keys with the direction and the placement of `NULL` of the query.

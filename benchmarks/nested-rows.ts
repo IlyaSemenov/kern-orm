@@ -85,14 +85,14 @@ export function selectParents(nested: string, row: string, order: string): strin
   return `SELECT p.id, (SELECT coalesce(json_agg(${row} ORDER BY ${order}), '[]'::json) FROM (${nested}) AS s) AS items FROM parent AS p`
 }
 
-/** Builds the SQL of a packed row of `fields` read from `s`, a positional JSON array of their values packed by `pack`, which packs columns of a table by default. */
+/** Builds the SQL of a packed row of `fields`, a positional JSON array of their values packed by `pack`, which packs columns of a table read from `s` by default. */
 export function packRow(fields: readonly Field[], pack = packColumn): string {
   return `json_build_array(${fields.map(field => pack(field)).join(", ")})`
 }
 
-/** Builds the SQL that packing uses for a column of a table, `field` read from `s`: the cast to text of its type, if the type has one. */
-export function packColumn(field: Field): string {
-  const ref = `s.${field.name}`
+/** Builds the SQL that packing uses for a column of a table, `field` read from `source`, `s` by default: the cast to text of its type, if the type has one. */
+export function packColumn(field: Field, source = "s"): string {
+  const ref = `${source}.${field.name}`
   return field.kind.type.castToText?.(ref) ?? packValue(ref)
 }
 

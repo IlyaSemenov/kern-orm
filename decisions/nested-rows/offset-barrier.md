@@ -1,12 +1,12 @@
 # `OFFSET 0` only on sources of scalar expressions
 
-A derived source of packed rows that selects scalar expressions other than table columns gets `OFFSET 0`, and a source of table columns has no barrier.
+A derived source of packed rows with a field that is a scalar expression other than a table column gets `OFFSET 0`, and a source whose fields are table columns has no barrier, also with a sort key that is an expression.
 
-For the labels of the fields of each form, as they are and in upper case:
+For the labels of the fields of each form, sorted by an expression and in upper case:
 
 ```ts
 const forms = await db.form.select("id").select(form => ({
-  labels: form.fields.select("id", "label"),
+  labels: form.fields.orderBy(field => field.label.lower()).select("id", "label"),
   upperLabels: form.fields.select(field => ({
     label: field.label.upper(),
   })),
@@ -17,7 +17,7 @@ The compiler reads the columns of `labels` from a source without the barrier, an
 
 ```sql
 -- labels
-FROM (SELECT "form_field"."id" AS "id", "form_field"."label" AS "label" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery"
+FROM (SELECT "form_field"."id" AS "id", "form_field"."label" AS "label", lower("form_field"."label") AS "$order1" FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery"
 
 -- upperLabels
 SELECT coalesce(json_agg(json_build_array(CASE WHEN "subquery_2"."label" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery_2"."label") END)), '[]'::json) AS "rows"
