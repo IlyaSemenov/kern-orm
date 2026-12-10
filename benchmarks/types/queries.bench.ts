@@ -57,6 +57,7 @@ bench.baseline(async () => {
   })
   rowsOf(declareRows({ label: t.text }), "b").label.eq("baseline")
   await tenantDb.field.where(field => field.label.eq("baseline")).pluck("id")
+  await tenantDb.field.whereDefined({ label: "baseline" }).pluck("id")
   // Another table, since reading the references instantiates the columns of the table, which the other benchmarks count.
   await storeDb.brand.where(brand => matches(brand, { name: "baseline" })).pluck("id")
   await tenantDb.field.pluck(field => field.label.lower())
@@ -278,6 +279,10 @@ bench("filter of a callback", async () => {
 bench("filter of matches", async () => {
   await tenantDb.form.where(form => matches(form, { name: "x" })).pluck("name")
 }).types([539, "instantiations"])
+
+bench("filter of whereDefined", async () => {
+  await tenantDb.form.whereDefined({ name: undefined }).pluck("name")
+}).types([264, "instantiations"])
 
 bench("find", async () => {
   await tenantDb.form.find("x").select("name")
@@ -520,7 +525,7 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([925, "instantiations"])
+}).types([931, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
@@ -535,11 +540,11 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1180, "instantiations"])
+}).types([1183, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1308, "instantiations"])
+}).types([1311, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)

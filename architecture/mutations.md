@@ -17,7 +17,7 @@
   They reject a query of a relation, a query with selected fields, which a mutation selects after it, and a query with an order, a limit, an offset, `distinct`, or `distinctOn`: PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters.
   They also reject a query with a [row lock](queries.md#row-locks), since they lock the rows they change themselves, and a query of [`groupBy`](queries.md#groups), since a group is no row to change.
   `find` and `findBy` add no limit, since the values of a key match at most one row, so a mutation of their query changes its row, and tells it from a query of `take`; a value that depends on the row, such as ``find(sql`id`)``, may match several, which the mutation changes before it rejects them.
-- `update` and `delete` require an effective restriction or `all`: they reject a query whose filters combine into `TRUE`, such as of `where({})`, unless `all` allows it.
+- `update` and `delete` require an effective restriction or `all`: they reject a query whose filters combine into `TRUE`, such as of `where({})` or of `whereDefined` without values, unless `all` allows it.
   A query of a singleton table needs neither, since the table holds one row at most, so that `update` and `delete` of its entry change its row in the rows mode `optional` of the entry.
   - A filter that matches no row, such as `in([])`, which is `FALSE`, restricts the rows, and so does a SQL fragment, whose text kern-orm does not read.
   - `all` applies to a query of many rows and is recorded by the node of the query; a later filter restricts the rows as without it.

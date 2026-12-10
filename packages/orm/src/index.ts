@@ -276,6 +276,7 @@ export type {
   EqValue,
   WhereCallback,
   WhereCondition,
+  WhereDefinedValues,
   WhereFilter,
   WhereValues,
 } from "./query/filters"

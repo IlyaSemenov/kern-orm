@@ -63,6 +63,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Migration helpers of enums](migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Changes outside a transaction in verification](changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.
+- [`undefined` rejected in filters by types](undefined-rejected-in-filters-by-types.md): an error for a value of `where` that can be `undefined`, also without `exactOptionalPropertyTypes`.
 - [Narrowing returned and accepted values apart](narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.
 - [Branded types of columns](branded-types-of-columns.md): an opt-in `brand()` that rejects a mixed-up identifier.
 - [Singleton tables whose row always exists](singleton-tables-whose-row-always-exists.md): an option of the table whose queries start in rows `one`.

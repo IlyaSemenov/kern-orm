@@ -38,8 +38,8 @@ import type { TransformedQuery, TransformedQueryState } from "./conversion"
 import { addMap, transformQuery } from "./conversion"
 import type { ExistsValueType } from "./exists"
 import { getExistsProjection, isExistsQuery } from "./exists"
-import type { QueryWhereFilter, WhereFilter } from "./filters"
-import { addUserFilter } from "./filters"
+import type { QueryWhereFilter, WhereDefinedValues, WhereFilter } from "./filters"
+import { addUserFilter, omitUndefinedValues } from "./filters"
 import type { KeyCheck, KeyValue, PrimaryKeyColumn, PrimaryKeyValues } from "./find"
 import { toKeyValues, toPrimaryKeyValues } from "./find"
 import type { GroupTerms, QueryHavingFilter } from "./group"
@@ -197,6 +197,29 @@ export class SelectQuery<
   ): SelectQuery<FilteredState<S>, Kind>
   where(filter: WhereFilter<AnyRowSource>): unknown {
     return this.derive(this.addFilter(filter))
+  }
+
+  /**
+   * Adds a filter by the values of the columns that are not `undefined`, combined with `AND` with the previous ones, such as by the optional parameters of a search; without them, it filters out no row.
+   *
+   * Pass a value that the query must always filter by to `where`, so that it is never left out.
+   */
+  whereDefined<Q extends QueryOf<UnguaranteedQueryState>>(
+    this: Q,
+    values: WhereDefinedValues<Q["types"]["table"]>,
+  ): Q
+  /**
+   * Adds a filter by the values of the columns that are not `undefined`, combined with `AND` with the previous ones, such as by the optional parameters of a search; without them, it filters out no row.
+   *
+   * Pass a value that the query must always filter by to `where`, so that it is never left out.
+   * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
+   */
+  whereDefined<S extends SelectQueryState, Kind extends SelectQueryKind>(
+    this: SelectQuery<S, Kind>,
+    values: WhereDefinedValues<S["table"]>,
+  ): SelectQuery<FilteredState<S>, Kind>
+  whereDefined(values: unknown): unknown {
+    return this.derive(this.addFilter(omitUndefinedValues(this.table, values)))
   }
 
   /**

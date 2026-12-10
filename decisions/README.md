@@ -40,7 +40,7 @@ Filters, queries in expressions, and SQL fragments.
 - [`matches` checks its object by its own keys](expressions/matches-checks-own-keys.md).
 - [Recognizing an operand by one lookup](expressions/operand-recognition.md).
 - [Operand of an object condition read from the column type](expressions/object-condition-operand.md).
-- [`undefined` in an object condition rejected at runtime](expressions/undefined-in-object-conditions.md): types reject it only with `exactOptionalPropertyTypes`.
+- [`undefined` in an object condition](expressions/undefined-in-object-conditions.md): `where` rejects it, and `whereDefined` leaves it out.
 - [Result of arithmetic of the type of the expression](expressions/arithmetic-result-type.md): not read from the types of both operands.
 - [Name of the negative inner product](expressions/negative-inner-product.md): `negativeInnerProduct` of the value of `<#>`, rather than `innerProduct` or `maxInnerProduct`.
 

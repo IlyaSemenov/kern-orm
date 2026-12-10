@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
+import { createDatabase, sql as dbSql } from "kern-db"
 
 import { compileStatement } from "../compiler/postgres/compile"
 import { sql } from "../expression/sql"
@@ -67,6 +69,96 @@ it("rejects anything other than a table or view, such as rows of declareRows, as
       new TypeError("from takes the declaration of a table or view"),
     )
   }
+})
+
+describe("whereDefined", () => {
+  const form = declareTable("form", {
+    id: t.integer.primaryKey(),
+    name: t.text.nullable(),
+    position: t.integer,
+    published: t.boolean,
+    settings: t.json,
+  })
+
+  it("filters by the values other than undefined, as where does", () => {
+    const query = from(form)
+      .whereDefined({ id: undefined, position: 0, published: false, name: "" })
+      .where({ id: 1 })
+      .whereDefined({ name: null })
+
+    expect(query.toSQL()).toEqual({
+      text: 'SELECT FROM "form" AS "form" WHERE "form"."position" = $1 AND "form"."published" = $2 AND "form"."name" = $3 AND "form"."id" = $4 AND "form"."name" IS NULL',
+      parameters: ["0", "f", "", "1"],
+    })
+  })
+
+  it("filters out no row without values", () => {
+    for (const values of [{}, { id: undefined }, { id: undefined, settings: undefined }]) {
+      expect(from(form).whereDefined(values).toSQL()).toEqual(from(form).toSQL())
+      expect(from(form).where({ id: 1 }).whereDefined(values).toSQL()).toEqual(
+        from(form).where({ id: 1 }).toSQL(),
+      )
+    }
+  })
+
+  it("keeps undefined inside a value", () => {
+    const answer = declareTable("answer", {
+      values: t.jsonb,
+    })
+
+    expect(
+      from(answer)
+        .whereDefined({ values: [undefined, "Yes"] })
+        .toSQL().parameters,
+    ).toEqual(['[null,"Yes"]'])
+  })
+
+  it("omits undefined of a column whose replaced eq takes it, and passes other values to the eq", () => {
+    const tag = declareTable("tag", {
+      name: t.text.withOperators({
+        eq: (self, value: string | undefined) =>
+          value === undefined ? sql`${self} <> ''` : sql`lower(${self}) = ${value}`,
+      }),
+    })
+
+    expect(from(tag).whereDefined({ name: undefined }).toSQL()).toEqual(from(tag).toSQL())
+    expect(from(tag).whereDefined({ name: "News" }).toSQL()).toEqual({
+      text: 'SELECT FROM "tag" AS "tag" WHERE lower("tag"."name") = $1',
+      parameters: ["News"],
+    })
+  })
+
+  it("rejects a key that is not a column, also of undefined, as where does", () => {
+    for (const key of ["nmae", "__proto__"]) {
+      for (const value of [undefined, "Survey"]) {
+        expect(() =>
+          from(form)
+            .none()
+            .whereDefined({ [key]: value }),
+        ).toThrow(`Unknown column "${key}" of table "form"`)
+      }
+    }
+  })
+
+  it("rejects anything other than an object of column values", () => {
+    for (const value of [
+      undefined,
+      null,
+      false,
+      [],
+      () => ({ id: 1 }),
+      sql`TRUE`,
+      dbSql`TRUE`,
+      createDatabase({ driver: createRecordingDriver().driver }).query`SELECT TRUE`,
+      from(form).exists(),
+    ]) {
+      expect(getThrownError(() => from(form).whereDefined(value as never))).toEqual(
+        new TypeError(
+          "whereDefined takes an object of column values; pass any other condition to where",
+        ),
+      )
+    }
+  })
 })
 
 describe("none", () => {

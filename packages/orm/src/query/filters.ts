@@ -1,10 +1,12 @@
 import { combineNodes } from "../ast/boolean"
 import type { ExpressionNode, QueryFilters, TableSourceNode } from "../ast/nodes"
+import { isOperandSource } from "../expression/expression"
 import type { EqualityOperators } from "../expression/operators/equality"
 import type { ConditionOperand, Predicate } from "../expression/predicates"
-import { toConditionNode } from "../expression/predicates"
+import { isColumnValues, toConditionNode } from "../expression/predicates"
 import type { NoRelations, SchemaContext } from "../schema/relation"
 import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
+import { requireColumn } from "../table/table"
 import type { IsAny } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
@@ -19,6 +21,11 @@ import type { SelectQueryState } from "./state"
  */
 export type WhereValues<T extends AnyRowSource> = {
   [K in keyof T["columns"]]?: EqValue<T, K> | T["columns"][K]["type"]["types"]["nullInput"]
+}
+
+/** Argument of `whereDefined` of a query over table `T`: an object of column values, as `where` takes, any of which can be `undefined`, also with `exactOptionalPropertyTypes`. */
+export type WhereDefinedValues<T extends AnyRowSource> = {
+  [K in keyof WhereValues<T>]: WhereValues<T>[K] | undefined
 }
 
 /** Operand of the `eq` operator of column `K` of table `T` in an object passed to `where`, such as an expression. */
@@ -57,6 +64,32 @@ export type WhereFilter<T extends AnyRowSource, C extends SchemaContext = NoRela
 export type QueryWhereFilter<S extends SelectQueryState> = [S] extends [unknown]
   ? WhereFilter<S["table"], S["schema"]>
   : never
+
+/**
+ * Returns the filter of `whereDefined` with `values` over `table`: the object of its column values without the columns of `undefined`.
+ *
+ * It rejects a key of `undefined` that is not a column, as `where` rejects the other keys.
+ */
+export function omitUndefinedValues(table: AnyRowSource, values: unknown): Record<string, unknown> {
+  // An expression or a query would read as an object of column values, whose keys are its properties.
+  if (isOperandSource(values) || !isColumnValues(values)) {
+    throw new TypeError(
+      "whereDefined takes an object of column values; pass any other condition to where",
+    )
+  }
+  const given = values as Record<string, unknown>
+  // Without a prototype, a key such as `__proto__` is an own property, which `where` rejects.
+  const defined = Object.create(null) as Record<string, unknown>
+  for (const key of Object.keys(given)) {
+    const value = given[key]
+    if (value === undefined) {
+      requireColumn(table, key)
+    } else {
+      defined[key] = value
+    }
+  }
+  return defined
+}
 
 /** Creates query filters with the filter of `where` over `source` with the relations of `context` combined with `AND` with the user filters of `filters`. */
 export function addUserFilter(

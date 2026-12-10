@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase } from "kern-db"
+import { createDatabase, sql as dbSql } from "kern-db"
 
 import { falseNode, trueNode } from "../ast/nodes"
 import { bindSchema } from "../execution/db"
@@ -91,6 +91,7 @@ describe("a condition that is not one", () => {
     new Boolean(false),
     new Map(),
     new ComputedFilter(),
+    dbSql`TRUE`,
   ]
 
   it("rejects a value other than an object of column values in and, or, and not", () => {
@@ -120,7 +121,7 @@ describe("a condition that is not one", () => {
     expect(query.where(runInNewContext("({})") as object).toSQL().text).toBe(unfiltered)
   })
 
-  it("keeps an instance of a class with fields, whose keys the compiler checks against the columns", () => {
+  it("keeps an instance of a class with fields, whose keys are checked against the columns", () => {
     class NameFilter {
       name = "Alice"
     }
@@ -130,7 +131,7 @@ describe("a condition that is not one", () => {
     const query = from(user).select("id")
 
     expect(query.where(new NameFilter()).toSQL().text).toEndWith('WHERE "user"."name" = $1')
-    expect(() => query.where(new UnknownFilter() as never).toSQL()).toThrow("nickname")
+    expect(() => query.where(new UnknownFilter() as never)).toThrow("nickname")
   })
 })
 
@@ -235,7 +236,7 @@ describe("object conditions", () => {
     })
     const getError = (column: string) =>
       new TypeError(
-        `A condition got undefined for column "${column}" of table "account"; pass null to match null, or omit the column to match any value`,
+        `A condition got undefined for column "${column}" of table "account"; use whereDefined for optional filters`,
       )
 
     for (const column of ["id", "hint", "settings"]) {

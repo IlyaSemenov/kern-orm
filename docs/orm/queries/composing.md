@@ -13,6 +13,8 @@ const forms = await db.form
 
 The callback returns the query it receives or one built from it.
 
+For optional filters, such as by the parameters of a search, pass an object of column values to [`whereDefined`](./filtering#optional-conditions), which leaves out those of `undefined`.
+
 Branches of the callback can return different rows or fields, and the result is then the result of either branch.
 Call the methods that change the rows or fields, such as `select`, `take`, and `get`, before `use` or in each branch rather than after it:
 

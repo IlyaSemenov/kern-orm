@@ -1,4 +1,4 @@
-import { SqlQuery } from "kern-db/builder"
+import { SqlFragment, SqlQuery } from "kern-db/builder"
 
 import { combineNodes, negateNode } from "../ast/boolean"
 import type { ExpressionNode } from "../ast/nodes"
@@ -67,15 +67,19 @@ export function toConditionNode(operand: unknown): ExpressionNode {
 }
 
 // A value without keys reads as an empty object, which is `TRUE`, such as `where(false)` selecting every row, so only an empty plain object may lack them.
-// An instance of a class with fields is an object of column values, as types take it, since the compiler checks its keys against the columns.
-/** Tells whether `value` can be an object of column values: a plain object, of this or another realm, or an object that has keys. */
+// An instance of a class with fields is an object of column values, as types take it, since `where` checks its keys against the columns.
+// The properties of an `SqlFragment` or an `SqlQuery` can have the names of columns.
+/** Tells whether `value` can be an object of column values: a plain object, of this or another realm, or an object that has keys, other than an instance of `SqlFragment` or `SqlQuery`. */
 export function isColumnValues(value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false
   }
   const prototype: unknown = Object.getPrototypeOf(value)
+  if (prototype === null || Object.getPrototypeOf(prototype) === null) {
+    return true
+  }
   return (
-    prototype === null || Object.getPrototypeOf(prototype) === null || Object.keys(value).length > 0
+    Object.keys(value).length > 0 && !(value instanceof SqlFragment) && !(value instanceof SqlQuery)
   )
 }
 

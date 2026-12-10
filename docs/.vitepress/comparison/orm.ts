@@ -225,6 +225,21 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "optional-conditions",
+          title: "Optional conditions",
+          description:
+            "Pass an object of column values to filter by, skipping properties whose value is `undefined`.",
+          research: research("expressions.md#undefined-in-an-object-of-column-values"),
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/filtering#optional-conditions" },
+            orchid: {
+              status: "supported",
+              note: "`where` leaves out the columns of `undefined`.",
+              href: `${orchid}/docs/src/guide/where.md`,
+            },
+          },
+        },
+        {
           id: "empty-in-lists",
           title: "`IN` of an empty list",
           description:

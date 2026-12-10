@@ -9,9 +9,8 @@ import {
   toNode,
   toValueNode,
 } from "../expression/expression"
-import { compareNodes } from "../expression/operators/comparison"
 import { equalityOperators } from "../expression/operators/equality"
-import { findColumn } from "../table/table"
+import { requireColumn } from "../table/table"
 import type { AnyType } from "../type/type"
 
 /**
@@ -51,20 +50,20 @@ export function resolveValues(node: ExpressionNode, source: TableSourceNode): Ex
 /**
  * Matches a column in an object filter, applying the column’s write conversion for SQL equality.
  *
- * Throws for `undefined`, unless the type of the column replaces `eq`, which receives it.
+ * Throws for a key that is not a column, and for `undefined`, unless the type of the column replaces `eq`, which receives it.
  */
 export function matchColumn(source: TableSourceNode, key: string, value: unknown): ExpressionNode {
-  const type = findColumn(source.table, key)?.type
+  const { type } = requireColumn(source.table, key)
   const column = createNode({ kind: "column", source, key })
   // A replacement eq owns its operand, which can be unrelated to the application's write type, or be `undefined`.
-  const isEqReplaced = !!type?.operators.eq && type.operators.eq !== equalityOperators.eq
+  const isEqReplaced = !!type.operators.eq && type.operators.eq !== equalityOperators.eq
   // Types accept `undefined` for an optional key, so it is rejected while the condition is built, before the query is compiled.
-  if (value === undefined && type && !isEqReplaced) {
+  if (value === undefined && !isEqReplaced) {
     throw new TypeError(
-      `A condition got undefined for column "${key}" of ${source.table.kind} "${source.table.name}"; pass null to match null, or omit the column to match any value`,
+      `A condition got undefined for column "${key}" of ${source.table.kind} "${source.table.name}"; use whereDefined for optional filters`,
     )
   }
-  if (type?.parameterMapping) {
+  if (type.parameterMapping) {
     if (!isEqReplaced) {
       const right = toValueNode(value, type)
       if (!isOperandSource(value) && right.kind === "param" && right.value === null)
@@ -75,11 +74,7 @@ export function matchColumn(source: TableSourceNode, key: string, value: unknown
   } else if (value === null) {
     return createIsNullNode(column)
   }
-  if (type) {
-    return matchValue(source, column, type, value)
-  }
-  // The compiler rejects a key that is not a column of the table.
-  return compareNodes("=", column, value, undefined)
+  return matchValue(source, column, type, value)
 }
 
 /** Matches a column with a value of an object condition by calling the `eq` operator of its type, whichever operator it is. */

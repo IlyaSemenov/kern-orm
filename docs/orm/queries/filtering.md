@@ -11,8 +11,27 @@ Each `where` adds a condition combined with `AND` with the previous ones.
 To find records where a column is `NULL`, pass `null` as its value, or, for a type that [converts its values](../types#values-that-stand-for-null), the value that it stores as `NULL`.
 A nullable `json` column, which has no `=`, can only be matched with `NULL` this way.
 
-`where` throws for a value of `undefined`, so that a value missing by mistake does not match every record.
+`where` throws for a value of `undefined`, so that a value missing by mistake does not match more records.
 To have TypeScript report such a value, set [`exactOptionalPropertyTypes`](https://www.typescriptlang.org/tsconfig/#exactOptionalPropertyTypes) in your `tsconfig.json`.
+
+## Optional conditions
+
+To filter only by the values that are given, such as by the optional parameters of a search, pass them to `whereDefined`, which leaves out the values of `undefined`:
+
+```ts
+const { name, published } = params
+
+const forms = await db.form.whereDefined({ name, published }).select("id", "name")
+```
+
+When every value is `undefined`, `whereDefined` adds no condition.
+`null` is not left out: it works as in `where`.
+
+Pass a value that the query must always filter by, such as the user whose records it returns, to `where`, so that it is never left out:
+
+```ts
+const submissions = await db.submission.where({ userId }).whereDefined({ formId }).select("id")
+```
 
 ## Operators
 

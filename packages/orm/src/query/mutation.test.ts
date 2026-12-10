@@ -157,6 +157,7 @@ describe("insert", () => {
     for (const query of [
       schema.form.where({ name: "Survey" }),
       schema.form.where({}),
+      schema.form.whereDefined({ name: undefined }),
       schema.form.select("id"),
       schema.form.orderBy("id"),
       schema.form.groupBy("id"),
@@ -898,9 +899,30 @@ describe("update and delete", () => {
 
       expect(() => mutate(schema.form)).toThrow(message)
       expect(() => mutate(schema.form.where({}))).toThrow(message)
+      for (const values of [{}, { name: undefined }]) {
+        expect(() => mutate(schema.form.whereDefined(values))).toThrow(message)
+        expect(() => mutate(schema.form.whereDefined(values).all())).not.toThrow()
+        expect(() => mutate(schema.form.all().whereDefined(values))).not.toThrow()
+      }
       expect(() => mutate(schema.form.all().where({ name: "Survey" }))).not.toThrow()
       // A filter that matches no row restricts the rows.
       expect(() => mutate(schema.form.where(columns => columns.id.in([])))).not.toThrow()
+    }
+  })
+
+  it("change the rows that the values of whereDefined other than undefined choose", () => {
+    for (const query of [
+      schema.form.whereDefined({ name: "Survey", id: undefined }),
+      schema.form.where({ name: "Survey" }).whereDefined({ id: undefined }),
+    ]) {
+      expect(query.delete().toSQL()).toEqual({
+        text: 'DELETE FROM "form" AS "form" WHERE "form"."name" = $1',
+        parameters: ["Survey"],
+      })
+      expect(query.update({ note: null }).toSQL()).toEqual({
+        text: 'UPDATE "form" AS "form" SET "note" = $1 WHERE "form"."name" = $2',
+        parameters: [null, "Survey"],
+      })
     }
   })
 

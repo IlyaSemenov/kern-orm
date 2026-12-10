@@ -8,7 +8,7 @@ An empty group of conditions compiles to valid SQL beside the conditions around 
 
 ## `undefined` in an object of column values
 
-`where({ id: undefined })` throws, naming the column, unless the type of the column replaces `eq`.
+`where({ id: undefined })` throws, naming the column, unless the type of the column replaces `eq`, and `whereDefined({ id: undefined })` leaves out the column.
 
 - Orchid ORM, differs: `where` omits the column, so a query whose only condition is `undefined` selects every record ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/where.md), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/where/where.sql.ts#L352)).
   `update` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/update.sql.ts#L264-L269)) and `delete` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/delete.sql.ts#L125-L130)) without another condition throw, and so do `find` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L504-L509)) and `findBy` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/where/where.ts#L312-L320)).

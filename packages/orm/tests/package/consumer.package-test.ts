@@ -488,6 +488,18 @@ beforeAll(async () => {
     }),
   )
   await writeFile(
+    join(ormConsumer, "tsconfig.exact-optional-properties.json"),
+    JSON.stringify({
+      extends: "./tsconfig.json",
+      compilerOptions: {
+        exactOptionalPropertyTypes: true,
+        noEmit: true,
+        emitDeclarationOnly: false,
+      },
+      include: ["exact-optional-properties/*.ts"],
+    }),
+  )
+  await writeFile(
     join(ormConsumer, "tsconfig.primary-key-without-strict-null-checks.json"),
     JSON.stringify({
       extends: "./tsconfig.primary-key.json",
@@ -644,6 +656,10 @@ describe.each([
 
   test("rejects a query of another key in upsert, also of a singleton table, of a consumer with strictNullChecks alone", () => {
     run([...tsc, "-p", "tsconfig.found-key.json"], ormConsumer)
+  }, 60_000)
+
+  test("rejects undefined in where and takes it in whereDefined of a consumer with exactOptionalPropertyTypes", () => {
+    run([...tsc, "-p", "tsconfig.exact-optional-properties.json"], ormConsumer)
   }, 60_000)
 
   test("names the reason in the errors of primaryKey() of a nullable type and column", () => {
