@@ -1,5 +1,14 @@
 # kern-db
 
+## 0.23.0
+
+### Minor Changes
+
+- c2462c5: Make a type of `transform` accept `null` only after `nullable()`, even when its `encode` takes `null`.
+- 0b659f8: Add `transformWithNull` to convert application values to and from SQL `NULL`.
+  Replace `type.nullableAs(decodeNull)` with `type.nullable().transformWithNull({ decodeNull })`.
+- 6ac5d78: Query builders can call `type.castToText(valueSql)`, when available, to generate SQL for a column's PostgreSQL text representation.
+
 ## 0.22.0
 
 ### Minor Changes

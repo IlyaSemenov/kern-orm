@@ -1,5 +1,24 @@
 # kern-orm
 
+## 0.41.0
+
+### Minor Changes
+
+- aab0db5: Reject in types a query that allows a missing row, or whose value may be `NULL`, as a value of a column that is not nullable.
+- c2462c5: Make a type of `transform` accept `null` only after `nullable()`, even when its `encode` takes `null`.
+- 0b659f8: Add `transformWithNull` to convert application values to and from SQL `NULL`, including values used in object filters.
+  Replace `type.nullableAs(decodeNull)` with `type.nullable().transformWithNull({ decodeNull })`.
+- 6ac5d78: Query builders can call `type.castToText(valueSql)`, when available, to generate SQL for a column's PostgreSQL text representation.
+
+### Patch Changes
+
+- 1f4e393: Fix a type error when calling a method, such as `exists()`, on a query of a required relation after a helper that filters it only in some branches.
+- 6ac5d78: Faster queries of related records.
+- 1f4e393: Fix wrong result types of queries with a helper that filters after `map` and `take`: the result of an optional query lacked `undefined`.
+- fd2cf23: Reject a key of `upsert` that may be `NULL`, such as a query for a nullable column of the key, which could insert another record on each call.
+- ae8506a: Remove redundant subqueries from the SQL that loads related records.
+- Updated dependencies: kern-db@0.23.0
+
 ## 0.40.0
 
 ### Minor Changes

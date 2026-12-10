@@ -55,7 +55,7 @@
     },
     "packages/db": {
       "name": "kern-db",
-      "version": "0.22.0",
+      "version": "0.23.0",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "@types/pg": "catalog:",
@@ -77,7 +77,7 @@
     },
     "packages/migrations": {
       "name": "kern-migrations",
-      "version": "0.18.0",
+      "version": "0.18.1",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-db": "workspace:*",
@@ -85,12 +85,12 @@
         "postgres": "catalog:",
       },
       "peerDependencies": {
-        "kern-db": "^0.22.0",
+        "kern-db": "^0.23.0",
       },
     },
     "packages/orchid-interop": {
       "name": "@kern-orm/orchid-interop",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-db": "workspace:*",
@@ -100,16 +100,16 @@
         "postgres": "catalog:",
       },
       "peerDependencies": {
-        "kern-db": "^0.22.0",
+        "kern-db": "^0.23.0",
         "orchid-orm": "^1.78.61",
         "postgres": "^4.0.0",
       },
     },
     "packages/orm": {
       "name": "kern-orm",
-      "version": "0.40.0",
+      "version": "0.41.0",
       "dependencies": {
-        "kern-db": "^0.22.0",
+        "kern-db": "^0.23.0",
       },
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
@@ -119,14 +119,14 @@
     },
     "packages/reorder": {
       "name": "@kern-orm/reorder",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-orm": "workspace:*",
         "postgres": "catalog:",
       },
       "peerDependencies": {
-        "kern-orm": "^0.40.0",
+        "kern-orm": "^0.41.0",
       },
     },
     "testing": {

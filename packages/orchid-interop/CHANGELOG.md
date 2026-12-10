@@ -1,5 +1,11 @@
 # @kern-orm/orchid-interop
 
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.23.0
+
 ## 0.2.5
 
 ### Patch Changes
