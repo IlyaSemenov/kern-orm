@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test"
 import { runInNewContext } from "node:vm"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { falseNode, trueNode } from "../ast/nodes"
 import { bindSchema } from "../execution/db"
+import { matches } from "../query/matches"
 import { from } from "../query/select"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -223,6 +225,58 @@ describe("object conditions", () => {
     expect(from(account).where({ settings: null }).toSQL().text).toEndWith(
       'WHERE "account"."settings" IS NULL',
     )
+  })
+
+  it("reject undefined when where is called, naming the column", () => {
+    const account = declareTable("account", {
+      id: t.uuid.primaryKey(),
+      hint: t.text.nullable().transformWithNull({ decodeNull: () => "" }),
+      settings: t.json.nullable(),
+    })
+    const getError = (column: string) =>
+      new TypeError(
+        `A condition got undefined for column "${column}" of table "account"; pass null to match null, or omit the column to match any value`,
+      )
+
+    for (const column of ["id", "hint", "settings"]) {
+      const values = { [column]: undefined }
+      expect(getThrownError(() => from(account).where(values))).toEqual(getError(column))
+    }
+    // Types of matches reject undefined.
+    const values = { id: undefined as never }
+    for (const build of [
+      () => from(account).where(and({ hint: "" }, values)),
+      () => from(account).where(() => or(values)),
+      () => from(account).where(not(values)),
+      () => from(account).groupBy("id").having(values),
+      () => from(account).where(columns => matches(columns, values)),
+    ]) {
+      expect(getThrownError(build)).toEqual(getError("id"))
+    }
+  })
+
+  it("reject undefined with the call of where on the stack", () => {
+    function filterUsers() {
+      // Not returned, since Bun leaves out of the stack a function that returns a call.
+      from(user).where({ id: undefined })
+    }
+
+    const { stack } = getThrownError(filterUsers) as Error
+    expect(stack).toContain("filterUsers")
+  })
+
+  it("pass undefined to a replaced eq, whose operand may take it", () => {
+    const tag = declareTable("tag", {
+      name: t.text.withOperators({
+        eq: (self, value: string | undefined) =>
+          value === undefined ? sql`${self} <> ''` : sql`${self} = ${value}`,
+      }),
+    })
+
+    expect(from(tag).where({ name: undefined }).toSQL()).toEqual({
+      text: 'SELECT FROM "tag" AS "tag" WHERE "tag"."name" <> \'\'',
+      parameters: [],
+    })
   })
 
   it("reject an eq that does not return an expression", () => {

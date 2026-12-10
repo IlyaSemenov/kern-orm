@@ -327,9 +327,9 @@ describe("compileStatement", () => {
   })
 
   it("rejects an undefined parameter", () => {
-    expect(() => compileStatement(lower(from(post).where({ title: undefined })))).toThrow(
-      "Query parameter is undefined",
-    )
+    const query = from(post).where(columns => columns.title.eq(undefined as never))
+
+    expect(() => compileStatement(lower(query))).toThrow("Query parameter is undefined")
   })
 
   it("rejects a parameter without a type of a value that only a type encodes, such as an object or an array", () => {

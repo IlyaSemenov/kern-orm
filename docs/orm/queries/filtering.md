@@ -11,6 +11,9 @@ Each `where` adds a condition combined with `AND` with the previous ones.
 To find records where a column is `NULL`, pass `null` as its value, or, for a type that [converts its values](../types#values-that-stand-for-null), the value that it stores as `NULL`.
 A nullable `json` column, which has no `=`, can only be matched with `NULL` this way.
 
+`where` throws for a value of `undefined`, so that a value missing by mistake does not match every record.
+To have TypeScript report such a value, set [`exactOptionalPropertyTypes`](https://www.typescriptlang.org/tsconfig/#exactOptionalPropertyTypes) in your `tsconfig.json`.
+
 ## Operators
 
 For conditions other than equality, pass `where` a callback that receives the columns of the query and returns a condition built with their operators:

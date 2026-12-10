@@ -48,13 +48,24 @@ export function resolveValues(node: ExpressionNode, source: TableSourceNode): Ex
   }
 }
 
-/** Matches a column in an object filter, applying the column’s write conversion for SQL equality. */
+/**
+ * Matches a column in an object filter, applying the column’s write conversion for SQL equality.
+ *
+ * Throws for `undefined`, unless the type of the column replaces `eq`, which receives it.
+ */
 export function matchColumn(source: TableSourceNode, key: string, value: unknown): ExpressionNode {
   const type = findColumn(source.table, key)?.type
   const column = createNode({ kind: "column", source, key })
+  // A replacement eq owns its operand, which can be unrelated to the application's write type, or be `undefined`.
+  const isEqReplaced = !!type?.operators.eq && type.operators.eq !== equalityOperators.eq
+  // Types accept `undefined` for an optional key, so it is rejected while the condition is built, before the query is compiled.
+  if (value === undefined && type && !isEqReplaced) {
+    throw new TypeError(
+      `A condition got undefined for column "${key}" of ${source.table.kind} "${source.table.name}"; pass null to match null, or omit the column to match any value`,
+    )
+  }
   if (type?.parameterMapping) {
-    // A replacement eq owns its operand, which can be unrelated to the application's write type.
-    if (type.operators.eq === equalityOperators.eq || !type.operators.eq) {
+    if (!isEqReplaced) {
       const right = toValueNode(value, type)
       if (!isOperandSource(value) && right.kind === "param" && right.value === null)
         return createIsNullNode(column)
