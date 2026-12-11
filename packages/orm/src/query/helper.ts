@@ -60,7 +60,7 @@ export interface HelperEffect {
   readonly guaranteed: boolean
 }
 
-// The effect holds the selected fields without the marker, so that the declarations of a module exporting a helper never name the marker.
+// The effect holds the record of the selected fields without the marker, so that the record of a query does not get it.
 /** Effect of a helper whose callback returns a query of state `S`, for each state of a union; `Branches` is the union of the states of all its branches. */
 type ReadEffect<
   S extends SelectQueryState,

@@ -43,7 +43,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Index in the callback of `map`](index-in-the-callback-of-map.md): the arguments of `Array.map`.
 - [`map` only of records](map-only-of-records.md): rejecting a query of one value.
 - [`transform` and `map` beyond their current limits](transform-and-map-beyond-their-current-limits.md): `$select`, `count` after `map`, and others.
-- [Records nested in the results of `map` of a helper](records-nested-in-the-results-of-map-of-a-helper.md): the marker of a helper inside a result, which fails the declarations of a module that exports the helper.
+- [Records nested in the results of `map` of a helper](records-nested-in-the-results-of-map-of-a-helper.md): the marker of a helper inside a result, which stays in the types of the records.
 - [Records of a relation at any depth](records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
 - [Joins](joins.md): queries with joined tables.
 - [Values before an update](values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.

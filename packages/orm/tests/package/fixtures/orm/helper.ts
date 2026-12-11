@@ -255,6 +255,28 @@ export const withTitle = defineHelper(schema.form, form =>
   form.select("name").map(({ name, ...record }) => ({ ...record, title: name })),
 )
 
+/** Helper whose `map` puts inside its result the record, a copy of it, and a `Map` of it; see the file header. */
+export const withNestedForm = defineHelper(schema.form, form =>
+  form.select("name").map(record => ({
+    form: record,
+    copies: [{ ...record, length: record.name.length }, record] as const,
+    byName: new Map([[record.name, record]]),
+  })),
+)
+
+/** Helper whose `map` puts the record inside its result without selecting any fields; see the file header. */
+export const withNestedFields = defineHelper(schema.form, form =>
+  form.map(record => ({ fields: record })),
+)
+
+/** Helper whose `map` takes out the record that another helper puts inside its result; see the file header. */
+export const unwrapForm = defineHelper(schema.form, form =>
+  form.use(withNestedForm).map(({ form: record, byName }) => ({ ...record, count: byName.size })),
+)
+
+/** Query of a helper whose `map` puts the record inside its result; see the file header. */
+export const nestedForms = schema.form.select("id").use(withNestedForm)
+
 /** Inserts a form and returns what a helper of `map` makes of it; see the file header. */
 export function insertFormWithLength(name: string) {
   return schema.form.insert({ id: name, name }).use(withNameLength)

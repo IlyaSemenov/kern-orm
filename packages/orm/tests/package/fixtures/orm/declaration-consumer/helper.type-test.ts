@@ -1,7 +1,14 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { EmptyRecord, NoOperators, ResultOf, TableKeys, Type } from "kern-orm"
-import { bindSchema, createDatabase, declareTable, declareView, defineSchema } from "kern-orm"
+import {
+  bindSchema,
+  createDatabase,
+  declareTable,
+  declareView,
+  defineHelper,
+  defineSchema,
+} from "kern-orm"
 import * as t from "kern-orm/types"
 
 import {
@@ -27,6 +34,7 @@ import {
   licenseSchema,
   mapRows,
   namesWithFields,
+  nestedForms,
   pageOfForms,
   plainNumeric,
   publishedField,
@@ -39,10 +47,12 @@ import {
   selectNameWithHelper,
   snakeCaseField,
   totalValues,
+  unwrapForm,
   upsertForm,
   upsertLicense,
   withFieldIds,
   withNameLength,
+  withNestedForm,
   withTitle,
 } from "../declarations/helper.js"
 
@@ -133,6 +143,25 @@ describe("emitted declarations of a converted query", () => {
     expectTypeOf(db.$execute(firstFormByName)).toEqualTypeOf<Promise<View>>()
     expectTypeOf(db.$execute(insertFormWithLength("name"))).toEqualTypeOf<Promise<View>>()
     expectTypeOf(db.$execute(deleteForm("id"))).toEqualTypeOf<Promise<boolean>>()
+  })
+
+  test("keep the record that a helper of map nests when another helper unwraps it", () => {
+    type Nested = ResultOf<typeof nestedForms>
+    expectTypeOf<Nested["form"]["name"]>().toEqualTypeOf<string>()
+    expectTypeOf<Nested["copies"][0]["length"]>().toEqualTypeOf<number>()
+
+    const unnested = schema.form.use(unwrapForm)
+    expectTypeOf<ResultOf<typeof unnested>>().toEqualTypeOf<{ name: string; count: number }>()
+
+    // The record keeps `id` of the query where the helper does not give it.
+    const withMaybeId = defineHelper(schema.form, form =>
+      form.use(withNestedForm).map(row => ({ ...row.form, ...(flag ? { id: 1 } : {}) })),
+    )
+    const identified = schema.form.select("id").use(withMaybeId)
+    expectTypeOf<ResultOf<typeof identified>>().toEqualTypeOf<{
+      id?: string | number
+      name: string
+    }>()
   })
 })
 

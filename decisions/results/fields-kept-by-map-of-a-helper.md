@@ -27,7 +27,7 @@ TypeScript does not tell a callback that removes or converts a field that the he
   It leaves the type of a spread in `map` wrong in helpers, cannot remove a field, and is a second way to write what `map` does in a query.
   It takes the fields unknown to the helper for unchanged as well, such as when its callback returns the record converted by a generic function.
 
-- Keys of the mapped fields kept in the marker of the result, rather than in the `fieldTypes` part of the state, make the result of `map` a conditional type: a function generic over the state cannot read it, and its declarations name the marker, which modules cannot import.
+- Keys of the mapped fields kept in the marker of the result, rather than in the `fieldTypes` part of the state, make the result of `map` a conditional type, which a function generic over the state cannot read.
 
 - `map` that always replaces the record in types costs nothing either, but a helper can then add no field computed in code to the fields that its caller selects.
 

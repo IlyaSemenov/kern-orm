@@ -82,21 +82,20 @@ export type ExpressionValue<E> = E extends AnyExpression<infer T> ? T : never
 /** Values that the type of an expression encodes, such as in place of its value. */
 export type ExpressionInput<E> = E extends AnyExpression<unknown, infer I> ? I : never
 
-declare const helperFields: unique symbol
-
 /** Marker of the input fields of a helper, carrying the keys of the fields that its callback has selected, also through another helper, and of those that the `map` of that helper removes. */
 export interface HelperFields<Keys extends PropertyKey = PropertyKey> {
+  // A well-known symbol, which declarations name without an import, so that a module exports a helper whose `map` nests the record inside its result.
+  // No record of a query has the key, and neither does the type of any built-in object.
   // An object, so that a conversion of every field of a record, such as to strings, changes the marker too.
-  readonly [helperFields]: FieldKeys<Keys>
+  readonly [Symbol.isConcatSpreadable]: HelperFieldKeys<Keys>
 }
 
 /** Keys of the marker of the input fields of a helper. */
-interface FieldKeys<Keys> {
+export interface HelperFieldKeys<Keys> {
   readonly keys: Keys
 }
 
-// A conditional type, since declarations name an alias of a mapped type with its argument, which has the marker.
-/** Record `R` without the marker of the input fields of a helper, if any, so that the declarations of a module exporting a helper never name it; `any` stays `any`. */
+/** Record `R` without the marker of the input fields of a helper, if any; `any` stays `any`. */
 type WithoutHelperFields<R> =
   IsAny<R> extends true
     ? R
@@ -195,7 +194,7 @@ type RemainingFields<R, Removed extends PropertyKey, MaybeRemoved extends Proper
 
 /** Marker keys `Previous` with the keys `Keys` of fields that the helper has selected or removed. */
 type ExtendedKeys<Previous, Keys> =
-  Previous extends FieldKeys<infer K> ? FieldKeys<K | Keys> : never
+  Previous extends HelperFieldKeys<infer K> ? HelperFieldKeys<K | Keys> : never
 
 /** Records with `Fields` added or replaced, for each branch of either record type; `any` stays `any`. */
 export type MergeSelection<Previous, Fields> = Previous extends unknown
@@ -229,7 +228,7 @@ type MergeFields<Previous, Fields> = Simplify<
           ? never
           : K
         : K
-    ]: K extends typeof helperFields
+    ]: K extends keyof HelperFields
       ? // A branch selecting extra keys must not be reduced to one selecting fewer fields or none.
         ExtendedKeys<Previous[K], keyof Fields>
       : IsIndexKey<K> extends true
