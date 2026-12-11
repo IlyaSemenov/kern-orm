@@ -2,7 +2,8 @@
 
 /** Quotes `name` as a PostgreSQL identifier, which keeps its case and any characters in it. */
 export function quoteIdentifier(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`
+  // Few names contain a quote, and `replaceAll` is slow even when it finds none.
+  return `"${name.includes('"') ? name.replaceAll('"', '""') : name}"`
 }
 
 /** Most bytes of an identifier that PostgreSQL keeps; it truncates a longer one ([PostgreSQL](https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS)). */

@@ -52,6 +52,19 @@ const preparation: Topic = {
     return () => db.$compile(query)
   },
   "select built on each call": () => () => db.$compile(selectForms()),
+  insert: () => {
+    const query = db.event.insert(createEvent(0))
+    return () => db.$compile(query)
+  },
+  update: () => {
+    const { id, title, active, amount } = createEvent(0)
+    const query = db.event.where({ id }).update({ title, active, amount })
+    return () => db.$compile(query)
+  },
+  "insert or update": () => {
+    const query = db.event.insert(createEvent(0)).onConflict("id").merge()
+    return () => db.$compile(query)
+  },
   "insert of 1000 events": () => {
     const events = []
     for (let index = 0; index < 1000; index++) {

@@ -1,6 +1,20 @@
 import { describe, expect, it } from "bun:test"
 
-import { cutIdentifier } from "./identifier"
+import { cutIdentifier, quoteIdentifier } from "./identifier"
+
+describe("quoteIdentifier", () => {
+  it("keeps the case and the characters of a name", () => {
+    expect(quoteIdentifier("userId")).toBe('"userId"')
+    expect(quoteIdentifier("app.v2")).toBe('"app.v2"')
+    expect(quoteIdentifier("имя")).toBe('"имя"')
+  })
+
+  it("doubles every quote", () => {
+    expect(quoteIdentifier('"')).toBe('""""')
+    expect(quoteIdentifier('my "form"')).toBe('"my ""form"""')
+    expect(quoteIdentifier('a""b')).toBe('"a""""b"')
+  })
+})
 
 describe("cutIdentifier", () => {
   it("keeps a name that fits", () => {
