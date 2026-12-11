@@ -131,14 +131,16 @@ type HelperInput<T extends AnyRowSource, E extends HelperEffect> = QueryStateOf<
   ValueCheck<E> &
   (true extends E["grouped"] ? { readonly aggregate: false } : unknown)
 
-// A query of values rejects even one branch that selects fields, maps them, or ends with a call of `nullable`, and so does a query that `map` converts, whose fields the callback of the helper could not read.
+// A query of values rejects even one branch that selects fields, maps them, or ends with a call of `nullable`, and so does a query that `map` converts, whose fields the callback of the helper could not read; the latter also rejects one branch that groups the rows.
 /** Constraint of `value` of a query that accepts a helper of effect `E`. */
 type ValueCheck<E extends HelperEffect> = [
   E extends HelperEffect ? keyof E["fields"] : never,
 ] extends [never]
   ? [Extract<E["rows"], "nullable">] extends [never]
     ? [E["mapped"]] extends [false]
-      ? unknown
+      ? true extends E["grouped"]
+        ? UnmappedRows
+        : unknown
       : RecordRows<"A helper cannot apply map to a query made by get, pluck, an aggregate, or map">
     : RecordRows<"A helper cannot apply nullable to a query made by get, pluck, an aggregate, or map">
   : RecordRows<"A helper cannot select fields on a query made by get, pluck, an aggregate, or map">
@@ -147,6 +149,11 @@ type ValueCheck<E extends HelperEffect> = [
 /** Constraint of a query whose rows are records, which a query of values fails with error `Message`. */
 interface RecordRows<Message extends string> {
   readonly value: false | HelperError<Message>
+}
+
+/** Constraint of a query that `map` does not convert, which a helper that groups the rows accepts. */
+interface UnmappedRows {
+  readonly value: boolean | HelperError<"A helper cannot group the rows of a query made by map">
 }
 
 // The callback reads the relations of the query it is applied to by name, so the query must be of the table of the helper under the same key and have them.
@@ -188,7 +195,6 @@ type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = 
           >
     fieldTypes: SelectedFieldTypes<S["fieldTypes"], SelectedFieldTypesOf<E["fieldTypes"]>>
     value: E["mapped"] extends true ? "mapped" : S["value"]
-    aggregate: E["mapped"] extends true ? true : S["aggregate"]
     // `required` also leaves `one`, which the effect cannot tell from `take`, so a query of one row keeps its mode in types while `required` changes it to `one`.
     rows: E["rows"] extends "many"
       ? EffectRows<S, E["guaranteed"]>

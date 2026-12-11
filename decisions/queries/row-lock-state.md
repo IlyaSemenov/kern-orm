@@ -1,13 +1,12 @@
 # Row locks rejected by the state in types
 
-Types reject a row lock of an aggregate query and of a query of `exists` by `LockableQueryState`.
+Types reject a row lock of an aggregate query and of a query of `exists` by `UnaggregatedQueryState`.
 
 ```ts
-// Chosen: a state that returns rows of its table
-type LockableQueryState = SelectQueryState &
-  ({ readonly aggregate: false } | { readonly value: "mapped" })
+// Chosen: reject aggregate queries and exists in types
+type UnaggregatedQueryState = SelectQueryState & { readonly aggregate: false }
 
-forUpdate<Q extends QueryOf<LockableQueryState>>(this: Q, options?: RowLockOptions): Q
+forUpdate<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
 
 // Alternative: a constraint of any query
 forUpdate<Q extends AnySelectQuery>(this: Q, options?: RowLockOptions): Q

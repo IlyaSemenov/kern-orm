@@ -98,7 +98,6 @@ import type {
   FoundQueryState,
   FoundState,
   GroupedState,
-  LockableQueryState,
   ManyRowsQueryState,
   MappedQueryState,
   OneRecordQueryState,
@@ -109,6 +108,7 @@ import type {
   SelectedOperandType,
   UnaggregatedQueryState,
   UnaggregatedValueQueryState,
+  UnconvertedQueryState,
   UnguaranteedQueryState,
   ValueQueryState,
 } from "./select-method-state"
@@ -451,7 +451,7 @@ export class SelectQuery<
    * A `NULL` value is `null`, or the value that the type of the value decodes `NULL` to.
    */
   get<
-    S extends UnaggregatedQueryState,
+    S extends UnconvertedQueryState,
     Kind extends SelectQueryKind,
     K extends keyof S["table"]["columns"] & string,
   >(
@@ -478,7 +478,7 @@ export class SelectQuery<
    * An optional or nullable query resolves to `undefined` without a row instead.
    * A `NULL` value is `null`, or the value that the type of the value decodes `NULL` to.
    */
-  get<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
+  get<S extends UnconvertedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
     this: SelectQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
   ): SelectQuery<
@@ -495,6 +495,7 @@ export class SelectQuery<
     Kind
   >
   get(arg: unknown): unknown {
+    this.rejectMapped("get")
     this.rejectAggregate("get")
     // The changes of `pluck` followed by `take`.
     return this.deriveTaken({
@@ -510,7 +511,7 @@ export class SelectQuery<
    * It keeps whether the query returns an array or one value, such as after `take`, and how it handles a missing row, except that a nullable query resolves to `undefined` without a row.
    */
   pluck<
-    S extends UnaggregatedQueryState,
+    S extends UnconvertedQueryState,
     Kind extends SelectQueryKind,
     K extends keyof S["table"]["columns"] & string,
   >(
@@ -535,7 +536,7 @@ export class SelectQuery<
    * It may return a query of one value, such as of an aggregate of related records, which gives `NULL` without its row.
    * It keeps whether the query returns an array or one value, such as after `take`, and how it handles a missing row, except that a nullable query resolves to `undefined` without a row.
    */
-  pluck<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
+  pluck<S extends UnconvertedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
     this: SelectQuery<S, Kind>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
   ): SelectQuery<
@@ -552,6 +553,7 @@ export class SelectQuery<
     Kind
   >
   pluck(arg: unknown): unknown {
+    this.rejectMapped("pluck")
     this.rejectAggregate("pluck")
     return this.derive({
       projections: [projectValue(this.node.from, arg, "pluck", this.context)],
@@ -841,7 +843,7 @@ export class SelectQuery<
 
   // Grouping changes the values of aggregates selected before it as well as those selected afterwards.
   /** Groups the rows by the listed columns, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`. */
-  groupBy<S extends UnaggregatedQueryState, Kind extends SelectQueryKind>(
+  groupBy<S extends UnconvertedQueryState, Kind extends SelectQueryKind>(
     this: SelectQuery<S, Kind>,
     ...keys: (keyof S["table"]["columns"] & string)[]
   ): SelectQuery<GroupedState<S>, Kind>
@@ -874,6 +876,7 @@ export class SelectQuery<
     ) => GroupTerms,
   ): SelectQuery<GroupedState<S>, Kind>
   groupBy(...args: unknown[]): unknown {
+    this.rejectMapped("groupBy")
     this.rejectAggregate("groupBy")
     if (this.node.lock !== undefined) {
       throw new Error(
@@ -1071,7 +1074,7 @@ export class SelectQuery<
    * It requires a transaction, unless the query is part of a mutation, such as of its filter.
    * The query cannot use `distinct`, `distinctOn`, or `groupBy`, and the aggregate methods and `exists` reject it after the lock.
    */
-  forUpdate<Q extends QueryOf<LockableQueryState>>(this: Q, options?: RowLockOptions): Q
+  forUpdate<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forUpdate(options?: RowLockOptions): unknown {
     return this.derive({ lock: createRowLock(this.node, "forUpdate", "UPDATE", options) })
   }
@@ -1081,7 +1084,7 @@ export class SelectQuery<
    *
    * Use it when the transaction only updates columns outside the keys of the rows.
    */
-  forNoKeyUpdate<Q extends QueryOf<LockableQueryState>>(this: Q, options?: RowLockOptions): Q
+  forNoKeyUpdate<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forNoKeyUpdate(options?: RowLockOptions): unknown {
     return this.derive({
       lock: createRowLock(this.node, "forNoKeyUpdate", "NO KEY UPDATE", options),
@@ -1089,13 +1092,13 @@ export class SelectQuery<
   }
 
   /** Keeps the rows of the query from changing until its transaction ends, as `forUpdate` does, while other transactions read and share-lock them too. */
-  forShare<Q extends QueryOf<LockableQueryState>>(this: Q, options?: RowLockOptions): Q
+  forShare<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forShare(options?: RowLockOptions): unknown {
     return this.derive({ lock: createRowLock(this.node, "forShare", "SHARE", options) })
   }
 
   /** Keeps the rows of the query from being deleted or changing their keys until its transaction ends, as `forUpdate` does, while other transactions change their other columns. */
-  forKeyShare<Q extends QueryOf<LockableQueryState>>(this: Q, options?: RowLockOptions): Q
+  forKeyShare<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forKeyShare(options?: RowLockOptions): unknown {
     return this.derive({ lock: createRowLock(this.node, "forKeyShare", "KEY SHARE", options) })
   }
@@ -1262,7 +1265,8 @@ export class SelectQuery<
    * Converts each record or value of the result in code, after decoding, executed or nested, such as to add a field that SQL cannot compute.
    *
    * `callback` receives one record or value, also what a `NULL` value decodes to, such as `null`, and is not called for a missing row, so an optional query still resolves to `undefined` without a row; it returns its result synchronously.
-   * The SQL stays as it is, so the methods that read the fields, such as `select` and `count`, and expressions reject the query after it, whereas `where`, `orderBy`, `limit`, `take`, and further `map` apply.
+   * The SQL stays as it is, so the methods that read the fields, such as `select` and `get`, and expressions reject the query after it, whereas `where`, `orderBy`, `limit`, `take`, and further `map` apply.
+   * The aggregate methods, such as `count`, and `exists` apply too, without `callback`, since they return no rows to convert.
    * A failure of `callback` rejects with `ResultDecodeError`, whose cause is the error.
    */
   map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
@@ -1275,7 +1279,6 @@ export class SelectQuery<
         result: R
         fieldTypes: MappedFieldTypes<S["fieldTypes"], S["result"], R>
         value: "mapped"
-        aggregate: true
       }
     >,
     Kind
@@ -1433,6 +1436,7 @@ export class SelectQuery<
   /**
    * Creates the query of the value of `projection`, of an aggregate or of `exists` over the rows of this query, which always returns one row.
    *
+   * It drops the conversion of `map`, whose callback reads the rows that the value replaces.
    * A query of `distinct` or `distinctOn` keeps the fields that `projection` replaces: `distinct` compares them, and the keys, the order, and the argument of an aggregate read a selected field through its projection.
    */
   private deriveAggregate(projection: ScalarProjection): AnySelectQuery {
@@ -1442,6 +1446,7 @@ export class SelectQuery<
       rows: "one",
       value: true,
       guaranteed: false,
+      conversion: undefined,
     }
     if (node.distinct || node.distinctOn.length > 0) {
       changes.distinctFields = node.projections
@@ -1502,8 +1507,8 @@ export class SelectQuery<
     return this.derive({ rows, guaranteed: false })
   }
 
-  // The callback of `map` reads the fields of the query, so a change of them would change what it receives.
-  /** Rejects `method`, which reads or changes the fields of the query, on a query that `map` converts. */
+  // The callback of `map` reads the fields of the query, so a change of them would change what it receives, and a field or a value in their place would silently drop the callback.
+  /** Rejects `method`, which reads, changes, or replaces the fields of the query, on a query that `map` converts. */
   private rejectMapped(method: string): void {
     if (this.node.conversion !== undefined) {
       throw new Error(`${method} cannot be used after map; call it before map`)
@@ -1525,7 +1530,6 @@ export class SelectQuery<
   // An aggregate query has rows `one` over the aggregated rows without a limit, so a value of a row would decode several rows as one, and another aggregate would aggregate those rows rather than the row of the aggregate; so does a query of `exists`.
   /** Rejects `method`, which replaces the value or the selection, on a query made by an aggregate method or `exists`. */
   private rejectAggregate(method: string): void {
-    this.rejectMapped(method)
     const { node } = this
     if (isAggregateQuery(node)) {
       throw new Error(`${method} cannot be used after an aggregate`)

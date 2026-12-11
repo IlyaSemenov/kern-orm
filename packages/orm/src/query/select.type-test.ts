@@ -1869,6 +1869,8 @@ describe("row locks", () => {
     from(post).max("title").forShare()
     // @ts-expect-error A query of exists returns no rows of its table.
     from(post).exists().forUpdate()
+    // @ts-expect-error An aggregate query that map converts returns no rows of its table.
+    from(post).count().map(String).forUpdate()
   })
 })
 

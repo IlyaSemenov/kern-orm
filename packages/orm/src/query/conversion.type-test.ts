@@ -194,7 +194,44 @@ describe("map", () => {
         )
     })
 
-    test("that read or change the fields reject it", () => {
+    test("that replace the rows with a value drop it", async () => {
+      expectTypeOf(await names.count()).toEqualTypeOf<number>()
+      expectTypeOf(await names.exists()).toEqualTypeOf<boolean>()
+      expectTypeOf(await names.count("name")).toEqualTypeOf<number>()
+      expectTypeOf(await names.max("id")).toEqualTypeOf<number | null>()
+      expectTypeOf(
+        await names.stringAgg(columns => columns.name, ", ").coalesce(""),
+      ).toEqualTypeOf<string>()
+      expectTypeOf(await db.form.pluck("name").map(String).count()).toEqualTypeOf<number>()
+      expectTypeOf(await names.count().map(count => ({ count }))).toEqualTypeOf<{ count: number }>()
+      expectTypeOf(
+        await db.form
+          .where(columns => columns.fields.map(String).count().expr().gt(1))
+          .select(columns => ({
+            count: columns.fields.map(String).count(),
+          })),
+      ).toEqualTypeOf<{ count: number }[]>()
+
+      function countRows<
+        S extends SelectQueryState & { readonly aggregate: false },
+        Kind extends SelectQueryKind,
+      >(query: SelectQuery<S, Kind>) {
+        return query.count()
+      }
+      const count = countRows(names)
+      expectTypeOf<Awaited<typeof count>>().toEqualTypeOf<number>()
+    })
+
+    test("that replace the rows with a value reject an aggregate and exists that it converts", () => {
+      // @ts-expect-error `count` does not apply after an aggregate.
+      void db.form.count().map(String).count()
+      // @ts-expect-error `exists` does not apply after an aggregate.
+      void db.form.max("id").map(String).exists()
+      // @ts-expect-error `max` does not apply after `exists`.
+      void db.form.exists().map(String).max("id")
+    })
+
+    test("that read, change, or replace the fields reject it", () => {
       // @ts-expect-error `select` does not apply after `map`.
       void names.select("id")
       // @ts-expect-error `clearSelect` does not apply after `map`.
@@ -203,12 +240,8 @@ describe("map", () => {
       void names.get("id")
       // @ts-expect-error `pluck` does not apply after `map`.
       void names.pluck("id")
-      // @ts-expect-error `count` does not apply after `map`.
-      void names.count()
-      // @ts-expect-error `max` does not apply after `map`.
-      void names.max("id")
-      // @ts-expect-error `exists` does not apply after `map`.
-      void names.exists()
+      // @ts-expect-error `groupBy` does not apply after `map`.
+      void names.groupBy("id")
       // @ts-expect-error `coalesce` does not apply after `map`.
       void db.form.pluck("name").map(String).coalesce("a")
       // @ts-expect-error `expr` does not apply after `map`.
@@ -1303,6 +1336,13 @@ describe("helpers", () => {
     )
     // @ts-expect-error `select` does not apply after `map`.
     void db.form.use(withSlug).select("id")
+  })
+
+  test("take the methods that replace the rows with a value after them, but not in their callback", async () => {
+    expectTypeOf(await db.form.use(withSlug).count()).toEqualTypeOf<number>()
+    expectTypeOf(await db.form.use(withSlug).where({ id: 1 }).exists()).toEqualTypeOf<boolean>()
+    // @ts-expect-error A helper returns records.
+    defineHelper(schema.form, query => query.map(String).count())
   })
 
   test("that filter apply after map, and those that select or map do not", async () => {

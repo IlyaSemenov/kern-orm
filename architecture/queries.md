@@ -265,7 +265,7 @@ Queries come in two kinds that share the query methods and differ only by execut
 
 - `forUpdate`, `forNoKeyUpdate`, `forShare`, and `forKeyShare` make a query lock the rows it reads until its transaction ends, as the clauses of the same names of PostgreSQL ([PostgreSQL](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)); a later call replaces an earlier one.
   - They keep the state in types, as `distinct` does, so that a conditional call assigns the query back to its variable and gives no union of states.
-  - Types reject an aggregate query and a query of `exists` by `LockableQueryState` ([decision](../decisions/queries/row-lock-state.md)).
+  - Types reject an aggregate query and a query of `exists` by `UnaggregatedQueryState` ([decision](../decisions/queries/row-lock-state.md)).
   - `noWait` adds `NOWAIT` and `skipLocked` adds `SKIP LOCKED`; `RowLockOptions` takes only one of them as `true`, and the methods reject both at runtime.
 - A clause locks only the rows of its own query: PostgreSQL applies it to the sources of `FROM`, and a nested query is a subquery of the select list ([SQL generation](sql.md#nested-rows)), so a query names no tables to lock.
 - A query locks its rows wherever it is: nested in a selection, such as a related record that its parent does not select, in a [query of `$select`](#queries-of-select), in an expression, among the values of `in` and of an [insert or an update](mutations.md#values), and interpolated into SQL text.
@@ -283,7 +283,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   - Other parts of the statement read its snapshot, so a value that must see what a lock waited for must be read in a later statement than the lock.
     A nested query reads it too, so it does not find a record created after the statement started, which a concurrent transaction points a key at, and a required relation rejects with `RequiredRelationError`.
 - A row lock applies only to a query that returns rows of its table:
-  - The methods reject an aggregate query and a query of `exists`, as types do by the `aggregate` part of the state; `map` sets that part too while it keeps the rows, so `LockableQueryState` also takes a query of `map`, and only the methods reject a conversion of an aggregate.
+  - The methods reject an aggregate query and a query of `exists`, as types do by the `aggregate` part of the state, also one that `map` converts.
   - They reject a query of `distinct`, [`distinctOn`](#first-row-of-each-group), or [`groupBy`](#groups), and `distinct`, `distinctOn`, `groupBy`, the aggregate methods, and `exists` reject a query with a lock when they are called; types accept these calls, since they keep no part of the state for a lock.
     PostgreSQL rejects a lock beside an aggregate, `DISTINCT`, and `GROUP BY`, and takes it in `EXISTS`, where it would lock only the first row found.
   - [Mutations](mutations.md#rows-to-change) reject a query with a lock.
@@ -364,7 +364,7 @@ Queries come in two kinds that share the query methods and differ only by execut
     A field of nested rows or a fixed field throws when it is read.
 - `groupBy` derives a state whose `aggregate` part is `false & Grouped`, retaining its rows, kind, and other parts while narrowing directly selected aggregate values.
   A conditional call can assign back to the original variable, but a union of different states rejects the call, as other state-changing methods do.
-  It is constrained to a state of `aggregate: false`, so it rejects a query made by an aggregate method, `exists`, or `map`, also at runtime.
+  It is constrained to a state of `aggregate: false` whose `value` is not `"mapped"`, so it rejects a query made by an aggregate method, `exists`, or `map`, also at runtime.
 - Types do not check the columns outside the keys, which PostgreSQL rejects with SQLSTATE `42803`, naming the column.
   Types cannot decide what is valid: a key can be an expression over a column that is itself no key, a primary key makes the other columns of its table valid, and fragments are opaque; a partial check needs a new part of the state on every query.
 - A directly selected unfiltered `sum`, `min`, `max`, `avg`, `every`, `some`, or `stringAgg` has the nullability of its argument in a query of groups, since each returned group has a row ([decision](../decisions/aggregates/aggregate-nullability-in-groups.md)).
@@ -477,9 +477,11 @@ Queries come in two kinds that share the query methods and differ only by execut
     The rejection of a Promise that it fails on stays handled, since it would otherwise end the process after the query has reported the failure.
   - A callback that throws fails decoding, as a decoder of a type does ([SQL generation](sql.md#result-decoding)).
 - They apply to a query of a table and to a [mutation](mutations.md#results); a query of `$select` and a [query of SQL text](sql-queries.md) lack them.
-- `map` keeps a query of a table a `SelectQuery`, so that the methods that choose its rows apply after it, such as to define a query with a helper once and filter it where it runs: `where`, `find`, `findBy`, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, `take`, `optional`, `nullable`, `required`, `all`, and `use`.
-  - The methods that read or change the fields reject it, in types and at runtime, since the fields are what its callback receives: `select`, `clearSelect`, `get`, `pluck`, the aggregate methods, `exists`, `coalesce`, and `expr`.
-  - In types, `map` sets the `value` part of the state to `"mapped"` and the `aggregate` part to `true`, so that the states that those methods narrow reject it, with no part of its own ([decision](../decisions/results/map-state.md)).
+- `map` keeps a query of a table a `SelectQuery`, so that the methods that choose its rows apply after it, such as to define a query with a helper once and filter and count it where it runs: `where`, `find`, `findBy`, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, `take`, `optional`, `nullable`, `required`, `all`, `use`, and those of a [row lock](#row-locks).
+  - The aggregate methods and `exists` apply after it and drop the conversion, so their SQL and result are those without `map`, since no row is left for its callback, which is not called.
+    A query of an aggregate or of `exists` that it converts still rejects them.
+  - The methods that read or change the fields reject it, in types and at runtime, since the fields are what its callback receives: `select`, `clearSelect`, `groupBy`, `coalesce`, and `expr`; so do `get` and `pluck`, which return a value of a field of the rows and would silently drop the callback.
+  - In types, `map` sets the `value` part of the state to `"mapped"`, which the states of those methods do not take, with no part of its own ([decision](../decisions/results/map-state.md)).
     The `valueType` part stays, which tells a query of records that it converts from a query of values for the [check of a helper](#helpers).
   - The result of `map` is no value of a column, so `null` of its missing row does not read as `NULL`: a filter of a query of a required relation that it converts makes rows `one` `nullable`, also of a query of values, and `nullable` applies to such a query.
   - The callback of `orderBy` has no selected fields in types, by an overload of its own, since the result of the query no longer tells them, and the columns and the relations of the table still sort it.

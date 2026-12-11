@@ -42,7 +42,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Helpers of a mutation in types](helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
 - [Index in the callback of `map`](index-in-the-callback-of-map.md): the arguments of `Array.map`.
 - [`map` only of records](map-only-of-records.md): rejecting a query of one value.
-- [`transform` and `map` beyond their current limits](transform-and-map-beyond-their-current-limits.md): `$select`, `count` after `map`, and others.
+- [`transform` and `map` beyond their current limits](transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Optional fields of an earlier `map` of a helper](optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 - [Records of a relation at any depth](records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.

@@ -100,7 +100,44 @@ describe("map of a query", () => {
     }
   })
 
-  it("rejects the methods that read or change the fields", () => {
+  it("takes the aggregate methods and exists, which drop it, with the same SQL as the query without map", () => {
+    const fields = from(form).select("name")
+    const mapped = fields.map(failOnCall)
+
+    for (const [after, before] of [
+      [mapped.count(), fields.count()],
+      [mapped.max("id"), fields.max("id")],
+      [mapped.count(columns => columns.name), fields.count(columns => columns.name)],
+      [mapped.exists(), fields.exists()],
+      [mapped.limit(2).count(), fields.limit(2).count()],
+      [fields.distinct().map(failOnCall).count(), fields.distinct().count()],
+      [from(form).groupBy("name").map(failOnCall).count(), from(form).groupBy("name").count()],
+      [
+        from(form).pluck("name").map(failOnCall).count().coalesce(0),
+        from(form).pluck("name").count().coalesce(0),
+      ],
+    ] as const) {
+      expect(after.toSQL()).toEqual(before.toSQL())
+      expect(after.node.conversion).toBeUndefined()
+    }
+    expect(mapped.count().map(String).node.conversion).toBeDefined()
+  })
+
+  it("rejects an aggregate method and exists of an aggregate that it converts, or after a row lock", () => {
+    const count = from(form).count().map(String)
+    const exists = from(form).exists().map(String)
+    const locked = from(form).map(String).forUpdate()
+
+    // @ts-expect-error An aggregate method does not apply to an aggregate.
+    expect(() => count.count()).toThrow("count cannot be used after an aggregate")
+    // @ts-expect-error `exists` does not apply to an aggregate.
+    expect(() => count.exists()).toThrow("exists cannot be used after an aggregate")
+    // @ts-expect-error An aggregate method does not apply to a query of `exists`.
+    expect(() => exists.max("id")).toThrow("max cannot be used after exists")
+    expect(() => locked.count()).toThrow("count cannot be used after a row lock")
+  })
+
+  it("rejects the methods that read, change, or replace the fields", () => {
     const records = from(form).select("id").map(String)
     const message = "cannot be used after map; call it before map"
 
@@ -109,9 +146,7 @@ describe("map of a query", () => {
       () => (records as unknown as { clearSelect(): unknown }).clearSelect(),
       () => (records as unknown as { get(key: string): unknown }).get("name"),
       () => (records as unknown as { pluck(key: string): unknown }).pluck("name"),
-      () => (records as unknown as { count(): unknown }).count(),
-      () => (records as unknown as { max(key: string): unknown }).max("id"),
-      () => (records as unknown as { exists(): unknown }).exists(),
+      () => (records as unknown as { groupBy(key: string): unknown }).groupBy("name"),
       () => (records as unknown as { coalesce(value: unknown): unknown }).coalesce(0),
     ]) {
       expect(method).toThrow(message)
@@ -644,6 +679,21 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
       expect(await names.where({ id: 3 }).take().optional()).toBeUndefined()
       expect(await names.where({ id: 3 }).take().nullable()).toBeNull()
       expect(await captureFailure(names.find(3))).toBeInstanceOf(NotFoundError)
+    }))
+
+  it("counts the rows of a query of map, also nested in a condition and in a field, without calling map", () =>
+    withForms(async () => {
+      const names = db.form.select("name").map(failOnCall)
+
+      expect(await names.count()).toBe(2)
+      expect(await names.where({ id: 1 }).exists()).toBe(true)
+      expect(
+        await db.form
+          .where(columns => columns.fields.map(failOnCall).exists())
+          .select(columns => ({
+            count: columns.fields.map(failOnCall).count(),
+          })),
+      ).toEqual([{ count: 2 }])
     }))
 
   it("ends the guarantee of a required relation by a filter after map, whose missing row is null", () =>

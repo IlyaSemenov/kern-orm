@@ -31,9 +31,9 @@ describe("QueryResult", () => {
     const shapes = (value: boolean) => (value ? from(post).get("title") : from(post).select("id"))
     expectTypeOf<Executed<ReturnType<typeof shapes>>>().toEqualTypeOf<string | { id: string }[]>()
 
-    const loose: SelectQuery<QueryStateOf<typeof post> & { readonly aggregate: false }> = from(post)
-      .get("title")
-      .optional()
+    const loose: SelectQuery<
+      QueryStateOf<typeof post> & { readonly value: boolean; readonly aggregate: false }
+    > = from(post).get("title").optional()
     expectTypeOf<Executed<typeof loose>>().toBeUnknown()
     const title = loose.get("title")
     expectTypeOf<Executed<typeof title>>().toEqualTypeOf<string | undefined>()

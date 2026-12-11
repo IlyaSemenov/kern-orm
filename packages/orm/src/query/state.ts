@@ -53,7 +53,7 @@ export interface SelectQueryState extends QueryState {
    * The callback of a helper starts with it, so that the effect of the helper records whether the callback filters.
    */
   readonly guaranteed: boolean
-  /** Whether the query is made by an aggregate method, such as `count`, or by `exists`, or converted by `map`, which makes `get`, `pluck`, the aggregate methods, and `exists` reject it. */
+  /** Whether the query is made by an aggregate method, such as `count`, or by `exists`, which makes `get`, `pluck`, `groupBy`, the aggregate methods, `exists`, and a row lock reject it. */
   readonly aggregate: boolean
 }
 

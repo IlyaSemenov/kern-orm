@@ -70,8 +70,11 @@ export type CoalesceQueryState = ValueQueryState & {
   readonly valueType: { readonly input: unknown }
 }
 
-/** State of a query not made by an aggregate method or `exists`, which `get`, `pluck`, the aggregate methods, `exists`, and `groupBy` apply to. */
+/** State of a query not made by an aggregate method or `exists`, which the aggregate methods, `exists`, and the methods of a row lock take. */
 export type UnaggregatedQueryState = SelectQueryState & { readonly aggregate: false }
+
+/** State of a query not made by an aggregate method or `exists`, nor converted by `map`, which `get`, `pluck`, and `groupBy` take. */
+export type UnconvertedQueryState = UnaggregatedQueryState & { readonly value: boolean }
 
 /** State of a query of values not made by an aggregate method or `exists`, such as of `pluck`, whose callback of `groupBy` reads its value. */
 export type UnaggregatedValueQueryState = ValueQueryState & UnaggregatedQueryState
@@ -217,11 +220,6 @@ export interface CoalescedState<S extends CoalesceQueryState, F> extends SelectQ
 
 /** State of a query of many rows, which `limit` and `offset` apply to. */
 export type ManyRowsQueryState = SelectQueryState & { readonly rows: "many" }
-
-// `map` marks a query as an aggregate query to reject the methods that read its fields, but keeps its rows.
-/** State of a query that returns rows of its table, which a row lock applies to: not of an aggregate or of `exists`. */
-export type LockableQueryState = SelectQueryState &
-  ({ readonly aggregate: false } | { readonly value: "mapped" })
 
 /** State of a query of one row, which `optional` and `required` apply to. */
 export type OneRowQueryState = SelectQueryState & { readonly rows: "one" | "nullable" | "optional" }

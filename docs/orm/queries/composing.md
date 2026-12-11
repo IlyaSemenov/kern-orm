@@ -114,7 +114,7 @@ const forms = await db.form.select("published").use(selectFormWithSlug).orderBy(
 // forms: { published: boolean; id: string; name: string; slug: string }[]
 ```
 
-After such a helper, keep choosing the rows, such as with `where` and `orderBy`.
+After such a helper, keep choosing the rows, such as with `where` and `orderBy`, or count them with `count`.
 
 In the callback, change or remove only the fields that the helper selects or adds, and spread the rest: the type of the result keeps the other fields of the query as the query selects them.
 To convert every field, such as with a serializer, or to remove a field that the helper does not select, call `map` on the query instead.

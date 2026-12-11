@@ -336,11 +336,20 @@ SQL does not see what `map` converts, so keep choosing the rows after it, such a
 
 ```ts
 const formViews = db.form.select("id", "name").map(toView)
+const published = formViews.where({ published: true })
 
-const page = await formViews.where({ published: true }).orderBy("name").limit(20)
+const page = await published.orderBy("name", "id").limit(20)
 ```
 
-Call the methods that read the fields, such as `select`, `get`, and `count`, before `map`.
+To get the total before pagination, call `count` on the filtered query.
+Like `exists` and the other [aggregates](./aggregates), it does not call the function of `map`:
+
+```ts
+const total = await published.count()
+// total: number
+```
+
+Call the methods that read the fields, such as `select`, `get`, `pluck`, and `groupBy`, before `map`.
 A query with `map` cannot be used in a condition, an operator, or `sql`.
 
 To convert the whole result at once, such as to return the rows of a page with its cursor, pass it to `transform`, which receives what the query resolves to, also `null` or `undefined` of a missing row:

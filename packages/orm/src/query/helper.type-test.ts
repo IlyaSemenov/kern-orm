@@ -208,6 +208,11 @@ describe("defineHelper", () => {
     expectTypeOf<ResultOf<typeof after>>().toEqualTypeOf<{ total: number }>()
     expectTypeOf<ResultOf<typeof direct>>().toEqualTypeOf<{ total: number }>()
     expectTypeOf<ResultOf<typeof later>>().toEqualTypeOf<{ total: number }>()
+    const mapped = defineHelper(form, query =>
+      query.groupBy("name").map(row => ({ ...row, isMapped: true })),
+    )
+    const converted = from(form).use(totals).use(mapped)
+    expectTypeOf<ResultOf<typeof converted>>().toEqualTypeOf<{ total: number; isMapped: boolean }>()
     const conditional = defineHelper(form, (query, group: boolean) =>
       group ? query.groupBy("name") : query,
     )

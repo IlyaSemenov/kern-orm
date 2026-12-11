@@ -489,7 +489,7 @@ export function mapRows<S extends QueryStateOf<typeof form>, Kind extends Select
 
 /** Replaces the fields of a query over forms of any state and kind with the expression of the name; see the file header. */
 export function pluckName<
-  S extends QueryStateOf<typeof form> & { readonly aggregate: false },
+  S extends QueryStateOf<typeof form> & { readonly value: boolean; readonly aggregate: false },
   Kind extends SelectQueryKind,
 >(query: SelectQuery<S, Kind>) {
   return query.pluck(form => form.name)
