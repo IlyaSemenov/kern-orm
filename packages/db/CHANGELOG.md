@@ -1,5 +1,12 @@
 # kern-db
 
+## 0.23.1
+
+### Patch Changes
+
+- 13b4bdf: Fix queries returning `NaN` for nonnumeric text or zero for blank text in number fields instead of raising `ResultDecodeError`.
+- 62e52f2: Speed up `quoteIdentifier` and `identifier` for names without quotes.
+
 ## 0.23.0
 
 ### Minor Changes

@@ -1,5 +1,25 @@
 # kern-orm
 
+## 0.42.0
+
+### Minor Changes
+
+- f41b55b: Add `assumeNotNull`, which tells TypeScript that an expression is never `NULL`, such as a nullable column that the query filters by `not(field.hint.isNull())`.
+- 1e36868: Add `affectsReads` to each mismatch of `findTableMismatches`, so that a test can ignore mismatches that do not affect tables that the application only reads.
+- b206a05: Add `positionIn`, which gives the position of a value in a list, to sort records in the order of IDs from a search engine.
+- 9db25a3: Support columns and a callback in one `select`, such as `db.form.select("id", "name", form => ({ fields: form.fields.select("label") }))`.
+- 792eea5: Add `whereDefined`, which filters by the optional parameters of a search, skipping those that are `undefined`.
+
+### Patch Changes
+
+- fb23a33: Fix error TS4023 in a module that exports a helper whose `map` puts the record inside its result, such as `map(row => ({ form: row }))`, or a query that uses the helper.
+- c0ec373: Fix missing fields in the result type of a query with a helper whose `map` spreads the record.
+- 13b4bdf: Fix queries returning `NaN` for nonnumeric text or zero for blank text in number fields instead of raising `ResultDecodeError`.
+- 05ea409: Fix a missing type error when a query conditionally selects a relation that the `Db` does not have.
+- d0fc613: Fix the result type of a helper whose `map` nests the record, such as `map(row => ({ form: row }))`, to no longer expose an internal symbol property.
+- 2830311: Fix the error of a filter such as `where({ id: undefined })` not naming the column or pointing at the call.
+- Updated dependencies: kern-db@0.23.1
+
 ## 0.41.0
 
 ### Minor Changes
