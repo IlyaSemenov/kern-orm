@@ -107,7 +107,7 @@
     },
     "packages/orm": {
       "name": "kern-orm",
-      "version": "0.42.0",
+      "version": "0.43.0",
       "dependencies": {
         "kern-db": "^0.23.1",
       },
@@ -119,14 +119,14 @@
     },
     "packages/reorder": {
       "name": "@kern-orm/reorder",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-orm": "workspace:*",
         "postgres": "catalog:",
       },
       "peerDependencies": {
-        "kern-orm": "^0.42.0",
+        "kern-orm": "^0.43.0",
       },
     },
     "testing": {

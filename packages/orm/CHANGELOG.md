@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.43.0
+
+### Minor Changes
+
+- 3735bea: Filter records by the column values of their related records with an object under the name of the relation, such as `db.field.where({ form: { published: true } })`.
+
 ## 0.42.0
 
 ### Minor Changes
