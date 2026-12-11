@@ -27,6 +27,15 @@ A fixed field never reaches PostgreSQL: the result takes its value from code.
 
 - Orchid ORM, differs: `sql.val` of its query builder, pqb, sends the value as a parameter and reads back what the driver gives, so the value has to survive the round trip ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/expressions/val-expression.ts)).
 
+## Conditional clauses
+
+`use` takes a callback that returns the query with or without a clause, and `where` takes `TRUE` in place of a condition left out.
+The type of the query can leave out the fields that only one branch of the callback selects.
+
+- Orchid ORM, differs: `modify` takes a callback as `use` does ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#modify)).
+  `if` takes a condition and a callback, which must return the same kind of result, such as one record or many, and the fields that the callback adds become optional ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#conditional-select), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L1016-L1022), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L214-L232)).
+- Kysely, differs: `$if` takes a condition and a callback, and the fields that the callback adds become optional; its documentation suggests assigning the query of a conditional `where` back to its variable instead, since `$if` affects the performance of TypeScript ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L1778-L1851)).
+
 ## Columns and expressions in one selection
 
 `select` takes the keys of columns and, after them, a callback that returns expressions and nested queries under the keys of their fields.

@@ -719,8 +719,19 @@ export const ormMatrix = defineMatrix({
           title: "Conditional clauses",
           description:
             "Add a clause to a query only when a condition holds, without breaking the chain of calls.",
+          research: research("queries.md#conditional-clauses"),
           cells: {
             kern: { status: "supported", href: "/orm/queries/composing#conditional-clauses" },
+            kysely: {
+              status: "supported",
+              note: "`$if`.",
+              href: `${kysely}/src/query-builder/select-query-builder.ts#L1848-L1851`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`modify` and `if`.",
+              href: `${orchid}/docs/src/guide/query-methods.md#modify`,
+            },
           },
         },
         {

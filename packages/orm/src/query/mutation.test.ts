@@ -10,6 +10,7 @@ import {
   whileHolding,
 } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
+import { TRUE } from "../expression/constants"
 import { coalesce } from "../expression/functions"
 import { param, sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
@@ -899,6 +900,7 @@ describe("update and delete", () => {
 
       expect(() => mutate(schema.form)).toThrow(message)
       expect(() => mutate(schema.form.where({}))).toThrow(message)
+      expect(() => mutate(schema.form.where(TRUE))).toThrow(message)
       for (const values of [{}, { name: undefined }]) {
         expect(() => mutate(schema.form.whereDefined(values))).toThrow(message)
         expect(() => mutate(schema.form.whereDefined(values).all())).not.toThrow()

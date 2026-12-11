@@ -33,6 +33,17 @@ Pass a value that the query must always filter by, such as the user whose record
 const submissions = await db.submission.where({ userId }).whereDefined({ formId }).select("id")
 ```
 
+To skip any other condition, pass `TRUE` to `where` in its place, or return it from the callback:
+
+```ts
+import { TRUE } from "kern-orm"
+
+const forms = await db.form
+  .where(onlyPublished ? { published: true } : TRUE)
+  .where(form => (search ? form.name.ilike(`%${search}%`) : TRUE))
+  .select("id", "name")
+```
+
 ## Operators
 
 For conditions other than equality, pass `where` a callback that receives the columns of the query and returns a condition built with their operators:
@@ -74,7 +85,7 @@ const forms = await db.form.select(form => ({
 
 ### `TRUE` and `FALSE`
 
-To skip a condition, pass `FALSE` in its place in `or`, and `TRUE` in `and`, such as to show drafts only to an administrator:
+To skip a condition, pass `FALSE` in its place in `or`, and `TRUE` in `and` and [`where`](#optional-conditions), such as to show drafts only to an administrator:
 
 ```ts
 import { FALSE, or } from "kern-orm"

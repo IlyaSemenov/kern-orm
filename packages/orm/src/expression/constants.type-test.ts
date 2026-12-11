@@ -12,6 +12,7 @@ import { and, not, or } from "./predicates"
 const form = declareTable("form", {
   name: t.text,
   published: t.boolean,
+  status: t.enum("form_status", ["draft", "live"]),
 })
 
 const isAdmin = Boolean(process.env.ADMIN)
@@ -19,6 +20,16 @@ const isAdmin = Boolean(process.env.ADMIN)
 test("are the neutral branches of conditions built in code", () => {
   from(form).where(columns => or({ published: true }, isAdmin ? columns.name.like("a%") : FALSE))
   from(form).where(columns => and({ published: true }, isAdmin ? columns.name.like("a%") : TRUE))
+})
+
+test("are branches of where, which checks the columns and values of the other branch", () => {
+  from(form).where(isAdmin ? { status: "live" } : TRUE)
+  from(form).where(columns => (isAdmin ? columns.name.like("a%") : TRUE))
+  from(form).where(columns => (isAdmin ? { status: "live", name: columns.name } : TRUE))
+  // @ts-expect-error A column outside the table.
+  from(form).where(isAdmin ? { nmae: "a" } : TRUE)
+  // @ts-expect-error A literal of other values.
+  from(form).where(isAdmin ? { status: "archived" } : TRUE)
 })
 
 test("are conditions wherever one is taken", () => {

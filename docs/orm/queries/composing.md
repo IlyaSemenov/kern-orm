@@ -6,14 +6,15 @@ To add a clause only when a condition is met, pass a callback to `use` and retur
 
 ```ts
 const forms = await db.form
-  .use(form => (onlyPublished ? form.where({ published: true }) : form))
   .select("id", "name")
+  .orderBy("name")
+  .use(form => (showAll ? form : form.limit(20)))
 // forms: { id: string; name: string }[]
 ```
 
 The callback returns the query it receives or one built from it.
 
-For optional filters, such as by the parameters of a search, pass an object of column values to [`whereDefined`](./filtering#optional-conditions), which leaves out those of `undefined`.
+To filter only in some cases, such as by the parameters of a search, use [`whereDefined` or `TRUE`](./filtering#optional-conditions) instead.
 
 Branches of the callback can return different rows or fields, and the result is then the result of either branch.
 Call the methods that change the rows or fields, such as `select`, `take`, and `get`, before `use` or in each branch rather than after it:

@@ -23,6 +23,7 @@ Query objects, their types, and the methods that choose rows.
 - [Arrays of nodes not frozen](queries/unfrozen-node-arrays.md).
 - [Comments of nested queries left out](queries/comments-of-nested-queries.md): only the query that runs a statement writes its comment.
 - [`fixed` for a field of a value from code](queries/name-of-fixed.md): a function named by what the field is, rather than `literal`, which writes a value into SQL text in `kern-db`, `constant`, `jsValue`, or a plain value without a function.
+- [Conditional clauses without `if`](queries/conditional-clauses.md): a callback of `use` that returns either query, and `TRUE` for a condition left out, rather than a method that takes a condition and a callback.
 - [Statement recovery on bound queries](queries/statement-recovery.md): one method `recover` with a check of the error, rather than a method of each condition, such as `catchUniqueViolation`, or a savepoint in `catch`.
 
 ## Filters and expressions

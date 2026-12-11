@@ -26,6 +26,17 @@ describe("TRUE and FALSE", () => {
     expect(getType(FALSE)!.castType).toBe("boolean")
   })
 
+  it("keep the rows of where for TRUE and choose none for FALSE", () => {
+    const query = from(form).select("id")
+
+    expect(query.where(TRUE).toSQL()).toEqual(query.toSQL())
+    expect(query.where(() => TRUE).toSQL()).toEqual(query.toSQL())
+    expect(query.where({ published: true }).where(TRUE).toSQL().text).toEndWith(
+      'WHERE "form"."published" = $1',
+    )
+    expect(query.where(FALSE).toSQL().text).toEndWith("WHERE FALSE")
+  })
+
   it("are dropped as a neutral branch beside an object of column values", () => {
     const query = from(form).select("id")
 
@@ -47,12 +58,11 @@ describe("TRUE and FALSE", () => {
     expect(toNode(not(TRUE))).toBe(falseNode)
   })
 
-  it("are conditions of where and of caseWhen", () => {
+  it("are conditions of caseWhen", () => {
     const query = from(form).select(() => ({
       value: caseWhen(t.integer, [[TRUE, 1]], 0),
     }))
 
-    expect(from(form).select("id").where(FALSE).toSQL().text).toEndWith("WHERE FALSE")
     expect(query.toSQL().text).toStartWith("SELECT CASE WHEN TRUE THEN")
   })
 })
