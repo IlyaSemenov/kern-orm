@@ -26,7 +26,7 @@ Read the row from the query of the table; without the row, it resolves to `undef
 
 ```ts
 const license = await db.license.select("token", "expiresAt")
-// license: { token: string; expiresAt: Date | null } | undefined
+// license: { token: string; expiresAt: string | null } | undefined
 
 const token = await db.license.get("token")
 // token: string | undefined
