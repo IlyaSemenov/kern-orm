@@ -301,6 +301,7 @@ export type { AnyHelper, Helper, HelperEffect } from "./query/helper"
 export { defineHelper } from "./query/helper"
 export type {
   AmbiguousSelection,
+  AppliedMember,
   ColumnFieldTypes,
   ExpressionInput,
   ExpressionValue,
@@ -318,6 +319,8 @@ export type {
   SelectionFieldTypes,
   SelectionResult,
   SelectionUses,
+  UnmarkedResult,
+  UnmarkedValue,
 } from "./query/selection"
 export type {
   AnyDb,

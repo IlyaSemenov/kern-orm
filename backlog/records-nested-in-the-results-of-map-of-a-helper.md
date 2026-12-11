@@ -1,10 +1,9 @@
 # Records nested in the results of `map` of a helper
 
-The callback of `map` of a [helper](../architecture/queries.md#helpers) can put the record that it receives inside its result, such as in an object or an array.
-Types remove the marker of the input fields only from the result itself, so the nested record keeps the marker in its type:
+The callback of `map` of a [helper](../architecture/queries.md#helpers) can put the record that it receives inside its result, such as in an object or an array:
 
 ```ts
-import { declareTable, defineHelper, from } from "kern-orm"
+import { declareTable, defineHelper, from, type ResultOf } from "kern-orm"
 import * as t from "kern-orm/types"
 
 const form = declareTable("form", {
@@ -17,23 +16,23 @@ const withForm = defineHelper(form, query =>
 )
 
 const forms = from(form).select("id").use(withForm)
-// ResultOf<typeof forms>:
-// {
-//   form: { readonly [Symbol.isConcatSpreadable]: HelperFieldKeys<"name">; name: string }
-//   extra: number
-// }
+// ResultOf<typeof forms>: { form: { name: string }; extra: number }
 ```
 
-- A record written in code, such as of a test, does not fit `ResultOf<typeof forms>` without the marker.
-- The marker also stays in the records of a nested query, such as `forms: from(form).use(withForm)`: where a helper that has selected the same keys as `withForm` takes a record out of the rows of the query with `map`, types take it for the record of the helper and keep fields selected before it that the result does not have.
-- The nested record has only the fields that the helper selects in types, while it also has those selected before the helper, such as `id`.
-- An optional field that the callback adds to the nested record, such as `{ form: { ...row, ...(flag ? { slug } : {}) } }`, has only the type that the callback gives, while the record keeps a field of the query under its key where the callback does not give it.
+- The type of the nested record lacks the fields that only the query selects before the helper, such as `id`, which the record has.
+  Decide whether it gets them, as a record that the callback spreads does: it also needs the keys of the fields that an earlier `map` gives, which the state does not keep after a result that replaces the record.
 
-Remove the marker where the helper is applied to a query whose records lack it, and keep it in a helper that applies another, whose `map` may take the record out again:
+- Types leave the marker of the input fields in some records, which a record written in code then does not fit:
+  - in a type other than an object literal, an array, or a tuple, such as a `Map`, a class, or an interface, and deeper than a few levels;
+  - in a field of a helper that holds a query made of the one it receives, such as `query.select(() => ({ same: query.select("name") }))`.
 
-- Rewrite only a type that has the marker within a few levels of object literals and arrays, and leave any other as it is: a mapped type over every result copies classes, and fails with TS2589 for some recursive types, such as of JSON values beside a `Map`.
-- The marker stays in what the rewrite leaves as it is, such as in a `Map`, so a record of a nested query taken out of one still passes for the record of the helper when their keys are the same.
-- Add the type of the field of the query to an optional field and to fields of any string key of the nested record.
-- A prototype adds about 150 instantiations to the first use of a helper whose `map` keeps its fields, about 90 to that of one that nests the record, and up to 9 to each further use.
+  A helper that takes such a record out of the rows of a nested query also has it for its own record where both have the same keys, so types keep fields of the query that the record does not have.
 
-Decide separately whether the nested record also gets the fields selected before the helper, as a record that the callback spreads does: it also needs the keys of the fields that an earlier `map` gives, which the state does not keep after a result that replaces the record.
+- In a function that applies a helper and is generic over the type of a value that its `map` gives, the field of the result does not fit the type parameter:
+
+  ```ts
+  function withValue<T>(value: T) {
+    const forms = from(form).use(defineHelper(form, query => query.map(row => ({ ...row, value }))))
+    return (row: ResultOf<typeof forms>): T => row.value // TS2322
+  }
+  ```

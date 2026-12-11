@@ -50,6 +50,9 @@ const withMappedName = defineHelper(formsSchema.form, form =>
 const withMappedField = defineHelper(formsSchema.form, form =>
   form.select("name").map(row => ({ ...row, length: row.name.length })),
 )
+const withNestedRecord = defineHelper(formsSchema.form, form =>
+  form.select("name").map(row => ({ record: row, length: row.name.length })),
+)
 
 bench.baseline(async () => {
   await tenantDb.form.where({ name: "baseline" }).pluck("id")
@@ -543,15 +546,19 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([1012, "instantiations"])
+}).types([1013, "instantiations"])
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1754, "instantiations"])
+}).types([1756, "instantiations"])
+
+bench("helper of map that nests the record of a query", async () => {
+  await tenantDb.form.select("id").use(withNestedRecord)
+}).types([1129, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1152, "instantiations"])
+}).types([1153, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form

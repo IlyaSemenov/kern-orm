@@ -951,14 +951,14 @@ describe("helpers", () => {
       expectTypeOf(await forms.use(own)).toEqualTypeOf<{ name: string }[]>()
     })
 
-    test("keep them where a record of another query has the same keys as the record of the helper", async () => {
+    test("drop them also where the record of another query has the same keys as that of the helper, unless it is in a Map", async () => {
       const wrap = defineHelper(schema.form, query =>
         query
           .select("name")
           .select(() => ({
             others: from(other).select("id"),
           }))
-          .map(row => ({ wrapped: row })),
+          .map(row => ({ wrapped: row, byName: new Map([[row.name, row]]) })),
       )
       const nested = defineHelper(schema.form, query =>
         query
@@ -968,9 +968,20 @@ describe("helpers", () => {
           }))
           .map(row => row.others[0]!.wrapped),
       )
+      const fromMap = defineHelper(schema.form, query =>
+        query
+          .select("name")
+          .select(() => ({
+            others: from(form).use(wrap),
+          }))
+          .map(row => row.others[0]!.byName.get("a")!),
+      )
 
-      // A limitation: the record has no `id` and `slug` of the query.
       expectTypeOf(await forms.use(nested)).toEqualTypeOf<
+        { name: string; others: { id: number }[] }[]
+      >()
+      // A limitation: types keep the marker in a `Map`, so they take the record for that of the helper, which has `id` and `slug` of the query.
+      expectTypeOf(await forms.use(fromMap)).toEqualTypeOf<
         { id: number; slug: number; name: string; others: { id: number }[] }[]
       >()
     })
@@ -1111,6 +1122,172 @@ describe("helpers", () => {
 
     test("leave them out of ResultOf of the helper", () => {
       expectTypeOf<ResultOf<typeof withTitle>>().toEqualTypeOf<{ name: string; title: string }>()
+    })
+  })
+
+  describe("whose map nests the record that it receives", () => {
+    const withForm = defineHelper(schema.form, query =>
+      query.select("name").map(row => ({ form: row })),
+    )
+
+    test("give it without the marker in objects, arrays, and tuples", async () => {
+      const nested = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          object: { record: row },
+          array: [{ ...row, rank: 1 }],
+          tuple: [row, 1 as unknown] as const,
+          maybe: flag ? row : null,
+          ...(flag ? { optional: row } : {}),
+        })),
+      )
+      const spread = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({ ...row, copy: row })),
+      )
+      const listed = defineHelper(schema.form, query => query.select("name").map(row => [row]))
+      const branched = defineHelper(schema.form, query =>
+        query.select("name").map(row => (flag ? { form: row } : row)),
+      )
+      const selected = db.form.select("id")
+
+      expectTypeOf(await selected.use(nested)).toEqualTypeOf<
+        {
+          object: { record: { name: string } }
+          array: { rank: number; name: string }[]
+          tuple: readonly [{ name: string }, unknown]
+          maybe: { name: string } | null
+          optional?: { name: string }
+        }[]
+      >()
+      expectTypeOf(await selected.use(spread)).toEqualTypeOf<
+        { id: number; name: string; copy: { name: string } }[]
+      >()
+      expectTypeOf(await selected.use(listed)).toEqualTypeOf<{ name: string }[][]>()
+      expectTypeOf(await selected.use(branched)).toEqualTypeOf<
+        ({ form: { name: string } } | { id: number; name: string })[]
+      >()
+      expectTypeOf(await db.form.insert(values).use(withForm)).toEqualTypeOf<{
+        form: { name: string }
+      }>()
+      // oxlint-disable-next-line typescript/no-explicit-any -- a selection of any fields
+      const anyFields = db.form.select((): any => ({}))
+      expectTypeOf(await anyFields.use(withForm)).toEqualTypeOf<{ form: { name: string } }[]>()
+    })
+
+    test("give an optional field of it the type of the field of the query too", async () => {
+      const selected = db.form.select(columns => ({
+        id: columns.id,
+        slug: columns.id,
+      }))
+      const maybeSlug = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          form: { ...row, ...(flag ? { slug: "a", title: "a" } : {}) },
+        })),
+      )
+      const withKey = defineHelper(schema.form, (query, key: string) =>
+        query
+          .select(columns => ({
+            [key]: columns.name,
+          }))
+          .map(row => ({ form: row })),
+      )
+      const outer = defineHelper(schema.form, query =>
+        query
+          .select(columns => ({
+            slug: columns.id,
+          }))
+          .use(maybeSlug),
+      )
+
+      expectTypeOf(await selected.use(maybeSlug)).toEqualTypeOf<
+        { form: { name: string; slug?: string | number; title?: string } }[]
+      >()
+      expectTypeOf(await selected.use(withKey, "id")).toEqualTypeOf<
+        { form: { [key: string]: string | number | undefined } }[]
+      >()
+      expectTypeOf(await db.form.use(outer)).toEqualTypeOf<
+        { form: { name: string; slug?: string | number; title?: string } }[]
+      >()
+    })
+
+    test("leave values of other types as they are", async () => {
+      type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
+      class Box<T> {
+        readonly #value: T
+        constructor(value: T) {
+          this.#value = value
+        }
+        read() {
+          return this.#value
+        }
+      }
+      class Rows<T> extends Array<T> {
+        readonly #rank = 1
+        rank() {
+          return this.#rank
+        }
+      }
+      interface Listed {
+        readonly items: Json
+        readonly next: Listed | null
+      }
+      const nested = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          form: row,
+          box: new Box(1),
+          date: new Date(0),
+          json: {} as Json,
+          listed: {} as Listed,
+          // oxlint-disable-next-line typescript/no-explicit-any -- a value of any type
+          any: {} as any,
+          read: (id: string) => id,
+        })),
+      )
+
+      expectTypeOf(await db.form.use(nested)).toEqualTypeOf<
+        {
+          form: { name: string }
+          box: Box<number>
+          date: Date
+          json: Json
+          listed: Listed
+          // oxlint-disable-next-line typescript/no-explicit-any -- a value of any type
+          any: any
+          read: (id: string) => string
+        }[]
+      >()
+
+      const holding = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          box: new Box(row),
+          rows: new Rows(row),
+          assigned: Object.assign(new Box(1), row),
+        })),
+      )
+      const [held] = await db.form.use(holding)
+      expectTypeOf(held!.box).toExtend<Box<{ name: string }>>()
+      expectTypeOf(held!.rows).toExtend<Rows<{ name: string }>>()
+      expectTypeOf(held!.assigned).toExtend<Box<number> & { name: string }>()
+    })
+
+    test("keep it for a later map of another helper", async () => {
+      const unwrapped = defineHelper(schema.form, query =>
+        query.use(withForm).map(row => ({ ...row.form, ...(flag ? { id: "a" } : {}) })),
+      )
+      const rewrapped = defineHelper(schema.form, query =>
+        query.use(withForm).map(row => ({ wrapped: row })),
+      )
+
+      // The record keeps `id` of the query where the helper does not give it.
+      expectTypeOf(await db.form.select("id").use(unwrapped)).toEqualTypeOf<
+        { name: string; id?: string | number }[]
+      >()
+      expectTypeOf(await db.form.select("id").use(rewrapped)).toEqualTypeOf<
+        { wrapped: { form: { name: string } } }[]
+      >()
+    })
+
+    test("give it without the marker in ResultOf of the helper", () => {
+      expectTypeOf<ResultOf<typeof withForm>>().toEqualTypeOf<{ form: { name: string } }>()
     })
   })
 

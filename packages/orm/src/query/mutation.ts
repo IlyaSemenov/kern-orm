@@ -51,6 +51,7 @@ import type { AnySelectQuery } from "./select"
 import { requireDerived } from "./select"
 import type {
   AmbiguousSelection,
+  AppliedResult,
   ColumnsBeforeCallback,
   ExtendedRow,
   KeysBeforeCallback,
@@ -164,7 +165,9 @@ type HelperMutationState<
   ? ChangeMutationState<
       S,
       {
-        result: E["output"] | ExtendedRow<ReturnedRecord<S>, E["extension"]>
+        result:
+          | AppliedResult<E["output"], ReturnedRecord<S>>
+          | ExtendedRow<ReturnedRecord<S>, E["extension"]>
         rows: S["changed"]
         value: "mapped"
         returning: true

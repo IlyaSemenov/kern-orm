@@ -187,8 +187,77 @@ type OptionalKeys<R> =
 
 /** Record `Previous` after `map` of a helper that extends it by `E`, for each member of a union of extensions. */
 export type ExtendedRow<Previous, E extends RowExtension> = E extends RowExtension
-  ? MergeSelection<RemainingFields<Previous, E["removed"], E["maybeRemoved"]>, E["fields"]>
+  ? MergeSelection<
+      RemainingFields<Previous, E["removed"], E["maybeRemoved"]>,
+      AppliedFields<E["fields"], Previous>
+    >
   : never
+
+/** Levels of a value, from the value itself, in which types look for the records that `map` of a helper nests in its result. */
+type NestingDepth = 0 | 1 | 2 | 3 | 4 | 5
+
+/** `NestingDepth` of what a value holds, under that of the value. */
+type DeeperLevel = readonly [0, 0, 1, 2, 3, 4]
+
+// Types of other kinds, such as classes, interfaces, and functions, have no implicit index signature, so they do not match that of an object literal.
+/** Records with the marker of a helper in value `V` of `map`, in `Depth` levels of object literals, arrays, and tuples; `never` without them. */
+type MarkedRecordIn<V, Depth extends NestingDepth> = V extends Primitive
+  ? never
+  : IsAny<V> extends true
+    ? never
+    : Depth extends 0
+      ? never
+      : keyof HelperFields extends keyof V
+        ? V
+        : V extends readonly unknown[]
+          ? // Each element of a tuple apart, since one of type unknown hides the others in a union.
+            { [K in keyof V]-?: MarkedRecordIn<V[K], DeeperLevel[Depth]> }[number]
+          : V extends { readonly [key: string]: unknown }
+            ? { [K in keyof V]-?: MarkedRecordIn<V[K], DeeperLevel[Depth]> }[keyof V]
+            : never
+
+// Field by field, so that a field of a type parameter leaves the types of the others, and the declarations of the merged record, as they are.
+/** `AppliedResult` of each of fields `Fields`. */
+export type AppliedFields<Fields, Previous> = {
+  [K in keyof Fields]: AppliedResult<Fields[K], Previous>
+}
+
+/** Value `V` that `map` of a helper gives where the helper is applied to a query of records `Previous`: without the marker in the records nested in it, unless those of the query have it. */
+export type AppliedResult<V, Previous> = V extends unknown ? AppliedMember<V, Previous> : never
+
+// A type without a marked record stays as it is: a mapped type would copy it, and does not end for some recursive types.
+/** `AppliedResult` of a member `V` of a union. */
+export type AppliedMember<V, Previous> = [MarkedRecordIn<V, 5>] extends [never]
+  ? V
+  : UnmarkedResult<V, Previous>
+
+// Records `Previous` with the marker are those of the callback of another helper, whose later `map` may take a nested record out, so it keeps the marker.
+/** `AppliedMember` with a marked record. */
+export type UnmarkedResult<V, Previous> = Previous extends unknown
+  ? // Distributing over Previous keeps this alias in inferred generic declarations instead of expanding the mapped types.
+    UnmarkedValue<V, Previous, 5>
+  : never
+
+/** Each member of value `V` without the marker in the records that `MarkedRecordIn` finds in `Depth` levels of it, unless records `Previous` have it, and with the types of the fields of `Previous` in those that `V` may lack. */
+export type UnmarkedValue<V, Previous, Depth extends NestingDepth> = V extends unknown
+  ? [MarkedRecordIn<V, Depth>] extends [never]
+    ? V
+    : // A copy of a class lacks its private members, so the type of such a class stays as it is.
+      { [K in keyof V]: V[K] } extends V
+      ? keyof HelperFields extends keyof V
+        ? {
+            [K in keyof V as K extends keyof HelperFields ? KeptMarker<K, Previous> : K]:
+              | UnmarkedValue<V[K], Previous, DeeperLevel[Depth]>
+              // The record keeps the field of the query where `map` does not give it.
+              | ({} extends Pick<V, K> ? Previous[keyof Previous & K] : never)
+          }
+        : { [K in keyof V]: UnmarkedValue<V[K], Previous, DeeperLevel[Depth]> }
+      : V
+  : never
+
+/** Key `K` of the marker where records `Previous` have it, and `never` otherwise. */
+type KeptMarker<K, Previous> =
+  IsAny<Previous> extends true ? never : K extends keyof Previous ? K : never
 
 // The marker gets the keys `MaybeRemoved` with the fields that the record then merges, which have them.
 /** Record `R` without the fields `Removed`, whose keys the marker of a helper keeps, and with the fields `MaybeRemoved` optional; `any` stays `any`. */

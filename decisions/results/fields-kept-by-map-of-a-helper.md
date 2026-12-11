@@ -17,7 +17,7 @@ const forms = await db.form.select("id").use(withSlug)
 The marker tells only that a result derives from the record, so types follow the fields that the helper knows, which it has selected or an earlier `map` has given, and take the other fields of the query for kept as they are.
 Where the keys do not tell whether a field of the query stays, types leave it out or make it optional rather than promise it: a record may have a field that its type lacks, but not lack one that its type has.
 TypeScript does not tell a callback that removes or converts a field that the helper does not know, such as with `omit(row, "id")` or a serializer of every `Date`, so types then promise the field as the query selected it.
-Nor do types tell the record of the helper from one of another query whose marker lists the same keys, such as a record that a nested query of another helper gives inside its rows, so they then promise the fields of the query that this record lacks.
+Nor do types tell the record of the helper from one of another query whose marker lists the same keys, such as a record in a `Map` in the rows of a nested query of another helper, so they then promise the fields of the query that this record lacks.
 
 - A method that adds the fields that its callback returns needs no reading of types, since it merges them itself, and costs nothing in `map`:
 
@@ -57,4 +57,4 @@ Nor do types tell the record of the helper from one of another query whose marke
   Its cost in kern-orm is not measured: `defineHelper` would infer the whole callback rather than its result and arguments, and every callback would become generic, also one that only filters.
   It tells whether all results with the marker keep the record rather than which of them do, takes a nested query of the query of the helper itself for the record, and gives no origin to a record that comes through the result of another helper, for which types would need the same fallback as they have by the keys.
 
-- The choice adds about 0.5% to the instantiations of a query of `map`, 9% to a helper whose `map` replaces the record, and, for one whose `map` keeps its fields, about 80% to its first use and about 220 instantiations to each further one, such as 29% for a query of two columns ([benchmark](../../benchmarks/types/queries.bench.ts)).
+- The choice adds about 0.5% to the instantiations of a query of `map`, 9% to a helper whose `map` replaces the record, and, for one whose `map` keeps its fields, about 80% to its first use and about 250 instantiations to each further one, such as 29% for a query of two columns ([benchmark](../../benchmarks/types/queries.bench.ts)).

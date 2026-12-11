@@ -8,6 +8,8 @@ import type { AnySelectQuery, ChangeState, SelectQuery, TableOrQuery } from "./s
 import { requireDerived } from "./select"
 import type { FilteredStateRows, GroupedState } from "./select-method-state"
 import type {
+  AppliedFields,
+  AppliedResult,
   ExtendedRow,
   ExtendingRow,
   GroupedRecord,
@@ -175,7 +177,7 @@ type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = 
   S,
   {
     result: E["mapped"] extends true
-      ? E["output"] | ExtendedRow<S["result"], E["extension"]>
+      ? AppliedResult<E["output"], S["result"]> | ExtendedRow<S["result"], E["extension"]>
       : [keyof E["fields"]] extends [never]
         ? S["result"]
         : MergeSelection<
@@ -231,7 +233,7 @@ export type AnyHelper = Helper<AnyRowSource, any, any>
 /** Type of a record of the fields that a helper of effect `E` selects, or of what its `map` gives, for each effect of a union. */
 export type HelperResult<E extends HelperEffect> = E extends HelperEffect
   ? E["mapped"] extends true
-    ? E["output"] | E["extension"]["fields"]
+    ? AppliedResult<E["output"], EmptyRecord> | AppliedFields<E["extension"]["fields"], EmptyRecord>
     : E["fields"]
   : never
 

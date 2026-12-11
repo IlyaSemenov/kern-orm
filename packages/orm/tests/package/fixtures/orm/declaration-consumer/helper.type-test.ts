@@ -35,6 +35,7 @@ import {
   mapRows,
   namesWithFields,
   nestedForms,
+  nestFormsWith,
   pageOfForms,
   plainNumeric,
   publishedField,
@@ -45,6 +46,7 @@ import {
   selectNameAsTitle,
   selectNames,
   selectNameWithHelper,
+  selectNestedForm,
   snakeCaseField,
   totalValues,
   unwrapForm,
@@ -147,8 +149,10 @@ describe("emitted declarations of a converted query", () => {
 
   test("keep the record that a helper of map nests when another helper unwraps it", () => {
     type Nested = ResultOf<typeof nestedForms>
-    expectTypeOf<Nested["form"]["name"]>().toEqualTypeOf<string>()
-    expectTypeOf<Nested["copies"][0]["length"]>().toEqualTypeOf<number>()
+    expectTypeOf<Nested["form"]>().toEqualTypeOf<{ name: string }>()
+    expectTypeOf<Nested["copies"]>().toEqualTypeOf<
+      readonly [{ readonly length: number; readonly name: string }, { name: string }]
+    >()
 
     const unnested = schema.form.use(unwrapForm)
     expectTypeOf<ResultOf<typeof unnested>>().toEqualTypeOf<{ name: string; count: number }>()
@@ -161,6 +165,18 @@ describe("emitted declarations of a converted query", () => {
     expectTypeOf<ResultOf<typeof identified>>().toEqualTypeOf<{
       id?: string | number
       name: string
+    }>()
+  })
+
+  test("keep the record that a helper of map nests through a generic function", () => {
+    const selected = selectNestedForm(schema.form.select("id"))
+    const valued = nestFormsWith(1)
+
+    expectTypeOf<ResultOf<typeof selected>>().toEqualTypeOf<ResultOf<typeof nestedForms>>()
+    expectTypeOf<ResultOf<typeof valued>>().toEqualTypeOf<{
+      name: string
+      form: { name: string; value: number }
+      value: number
     }>()
   })
 })

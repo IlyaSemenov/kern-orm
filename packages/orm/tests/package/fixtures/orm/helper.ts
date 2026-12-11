@@ -277,6 +277,23 @@ export const unwrapForm = defineHelper(schema.form, form =>
 /** Query of a helper whose `map` puts the record inside its result; see the file header. */
 export const nestedForms = schema.form.select("id").use(withNestedForm)
 
+/** Applies a helper whose `map` puts the record inside its result to a record query over forms of any state and kind; see the file header. */
+export function selectNestedForm<
+  S extends QueryStateOf<typeof form> & { readonly value: false },
+  Kind extends SelectQueryKind,
+>(query: SelectQuery<S, Kind>) {
+  return query.use(withNestedForm)
+}
+
+/** Query of a helper whose `map` puts the record inside its result, with the same value of type `T` in both; see the file header. */
+export function nestFormsWith<T>(value: T) {
+  return schema.form.use(
+    defineHelper(schema.form, form =>
+      form.select("name").map(record => ({ ...record, form: { ...record, value }, value })),
+    ),
+  )
+}
+
 /** Inserts a form and returns what a helper of `map` makes of it; see the file header. */
 export function insertFormWithLength(name: string) {
   return schema.form.insert({ id: name, name }).use(withNameLength)
