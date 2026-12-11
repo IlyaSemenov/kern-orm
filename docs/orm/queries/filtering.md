@@ -54,6 +54,8 @@ await db.form.where(form => form.name.ilike("draft%")).select("id")
 
 Columns have the [operators](./operators) of their type.
 
+To find records by a list of IDs, call `in`, such as `form.id.in(ids)`; to also get them in the order of the list, see [Order of a list](./sorting#order-of-a-list).
+
 ## Combining conditions
 
 Combine conditions with `and`, `or`, and `not`:

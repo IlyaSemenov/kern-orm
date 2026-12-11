@@ -268,6 +268,16 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "sorting-by-a-list",
+          title: "Sorting by a list of values",
+          description:
+            "Sort rows in the order of a list of values, such as IDs from a search engine, without SQL text.",
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/sorting#order-of-a-list" },
+          },
+          research: research("queries.md#records-in-the-order-of-a-list"),
+        },
+        {
           id: "offset-pagination",
           title: "Offset pagination",
           description: "Read a page of rows with `LIMIT` and `OFFSET`.",

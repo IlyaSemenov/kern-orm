@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import {
   createDatabase,
@@ -18,7 +19,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { getType, toNode } from "./expression"
-import { assumeNotNull, caseWhen, coalesce, greatest, least } from "./functions"
+import { assumeNotNull, caseWhen, coalesce, greatest, least, positionIn } from "./functions"
 import { and } from "./predicates"
 import { sql } from "./sql"
 
@@ -178,6 +179,76 @@ describe("a query of a Db among the operands", () => {
         })),
       ),
     ).not.toThrow()
+  })
+})
+
+describe("positionIn", () => {
+  it("passes the list as one parameter, encoded with the type of the value", () => {
+    const query = from(form).select(form => ({
+      byName: positionIn(form.name, ["b", 'a"']),
+      byScore: positionIn(form.score, [{ value: 7 }, null]),
+    }))
+
+    expect(query.toSQL()).toEqual({
+      text: 'SELECT array_position(($1::text[]), "form"."name") AS "byName", array_position(($2::integer[]), "form"."score") AS "byScore" FROM "form" AS "form"',
+      parameters: ['{"b","a\\""}', '{"7",NULL}'],
+    })
+  })
+
+  it("converts the values of the list by the encoders of transformWithNull", () => {
+    const type = t.text.nullable().transformWithNull({
+      encode: (value: string) => (value === "absent" ? null : value),
+      encodeNull: () => "none",
+    })
+    const query = from(form).select(() => ({
+      position: positionIn(sql(type)`'a'`, [null, "absent"]),
+    }))
+
+    expect(query.toSQL().parameters).toEqual(['{"none",NULL}'])
+  })
+
+  it("is an integer", () => {
+    expect(getType(positionIn(sql(t.text)`'a'`, ["a"]))).toBe(t.integer)
+  })
+
+  it("captures the list when the query is built", () => {
+    const names = ["a"]
+    const query = from(form).orderBy(form => positionIn(form.name, names))
+    names.push("b")
+
+    expect(query.select("id").toSQL().parameters).toEqual(['{"a"}'])
+  })
+
+  it("rejects a value without a type", () => {
+    expect(getThrownError(() => positionIn(sql`1` as never, [] as never))).toEqual(
+      new TypeError(
+        "The first operand of positionIn must be a query of one value of a table or an expression with a type; build a sql fragment with a type, such as sql(t.integer)",
+      ),
+    )
+  })
+
+  it("rejects a value of a type that PostgreSQL does not find in an array", () => {
+    expect(getThrownError(() => positionIn(sql(t.json)`'1'`, [1] as never))).toEqual(
+      new TypeError(
+        "positionIn takes a value of a type with SQL = other than an array, not of json",
+      ),
+    )
+    expect(getThrownError(() => positionIn(sql(t.array(t.integer))`'{1}'`, [[1]]))).toEqual(
+      new TypeError(
+        "positionIn takes a value of a type with SQL = other than an array, not of integer[]",
+      ),
+    )
+  })
+
+  it("rejects a list other than an array of values", () => {
+    const value = sql(t.integer)`1`
+
+    expect(getThrownError(() => positionIn(value, from(field).pluck("position") as never))).toEqual(
+      new TypeError("positionIn takes an array of values"),
+    )
+    expect(getThrownError(() => positionIn(value, [1, undefined as never]))).toEqual(
+      new TypeError("positionIn takes a list of values other than undefined"),
+    )
   })
 })
 
@@ -487,6 +558,82 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       { weight: 2 },
       { weight: 0 },
     ])
+  })
+
+  describe("positionIn", () => {
+    it("sorts records in the order of a list, with the others last", async () => {
+      const query = db.form.orderBy(form => [positionIn(form.id, [form3Id, form1Id]), form.name])
+
+      expect(await testTransaction(async () => await query.pluck("name"))).toEqual([
+        "form 3",
+        "form 1",
+        "form 2",
+      ])
+    })
+
+    it("sorts the records of a page after an offset in the order of a list", async () => {
+      const ids = [form3Id, form1Id, form2Id]
+      const query = db.form
+        .where(form => form.id.in(ids))
+        .orderBy(form => positionIn(form.id, ids))
+        .offset(1)
+        .select("name", form => ({
+          fields: form.fields.orderBy(field => positionIn(field.label, ["b", "a"])).pluck("label"),
+        }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { name: "form 1", fields: ["b", "a"] },
+        { name: "form 2", fields: [] },
+      ])
+    })
+
+    it("gives the first position of a value, also of NULL, or NULL out of the list", async () => {
+      const query = byName.select(form => ({
+        repeated: positionIn(form.name, ["form 2", "form 1", "form 1"]),
+        ofNull: positionIn(form.bonus, [9, null]),
+        inEmptyList: positionIn(form.id, []),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { repeated: 2, ofNull: 1, inEmptyList: null },
+        { repeated: 1, ofNull: null, inEmptyList: null },
+        { repeated: null, ofNull: 2, inEmptyList: null },
+      ])
+    })
+
+    it("takes a query of one value", async () => {
+      const query = byName.select(form => ({
+        position: positionIn(form.fields.max("position"), [1, 12]),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { position: 2 },
+        { position: null },
+        { position: null },
+      ])
+    })
+
+    it("finds values of types with representations of their own", async () => {
+      const bytes = new Uint8Array([1, 2])
+      const instant = "2026-01-01T10:00:00.000Z"
+      const query = db.$select({
+        bytea: positionIn(sql(t.bytea)`'\\x0102'::bytea`, [new Uint8Array(), bytes]),
+        char: positionIn(sql(t.char)`'a'::char(1)`, ["b", "a"]),
+        jsonb: positionIn(sql(t.jsonb)`'{"a": [1]}'::jsonb`, [{ a: [2] }, { a: [1] }]),
+        // Its read expression applies only to results.
+        timestamptzPortable: positionIn(
+          sql(t.timestamptzPortable)`'2026-01-01 10:00+00'::timestamptz`,
+          [instant],
+        ),
+      })
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        bytea: 2,
+        char: 2,
+        jsonb: 2,
+        timestamptzPortable: 1,
+      })
+    })
   })
 
   describe("caseWhen", () => {

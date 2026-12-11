@@ -5,6 +5,9 @@ import { createList, createNode } from "../ast/nodes"
 import type { TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput, ExpressionValue } from "../query/selection"
+import { array } from "../type/builtins/array"
+import type { ExactNumberTypeOperators } from "../type/number"
+import { getIntegerType } from "../type/number"
 import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 
@@ -20,6 +23,8 @@ import {
 } from "./expression"
 import type { Operand, OperandMapping, OperandValue, SqlOperandValue } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
+import type { HasEquality } from "./operators/equality"
+import { hasEquality } from "./operators/equality"
 import type { Predicate, PredicateQuery } from "./predicates"
 
 /** Values that the type of the first operand `F` encodes. */
@@ -102,6 +107,64 @@ export function least<F extends TypedOperand, const R extends readonly Following
 ): NullSkippingResult<F, R>
 export function least(first: unknown, ...rest: unknown[]): unknown {
   return callFunction("least", first, rest)
+}
+
+/** Argument `list` of `positionIn` for the first operand `F`: the values that its type encodes, or the reason why it takes none. */
+export type PositionList<F> =
+  HasEquality<TypedOperandOperators<F>> extends true ? readonly TypedOperandInput<F>[] : NoEquality
+
+/** Type that the list of `positionIn` is checked against when the type of the first operand has no SQL `=`. */
+export interface NoEquality {
+  readonly "the type of the first operand must have SQL =": never
+}
+
+/**
+ * Returns the one-based position of the first equal value in a list, or `NULL` for a value out of the list.
+ *
+ * To sort records in the order of a list, call it in `orderBy`, such as `orderBy(form => positionIn(form.id, ids))`.
+ * `value` is an expression with a type or a query of one value; its type, which has SQL `=` and is not an array, encodes the values of `list`.
+ * A value of `list` that the type passes as `NULL`, such as `null`, gives the position of `NULL`.
+ */
+export function positionIn<F extends TypedOperand>(
+  value: F,
+  list: PositionList<F>,
+): Expression<number | null, ExactNumberTypeOperators>
+export function positionIn(value: unknown, list: unknown): unknown {
+  const { node, type } = resolveTypedOperand(value, "positionIn")
+  // PostgreSQL has no arrays of arrays, only arrays of several dimensions, in which it finds no array.
+  if (!hasEquality(type) || type.castType.endsWith("[]")) {
+    throw new TypeError(
+      `positionIn takes a value of a type with SQL = other than an array, not of ${type.sqlType}`,
+    )
+  }
+  if (!Array.isArray(list)) {
+    throw new TypeError("positionIn takes an array of values")
+  }
+  // A copy, so that a later change of the list does not change the query.
+  const values: unknown[] = []
+  for (const item of list) {
+    if (item === undefined) {
+      throw new TypeError("positionIn takes a list of values other than undefined")
+    }
+    values.push(item)
+  }
+  // One parameter of an array rather than one for each value, as in `IN`, since a statement takes a limited number of parameters.
+  const listNode = toCastValueNode(values, getListType(type))
+  return toExpression(createList("array_position(", [listNode, node], ")"), getIntegerType())
+}
+
+/** Types of the lists of `positionIn` by the types of their values. */
+const listTypes = new WeakMap<AnyType, AnyType>()
+
+/** Returns the type of an array of values of `type` that is only encoded. */
+function getListType(type: AnyType): AnyType {
+  let listType = listTypes.get(type)
+  if (!listType) {
+    // `array` rejects a type with a read expression, which applies only to results.
+    listType = array(type.read === undefined ? type : { ...type, read: undefined })
+    listTypes.set(type, listType)
+  }
+  return listType
 }
 
 /** Expression `E` whose value is never `NULL`, with the operators of its type; a value of conversions of `transformWithNull` keeps what they decode other values to, also `null`. */
@@ -216,16 +279,25 @@ function toCaseConditionNode(condition: unknown): ExpressionNode {
 // A plain value takes no cast: PostgreSQL types its parameter by the other operands, and the first operand is never a parameter without a type.
 /** Creates the expression of the call of the SQL function `name`, of the type of its first operand. */
 function callFunction(name: string, first: unknown, rest: readonly unknown[]): AnyExpression {
-  const expression = getScalarExpression(first)
-  const type = expression && getType(expression)
-  if (!expression || !type) {
-    throw new TypeError(
-      `The first operand of ${name} must be a query of one value of a table or an expression with a type to decode the result; build a sql fragment with a type, such as sql(t.integer)`,
-    )
-  }
-  const operands: ExpressionNode[] = [toNode(expression)]
+  const { node, type } = resolveTypedOperand(first, name)
+  const operands: ExpressionNode[] = [node]
   for (const value of rest) {
     operands.push(toFunctionOperandNode(value, type, name))
   }
   return toExpression(createList(`${name}(`, operands, ")"), type)
+}
+
+/** Returns the node and the type of the first operand of the function `name`, a `TypedOperand` checked at runtime. */
+function resolveTypedOperand(
+  value: unknown,
+  name: string,
+): { node: ExpressionNode; type: AnyType } {
+  const expression = getScalarExpression(value)
+  const type = expression && getType(expression)
+  if (!expression || !type) {
+    throw new TypeError(
+      `The first operand of ${name} must be a query of one value of a table or an expression with a type; build a sql fragment with a type, such as sql(t.integer)`,
+    )
+  }
+  return { node: toNode(expression), type }
 }

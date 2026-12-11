@@ -77,6 +77,30 @@ import { sql } from "kern-orm"
 const forms = await db.form.orderBy(form => sql`${form.name} COLLATE "C"`).select("id", "name")
 ```
 
+## Order of a list
+
+To get records in the order of a list, such as IDs from a search engine, sort by `positionIn` of the column and the list:
+
+```ts
+import { positionIn } from "kern-orm"
+
+const forms = await db.form
+  .where(form => form.id.in(ids))
+  .orderBy(form => positionIn(form.id, ids))
+  .select("id", "name")
+```
+
+IDs without a record are skipped.
+
+`positionIn` gives the position of a value in the list, counted from one, and `NULL` for a value that is not in the list.
+Without the filter, the records out of the list come last, so you can show pinned forms first and the others by name:
+
+```ts
+const forms = await db.form
+  .orderBy(form => [positionIn(form.id, pinnedIds), form.name])
+  .select("id", "name")
+```
+
 ## Selected fields
 
 To sort by a field you select, such as a computed score, take it from the second parameter of the callback:

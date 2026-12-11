@@ -11,7 +11,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { min } from "./aggregates"
-import { assumeNotNull, caseWhen, coalesce, greatest, least } from "./functions"
+import { assumeNotNull, caseWhen, coalesce, greatest, least, positionIn } from "./functions"
 import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
 
@@ -252,6 +252,46 @@ describe("rejected operands", () => {
     coalesce(from(form).select("position").take(), 0)
     // @ts-expect-error A query of rows `many` has no value.
     from(form).select(form => ({ value: coalesce(form.limit, from(form).pluck("position")) }))
+  })
+})
+
+describe("positionIn", () => {
+  test("is an integer, which may be NULL", () => {
+    const query = from(form).select(form => ({
+      position: positionIn(form.position, [2, 1]),
+      next: positionIn(form.id, ["a"]).add(1),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      position: number | null
+      next: number | null
+    }>()
+  })
+
+  test("takes a list of the values that the type of the first operand encodes", () => {
+    const kinds = ["b", "a"] as const
+
+    from(form).orderBy(form => positionIn(form.kind, kinds))
+    from(form).orderBy(form => positionIn(form.kind, ["b", null]))
+    from(form).orderBy(form => positionIn(form.score, [{ value: 1 }]))
+    from(form).orderBy(form => positionIn(form.publishedAt, [new Date(), "2026-01-01"]))
+    schema.form.orderBy(form => positionIn(form.fields.max("position"), [2, 1]))
+
+    // @ts-expect-error The enum has no such value.
+    from(form).orderBy(form => positionIn(form.kind, ["c"]))
+    // @ts-expect-error The column is never NULL.
+    from(form).orderBy(form => positionIn(form.name, ["a", null]))
+    // @ts-expect-error An expression is not a value.
+    from(form).orderBy(form => positionIn(form.name, [form.hint]))
+    // @ts-expect-error A query is not an array.
+    from(form).orderBy(form => positionIn(form.name, from(form).pluck("name")))
+  })
+
+  test("takes a value of a type with SQL =", () => {
+    // @ts-expect-error A fragment without a type does not encode the values.
+    positionIn(sql`1`, [1])
+    // @ts-expect-error PostgreSQL has no `=` of `json`.
+    positionIn(sql(t.json)`'1'`, [1])
   })
 })
 

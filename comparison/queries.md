@@ -51,6 +51,14 @@ The type of the query can leave out the fields that only one branch of the callb
 - Drizzle ORM, differs: `selectDistinctOn` takes an empty list of keys and writes `DISTINCT ON ()` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/db.ts#L189-L191), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L512)).
 - Orchid ORM, differs: `distinct` takes the columns of `DISTINCT ON` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#distinct)).
 
+## Records in the order of a list
+
+`positionIn(column, list)` as a key of `orderBy` sorts records in the order of the list without filtering them, and `in` filters by the list.
+
+- Rails, differs: `in_order_of` of a column and a list both filters by the list and sorts by a `CASE` of its values, and `filter: false` keeps the other records, last; an empty list gives no records in either case ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/relation/query_methods.rb#L670-L748)).
+  `find` of a list of keys sorts the records by it in Ruby, unless the query has an order, and raises `RecordNotFound` when a record is missing ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/relation/finder_methods.rb#L543-L587)).
+- Django, differs: `in_bulk` of a list of keys gives a dictionary of the records by key, which leaves out a key without a record ([source](https://github.com/django/django/blob/6.0.10/django/db/models/query.py#L1164-L1206)).
+
 ## Row locks of a query that selects related records
 
 A row lock locks only the rows of its own query, since a nested query is a subquery of the select list, so a query names no tables to lock.

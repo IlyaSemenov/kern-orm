@@ -188,6 +188,12 @@
   The following operands are `const`, since TypeScript otherwise widens a literal of a union of literals, such as of an enum, which fails the constraint and leaves the constraint itself, whose operands can be `NULL`; a plain array, which the mutable values of an array type do not take as `const`, keeps `null` in the same way, unlike the expression of `param`.
 - Unlike the method `coalesce` of a query, which keeps a missing row missing, a query among the operands of `coalesce` is `NULL` without its row, as in any expression, so the function replaces a missing row too.
 - A call is a raw node of `createList`, so lowering takes it for a SQL fragment in a page after an offset ([SQL generation](sql.md#nested-rows)), which only costs the speed of the page.
+- `positionIn` is `array_position` of a list of plain values and of its first operand, which gives the type of the values, as it does for the other functions ([decision](../decisions/expressions/position-in-a-list.md)).
+  - The list is one parameter, whatever its length, cast to an array of the cast type of the values.
+    The array type only encodes it, so it also takes a type with a read expression, which the array types of users reject.
+  - It takes `null` where the type of the values does, and a value passed as `NULL`, since `array_position` finds `NULL` in an array, unlike `=`.
+  - The type of the values must have SQL `=`, in types and at runtime, and must not be an array, at runtime alone: PostgreSQL has no arrays of arrays, and types do not tell an array from JSON decoded to one.
+  - The position is an `integer` that may be `NULL`, whatever the list and the nullability of the value.
 - `assumeNotNull` returns its argument, an expression with a type, and tells TypeScript to trust the caller that its SQL value is never `NULL` ([decision](../decisions/expressions/assumed-nullability.md)).
   - Its result keeps the operators of the type and the values that they take, and a value of [conversions](#values-of-null) keeps what they decode values other than `NULL` to.
   - It does not carry the group mark of an aggregate, as no other function of one does.
