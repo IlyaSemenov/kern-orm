@@ -547,7 +547,7 @@ bench("helper of map", async () => {
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1680, "instantiations"])
+}).types([1754, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)

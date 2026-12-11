@@ -909,6 +909,72 @@ describe("helpers", () => {
       expectTypeOf(await forms.use(unwrapped)).toEqualTypeOf<{ name: string }[]>()
     })
 
+    test("drop them where map takes a record out of the rows of another query", async () => {
+      const wrap = defineHelper(schema.form, query =>
+        query.select("name").map(row => ({
+          wrapped: row,
+        })),
+      )
+      const nested = defineHelper(schema.form, query =>
+        query
+          .select(() => ({
+            others: from(form).use(wrap),
+          }))
+          .map(row => row.others[0]!.wrapped),
+      )
+      const extended = defineHelper(schema.form, query =>
+        query
+          .select(() => ({
+            others: from(form).use(wrap),
+          }))
+          .map(row => ({ ...row.others[0]!.wrapped, rank: 1 })),
+      )
+      const branched = defineHelper(schema.form, query =>
+        query
+          .select(() => ({
+            others: from(form).use(wrap),
+          }))
+          .map(row => (flag ? row.others[0]!.wrapped : "none")),
+      )
+      const own = defineHelper(schema.form, query =>
+        query
+          .select(() => ({
+            others: query.select("name"),
+          }))
+          .map(row => row.others[0]!),
+      )
+
+      expectTypeOf(await forms.use(nested)).toEqualTypeOf<{ name: string }[]>()
+      expectTypeOf(await forms.use(extended)).toEqualTypeOf<{ name: string; rank: number }[]>()
+      expectTypeOf(await forms.use(branched)).toEqualTypeOf<("none" | { name: string })[]>()
+      // The nested query is the one the helper is applied to, whose fields types leave out.
+      expectTypeOf(await forms.use(own)).toEqualTypeOf<{ name: string }[]>()
+    })
+
+    test("keep them where a record of another query has the same keys as the record of the helper", async () => {
+      const wrap = defineHelper(schema.form, query =>
+        query
+          .select("name")
+          .select(() => ({
+            others: from(other).select("id"),
+          }))
+          .map(row => ({ wrapped: row })),
+      )
+      const nested = defineHelper(schema.form, query =>
+        query
+          .select("name")
+          .select(() => ({
+            others: from(form).use(wrap),
+          }))
+          .map(row => row.others[0]!.wrapped),
+      )
+
+      // A limitation: the record has no `id` and `slug` of the query.
+      expectTypeOf(await forms.use(nested)).toEqualTypeOf<
+        { id: number; slug: number; name: string; others: { id: number }[] }[]
+      >()
+    })
+
     test("make optional the one that map may remove", async () => {
       const maybeHidden = defineHelper(schema.form, query =>
         query.select("name").map(({ name, ...row }) => ({ ...row, ...(flag ? { name } : {}) })),

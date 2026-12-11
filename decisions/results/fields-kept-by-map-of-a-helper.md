@@ -17,6 +17,7 @@ const forms = await db.form.select("id").use(withSlug)
 The marker tells only that a result derives from the record, so types follow the fields that the helper knows, which it has selected or an earlier `map` has given, and take the other fields of the query for kept as they are.
 Where the keys do not tell whether a field of the query stays, types leave it out or make it optional rather than promise it: a record may have a field that its type lacks, but not lack one that its type has.
 TypeScript does not tell a callback that removes or converts a field that the helper does not know, such as with `omit(row, "id")` or a serializer of every `Date`, so types then promise the field as the query selected it.
+Nor do types tell the record of the helper from one of another query whose marker lists the same keys, such as a record that a nested query of another helper gives inside its rows, so they then promise the fields of the query that this record lacks.
 
 - A method that adds the fields that its callback returns needs no reading of types, since it merges them itself, and costs nothing in `map`:
 
@@ -44,4 +45,16 @@ TypeScript does not tell a callback that removes or converts a field that the he
 
 - A search for the marker inside every result of `map`, such as in a record wrapped in an object or an array, keeps the fields of the query when a later `map` takes the record out, rather than dropping them, at the cost of a recursion over every result of `map` in a helper, for a helper that wraps a record only to take it out again.
 
-- The choice adds about 0.5% to the instantiations of a query of `map`, 9% to a helper whose `map` replaces the record, and, for one whose `map` keeps its fields, about 70% to its first use and about 220 instantiations to each further one, such as 29% for a query of two columns ([benchmark](../../benchmarks/types/queries.bench.ts)).
+- A type of the origin of the record would tell the record of the helper from that of another query also where their markers list the same keys: the callback of `defineHelper` is generic over an origin that the marker carries, and a result keeps the record where it has the origin of the input, while the record of another helper has the origin `unknown`.
+
+  ```ts
+  function defineHelper<
+    F extends <Origin>(query: Query<HelperState<Origin>>, ...args: never[]) => Query<State>,
+  >(table: Table, helper: F): Helper<ResultOfCallback<F>, KeepsOrigin<F>, ArgsOf<F>>
+  ```
+
+  A reduced model of it type-checks in both supported versions of TypeScript, also for a record taken out of a `Map` and with inferred further arguments of the helper.
+  Its cost in kern-orm is not measured: `defineHelper` would infer the whole callback rather than its result and arguments, and every callback would become generic, also one that only filters.
+  It tells whether all results with the marker keep the record rather than which of them do, takes a nested query of the query of the helper itself for the record, and gives no origin to a record that comes through the result of another helper, for which types would need the same fallback as they have by the keys.
+
+- The choice adds about 0.5% to the instantiations of a query of `map`, 9% to a helper whose `map` replaces the record, and, for one whose `map` keeps its fields, about 80% to its first use and about 220 instantiations to each further one, such as 29% for a query of two columns ([benchmark](../../benchmarks/types/queries.bench.ts)).

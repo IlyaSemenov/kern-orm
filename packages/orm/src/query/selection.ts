@@ -108,7 +108,7 @@ type WithoutHelperFields<R> =
 // In the `fieldTypes` part rather than in the result, so that `map` gives the result of its callback as it is, also in generic code.
 /** `fieldTypes` part of the state of a query after `map` gives `R` for a row `Row`, which follows part `F`: in a helper, it adds the keys of the fields of `R`, which a later `map` may remove. */
 export type MappedFieldTypes<F, Row, R> = R extends HelperFields
-  ? MappedFields<F, Row, keyof RecordFields<R>>
+  ? MappedFields<F, IsMarkerOfRow<R[keyof HelperFields], Row>, keyof RecordFields<R>>
   : F
 
 /** Keys of the fields that the calls of `map` give in a helper. */
@@ -116,18 +116,32 @@ interface MappedKeys {
   // They also keep the state of a branch of a helper that gives extra fields from being reduced to one that gives fewer, as the keys of the marker do for `select`.
   /** Keys that a result of the last call gives. */
   readonly last: PropertyKey
-  /** Keys that a result of an earlier call gives, so that a result without one of them has removed its field; every key when the last call receives an object without the marker. */
+  /** Keys that a result of an earlier call gives, so that a result without one of them has removed its field; every key when the marker of a result of the last call is not that of its row. */
   readonly earlier: PropertyKey
 }
 
-/** `fieldTypes` part of the state after `map` in a helper, which follows part `F` and gives the fields `Keys` for a row `Row`, for each member of its result. */
-interface MappedFields<F, Row, Keys extends PropertyKey> extends MappedKeys {
+/** `fieldTypes` part of the state after `map` in a helper, which follows part `F` and gives the fields `Keys`, for each member of its result; `OfRow` tells whether the marker of the result is that of its row. */
+interface MappedFields<F, OfRow extends boolean, Keys extends PropertyKey> extends MappedKeys {
   readonly last: Keys
-  // A marker that the row lacks comes from inside it, such as from a record that an earlier `map` wrapped, whose fields the keys do not tell.
-  readonly earlier: [Row] extends [HelperFields | Primitive]
-    ? LastMappedKeys<F>["last" | "earlier"]
-    : string
+  // Another marker comes from a record inside the row, such as one that an earlier `map` wrapped, whose fields the keys do not tell, or from a record of another query, which lacks the fields selected before the helper.
+  readonly earlier: OfRow extends true ? LastMappedKeys<F>["last" | "earlier"] : string
 }
+
+// A marker tells its keys rather than its query, so a record of another query with the same keys passes for the row.
+/** Whether marker `Marker` of a result of `map` is that of a record of the row `Row`, each member of which has a marker or is no object. */
+type IsMarkerOfRow<Marker, Row> = [Row] extends [HelperFields | Primitive]
+  ? true extends MatchesMarker<Marker, Row>
+    ? true
+    : false
+  : false
+
+// An alias of its own, since a conditional type does not distribute over a parameter that the one around it narrows, as `IsMarkerOfRow` narrows `Row`.
+/** Whether marker `Marker` lists the same keys as that of `Row`, for each member of `Row`. */
+type MatchesMarker<Marker, Row> = Row extends HelperFields
+  ? [Marker, Row[keyof HelperFields]] extends [Row[keyof HelperFields], Marker]
+    ? true
+    : false
+  : false
 
 /** Value that is not an object, so that it holds no record. */
 type Primitive = string | number | bigint | boolean | symbol | null | undefined
