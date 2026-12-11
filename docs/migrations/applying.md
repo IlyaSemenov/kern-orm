@@ -38,6 +38,23 @@ With only a driver, pass the driver: `migrate` runs on a database of its own ove
 To apply migrations in a transaction, such as a [test transaction](../database/testing), pass the database of the transaction instead.
 To apply them in a transaction of another library, such as of postgres.js or of Orchid ORM, call `migrate` in an [external transaction](../database/interop#transactions-of-another-library) of the database.
 
+## Transaction pooling
+
+If your application connects through transaction pooling, such as of PgBouncer, bind a `Db` to a database that [connects directly or through session pooling](../database/drivers#connection-poolers):
+
+```ts
+// Pass the same options as for db, such as schemaName.
+export const directDb = bindSchema(schema, directDatabase)
+```
+
+Outside a transaction, pass it to `migrate`, `rollback`, and `redo`:
+
+```ts
+await migrate(directDb, migrations)
+```
+
+In the script of the [command line](./cli), also use `directDb` instead of `db`.
+
 ## Tenants
 
 With a [PostgreSQL schema per tenant](../orm/multiple-schemas), migrate the `Db` of the tenants: `migrate` applies the migrations to the schema of the current tenant.

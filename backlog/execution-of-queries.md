@@ -7,6 +7,9 @@ Ways to run a query that kern-orm lacks.
 A statement prepared once under a name and run with other parameters, as `prepare` of Drizzle ORM ([docs](https://orm.drizzle.team/docs/perf-queries)) and `$prepare` of Orchid ORM ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/orm-methods.md#prepare)) do.
 The drivers of kern-orm send unnamed statements ([docs](../docs/orm/testing.md#plans-of-queries)).
 
+- Keep named statements an explicit choice for a query, so that other queries work through [transaction pooling](../docs/database/drivers.md#connection-poolers) of any pooler.
+- Bun SQL returns some values of a named statement in binary, so `bunSqlDriver` requires `prepare: false` ([decision](../decisions/drivers/bun-sql-results.md)).
+
 ## Streaming of results
 
 The rows of a large result read as they arrive, such as through a cursor, as `stream` of Kysely does with `pg-cursor` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/dialect/postgres/postgres-dialect-config.ts)).

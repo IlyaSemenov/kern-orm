@@ -80,6 +80,8 @@ export const db = bindSchema(schema, database)
 
 Close the database with `database.close()` when the application stops; it waits for the running transactions on its connections to end.
 
+If you connect through a pooler such as PgBouncer, see [Connection poolers](../database/drivers#connection-poolers).
+
 ## Query
 
 Import `db` wherever you query the database and start queries from its tables:

@@ -135,6 +135,28 @@ await database.transaction(async () => {
 If you write `BEGIN; …; COMMIT` inside a script sent directly to the pool, the Bun SQL driver sends an extra `SAVEPOINT kern_pool_probe` to check that the transaction ended.
 PostgreSQL can log error `25P01` for this check even when the script committed successfully.
 
+## Connection poolers
+
+With these drivers, queries, scripts, and transactions with their options and advisory locks work through transaction pooling, such as of PgBouncer.
+A pooler may reject [connection settings](./types#built-in-types) such as `bytea_output`; set those for the role in PostgreSQL instead, with `ALTER ROLE`.
+
+Create a second database, which connects to PostgreSQL directly or through session pooling, for what needs a connection of its own:
+
+- [sessions](./sessions);
+- [migrations](../migrations/applying#transaction-pooling), unless you apply them inside your own transaction;
+- the `listen` subscriptions of its driver to [notifications](#notifications).
+
+```ts
+export const database = createDatabase({
+  driver: postgresJsDriver(postgres(process.env.DATABASE_URL!)),
+})
+
+export const directDriver = postgresJsDriver(postgres(process.env.DIRECT_DATABASE_URL!))
+export const directDatabase = createDatabase({ driver: directDriver })
+```
+
+Through transaction pooling, the statements of a session may run on different connections, and its search path, lock timeout, and advisory locks may stay on a connection that other code then gets.
+
 ## Notifications
 
 To wake code when another connection commits a change, such as a worker that waits for jobs, subscribe to a PostgreSQL channel with `listen` of the driver:

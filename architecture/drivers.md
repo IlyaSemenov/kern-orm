@@ -22,6 +22,8 @@
   It replaces an idle connection whose backend exited, such as after a restart of the server, for the next statement once the client has read that the connection closed.
   Closing a driver rejects a new statement or script on the pool and a new connection from its call with `ConnectionError`, waits for the statements already sent and for the transactions on its reserved connections to end, including those still waiting for a connection, and then closes the connections.
 - `execute` of a `Database` passes its statement to the driver or connection as the same object, also in a test transaction, so that a query builder can pass fields of its own to a driver, as the [Orchid adapter](orchid-interop.md) passes the values that postgres.js serializes to the `getNativeParameters` option of the postgres.js driver; `database.test.ts` checks it.
+- The drivers of kern-db prepare no statement under a name unless the caller asks for it, so that statements on the pool and in transactions work through transaction pooling, such as of PgBouncer, also where the pooler does not support named statements; `prepared-statements.test.ts` checks it.
+  The contract of a driver does not require it of a custom driver.
 - `isDriver` of `driver.ts` recognizes a driver by checking that its methods are functions rather than by a brand, since an application may write a driver of its own ([decision](../decisions/drivers/recognizing-drivers-and-databases.md)).
 - A driver of kern-db has its own subpath so that importing `kern-db` loads no driver ([decision](../decisions/packages/database-package.md)).
   Each packaged client is an optional peer dependency of one major version.

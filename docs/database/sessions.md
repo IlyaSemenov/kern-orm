@@ -14,6 +14,8 @@ await database.session(async () => {
 Every statement in the callback runs on the connection of the session, outside a transaction, so a callback that fails does not undo the statements it has completed.
 `database.transaction` in the callback starts a transaction on the same connection.
 
+If your application connects through transaction pooling, such as of PgBouncer, run sessions and their statements on a database that [connects directly or through session pooling](./drivers#connection-poolers).
+
 To resolve the unqualified names of the statements in a PostgreSQL schema of your choice, such as the schema of a tenant, pass `searchPath`, as to [`database.transaction`](./transactions#search-path); it applies until the session ends:
 
 ```ts

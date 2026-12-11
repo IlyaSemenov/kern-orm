@@ -88,6 +88,7 @@
 
 - `session` of a `Database` and `$session` of a `Db` run their callback in a session: a level on a reserved connection outside a transaction, for statements that PostgreSQL rejects in a transaction block, such as `CREATE INDEX CONCURRENTLY`, when they need the state of one connection, such as its search path ([decision](../decisions/transactions/sessions.md)).
   One such statement that needs no such state runs on the pool.
+  A session requires a connection to the server of its own, so a database of sessions must connect to PostgreSQL directly or through session pooling, rather than through transaction pooling, where the lock and the settings of a session can stay on a connection of other code.
   A statement or a script of the callback runs on that connection in a transaction of its own, so a rejection of the callback undoes nothing.
 - `transaction` in a session starts a transaction on the connection of the session, with `BEGIN` and `COMMIT` rather than a savepoint, at the isolation level of its options, and rejects with `TransactionConnectionError` as a transaction on a connection of its own does; the levels nested in it are savepoints.
   It is the nested level of the session by the rules of [levels](#levels): the session rejects its own statements while it runs, and a session whose callback settles while it is still active ends it and rejects.

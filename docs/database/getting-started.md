@@ -50,6 +50,8 @@ export const database = createDatabase({
 
 Close the database with `database.close()` when the application stops; it waits for the running transactions on its connections to end.
 
+If you connect through a pooler such as PgBouncer, see [Connection poolers](./drivers#connection-poolers).
+
 ## Query
 
 Run statements with `database.query`, and pass the types of `kern-db/types` to decode their rows:
