@@ -115,26 +115,39 @@ The query then resolves as if no record matched, without querying the database, 
 
 ## Related records
 
-To find records that have related records, such as the forms that have fields, call `exists` on the [relation](../schemas#relations) in the callback of `where`:
+To find records by the values of their related records, such as the fields of published forms, pass an object of the values under the name of the [relation](../schemas#relations):
 
 ```ts
-await db.form.where(form => form.fields.exists()).select("id")
+await db.field.where({ form: { published: true } }).select("id")
 ```
 
-The callback receives the relations of the table beside its columns.
-Refine the query of a relation to check only some of its records, and negate the condition with `not` to find records without them:
+A record with many related records, such as a form with its fields, matches when one of them has all the values:
+
+```ts
+await db.form.where({ fields: { label: "Email", position: 1 } }).select("id")
+```
+
+Objects of relations can be nested, and `and`, `or`, and `not` take them too.
+`not({ fields: { label: "Email" } })` finds the forms without an "Email" field, including the forms without fields.
+
+To find records that have any related records, such as the forms that have fields, call `exists` on the relation in the callback of `where`, and negate the condition with `not` to find records without them:
 
 ```ts
 import { not } from "kern-orm"
 
-const formsWithEmail = await db.form
-  .where(form => form.fields.where({ label: "Email" }).exists())
-  .select("id")
+const formsWithFields = await db.form.where(form => form.fields.exists()).select("id")
 
 const emptyForms = await db.form.where(form => not(form.fields.exists())).select("id")
 ```
 
-Combine such a condition with others in `and`, `or`, and `not`, such as `or({ published: true }, form.fields.exists())`.
+The callback receives the relations of the table beside its columns.
+For conditions on related records other than equality, refine the query of the relation before `exists`:
+
+```ts
+await db.form
+  .where(form => form.fields.where(field => field.label.ilike("%email%")).exists())
+  .select("id")
+```
 
 `exists` also checks the rows of any other query, such as one that a [helper](./composing#helpers) prepares, or one of a table that the schema does not relate:
 

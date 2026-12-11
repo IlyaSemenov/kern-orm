@@ -11,7 +11,6 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Empty changes and `none()`](empty-changes-and-none.md): `upsert` without values and `insertMany` without records that change nothing, and queries known to be empty without a statement.
 - [Computed columns](computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
-- [Conditions on columns of a related record](conditions-on-columns-of-a-related-record.md): a short condition on a column of a relation `one`, such as `where({ idea: { rubricId } })`.
 - [Moving from rake-db](moving-from-rake-db.md): recording the first migration as applied on a schema that rake-db built, after a check of its applied versions.
 - [Writing and checking a baseline](writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
@@ -39,6 +38,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Read-only tables](read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
 - [Bulk inserts beyond the parameter limit](bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Keyset pagination](keyset-pagination.md): pages after the sort keys of the last row.
+- [Relations in `matches`](relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
 - [Index in the callback of `map`](index-in-the-callback-of-map.md): the arguments of `Array.map`.
 - [`map` only of records](map-only-of-records.md): rejecting a query of one value.

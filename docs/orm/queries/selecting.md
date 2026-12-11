@@ -70,7 +70,7 @@ const names = await publishedForms.clearSelect().select("name")
 
 To select columns that the code chooses when it runs, spread a list of their keys, such as `select("id", ...keys)`: `id` is required, and the fields that the list may lack are optional.
 
-The keys of selected fields name only the fields of records: `where` keeps filtering by the columns of the table.
+The keys of selected fields name only the fields of records: `where` keeps filtering by the columns and the relations of the table.
 
 ## One row
 

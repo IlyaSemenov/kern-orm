@@ -5,7 +5,7 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { count } from "../expression/aggregates"
-import { not } from "../expression/predicates"
+import { not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
@@ -13,6 +13,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs, RelationRefs } from "./column-refs"
+import type { WhereFilter } from "./filters"
 import { asc, desc } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -489,15 +490,91 @@ describe("where", () => {
     expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ emptyForm: { name: string } | null }[]>()
   })
 
+  test("filters by objects of column values of related records at any depth, also combined and returned by a callback", () => {
+    tenant.form.where({ name: "Survey", fields: { label: null, answers: { value: "Yes" } } })
+    tenant.form.where({ fields: {} })
+    tenant.field.where({ form: { id: tenant.form.get("id") } })
+    tenant.form.where(or({ fields: { label: "Email" } }, not({ fields: {} })))
+    tenant.form.where(form => ({ name: form.id, fields: { label: form.name } }))
+    tenant.form.where(form => or({ fields: { label: "Email" } }, form.name.eq("Survey")))
+    tenant.field.select(field => ({
+      form: field.form.where({ fields: { label: "Email" } }).select("name"),
+    }))
+    tenant.field.groupBy("formId").having({ form: { name: "Survey" } })
+    const filter: WhereFilter<typeof form, (typeof tenant.form)["types"]["schema"]> = {
+      fields: { label: "Email" },
+    }
+    tenant.form.where(filter)
+
+    // @ts-expect-error A column outside the related table.
+    tenant.form.where({ fields: { lable: "Email" } })
+    // @ts-expect-error A value of another type.
+    tenant.form.where({ fields: { answers: { value: 1 } } })
+    // @ts-expect-error A value of another type.
+    tenant.form.where(() => ({ fields: { label: 1 } }))
+    // @ts-expect-error A relation outside the table.
+    tenant.form.where({ answers: {} })
+    // @ts-expect-error `null` is no condition; use `not` for a record without related records.
+    tenant.form.where({ fields: null })
+    // @ts-expect-error A plain Boolean value is no condition.
+    tenant.form.where({ fields: true })
+    // @ts-expect-error A callback is no object of column values.
+    tenant.form.where({ fields: () => ({ label: "Email" }) })
+    // @ts-expect-error A query is no object of column values.
+    tenant.form.where({ fields: tenant.field })
+    // @ts-expect-error `whereDefined` takes values of columns.
+    tenant.form.whereDefined({ fields: { label: "Email" } })
+  })
+
+  test("takes an object of columns, also annotated, beside a relation named as a member of Object", () => {
+    const named = defineSchema({ form, field }).$relations({
+      form: {
+        toString: many(field, { from: "id", to: "formId" }),
+      },
+    })
+    const filter: WhereFilter<typeof form> = { name: "Survey" }
+
+    named.form.where({ name: "Survey" })
+    named.form.where(filter)
+    named.form.where({ toString: { label: "Email" } })
+    // @ts-expect-error A value of another type.
+    named.form.where({ toString: { label: 1 } })
+  })
+
+  test("types a literal of a column of a related record by the column", () => {
+    const article = declareTable("article", {
+      id: t.uuid.primaryKey(),
+      status: t.enum("article_status", ["draft", "live"]),
+    })
+    const comment = declareTable("comment", {
+      articleId: t.uuid,
+    })
+    const blog = defineSchema({ article, comment }).$relations({
+      comment: {
+        article: one(article, { from: "articleId", to: "id" }),
+      },
+    })
+
+    blog.comment.where({ article: { status: "live" } })
+    blog.comment.where(() => ({ article: { status: "live" } }))
+    blog.comment.where(or({ article: { status: "live" } }, { article: { status: "draft" } }))
+    // @ts-expect-error A literal of other values.
+    blog.comment.where({ article: { status: "archived" } })
+  })
+
   test("keeps the relations of a condition out of the state, which a Db checks when it runs the query", () => {
     const query = tenant.form.where(form => form.fields.exists())
+    const short = tenant.form.where({ fields: {} })
 
     expectTypeOf<(typeof query)["types"]["uses"]>().toBeNever()
+    expectTypeOf(short).toEqualTypeOf(query)
   })
 
   test("gives no relations to a query of from", () => {
     // @ts-expect-error A query of from has no relations.
     from(form).where(form => form.fields.exists())
+    // @ts-expect-error A query of from has no relations.
+    from(form).where({ fields: {} })
   })
 })
 

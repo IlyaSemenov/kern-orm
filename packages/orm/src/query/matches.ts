@@ -10,6 +10,7 @@ import { isExpression, toBooleanExpression, toNode } from "../expression/express
 import type { Operand, OperandMapping, SqlOperandValue } from "../expression/operators/comparison"
 import type { EqualityOperators } from "../expression/operators/equality"
 import { isColumnValues } from "../expression/predicates"
+import { requireColumn } from "../table/table"
 
 import type { EqOperand } from "./filters"
 import { matchColumn } from "./resolve-values"
@@ -110,7 +111,8 @@ export function matches(
     if (column?.kind !== "column" || column.source.kind !== "table") {
       throw new TypeError(`The references of matches have no column "${key}"`)
     }
-    conditions.push(matchColumn(column.source, column.key, values[key]))
+    const { type } = requireColumn(column.source.table, column.key)
+    conditions.push(matchColumn(column.source, column.key, type, values[key]))
   }
   return toBooleanExpression(combineNodes("and", conditions))
 }

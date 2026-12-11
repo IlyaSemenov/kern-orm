@@ -4,7 +4,7 @@ import { isOperandSource } from "../expression/expression"
 import type { EqualityOperators } from "../expression/operators/equality"
 import type { ConditionOperand, Predicate } from "../expression/predicates"
 import { isColumnValues, toConditionNode } from "../expression/predicates"
-import type { NoRelations, SchemaContext } from "../schema/relation"
+import type { NoRelations, SchemaContext, TableContext } from "../schema/relation"
 import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
 import { requireColumn } from "../table/table"
 import type { IsAny } from "../utils/type-helpers"
@@ -21,6 +21,34 @@ import type { SelectQueryState } from "./state"
  */
 export type WhereValues<T extends AnyRowSource> = {
   [K in keyof T["columns"]]?: EqValue<T, K> | T["columns"][K]["type"]["types"]["nullInput"]
+}
+
+/** Object condition of `where` over table `T` with schema context `C`: values of the columns, and object conditions on the related tables under the names of the relations. */
+export type WhereObject<
+  T extends AnyRowSource,
+  C extends SchemaContext = NoRelations,
+> = WhereValues<T> & RelationValues<C>
+
+// `unknown` rather than `EmptyRecord`, whose intersection with the values of columns would take a value such as `false`.
+/**
+ * Object conditions on the records of the relations of the table of schema context `C`, by relation name.
+ *
+ * As in `RelationRefs`, a context whose table key is not known has no relations.
+ */
+export type RelationValues<C extends SchemaContext> = string extends C["key"]
+  ? unknown
+  : C["key"] extends keyof C["relations"]
+    ? RelationObjects<C["relations"], C["key"]>
+    : unknown
+
+// Mapped from the relations and the key rather than from the context, which would add instantiations also to a filter without relations.
+/** Object conditions on the records of the relations of the table under key `K` of a schema of relations `R`. */
+type RelationObjects<R extends SchemaContext["relations"], K extends keyof R & string> = {
+  [N in keyof R[K]]?:
+    | WhereObject<R[K][N]["target"], TableContext<R, R[K][N]["targetKey"]>>
+    // A relation can be named as a member of `Object`, such as `toString`, which an object inherits.
+    // oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
+    | (N extends keyof Object ? Object[N] : never)
 }
 
 /** Argument of `whereDefined` of a query over table `T`: an object of column values, as `where` takes, any of which can be `undefined`, also with `exactOptionalPropertyTypes`. */
@@ -41,18 +69,21 @@ export type EqValue<T extends AnyRowSource, K extends keyof T["columns"]> =
 /** Operand of the `eq` operator of an expression, if it has one taking a single operand and returning a predicate. */
 export type EqOperand<E> = E extends { eq: (value: infer V) => Predicate } ? V : never
 
-/** Filter of `where`: a Boolean expression, a query of one Boolean value, such as of `exists`, an object of column values, or their combination with `and`, `or`, and `not`. */
-export type WhereCondition<T extends AnyRowSource> = ConditionOperand<WhereValues<T>>
+/** Filter of `where` over table `T` with schema context `C`: a Boolean expression, a query of one Boolean value, such as of `exists`, an object condition, or their combination with `and`, `or`, and `not`. */
+export type WhereCondition<
+  T extends AnyRowSource,
+  C extends SchemaContext = NoRelations,
+> = ConditionOperand<WhereObject<T, C>>
 
 // An intersection rather than one alias of both, as for the callback of `select`.
 /** Callback of `where` over table `T` with schema context `C`: it receives the columns and the queries of the relations of the table and returns a condition. */
 export type WhereCallback<T extends AnyRowSource, C extends SchemaContext = NoRelations> = (
   columns: ColumnRefs<T> & RelationRefs<C>,
-) => WhereCondition<T>
+) => WhereCondition<T, C>
 
 /** Argument of `where` of a query over table `T` with schema context `C`: a condition, or a callback that receives the columns and the relations of the query and returns one. */
 export type WhereFilter<T extends AnyRowSource, C extends SchemaContext = NoRelations> =
-  | WhereCondition<T>
+  | WhereCondition<T, C>
   | WhereCallback<T, C>
 
 /**
@@ -68,7 +99,7 @@ export type QueryWhereFilter<S extends SelectQueryState> = [S] extends [unknown]
 /**
  * Returns the filter of `whereDefined` with `values` over `table`: the object of its column values without the columns of `undefined`.
  *
- * It rejects a key of `undefined` that is not a column, as `where` rejects the other keys.
+ * It rejects a key of `undefined` that is not a column, as a filter without relations rejects the other keys.
  */
 export function omitUndefinedValues(table: AnyRowSource, values: unknown): Record<string, unknown> {
   // An expression or a query would read as an object of column values, whose keys are its properties.
@@ -78,7 +109,7 @@ export function omitUndefinedValues(table: AnyRowSource, values: unknown): Recor
     )
   }
   const given = values as Record<string, unknown>
-  // Without a prototype, a key such as `__proto__` is an own property, which `where` rejects.
+  // Without a prototype, a key such as `__proto__` is an own property, which the filter rejects.
   const defined = Object.create(null) as Record<string, unknown>
   for (const key of Object.keys(given)) {
     const value = given[key]
@@ -107,7 +138,7 @@ export function addUserFilter(
 }
 
 /**
- * Converts a filter of `where` or `having` over `source` with the relations of `context` into the node of its condition, whose objects of column values it resolves.
+ * Converts a filter of `where` or `having` over `source` with the relations of `context` into the node of its condition, whose object conditions it resolves.
  *
  * A callback receives the columns with the relations, and what `readSelected` returns, such as the selected fields for `having`.
  */
@@ -124,5 +155,5 @@ export function toFilterNode(
           readSelected?.(),
         )
       : filter
-  return resolveValues(toConditionNode(condition), source)
+  return resolveValues(toConditionNode(condition), source, context)
 }

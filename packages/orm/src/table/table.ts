@@ -699,9 +699,14 @@ function isKeyAmong(key: KeyColumns, columns: ReadonlySet<string>): boolean {
 export function requireColumn(table: AnyRowSource, key: string): AnyColumn {
   const column = findColumn(table, key)
   if (!column) {
-    throw new Error(`Unknown column "${key}" of ${table.kind} "${table.name}"`)
+    throw createUnknownColumnError(table, key)
   }
   return column
+}
+
+/** Creates the error of a key that is not a column of `table`. */
+export function createUnknownColumnError(table: AnyRowSource, key: string): Error {
+  return new Error(`Unknown column "${key}" of ${table.kind} "${table.name}"`)
 }
 
 /** Creates a column from a column definition, or returns `undefined` for a value that is neither a type nor a column. */

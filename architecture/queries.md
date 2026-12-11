@@ -73,7 +73,7 @@ Queries come in two kinds that share the query methods and differ only by execut
 - A callback of `select` comes last, alone or after column keys or `"*"`, and such a call selects the same fields as a call of the keys followed by one of the callback, in types and at runtime ([decision](../decisions/queries/keys-before-a-callback-of-select.md)).
   Types take one list of keys and one callback, so a list of keys that may be one of several, such as `[] | ["id"]`, must be in a call of its own before that of the callback.
   A callback before another argument rejects at runtime too, and `"*"` after the first argument is the key of a column, so that a list of keys chosen at runtime does not select all columns after other keys.
-- The key of a field names only the field of a record: `where`, `orderBy`, `groupBy`, and column references resolve against the columns of their source, never against selected keys.
+- The key of a field names only the field of a record: the column keys passed to `orderBy` and `groupBy` and column references resolve against the columns of their source, and the keys of an object condition also against its relations, never against selected keys, which only the second parameter of a callback gives.
 - A fixed field (`query/fixed.ts`), which `fixed` creates, is a field whose value comes from code and never reaches PostgreSQL, unlike `param` ([decision](../decisions/queries/name-of-fixed.md)): it has no projection, and its value is in the result plan ([SQL generation](sql.md#result-decoding)).
   - It is not an expression: types take it only in a selection, and at runtime it rejects as an operand, also as the value of a column of an unknown type, and `get`, `pluck`, and the aggregate methods reject it as their value.
   - Types keep the literal type of a primitive, such as `"none"`, so that a branch beside a column gives a union of its values, and leave objects and arrays mutable.
@@ -102,7 +102,11 @@ Queries come in two kinds that share the query methods and differ only by execut
 
 ## Filters
 
-- Objects of column values in `and`/`or`/`not` stay unresolved `values` nodes until `where` resolves them against its source; the compiler rejects an unresolved one.
+- An object condition takes, under the name of a relation of the table in the context of the query, an object condition on the related table: `EXISTS` of the query of the relation with `where` of the object, so an empty object matches any related record, and the conditions of one object apply to the same record ([decision](../decisions/expressions/relations-in-object-conditions.md)).
+  - The value must be such an object: building the query rejects another one, such as `null`, a callback, an expression, a query, or a condition of `and`, `or`, or `not`.
+  - A query of `from(table)` has no relations, so the name of a relation is an unknown column there.
+  - `whereDefined`, `find`, `findBy`, and `matches` take only columns.
+- Objects of column values in `and`/`or`/`not` stay unresolved `values` nodes until `where` or `having` resolves them against the source and the relations of its query; the compiler rejects an unresolved one.
 - `matches` is a Boolean expression of an object of column values over the references it receives, so it needs no `where` and refers to their columns whichever query it is used in.
   - Each key takes the source and the key of the column reference of the same name, and `matchColumn` of `query/resolve-values.ts`, which `where` calls too, matches its value; a key without a column reference rejects at runtime, and so does a value that a condition rejects as not an object of column values, which would otherwise read as `TRUE`.
   - Types cannot infer the table from references with relations, so they read the columns from the type of the references, as the keys whose values are expressions.
@@ -113,7 +117,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   Its SQL, such as of `toSQL`, `$compile`, and a nested query, filters by `FALSE`, so an update and a delete of its rows have their restriction; a filter that is `FALSE` for another reason, such as of `in([])`, has no mark ([backlog](../backlog/empty-changes-and-none.md)).
 - A condition rejects, also at runtime, a value that is not an object of column values, such as `false` or an array, and an object without keys that is not plain, such as a `Date` or an instance whose values are getters: without keys it would read as an empty object, which is `TRUE`, and `where(false)` would select every row.
   It also rejects an instance of `SqlFragment` or `SqlQuery` of `kern-db`, whose properties would read as columns.
-  An instance of a class with fields stays an object of column values, as types take it, since `where` checks its keys against the columns, and an empty plain object, of any realm, stays `TRUE`.
+  An instance of a class with fields stays an object of column values, as types take it, since `where` resolves its keys against the columns and the relations of its source, and an empty plain object, of any realm, stays `TRUE`.
 - An object of column values rejects `undefined` at runtime when `where` is called, naming the column, unless the type of the column replaces `eq`, which receives it; types reject it only with `exactOptionalPropertyTypes` ([decision](../decisions/expressions/undefined-in-object-conditions.md)).
 - `whereDefined` is `where` of an object of column values without its columns of `undefined`, also of a column whose type replaces `eq`; it takes no other condition, and its types take `undefined` also with `exactOptionalPropertyTypes`.
   Without values, it is `where({})`: it filters out no row, so `update` and `delete` [still require a restriction](mutations.md#rows-to-change), but it changes the state of the query as any filter does, so that types, which cannot tell whether a value is `undefined`, agree with the runtime.

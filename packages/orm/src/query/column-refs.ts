@@ -5,7 +5,7 @@ import type { SchemaContext, TableContext, UsedRelation } from "../schema/relati
 import type { AnyRowSource, ColumnShape } from "../table/table"
 
 import type { RelationRows } from "./rows"
-import type { SelectQuery } from "./select"
+import type { AnySelectQuery, SelectQuery } from "./select"
 import type { EmptyRecord, InitialQueryState } from "./state"
 
 /** References to columns `Columns` by their keys: an expression of each column, with the operators of its type. */
@@ -52,11 +52,14 @@ type RelatedQuery<
 export interface QueryContext {
   /** Getters of the queries of the relations of the table, which the references of the callbacks of queries have as their own properties and which read the key columns from them. */
   readonly relations: PropertyDescriptorMap
+  /** Starts the query of the records of relation `name` of the row of `source`, as the getter of the relation does, or returns `undefined` when the table has no such relation. */
+  startRelated(source: TableSourceNode, name: string): AnySelectQuery | undefined
 }
 
 /** Context of a query whose table has no relations, such as one of `from(table)`. */
 export const noContext: QueryContext = /* @__PURE__ */ Object.freeze({
   relations: /* @__PURE__ */ Object.freeze({}),
+  startRelated: () => undefined,
 })
 
 // The relations are own enumerable properties like the columns, so that the references and a spread of them hold every field their type has.

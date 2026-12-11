@@ -285,10 +285,12 @@ export type { ColumnsOfOptions, ColumnsRecord, IncludesPrimaryKey } from "./quer
 export { columnsOf } from "./query/columns-of"
 export type {
   EqValue,
+  RelationValues,
   WhereCallback,
   WhereCondition,
   WhereDefinedValues,
   WhereFilter,
+  WhereObject,
   WhereValues,
 } from "./query/filters"
 export { defineExpression } from "./query/reusable-expression"

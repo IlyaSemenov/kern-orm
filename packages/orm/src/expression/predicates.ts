@@ -28,19 +28,19 @@ export type PredicateQuery =
   | (ScalarQuery & SqlValueSource<boolean | null>)
 
 /**
- * Condition combining expressions with objects of column values, such as `or({ published: true }, form.id.in(ids))`.
+ * Condition combining expressions with objects of values of columns and relations, such as `or({ published: true }, form.id.in(ids))`.
  *
- * `where` matches the objects against the columns of its query, so a condition is accepted only where `V` matches the table.
+ * `where` matches the objects against the columns and the relations of its query.
  */
 export interface Condition<V> {
   readonly [conditionValues]?: V
 }
 
 /**
- * Operand of `and`, `or`, and `not`: a predicate, a query of one Boolean value, such as of `exists`, a condition, or an object of column values.
+ * Operand of `and`, `or`, and `not`: a predicate, a query of one Boolean value, such as of `exists`, a condition, or an object of values of columns and relations.
  *
  * `Predicate` accepts a Boolean expression or raw SQL, and `T` carries its value type for nullability.
- * Column values `V` are never inferred from an object, so that object keys are checked against the table instead of determining `V`.
+ * Values `V` are never inferred from an object, so that object keys are checked against the query instead of determining `V`.
  */
 export type ConditionOperand<V, T = unknown> =
   | ((Predicate | PredicateQuery) & SqlValueSource<T>)
@@ -67,7 +67,7 @@ export function toConditionNode(operand: unknown): ExpressionNode {
 }
 
 // A value without keys reads as an empty object, which is `TRUE`, such as `where(false)` selecting every row, so only an empty plain object may lack them.
-// An instance of a class with fields is an object of column values, as types take it, since `where` checks its keys against the columns.
+// An instance of a class with fields is an object of column values, as types take it, since `where` resolves its keys against the columns and the relations of its source.
 // The properties of an `SqlFragment` or an `SqlQuery` can have the names of columns.
 /** Tells whether `value` can be an object of column values: a plain object, of this or another realm, or an object that has keys, other than an instance of `SqlFragment` or `SqlQuery`. */
 export function isColumnValues(value: unknown): boolean {

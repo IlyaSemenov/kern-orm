@@ -391,8 +391,29 @@ export const ormMatrix = defineMatrix({
           title: "Filters by related records",
           description:
             "Find the records that have, or lack, related records that match conditions.",
+          research: research("expressions.md#filters-by-related-records"),
           cells: {
             kern: { status: "supported", href: "/orm/queries/filtering#related-records" },
+            drizzle: {
+              status: "supported",
+              note: "`where` of relational queries takes the conditions under the name of the relation.",
+              href: `${drizzle}/drizzle-orm/src/relations.ts#L2239-L2284`,
+            },
+            kysely: {
+              status: "limited",
+              note: "It has no relations: write the subquery of `exists`, which compares its columns with those of the outer table, by hand.",
+              href: `${kysely}/site/docs/recipes/0006-expressions.md#creating-reusable-helpers`,
+            },
+            prisma: {
+              status: "supported",
+              note: "Relations to many take the conditions under `some`, `none`, or `every`.",
+              href: `${prisma}/prisma-client/queries/relation-queries#relation-filters`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`whereExists` and `whereNotExists` take the name of the relation or a callback that returns its filtered query.",
+              href: `${orchid}/docs/src/guide/where.md#whereexists`,
+            },
           },
         },
         {

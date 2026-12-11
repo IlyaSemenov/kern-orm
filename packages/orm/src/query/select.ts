@@ -224,7 +224,8 @@ export class SelectQuery<
     values: WhereDefinedValues<S["table"]>,
   ): SelectQuery<FilteredState<S>, Kind>
   whereDefined(values: unknown): unknown {
-    return this.derive(this.addFilter(omitUndefinedValues(this.table, values)))
+    // Without relations, whose objects would raise the question of what `undefined` in them leaves out.
+    return this.derive(this.addFilter(omitUndefinedValues(this.table, values), noContext))
   }
 
   /**
@@ -1454,10 +1455,13 @@ export class SelectQuery<
     return this.deriveAggregate(projectValue(this.node.from, arg, method, this.context, delimiter))
   }
 
-  /** Returns the changes of the node that add `filter` with `AND`, ending the guarantee of the row as `FilteredState` does in types. */
-  private addFilter(filter: WhereFilter<AnyRowSource>): NodeChanges {
+  /** Returns the changes of the node that add `filter` over the relations of `context` with `AND`, ending the guarantee of the row as `FilteredState` does in types. */
+  private addFilter(
+    filter: WhereFilter<AnyRowSource>,
+    context: QueryContext = this.context,
+  ): NodeChanges {
     const { node } = this
-    return this.toFilteredChanges(addUserFilter(node.filters, filter, node.from, this.context))
+    return this.toFilteredChanges(addUserFilter(node.filters, filter, node.from, context))
   }
 
   /** Returns the changes of the node that replace its filters with `filters` and end the guarantee of the row, as `FilteredState` does in types. */

@@ -156,6 +156,10 @@ bench.baseline(async () => {
   }))
   await tenantDb.field.pluck(field => caseWhen(t.integer, [[field.label.eq("baseline"), 1]], 0))
   await tenantDb.field.where({ label: "baseline" }).exists()
+  await tenantDb.field.where({ answers: { value: "baseline" } }).pluck("id")
+  await tenantDb.field
+    .where(field => field.answers.where({ value: "baseline" }).exists())
+    .pluck("id")
   await tenantDb.field.where(field => not(field.answers.exists())).pluck("id")
   await tenantDb.field
     .where({ label: tenantDb.answer.where({ value: "baseline" }).get("value") })
@@ -285,21 +289,21 @@ bench("select of a column key and a callback", async () => {
   await tenantDb.form.select("id", form => ({
     isSurvey: form.name.eq("Survey"),
   }))
-}).types([535, "instantiations"])
+}).types([533, "instantiations"])
 
 bench("select of a column key followed by one of a callback", async () => {
   await tenantDb.form.select("id").select(form => ({
     isSurvey: form.name.eq("Survey"),
   }))
-}).types([570, "instantiations"])
+}).types([568, "instantiations"])
 
 bench("filter of a callback", async () => {
   await tenantDb.form.where(form => form.name.eq("x")).pluck("name")
-}).types([239, "instantiations"])
+}).types([278, "instantiations"])
 
 bench("filter of matches", async () => {
   await tenantDb.form.where(form => matches(form, { name: "x" })).pluck("name")
-}).types([539, "instantiations"])
+}).types([578, "instantiations"])
 
 bench("filter of whereDefined", async () => {
   await tenantDb.form.whereDefined({ name: undefined }).pluck("name")
@@ -335,33 +339,33 @@ bench("aggregate with a fallback", async () => {
 
 bench("function of a column", async () => {
   await tenantDb.form.pluck(form => coalesce(form.name, "x"))
-}).types([244, "instantiations"])
+}).types([242, "instantiations"])
 
 bench("case conversion of a column", async () => {
   await tenantDb.form.pluck(form => form.name.lower())
-}).types([187, "instantiations"])
+}).types([185, "instantiations"])
 
 bench("get of a callback", async () => {
   await tenantDb.form.find("x").get(form => form.name.lower())
-}).types([291, "instantiations"])
+}).types([289, "instantiations"])
 
 bench("aggregate of a callback", async () => {
   await tenantDb.form.where({ name: "x" }).max(form => form.name.lower())
-}).types([212, "instantiations"])
+}).types([210, "instantiations"])
 
 bench("value of an aggregate of a relation", async () => {
   await tenantDb.form.pluck(form => form.fields.count())
-}).types([397, "instantiations"])
+}).types([395, "instantiations"])
 
 bench("aggregate of an aggregate of a relation", async () => {
   await tenantDb.form.where({ name: "x" }).max(form => form.fields.count())
-}).types([449, "instantiations"])
+}).types([447, "instantiations"])
 
 bench("function of an aggregate of a relation and a value", async () => {
   await tenantDb.form.select(form => ({
     value: greatest(form.fields.count(), 1),
   }))
-}).types([706, "instantiations"])
+}).types([704, "instantiations"])
 
 bench("case of two branches", async () => {
   await tenantDb.form.pluck(form =>
@@ -374,43 +378,43 @@ bench("case of two branches", async () => {
       "b",
     ),
   )
-}).types([667, "instantiations"])
+}).types([665, "instantiations"])
 
 bench("count function", async () => {
   await tenantDb.form.select(() => ({
     total: count(),
   }))
-}).types([258, "instantiations"])
+}).types([256, "instantiations"])
 
 bench("aggregate function of a column", async () => {
   await tenantDb.form.select(form => ({
     last: max(form.name),
   }))
-}).types([292, "instantiations"])
+}).types([290, "instantiations"])
 
 bench("count function with a filter", async () => {
   await tenantDb.form.select(form => ({
     published: count({ filter: form.published }),
   }))
-}).types([329, "instantiations"])
+}).types([327, "instantiations"])
 
 bench("stringAgg of a column in an order", async () => {
   await tenantDb.form.select(form => ({
     names: stringAgg(form.name, ", ", { orderBy: form.id }),
   }))
-}).types([281, "instantiations"])
+}).types([279, "instantiations"])
 
 bench("operator of an aggregate function of an operator", async () => {
   await tenantDb.form.select(form => ({
     positive: sum(form.name.length()).gt(0),
   }))
-}).types([559, "instantiations"])
+}).types([557, "instantiations"])
 
 bench("aggregate function of an aggregate of a relation", async () => {
   await tenantDb.form.select(form => ({
     most: max(form.fields.count()),
   }))
-}).types([652, "instantiations"])
+}).types([650, "instantiations"])
 
 bench("groupBy of a column", async () => {
   await tenantDb.form.groupBy("name").select("name")
@@ -423,14 +427,14 @@ bench("groupBy of a selected field", async () => {
       total: count(),
     }))
     .groupBy((_form, selected) => selected.bucket)
-}).types([641, "instantiations"])
+}).types([639, "instantiations"])
 
 bench("having of an aggregate", async () => {
   await tenantDb.form
     .groupBy("name")
     .having(() => count().gt(1))
     .pluck("name")
-}).types([307, "instantiations"])
+}).types([349, "instantiations"])
 
 bench("having of a selected field", async () => {
   await tenantDb.form
@@ -440,7 +444,7 @@ bench("having of a selected field", async () => {
     }))
     .groupBy("name")
     .having((_form, selected) => selected.total.gt(1))
-}).types([864, "instantiations"])
+}).types([906, "instantiations"])
 
 bench("aggregate functions after groupBy", async () => {
   await tenantDb.form.groupBy("name").select(form => ({
@@ -448,7 +452,7 @@ bench("aggregate functions after groupBy", async () => {
     total: sum(form.name.length()),
     last: max(form.name),
   }))
-}).types([570, "instantiations"])
+}).types([568, "instantiations"])
 
 bench("groupBy after a select of aggregate functions", async () => {
   await tenantDb.form
@@ -458,11 +462,11 @@ bench("groupBy after a select of aggregate functions", async () => {
       last: max(form.name),
     }))
     .groupBy("name")
-}).types([702, "instantiations"])
+}).types([700, "instantiations"])
 
 bench("pluck of an aggregate function after groupBy", async () => {
   await tenantDb.form.groupBy("name").pluck(form => sum(form.name.length()))
-}).types([427, "instantiations"])
+}).types([425, "instantiations"])
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
@@ -475,15 +479,23 @@ bench("distinctOn of a selected field", async () => {
       id: form.id,
     }))
     .distinctOn((_form, selected) => selected.bucket)
-}).types([530, "instantiations"])
+}).types([528, "instantiations"])
 
 bench("exists", async () => {
   await tenantDb.form.where({ name: "x" }).exists()
 }).types([140, "instantiations"])
 
+bench("filter of an object of a relation", async () => {
+  await tenantDb.form.where({ fields: { position: 1 } }).pluck("name")
+}).types([291, "instantiations"])
+
+bench("filter of exists of filtered records of a relation", async () => {
+  await tenantDb.form.where(form => form.fields.where({ position: 1 }).exists()).pluck("name")
+}).types([522, "instantiations"])
+
 bench("filter of exists of a relation", async () => {
   await tenantDb.form.where(form => not(form.fields.exists())).pluck("name")
-}).types([439, "instantiations"])
+}).types([497, "instantiations"])
 
 bench("filter of a value of a query", async () => {
   await tenantDb.field
@@ -493,29 +505,29 @@ bench("filter of a value of a query", async () => {
 
 bench("filter of a list", async () => {
   await tenantDb.form.where(form => form.id.in(["x", "y"])).pluck("name")
-}).types([278, "instantiations"])
+}).types([317, "instantiations"])
 
 bench("filter of the values of a query", async () => {
   await tenantDb.field
     .where(field => field.formId.in(tenantDb.form.where({ name: "x" }).pluck("id")))
     .pluck("label")
-}).types([280, "instantiations"])
+}).types([318, "instantiations"])
 
 bench("comparison with an aggregate of a relation", async () => {
   await tenantDb.field.where(field => field.label.eq(field.answers.min("value"))).pluck("label")
-}).types([422, "instantiations"])
+}).types([460, "instantiations"])
 
 bench("comparison of an aggregate of a relation", async () => {
   await tenantDb.form.where(form => form.fields.count().expr().gt(3)).pluck("name")
-}).types([423, "instantiations"])
+}).types([462, "instantiations"])
 
 bench("order of a callback", async () => {
   await tenantDb.form.orderBy(form => desc(form.name)).pluck("name")
-}).types([178, "instantiations"])
+}).types([176, "instantiations"])
 
 bench("order by an aggregate of a relation", async () => {
   await tenantDb.form.orderBy(form => desc(form.fields.count())).pluck("name")
-}).types([306, "instantiations"])
+}).types([304, "instantiations"])
 
 bench("map of records", async () => {
   await tenantDb.form
@@ -529,7 +541,7 @@ bench("filter after map of records", async () => {
     .select("id", "name")
     .map(form => form.name)
     .where({ published: true })
-}).types([711, "instantiations"])
+}).types([713, "instantiations"])
 
 bench("transform of values", async () => {
   await tenantDb.form
@@ -542,7 +554,7 @@ bench("relation many of map", async () => {
   await tenantDb.form.where({ id: "x" }).select(form => ({
     fields: form.fields.pluck("label").map(label => label.length),
   }))
-}).types([756, "instantiations"])
+}).types([754, "instantiations"])
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
@@ -558,7 +570,7 @@ bench("helper of map that nests the record of a query", async () => {
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1153, "instantiations"])
+}).types([1151, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -577,7 +589,7 @@ bench("helper of relations", async () => {
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1271, "instantiations"])
+}).types([1269, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(
@@ -712,7 +724,7 @@ bench("insert with update of a callback", async () => {
       name: excluded.name,
       published: form.published,
     }))
-}).types([826, "instantiations"])
+}).types([824, "instantiations"])
 
 bench("upsert", async () => {
   await tenantDb.form.find("x").upsert({ name: "x", published: true }).get("id")
@@ -736,7 +748,7 @@ bench("update of a callback", async () => {
   await tenantDb.form.find("x").update(form => ({
     name: form.name.lower(),
   }))
-}).types([296, "instantiations"])
+}).types([294, "instantiations"])
 
 bench("update of an increment", async () => {
   await tenantDb.field.find("x").update(field => ({
@@ -748,14 +760,14 @@ bench("update of an aggregate of a relation", async () => {
   await tenantDb.form.find("x").update(form => ({
     name: form.fields.min("label").coalesce("x"),
   }))
-}).types([901, "instantiations"])
+}).types([899, "instantiations"])
 
 bench("delete with get of a callback", async () => {
   await tenantDb.form
     .find("x")
     .delete()
     .get(form => form.name.lower())
-}).types([301, "instantiations"])
+}).types([299, "instantiations"])
 
 bench("unbound delete", async () => {
   await tenantDb.$execute(formsSchema.form.where({ name: "x" }).delete().pluck("id"))

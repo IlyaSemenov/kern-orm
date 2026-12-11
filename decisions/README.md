@@ -45,6 +45,7 @@ Filters, queries in expressions, and SQL fragments.
 - [Recognizing an operand by one lookup](expressions/operand-recognition.md).
 - [Operand of an object condition read from the column type](expressions/object-condition-operand.md).
 - [`undefined` in an object condition](expressions/undefined-in-object-conditions.md): `where` rejects it, and `whereDefined` leaves it out.
+- [Relations in object conditions](expressions/relations-in-object-conditions.md): an object condition that some related record matches, rather than operators such as `some` and `every`, `null` for no record, or any condition.
 - [Result of arithmetic of the type of the expression](expressions/arithmetic-result-type.md): not read from the types of both operands.
 - [Name of the negative inner product](expressions/negative-inner-product.md): `negativeInnerProduct` of the value of `<#>`, rather than `innerProduct` or `maxInnerProduct`.
 

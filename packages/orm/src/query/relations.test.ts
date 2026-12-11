@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase, NotFoundError } from "kern-db"
 
@@ -344,6 +345,115 @@ describe("relation queries", () => {
       text: 'SELECT FROM "form" AS "form" WHERE EXISTS (SELECT FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id" AND "form_field"."label" = $1) OR NOT EXISTS (SELECT FROM "form_field" AS "form_field_2" WHERE "form_field_2"."form_id" = "form"."id")',
       parameters: ["Email"],
     })
+  })
+
+  it("match an object of column values under their name in a condition, as exists of the records that where finds", () => {
+    const conditions: [AnySelectQuery, AnySelectQuery][] = [
+      [
+        schema.form.where({ name: "Survey", fields: { label: "Email", id: 1 } }),
+        schema.form
+          .where({ name: "Survey" })
+          .where(form => form.fields.where({ label: "Email", id: 1 }).exists()),
+      ],
+      [schema.form.where({ fields: {} }), schema.form.where(form => form.fields.exists())],
+      [
+        schema.option.where({ field: { label: null, form: { name: "Survey" } } }),
+        schema.option.where(option =>
+          option.field
+            .where({ label: null })
+            .where(field => field.form.where({ name: "Survey" }).exists())
+            .exists(),
+        ),
+      ],
+      [
+        schema.form.where(form =>
+          and(or({ fields: { label: "Email" } }, form.id.eq(1)), not({ fields: {} })),
+        ),
+        schema.form.where(form =>
+          and(
+            or(form.fields.where({ label: "Email" }).exists(), form.id.eq(1)),
+            not(form.fields.exists()),
+          ),
+        ),
+      ],
+      [
+        schema.form.where(sql`${or({ fields: {} } as never, { id: 1 } as never)} IS TRUE`),
+        schema.form.where(form => sql`${or(form.fields.exists(), form.id.eq(1))} IS TRUE`),
+      ],
+      [
+        schema.field.groupBy("formId").having({ form: { name: "Survey" } }),
+        schema.field
+          .groupBy("formId")
+          .having(field => field.form.where({ name: "Survey" }).exists()),
+      ],
+    ]
+
+    for (const [short, full] of conditions) {
+      expect(short.toSQL()).toEqual(full.toSQL())
+    }
+    expect(schema.form.where({ fields: { label: "Email", id: 1 } }).toSQL()).toEqual({
+      text: 'SELECT FROM "form" AS "form" WHERE EXISTS (SELECT FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id" AND "form_field"."label" = $1 AND "form_field"."id" = $2)',
+      parameters: ["Email", "1"],
+    })
+    const renamed = schema.form.where({ fields: { label: "Email" } }).update({ name: "Form" })
+    expect(renamed.toSQL()).toEqual(
+      schema.form
+        .where(form => form.fields.where({ label: "Email" }).exists())
+        .update({ name: "Form" })
+        .toSQL(),
+    )
+  })
+
+  it("match an object in a condition of a table related to itself through their own occurrence of the table", () => {
+    const category = declareTable("category", {
+      id: t.integer.primaryKey(),
+      parentId: t.integer.nullable().columnName("parent_id"),
+    })
+    const tree = defineSchema({ category }).$relations({
+      category: {
+        parent: one(category, { from: "parentId", to: "id" }),
+      },
+    })
+
+    expect(tree.category.where({ parent: { parent: { id: 1 } } }).toSQL().text).toBe(
+      'SELECT FROM "category" AS "category" WHERE EXISTS (SELECT FROM "category" AS "category_2" WHERE "category_2"."id" = "category"."parent_id" AND EXISTS (SELECT FROM "category" AS "category_3" WHERE "category_3"."id" = "category_2"."parent_id" AND "category_3"."id" = $1))',
+    )
+  })
+
+  it("reject a condition other than an object of column values under their name", () => {
+    for (const value of [
+      undefined,
+      null,
+      true,
+      [],
+      () => ({ label: "Email" }),
+      sql`TRUE`,
+      or({ label: "Email" } as never, { label: null } as never),
+      schema.field,
+      schema.field.exists(),
+    ]) {
+      expect(getThrownError(() => schema.form.where({ fields: value as never }))).toEqual(
+        new TypeError(
+          'A condition matches relation "fields" of table "form" only with an object of values of its columns and relations',
+        ),
+      )
+    }
+    expect(() => schema.form.where({ fields: { label: undefined } } as never)).toThrow(
+      'A condition got undefined for column "label" of table "form_field"',
+    )
+    for (const key of ["lable", "__proto__", "toString"]) {
+      expect(() => schema.form.where({ fields: { [key]: "Email" } } as never)).toThrow(
+        `Unknown column "${key}" of table "form_field"`,
+      )
+    }
+    expect(() => from(form).where({ fields: {} } as never)).toThrow(
+      'Unknown column "fields" of table "form"',
+    )
+    for (const fields of [undefined, { label: "Email" }]) {
+      expect(() => schema.form.whereDefined({ fields } as never)).toThrow(
+        'Unknown column "fields" of table "form"',
+      )
+    }
   })
 
   it("are selected with the columns when the references are returned or spread", () => {
@@ -800,6 +910,31 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     ])
 
     expect(results).toEqual([[1, 2], [3], [2], [1, 2, 3], [], [4]])
+  })
+
+  it("filters, updates, and deletes records by an object of the values of a related record, one record matching all of them", async () => {
+    const ids = (query: typeof db.form) => query.orderBy("id").pluck("id")
+
+    const results = await testTransaction(async () => [
+      await ids(db.form.where({ fields: { label: "Name" } })),
+      await ids(db.form.where({ fields: { label: "Name", id: 2 } })),
+      await ids(db.form.where(and({ fields: { label: "Name" } }, { fields: { label: "Email" } }))),
+      await ids(db.form.where({ fields: { label: null } })),
+      await ids(db.form.where(not({ fields: { label: "Name" } }))),
+      await ids(db.form.where(not({ fields: {} }))),
+      await ids(db.form.where({ fields: { options: { value: "Short" } } })),
+      await db.option
+        .where({ field: { form: { name: "Survey" } } })
+        .orderBy("id")
+        .pluck("id"),
+      await db.author.where({ biography: {} }).pluck("id"),
+      await db.form.where({ fields: { label: "Comment" } }).update({ name: "Commented" }),
+      await db.form.where({ name: "Commented" }).pluck("id"),
+      await db.form.where(not({ fields: {} })).delete(),
+      await ids(db.form),
+    ])
+
+    expect(results).toEqual([[1], [], [1], [1], [2, 3], [3], [2], [1, 2], [1], 1, [2], 1, [1, 2]])
   })
 
   it("compares with the value of a query of one value, NULL without its row, and replaces NULL with it", async () => {

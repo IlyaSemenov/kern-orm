@@ -31,13 +31,22 @@ export function createQueryContexts(
       const definition = named[name] as RelationDefinition
       getters[name] = Object.freeze({
         get(this: ParentRefs) {
-          // The target is a table of the schema, so it has a context once all contexts are created.
-          return startRelated(this, definition, contexts[definition.targetKey]!)
+          return startRelated(definition, contexts, column => toNode(this[column]!))
         },
         enumerable: true,
       })
     }
-    contexts[key] = Object.freeze({ relations: Object.freeze(getters) })
+    contexts[key] = Object.freeze({
+      relations: Object.freeze(getters),
+      startRelated(source: TableSourceNode, name: string) {
+        if (!Object.hasOwn(named, name)) {
+          return undefined
+        }
+        return startRelated(named[name] as RelationDefinition, contexts, column =>
+          createNode({ kind: "column", source, key: column }),
+        )
+      },
+    })
   }
   return Object.freeze(contexts)
 }
@@ -46,16 +55,16 @@ export function createQueryContexts(
 type ParentRefs = Readonly<Record<string, AnyExpression>>
 
 /**
- * Starts the query of the records of relation `definition` of the row of `parent`, the references of the callback of a query, in the context of the target table.
+ * Starts the query of the records of relation `definition` of a row, in the context of the target table among `contexts`.
  *
- * The relation filter compares the key columns of the target with those of `parent` with SQL `=` directly rather than with the `eq` operators of their types, which a custom type can replace.
+ * The relation filter compares the key columns of the target with the nodes that `readKey` gives for those of the row with SQL `=` directly rather than with the `eq` operators of their types, which a custom type can replace.
  */
 function startRelated(
-  parent: ParentRefs,
   definition: RelationDefinition,
-  context: QueryContext,
+  contexts: Readonly<Record<string, QueryContext>>,
+  readKey: (key: string) => ExpressionNode,
 ): AnySelectQuery {
-  const { target, from, to } = definition
+  const { target, targetKey, from, to } = definition
   const source: TableSourceNode = Object.freeze({ kind: "table", table: target })
   const conditions: ExpressionNode[] = []
   for (let index = 0; index < from.length; index++) {
@@ -64,10 +73,11 @@ function startRelated(
         kind: "comparison",
         operator: "=",
         left: createNode({ kind: "column", source, key: to[index]! }),
-        right: toNode(parent[from[index]!]!),
+        right: readKey(from[index]!),
       }),
     )
   }
   const filters = Object.freeze({ relation: combineNodes("and", conditions) })
-  return new SelectQuery(target, createQueryNode(source, definition, filters), context)
+  // The target is a table of the schema, so it has a context once all contexts are created.
+  return new SelectQuery(target, createQueryNode(source, definition, filters), contexts[targetKey]!)
 }

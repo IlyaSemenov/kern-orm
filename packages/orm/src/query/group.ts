@@ -121,12 +121,12 @@ type ToFieldRef<D, V> = D extends QueryValueType
  */
 export type QueryHavingFilter<S extends SelectQueryState> = [S] extends [unknown]
   ?
-      | WhereCondition<S["table"]>
+      | WhereCondition<S["table"], S["schema"]>
       | ((
           // An intersection rather than one alias of both, as for the callback of `select`.
           columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>,
           selected: HavingFields<S>,
-        ) => WhereCondition<S["table"]>)
+        ) => WhereCondition<S["table"], S["schema"]>)
   : never
 
 /**

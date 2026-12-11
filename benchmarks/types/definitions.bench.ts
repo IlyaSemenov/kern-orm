@@ -84,4 +84,4 @@ bench("first expression of a table", () => {
 
 bench("first helper of a table", () => {
   defineHelper(formsSchema.form, query => query.where({ published: true }))
-}).types([508, "instantiations"])
+}).types([536, "instantiations"])
