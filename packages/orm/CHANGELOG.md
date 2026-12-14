@@ -1,5 +1,13 @@
 # kern-orm
 
+## 0.44.0
+
+### Minor Changes
+
+- 26ee2cc: Allow the aggregate methods and `exists` after `map`, such as to count the rows of a query that a helper with `map` defines.
+- e8b3d77: Add `reverseOrderBy(query)` to reverse the sort direction and `NULL` placement for every key in a query.
+- 67d14ef: Add `after` and `before`, which keep the rows after or before the values of the sort columns of a query, such as `db.form.orderBy("name", "id").after(lastForm).limit(20).select("id", "name")` for the page after the last record of the previous one.
+
 ## 0.43.0
 
 ### Minor Changes
