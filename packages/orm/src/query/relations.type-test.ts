@@ -13,7 +13,9 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs, RelationRefs } from "./column-refs"
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import type { WhereFilter } from "./filters"
+import { defineHelper } from "./helper"
 import { asc, desc } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -600,6 +602,16 @@ describe("orderBy", () => {
     // @ts-expect-error A query of from has no relations.
     from(form).orderBy(form => form.fields.count())
   })
+})
+
+test("reverseOrderBy keeps the guarantee of a required relation, also through a helper", () => {
+  const reverse = defineHelper(form, reverseOrderBy)
+  const fields = tenantDb.field.select(field => ({
+    form: field.form.orderBy("id").use(reverseOrderBy).select("name"),
+    name: field.form.orderBy("id").use(reverse).get("name"),
+  }))
+
+  expectTypeOf<Awaited<typeof fields>>().toEqualTypeOf<{ form: { name: string }; name: string }[]>()
 })
 
 describe("callbacks of values", () => {

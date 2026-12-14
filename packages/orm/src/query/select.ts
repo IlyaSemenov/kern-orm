@@ -163,6 +163,8 @@ type NodeChanges = { -readonly [K in keyof QueryNode]?: QueryNode[K] }
 // So a query of a narrower state or kind is a query of a wider one, and comparing two queries of different states compares their states rather than their methods.
 // - The methods that keep the state in types, such as `orderBy`, `where` of a query whose row is not guaranteed, and `use`, which returns the query of its callback, take the whole query as `Q`, so that they also apply to a union of queries.
 // - A method that changes the state takes the state and the kind of the query as its own `S` and `Kind`; TypeScript infers one state from a union of queries of different states, which the other queries do not fit.
+// Even a method with one call signature, such as `limit`, uses an overload to return `Q` without a cast when `derive` returns only `AnySelectQuery`.
+// Only the implementation signature returns `unknown`, so TypeScript does not check that the body preserves `Q`.
 export class SelectQuery<
   out S extends SelectQueryState,
   out Kind extends SelectQueryKind = "unbound",
@@ -203,7 +205,7 @@ export class SelectQuery<
     filter: QueryWhereFilter<S>,
   ): SelectQuery<FilteredState<S>, Kind>
   where(filter: WhereFilter<AnyRowSource>): unknown {
-    return this.derive(this.addFilter(filter))
+    return derive(this, this.addFilter(filter))
   }
 
   /**
@@ -227,7 +229,7 @@ export class SelectQuery<
   ): SelectQuery<FilteredState<S>, Kind>
   whereDefined(values: unknown): unknown {
     // Without relations, whose objects would raise the question of what `undefined` in them leaves out.
-    return this.derive(this.addFilter(omitUndefinedValues(this.table, values), noContext))
+    return derive(this, this.addFilter(omitUndefinedValues(this.table, values), noContext))
   }
 
   /**
@@ -242,7 +244,7 @@ export class SelectQuery<
     this: SelectQuery<S, Kind>,
   ): SelectQuery<FilteredState<S>, Kind>
   none(): unknown {
-    return this.derive(this.toFilteredChanges(addNoneFilter(this.node.filters)))
+    return derive(this, this.toFilteredChanges(addNoneFilter(this.node.filters)))
   }
 
   /** Selects all columns of the table, replacing fields under their keys. */
@@ -383,7 +385,7 @@ export class SelectQuery<
   >
   select(...args: unknown[]): unknown {
     this.rejectValue("select")
-    return this.derive({
+    return derive(this, {
       projections: mergeProjections(this.node.projections, this.node.from, args, this.context),
     })
   }
@@ -394,7 +396,7 @@ export class SelectQuery<
   ): SelectQuery<ChangeState<S, { result: EmptyRecord; fieldTypes: EmptyRecord }>, Kind>
   clearSelect(): unknown {
     this.rejectValue("clearSelect")
-    return this.derive({ projections: [] })
+    return derive(this, { projections: [] })
   }
 
   /**
@@ -557,7 +559,7 @@ export class SelectQuery<
   pluck(arg: unknown): unknown {
     this.rejectMapped("pluck")
     this.rejectAggregate("pluck")
-    return this.derive({
+    return derive(this, {
       projections: [projectValue(this.node.from, arg, "pluck", this.context)],
       value: true,
       rows: toValueRows(this.node.rows),
@@ -819,7 +821,7 @@ export class SelectQuery<
         "coalesce applies only to a query of values, such as one made by get, pluck, or an aggregate",
       )
     }
-    return this.derive({
+    return derive(this, {
       projections: [coalesceValue(node.projections[0] as ScalarProjection, fallback)],
     })
   }
@@ -885,7 +887,7 @@ export class SelectQuery<
         "groupBy cannot be used after a row lock, since a group comes from several rows of the table",
       )
     }
-    return this.derive({ groupBy: addGroupKeys("groupBy", this.node, this.context, args) })
+    return derive(this, { groupBy: addGroupKeys("groupBy", this.node, this.context, args) })
   }
 
   // A query whose row no relation guarantees keeps its state, as for `where`.
@@ -909,7 +911,7 @@ export class SelectQuery<
     filter: QueryHavingFilter<S>,
   ): SelectQuery<FilteredState<S>, Kind>
   having(filter: WhereFilter<AnyRowSource>): unknown {
-    return this.derive({
+    return derive(this, {
       having: addHaving(this.node, filter, this.context),
       rows: this.getFilteredRows(),
       guaranteed: false,
@@ -958,19 +960,19 @@ export class SelectQuery<
   /** Sorts the rows by the listed columns in ascending order, or in the directions of objects of columns, after the sort keys of earlier calls. */
   orderBy<Q extends AnySelectQuery>(this: Q, ...keys: OrderKey<Q["types"]["table"]>[]): Q
   orderBy(...args: unknown[]): unknown {
-    return this.derive({ orderBy: addOrder(this.node, this.context, args) })
+    return derive(this, { orderBy: addOrder(this.node, this.context, args) })
   }
 
   /** Returns at most `count` rows of a query of many rows, replacing an earlier limit. */
   limit<Q extends QueryOf<ManyRowsQueryState>>(this: Q, count: number): Q
   limit(count: number): unknown {
-    return this.derive({ limit: createPageCount(this.node, "limit", count) })
+    return derive(this, { limit: createPageCount(this.node, "limit", count) })
   }
 
   /** Skips the first `count` rows of a query of many rows, replacing an earlier offset. */
   offset<Q extends QueryOf<ManyRowsQueryState>>(this: Q, count: number): Q
   offset(count: number): unknown {
-    return this.derive({ offset: createPageCount(this.node, "offset", count) })
+    return derive(this, { offset: createPageCount(this.node, "offset", count) })
   }
 
   // A query whose row no relation guarantees keeps its state, as for `where`.
@@ -1008,7 +1010,7 @@ export class SelectQuery<
   /**
    * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
    *
-   * To get the rows next to `values` on that side, such as the previous record, sort in the opposite order and call `after`.
+   * To get the previous record, call `reverseOrderBy(query).after(values).take().optional()`.
    */
   before<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
@@ -1017,7 +1019,7 @@ export class SelectQuery<
   /**
    * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
    *
-   * To get the rows next to `values` on that side, such as the previous record, sort in the opposite order and call `after`.
+   * To get the previous record, call `reverseOrderBy(query).after(values).take().optional()`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
   before<S extends SelectQueryState, Kind extends SelectQueryKind>(
@@ -1050,7 +1052,7 @@ export class SelectQuery<
         "distinct cannot be used after a row lock, since a row without duplicates comes from several rows of the table",
       )
     }
-    return this.derive({ distinct: true })
+    return derive(this, { distinct: true })
   }
 
   // It keeps the state, as `distinct` and `groupBy` do, so that a conditional call can assign the query back to its variable.
@@ -1123,7 +1125,7 @@ export class SelectQuery<
         "distinctOn cannot be used with after or before, which filter the rows before distinctOn chooses the first row of each group",
       )
     }
-    return this.derive({ distinctOn: addGroupKeys("distinctOn", node, this.context, args) })
+    return derive(this, { distinctOn: addGroupKeys("distinctOn", node, this.context, args) })
   }
 
   // They keep the state, as `distinct` does, so that a conditional call can assign the query back to its variable.
@@ -1138,7 +1140,7 @@ export class SelectQuery<
    */
   forUpdate<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forUpdate(options?: RowLockOptions): unknown {
-    return this.derive({ lock: createRowLock(this.node, "forUpdate", "UPDATE", options) })
+    return derive(this, { lock: createRowLock(this.node, "forUpdate", "UPDATE", options) })
   }
 
   /**
@@ -1148,7 +1150,7 @@ export class SelectQuery<
    */
   forNoKeyUpdate<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forNoKeyUpdate(options?: RowLockOptions): unknown {
-    return this.derive({
+    return derive(this, {
       lock: createRowLock(this.node, "forNoKeyUpdate", "NO KEY UPDATE", options),
     })
   }
@@ -1156,13 +1158,13 @@ export class SelectQuery<
   /** Keeps the rows of the query from changing until its transaction ends, as `forUpdate` does, while other transactions read and share-lock them too. */
   forShare<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forShare(options?: RowLockOptions): unknown {
-    return this.derive({ lock: createRowLock(this.node, "forShare", "SHARE", options) })
+    return derive(this, { lock: createRowLock(this.node, "forShare", "SHARE", options) })
   }
 
   /** Keeps the rows of the query from being deleted or changing their keys until its transaction ends, as `forUpdate` does, while other transactions change their other columns. */
   forKeyShare<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forKeyShare(options?: RowLockOptions): unknown {
-    return this.derive({ lock: createRowLock(this.node, "forKeyShare", "KEY SHARE", options) })
+    return derive(this, { lock: createRowLock(this.node, "forKeyShare", "KEY SHARE", options) })
   }
 
   /** Makes a query of one row, such as one of `take` or `get`, resolve to `undefined` without a row. */
@@ -1320,7 +1322,7 @@ export class SelectQuery<
     if (this.node.rows !== "many") {
       throw new Error("all applies only to a query of many rows")
     }
-    return this.derive({ all: true })
+    return derive(this, { all: true })
   }
 
   /**
@@ -1346,7 +1348,7 @@ export class SelectQuery<
     Kind
   >
   map(callback: (row: unknown) => unknown): unknown {
-    return this.derive({ conversion: addMap(this.node.conversion, callback) })
+    return derive(this, { conversion: addMap(this.node.conversion, callback) })
   }
 
   /**
@@ -1401,7 +1403,7 @@ export class SelectQuery<
   comment<Q extends AnySelectQuery>(this: Q, label: string | null): Q
   comment(label: string | null): unknown {
     // The key of `find` stays, so that `upsert` applies after the comment.
-    return this.derive({ comment: createComment(label), foundKey: this.node.foundKey })
+    return derive(this, { comment: createComment(label), foundKey: this.node.foundKey })
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and handles its rejection, as `catch` of a Promise does; `undefined` for an unbound query. */
@@ -1472,16 +1474,6 @@ export class SelectQuery<
     return createNode({ kind: "nestedQuery", query: node, db: this.db as AnyDb | undefined })
   }
 
-  /** Creates a query of the same kind and `Db` with the node changes applied, dropping the key of `find` and `findBy` unless the changes give it. */
-  private derive(changes: Partial<QueryNode>): AnySelectQuery {
-    return new SelectQuery(
-      this.table,
-      Object.freeze({ ...this.node, foundKey: undefined, ...changes }),
-      this.context,
-      this.db as AnyDb | undefined,
-    )
-  }
-
   /**
    * Creates a query of the same kind and `Db` with the node changes applied and then those of `take`, in one derived query.
    *
@@ -1492,7 +1484,7 @@ export class SelectQuery<
       changes.limit = limitToOne(this.node.limit)
       changes.rows = "one"
     }
-    return this.derive(changes)
+    return derive(this, changes)
   }
 
   /**
@@ -1513,7 +1505,7 @@ export class SelectQuery<
     if (node.distinct || node.distinctOn.length > 0) {
       changes.distinctFields = node.projections
     }
-    return this.derive(changes)
+    return derive(this, changes)
   }
 
   /** Creates the query of the aggregate of `method` over `arg`, a column key or a callback that receives the columns and the relations and returns an expression or a query of one value; `delimiter` is the delimiter of `stringAgg`. */
@@ -1542,7 +1534,7 @@ export class SelectQuery<
       addUserCondition(node.filters, createKeysetFilter(node, method, values)),
     )
     changes.keyset = true
-    return this.derive(changes)
+    return derive(this, changes)
   }
 
   /** Returns the changes of the node that replace its filters with `filters` and end the guarantee of the row, as `FilteredState` does in types. */
@@ -1572,7 +1564,7 @@ export class SelectQuery<
     if (isTableQuery(this.node)) {
       changes.foundKey = Object.freeze(values)
     }
-    return this.derive(changes)
+    return derive(this, changes)
   }
 
   /** Creates the query of one row with rows mode `rows` that `method` returns, rejecting a query of many rows. */
@@ -1580,7 +1572,7 @@ export class SelectQuery<
     if (this.node.rows === "many") {
       throw new Error(`${method} applies only to a query of one row, such as one made by take`)
     }
-    return this.derive({ rows, guaranteed: false })
+    return derive(this, { rows, guaranteed: false })
   }
 
   // The callback of `map` reads the fields of the query, so a change of them would change what it receives, and a field or a value in their place would silently drop the callback.
@@ -1677,6 +1669,16 @@ export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends
   : Q extends Helper<AnyRowSource, infer E, never>
     ? HelperResult<E>
     : never
+
+/** Creates a query of the same kind and `Db` with the node changes applied, dropping the key of `find` and `findBy` unless the changes give it. */
+export function derive(query: AnySelectQuery, changes: Partial<QueryNode>): AnySelectQuery {
+  return new SelectQuery(
+    query.table,
+    Object.freeze({ ...query.node, foundKey: undefined, ...changes }),
+    query.context,
+    query.db as AnyDb | undefined,
+  )
+}
 
 /** Binds a query to `db`, so that awaiting it executes it there. */
 export function bindQuery<S extends SelectQueryState>(

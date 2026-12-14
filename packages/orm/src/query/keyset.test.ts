@@ -13,6 +13,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import type { SelectQueryKind } from "./kind"
 import type { OrderDirection } from "./order"
 import { desc } from "./order"
@@ -764,6 +765,25 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       })
     })
 
+    it("come in reverse order for every NULL placement and rank, including after a row with a NULL score", async () => {
+      // This row has a NULL score with other NULL scores on both sides in either direction.
+      const anchor = rows[5]
+      await testTransaction(async () => {
+        for (const sorted of [
+          ...nullableDirections.map(score => db.item.orderBy({ score, id: "desc" })),
+          db.item.orderBy(row => [row.score.isNull(), row.score, row.id]),
+          db.item.orderBy(row => [not(row.score.isNull()), row.score, row.id]),
+        ]) {
+          const ids = await sorted.pluck("id")
+          const reversed = reverseOrderBy(sorted)
+          expect(await reversed.pluck("id")).toEqual(ids.toReversed())
+          expect(await reversed.after(anchor).pluck("id")).toEqual(
+            ids.slice(0, ids.indexOf(anchor.id)).reverse(),
+          )
+        }
+      })
+    })
+
     /** Checks that `after` and `before` of `sorted`, a query of `item` in `order`, keep the rows after and before the row of a parent query of `item` in that order, reading `reference`, `sorted` of the database. */
     async function expectRowsAroundParentRow(
       order: ItemOrder,
@@ -825,27 +845,15 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     })
 
     it("are the next and the previous record of each record, in the order and in the opposite one", async () => {
-      const neighbors = from(item)
+      const neighbors = from(item).where({ rank: 20 }).orderBy("score", "id")
       const selected = await testTransaction(
         async () =>
           await db.item
             .where({ rank: 20 })
             .orderBy("score", "id")
             .select("id", current => ({
-              next: neighbors
-                .where({ rank: 20 })
-                .orderBy("score", "id")
-                .after(current)
-                .take()
-                .optional()
-                .get("id"),
-              previous: neighbors
-                .where({ rank: 20 })
-                .orderBy({ score: "desc nulls first", id: "desc" })
-                .after(current)
-                .take()
-                .optional()
-                .get("id"),
+              next: neighbors.after(current).take().optional().get("id"),
+              previous: reverseOrderBy(neighbors).after(current).take().optional().get("id"),
             })),
       )
 
@@ -954,17 +962,23 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       return summarize(explained.plan)
     }
 
-    it("read only the rows of a page after the values of sort keys of one direction, from an index of them", async () => {
-      const page = db.item
-        .orderBy("rank", "id")
-        .after({ rank: groups / 2, id: (groups * perGroup) / 2 })
-        .limit(20)
-        .select("id")
+    it("read only the rows of a page from the same index in either direction", async () => {
+      const sorted = db.item.orderBy("rank", "id")
+      const anchor = { rank: groups / 2, id: (groups * perGroup) / 2 }
+      for (const [query, direction] of [
+        [sorted, "Forward"],
+        [reverseOrderBy(sorted), "Backward"],
+      ] as const) {
+        const page = query.after(anchor).limit(20).select("id")
+        const explained = await testTransaction(() =>
+          explainStatement(database, db.$compile(page), { plan: "custom" }),
+        )
 
-      expect(await testTransaction(() => explain(page))).toEqual({
-        rowsRead: 20,
-        sequentialScans: 0,
-      })
+        expect(summarize(explained.plan)).toEqual({ rowsRead: 20, sequentialScans: 0 })
+        expect(explained.findNodes(node => node["Index Name"] === "item_rank_id")).toMatchObject([
+          { "Scan Direction": direction },
+        ])
+      }
     })
 
     it("read the rows of a page after the values of sort keys of two directions from the first value on", async () => {

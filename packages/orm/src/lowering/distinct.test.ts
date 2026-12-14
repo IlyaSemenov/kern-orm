@@ -6,6 +6,7 @@ import { bindSchema } from "../execution/db"
 import { count } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"
 import { sql } from "../expression/sql"
+import { reverseOrderBy } from "../query/derived/reverse-order-by"
 import { fixed } from "../query/fixed"
 import { desc } from "../query/order"
 import type { AnySelectQuery } from "../query/select"
@@ -410,6 +411,17 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     }),
     database,
   )
+
+  it("reverses distinct values and chooses the first row of each distinctOn group in the reversed order", async () => {
+    const authors = db.entry.pluck("author").distinct().orderBy("author")
+    const first = db.entry.distinctOn("author").orderBy("author", "id").pluck("id")
+    await testTransaction(async () => {
+      expect(await reverseOrderBy(authors)).toEqual([null, 3, 2, 1])
+      expect(await first).toEqual([1, 4, 9, 7])
+      expect(await reverseOrderBy(first)).toEqual([8, 10, 6, 3])
+      expect(await first.limit(2).offset(1).use(reverseOrderBy)).toEqual([10, 6])
+    })
+  })
 
   it("aggregates the distinct rows of the selected fields, also of a page, of groups, nested, and in a condition", async () => {
     const pairs = db.entry.select("author", "kind").distinct()

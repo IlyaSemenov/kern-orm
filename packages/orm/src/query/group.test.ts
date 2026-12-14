@@ -16,6 +16,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { noContext } from "./column-refs"
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import { fixed } from "./fixed"
 import { addGroupKeys } from "./group"
 import { desc } from "./order"
@@ -326,6 +327,13 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       { formId: 2, form: { name: "Contact" }, total: 6, fieldCount: 2 },
       { formId: 1, form: { name: "Survey" }, total: 3, fieldCount: 2 },
     ])
+  })
+
+  it("reverses the order of groups by a selected aggregate", async () => {
+    const sorted = totals.orderBy((field, selected) => [selected.fieldCount, field.formId])
+    await testTransaction(async () => {
+      expect(await reverseOrderBy(sorted)).toEqual((await sorted).toReversed())
+    })
   })
 
   it("preserves NULL for empty filtered aggregates and permits explicitly nullable outer aggregates", async () => {

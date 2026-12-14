@@ -7,5 +7,9 @@ const form = declareTable("form", {
   name: text,
 })
 
-const { text: sqlText, parameters } = from(form).where({ name: "Survey" }).select("name").toSQL()
+const { text: sqlText, parameters } = from(form)
+  .where({ name: "Survey" })
+  .orderBy("name")
+  .select("name")
+  .toSQL()
 console.log(JSON.stringify({ text: sqlText, parameters }))

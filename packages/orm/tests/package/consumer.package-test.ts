@@ -50,12 +50,12 @@ interface Manifest {
 }
 
 const compileOnlyOutput = {
-  text: 'SELECT "form"."name" AS "name" FROM "form" AS "form" WHERE "form"."name" = $1',
+  text: 'SELECT "form"."name" AS "name" FROM "form" AS "form" WHERE "form"."name" = $1 ORDER BY 1',
   parameters: ["Survey"],
 }
 
 const consumerOutput = {
-  text: 'SELECT "form"."id" AS "id" FROM "app"."form" AS "form" WHERE "form"."name" = $1',
+  text: 'SELECT "form"."id" AS "id" FROM "app"."form" AS "form" WHERE "form"."name" = $1 ORDER BY 1 DESC',
   parameters: ["Survey"],
   record: { id: "form-id" },
   pageText:
@@ -1302,10 +1302,10 @@ const bundlers = {
 }
 
 describe.each(Object.keys(bundlers) as (keyof typeof bundlers)[])("%s", bundler => {
-  test("drops unused types and execution code of a compile-only consumer of kern-orm", async () => {
+  test("drops unused types, query functions, and execution code when only compiling queries", async () => {
     const { code } = await bundlers[bundler](ormConsumer, "compile-only.ts")
 
-    // Markers of the transaction coordinator, of the errors of drivers, and of unused built-in types.
+    // Markers of the transaction coordinator, of driver errors, and of unused types and query functions.
     const markers = [
       "AsyncLocalStorage",
       "kern-db.QueryError",
@@ -1313,6 +1313,7 @@ describe.each(Object.keys(bundlers) as (keyof typeof bundlers)[])("%s", bundler 
       "kern-db.TransactionConnectionError",
       "timestamptz",
       "jsonb",
+      "reverseOrderBy",
     ]
     expect(markers.filter(marker => code.includes(marker))).toEqual([])
     const file = join(ormConsumer, `compile-only.${bundler}.mjs`)
@@ -1320,9 +1321,10 @@ describe.each(Object.keys(bundlers) as (keyof typeof bundlers)[])("%s", bundler 
     expect(JSON.parse(run(["node", file], ormConsumer))).toEqual(compileOnlyOutput)
   })
 
-  test("keeps the execution code a consumer of kern-orm uses", async () => {
+  test("keeps the query and execution code a consumer of kern-orm uses", async () => {
     const { code } = await bundlers[bundler](ormConsumer, "consumer.ts")
 
+    expect(code.includes("reverseOrderBy")).toBe(true)
     expect(code.includes("AsyncLocalStorage")).toBe(true)
   })
 

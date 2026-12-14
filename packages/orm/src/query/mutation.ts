@@ -445,7 +445,8 @@ export class MutationQuery<
   /**
    * Applies a helper of `defineHelper` that only selects fields and maps them to what the mutation returns, as `use` of a select query does.
    *
-   * Another method of a query in the helper fails: types reject those that filter or take one row, but not `groupBy`, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, and the row locks, which they do not tell from a selection.
+   * A helper that filters or takes one row fails in types and at runtime.
+   * A helper that uses `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
    * A selection of no fields fails as well on a mutation that returns the number of its rows.
    */
   use<

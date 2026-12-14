@@ -132,7 +132,9 @@
 
 - `use` takes a callback or a helper of [`defineHelper`](queries.md#helpers), so that one helper that selects fields and maps them serves a query of a table and a mutation alike; the callback returns the mutation it receives or one derived from it, in types and at runtime, as `use` of a query does.
   - The callback of a helper receives the mutation at runtime, typed as a query of a table, so it may call only what both have: `select` and `map`, with the columns and the relations of the changed rows.
-  - The effect of the helper tells whether it filters or takes one row, which types reject on a mutation, so that the error names what it can do; it does not tell `groupBy`, `orderBy`, `limit`, `offset`, `distinct`, `distinctOn`, and the row locks, which fail at runtime as a method the mutation lacks, as a helper of pagination fails on a query of one row.
+  - The effect of the helper tells whether it filters or takes one row, so types reject either on a mutation.
+    Types allow sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
+    These operations fail at runtime because a mutation lacks the corresponding methods and `reverseOrderBy` requires a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.
   - The effect does not tell a selection of no fields from no selection, so types keep the number of the rows, whereas that selection returns empty records; a selection that `use` adds to a mutation of the number of its rows must therefore have at least one field, also in a callback, which `use` does not tell from a helper, and `use` rejects it before the mutation runs.
   - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries.md#helpers), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.

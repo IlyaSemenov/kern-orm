@@ -18,6 +18,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import { defineHelper } from "./helper"
 import type { AnyMutationQuery } from "./mutation"
 import { defineExpression } from "./reusable-expression"
@@ -1136,6 +1137,11 @@ describe("use", () => {
     expect(() => insert.use(filtered)).toThrow()
     expect(() => insert.use(sorted)).toThrow()
     expect(() => insert.use(grouped)).toThrow()
+  })
+
+  it("rejects a helper that reverses the order of a mutation", () => {
+    const reverse = defineHelper(schema.form, reverseOrderBy)
+    expect(() => insert.use(reverse)).toThrow("reverseOrderBy requires a select query")
   })
 
   it("rejects a selection of no fields on a mutation of the number of its rows, whose types keep the number", async () => {

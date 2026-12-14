@@ -16,6 +16,7 @@ import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import { defineHelper } from "./helper"
 import type { NestedSelectionNode } from "./node"
 import { desc } from "./order"
@@ -254,6 +255,21 @@ describe("relation queries", () => {
         'WHERE "form_field"."form_id" = "form"."id" AND "form_field"."id" = $1)',
       ),
       parameters: ["1"],
+    })
+  })
+
+  it("keep the source and guarantee of a required relation when a helper reverses its order", () => {
+    const reverse = defineHelper(form, reverseOrderBy)
+    schema.field.select(field => {
+      const sorted = field.form.orderBy("name")
+      const reversed = sorted.use(reverse)
+      expect(reversed.node.from).toBe(sorted.node.from)
+      expect(reversed.node.relation).toBe(sorted.node.relation)
+      expect(reversed.node.guaranteed).toBe(true)
+      expect(reversed.node.orderBy[0]!.direction).toBe("desc")
+      return {
+        form: reversed.select("name"),
+      }
     })
   })
 
@@ -1142,6 +1158,23 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         { id: 3, fieldCount: 0 },
       ],
     ])
+  })
+
+  it("reverses the order of forms by field count or first field without reversing the fields", async () => {
+    const byCount = db.form.orderBy(form => [form.fields.count(), form.id]).pluck("id")
+    const byFirstField = db.form
+      .orderBy(form => [form.fields.orderBy("id").get("id"), form.id])
+      .select("id")
+      .map(row => row.id)
+
+    await testTransaction(async () => {
+      // Forms 1 and 2 tie on count, and form 2 has both the lowest and the highest field ID.
+      await database.script(`
+        INSERT INTO tenant_1.form_field VALUES (0, 2, 'First', 1), (5, 2, 'Last', 1)
+      `)
+      expect(await reverseOrderBy(byCount)).toEqual([2, 1, 3])
+      expect(await reverseOrderBy(byFirstField)).toEqual([3, 1, 2])
+    })
   })
 
   it("aggregates the records of a relation for each parent by the type of their values, also of a page in the order of the relation, replacing NULL with a fallback", async () => {

@@ -80,36 +80,35 @@ Sort by columns whose values the query returns exactly, and pass them unchanged:
 const position = await db.form.orderBy("name", "id").before(form).count()
 ```
 
-To get the rows next to a record on that side, such as the previous record, sort in the opposite order and call `after`:
+To get the next record, call `after` in the original order.
+For the previous record, [reverse the order](#reversing-the-order) before calling `after`.
 
 ```ts
-const previous = await db.form
-  .orderBy({ name: "desc", id: "desc" })
-  .after(form)
-  .select("id", "name")
-  .take()
-  .optional()
+import { reverseOrderBy } from "kern-orm"
+
+const next = await forms.after(form).take().optional()
+const previous = await forms.use(reverseOrderBy).after(form).take().optional()
 ```
 
-Both are filters, as [`where`](./filtering) is: `limit` and `offset` apply to the rows that they keep, and sort columns added after them are not compared.
+`after` and `before` use the sort keys and directions in effect when you call them.
+For example, `forms.after(form).use(reverseOrderBy)` keeps the forms after `form` and returns them in reverse order.
+Sort columns added later are not compared, and `limit` and `offset` apply to the rows that the filters keep.
 
 A value can also be an expression, such as a column of the row of another query.
 The condition may read it several times, so pass one that gives the same value on every read and is cheap to compute, such as a column, rather than a call of `random()` or a query.
 For a nullable column, the condition also tests whether the expression is `NULL` on its own, where PostgreSQL cannot tell the type of a lone parameter, so pass a single value as it is, or with its type by [`param`](../types#types-in-queries), rather than as a SQL fragment such as `` sql`${score}` ``.
 
-To load the next field in the same form for each field, pass the columns of the row to `after` in a query of the callback of `select`:
+To load the next and previous fields in the same form for each field, pass the columns of the row to `after` in the callback of `select`.
 
 ```ts
-const fields = await db.field.select("id", "label", field => ({
-  nextId: db.field
-    .where({ formId: field.formId })
-    .orderBy("position", "id")
-    .after(field)
-    .take()
-    .optional()
-    .get("id"),
-}))
-// fields: { id: string; label: string; nextId: string | undefined }[]
+const fields = await db.field.select("id", "label", field => {
+  const siblings = db.field.where({ formId: field.formId }).orderBy("position", "id")
+  return {
+    nextId: siblings.after(field).take().optional().get("id"),
+    previousId: reverseOrderBy(siblings).after(field).take().optional().get("id"),
+  }
+})
+// fields: { id: string; label: string; nextId: string | undefined; previousId: string | undefined }[]
 ```
 
 `after` and `before` apply to a query that sorts only by columns of its table, also with `isNull()` of a column or its negation right before the column, as [below](#nullable-sort-columns).
@@ -135,6 +134,35 @@ CREATE INDEX form_field_hint ON form_field ((hint IS NULL), hint, id);
 `after` takes the values of the columns, as for any order, and derives from `hint` whether the record has no hint.
 If other columns precede `hint` in the same direction, PostgreSQL scans the records without a hint that share their values, including those before the record.
 `isNull()` puts the fields without a hint last; to put them first, sort by `not(field.hint.isNull())` and index `(hint IS NOT NULL)` instead, but then a page after a record without a hint reads the records without a hint before it too.
+
+## Reversing the order
+
+To read a list from either end, define the order once and call `reverseOrderBy` to start at the end.
+
+```ts
+import { reverseOrderBy } from "kern-orm"
+
+const fields = db.field.orderBy({ hint: "asc nulls last", id: "desc" }).select("id", "hint")
+
+const first = await fields.limit(10)
+const last = await reverseOrderBy(fields).limit(10)
+```
+
+The second query sorts by `hint` in descending order with `NULL` first, then by `id` in ascending order.
+`reverseOrderBy` flips the direction and `NULL` placement of each sort key, including [expressions](#expressions), and keeps the keys in the same sequence.
+Without sort keys it has no effect, and a later `orderBy` appends its keys in the directions you give them.
+
+`limit` and `offset` choose rows in the reversed order even if you call them before `reverseOrderBy`.
+With [`distinctOn`](./selecting#first-row-of-each-group), the first row of each group can change too.
+To reverse just the rows of a page, call `toReversed()` on the array you get back.
+
+To reverse the order within a chain, pass `reverseOrderBy` to [`use`](./composing#conditional-clauses).
+For example, to get the previous page, read the ten fields closest to the first field of the current page, then put them back in list order.
+
+```ts
+const rows = await fields.use(reverseOrderBy).after(firstField).limit(10)
+const previousPage = rows.toReversed()
+```
 
 ## Expressions
 

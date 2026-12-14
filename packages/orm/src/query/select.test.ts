@@ -12,6 +12,7 @@ import * as t from "../types"
 
 import { countType } from "./aggregate"
 import { aliasOf } from "./alias-of"
+import { reverseOrderBy } from "./derived/reverse-order-by"
 import { fixed } from "./fixed"
 import { desc } from "./order"
 import { rowsOf } from "./rows-of"
@@ -941,6 +942,19 @@ describe("after and before", () => {
       text: 'SELECT FROM "post" AS "post" WHERE "post"."title" > $1 AND ("post"."title", "post"."id") < ($2, $3) AND "post"."title" = $4 ORDER BY "post"."title", "post"."id"',
       parameters: ["First", "Last", last, "Other"],
     })
+  })
+
+  it("use the order at the time of the call and ignore subsequent reversals", () => {
+    const sorted = from(post).orderBy("id")
+    const reversed = reverseOrderBy(sorted)
+    const anchor = { id: first }
+    const greater = 'SELECT FROM "post" AS "post" WHERE "post"."id" > $1 ORDER BY "post"."id" DESC'
+    const less = 'SELECT FROM "post" AS "post" WHERE "post"."id" < $1 ORDER BY "post"."id" DESC'
+
+    expect(sorted.after(anchor).use(reverseOrderBy).toSQL().text).toBe(greater)
+    expect(sorted.before(anchor).use(reverseOrderBy).toSQL().text).toBe(less)
+    expect(reversed.after(anchor).toSQL().text).toBe(less)
+    expect(reversed.before(anchor).toSQL().text).toBe(greater)
   })
 
   it("leave the query they are called on unchanged", () => {

@@ -19,6 +19,9 @@ Queries come in two kinds that share the query methods and differ only by execut
 
 ## Query objects
 
+- Common operations such as adding sort keys are query methods.
+  `query/derived/` holds standalone functions that derive a query from another, such as [`reverseOrderBy`](#sorting-and-pagination), and compose through [`use`](#helpers) ([decision](../decisions/queries/methods-and-functions.md)).
+  They can call `derive` in `query/select.ts` just as the methods of `SelectQuery` do, without a dependency of the class on these functions.
 - Reusable query nodes hold no connection, transaction, or per-execution state.
 - Nodes, queries, and their nested objects, such as query filters and column attributes, are frozen.
   Arrays of nodes, such as operands and projections, are immutable only by their `readonly` types, since freezing an array makes iterating it many times slower on every query built and compiled ([decision](../decisions/queries/unfrozen-node-arrays.md)).
@@ -214,6 +217,14 @@ Queries come in two kinds that share the query methods and differ only by execut
     A sort key of the query held apart, such as in a variable, is a subquery of its own too.
     A field of nested rows throws when it is read: nested rows are JSON, which PostgreSQL cannot sort by, and types do not tell them from expressions; so does a field of an aggregate or of `exists` that [`map` or `transform` converts](#converting-results), which holds nested rows too.
     A query of values gets the expression of its value from another overload.
+- The standalone function `reverseOrderBy(query)`, also called as `query.use(reverseOrderBy)`, reverses the direction of each existing sort key and swaps explicit `NULLS FIRST` and `NULLS LAST`.
+  When the key omits the placement, PostgreSQL reverses it with the direction.
+  - The new sort keys keep the same expression nodes in the same sequence, so selected fields still sort by their projections and the checks of `distinct` and `distinctOn` see the same keys.
+    `distinctOn`, `limit`, and `offset` choose rows in the reversed order, which can change the first row of each group or the rows of a page.
+  - Without sort keys it returns the query itself.
+    A later `orderBy` appends keys in their own directions.
+  - The function returns the exact type of its argument, including a union of queries, since the state omits the order.
+    It preserves the row guarantee of a required relation and needs no helper effect.
 - `limit` and `offset` apply only to a query of many rows, in types and at runtime, since a query of one row must find a second row to reject it.
   A helper that paginates passes types when it is applied to a query of one row and fails at runtime, since its effect does not record pagination.
   Their counts are non-negative safe integers, sent as parameters; a later call replaces the earlier one.
@@ -222,7 +233,8 @@ Queries come in two kinds that share the query methods and differ only by execut
 
 - `after` and `before` keep the rows that come after, or before, the values of the sort keys of a query in its order, such as the records after the last record of a page (`query/keyset.ts`).
   They are filters apart from pagination: they keep the order, the limit, the offset, and the fields of the query, and read no cursor.
-  - The condition is built when the method is called, from the sort keys that the query has then, and added to the `user` filter as a condition of `where` is, so a sort key that a later `orderBy` adds is not compared, and each call adds a condition of its own.
+  - Each call builds a condition from the current sort keys and adds it to the `user` filter as `where` does.
+    A later `orderBy` or `reverseOrderBy` leaves that condition unchanged.
   - Like `where`, they end the guarantee of the row of a required relation, with the same two overloads, apply to a query of any rows, kind, and value, also after [`map`](#converting-results), and restrict the rows of an aggregate query and of `exists`.
   - The values are an object by column key, `SortKeyValues`, of which each sort key reads its own property, as an object condition reads its keys, so that a column named as a member of `Object` is not read from the prototype.
     The other properties are ignored, so that a record of the table, also with other fields, and the columns of the row of a parent query are such objects.

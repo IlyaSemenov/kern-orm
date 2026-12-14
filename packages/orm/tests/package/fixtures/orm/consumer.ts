@@ -11,6 +11,7 @@ import {
   FALSE,
   or,
   orderingOperators,
+  reverseOrderBy,
 } from "kern-orm"
 import { defineType as defineDbType, identifier, literal, param, sqlText } from "kern-orm/db"
 import { startSqlQuery } from "kern-orm/db/builder"
@@ -31,7 +32,7 @@ const driver = postgresJsDriver(postgres())
 const database = createDatabase({ driver })
 const db = bindSchema(defineSchema({ form }), database, { schemaName: "app" })
 
-const query = db.form.where({ name: "Survey" }).select("id")
+const query = db.form.where({ name: "Survey" }).orderBy("id").use(reverseOrderBy).select("id")
 const record: ResultOf<typeof query> = { id: "form-id" }
 const page = db.$select({
   names: db.form.pluck("name"),

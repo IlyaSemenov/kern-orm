@@ -278,6 +278,15 @@ export const ormMatrix = defineMatrix({
           research: research("queries.md#records-in-the-order-of-a-list"),
         },
         {
+          id: "reversing-the-order",
+          title: "Reversing the order of a query",
+          description:
+            "Reverse the sort direction and NULL placement for every key without listing the keys again.",
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/sorting#reversing-the-order" },
+          },
+        },
+        {
           id: "offset-pagination",
           title: "Offset pagination",
           description: "Read a page of rows with `LIMIT` and `OFFSET`.",
