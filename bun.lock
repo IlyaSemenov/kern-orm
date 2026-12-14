@@ -107,7 +107,7 @@
     },
     "packages/orm": {
       "name": "kern-orm",
-      "version": "0.44.0",
+      "version": "0.45.0",
       "dependencies": {
         "kern-db": "^0.23.1",
       },
@@ -119,7 +119,7 @@
     },
     "packages/pagination": {
       "name": "@kern-orm/pagination",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-orm": "workspace:*",
@@ -130,14 +130,14 @@
     },
     "packages/reorder": {
       "name": "@kern-orm/reorder",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-orm": "workspace:*",
         "postgres": "catalog:",
       },
       "peerDependencies": {
-        "kern-orm": "^0.44.0",
+        "kern-orm": "^0.45.0",
       },
     },
     "testing": {

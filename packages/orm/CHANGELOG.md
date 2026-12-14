@@ -1,5 +1,15 @@
 # kern-orm
 
+## 0.45.0
+
+### Minor Changes
+
+- a560ea2: Read the PostgreSQL text of sort columns alongside mapped rows with `withSortKeyValues`, pass it back to `after` or `before` with `createKeysetAnchor`, and check the input of a list helper with `requireOrderedRows`.
+
+### Patch Changes
+
+- 7478af5: Speed up decoding lists of single-column records on Node.js, including queries with `map`.
+
 ## 0.44.0
 
 ### Minor Changes

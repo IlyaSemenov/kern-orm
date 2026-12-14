@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/pagination",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Bidirectional cursor and page number pagination for kern-orm queries",
   "keywords": [
     "cursor",

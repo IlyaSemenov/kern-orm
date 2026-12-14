@@ -1,0 +1,7 @@
+# @kern-orm/pagination
+
+## 0.1.0
+
+### Minor Changes
+
+- a560ea2: Paginate kern-orm queries by cursor in both directions or by page number with optional totals.

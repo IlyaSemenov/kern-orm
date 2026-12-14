@@ -1,5 +1,11 @@
 # @kern-orm/reorder
 
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies: kern-orm@0.45.0
+
 ## 0.2.4
 
 ### Patch Changes
