@@ -184,6 +184,10 @@ export interface RawSqlNode {
   readonly values: readonly ExpressionNode[]
   /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering sets on the statement that it returns, for the compiler to reserve; `undefined` without them. */
   readonly textAliases?: ReadonlySet<string> | undefined
+  /**
+   * Whether the SQL aggregates no rows itself, such as a row of values that kern-orm builds, so that the checks of what may aggregate the rows of a query read only its values; `undefined` for SQL that may, such as of a user.
+   */
+  readonly scalar?: true
 }
 
 /** SQL fragment of the database layer, such as a quoted name of `identifier`, which the layer renders with the parameters of the statement. */
@@ -431,21 +435,31 @@ export function createNode<N extends ExpressionNode>(node: N): N {
   return Object.freeze(node)
 }
 
-/** Creates SQL of `items` separated by commas between `prefix` and `suffix`, such as the arguments of a function call. */
+/**
+ * Creates SQL of `items` separated by commas between `prefix` and `suffix`, such as the arguments of a function call.
+ *
+ * With `scalar`, the SQL is marked as aggregating no rows itself, as `RawSqlNode.scalar` describes.
+ */
 export function createList(
   prefix: string,
   items: readonly ExpressionNode[],
   suffix: string,
+  scalar?: true,
 ): RawSqlNode {
-  if (items.length === 0) {
-    return createNode({ kind: "raw", fragments: [prefix + suffix], values: [] })
-  }
   const fragments = [prefix]
   for (let index = 1; index < items.length; index++) {
     fragments.push(", ")
   }
-  fragments.push(suffix)
-  return createNode({ kind: "raw", fragments, values: items })
+  if (items.length === 0) {
+    fragments[0] += suffix
+  } else {
+    fragments.push(suffix)
+  }
+  return createNode(
+    scalar === undefined
+      ? { kind: "raw", fragments, values: items }
+      : { kind: "raw", fragments, values: items, scalar },
+  )
 }
 
 /** Filters of a query without conditions. */

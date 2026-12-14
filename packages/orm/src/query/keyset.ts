@@ -1,0 +1,301 @@
+// Keyset filters of queries: the conditions of `after` and `before`, which keep the rows that come after or before the values of the sort keys of a query in its order.
+
+import { combineNodes, negateNode } from "../ast/boolean"
+import type { ColumnRefNode, ComparisonNode, ExpressionNode, SourceNode } from "../ast/nodes"
+import { createList, createNode, falseNode, trueNode } from "../ast/nodes"
+import { isSameValue } from "../ast/projections"
+import { createIsNullNode, isOperandSource, toValueNode } from "../expression/expression"
+import { isColumnValues } from "../expression/predicates"
+import type { AnyRowSource } from "../table/table"
+import { requireColumn } from "../table/table"
+import type { AnyType } from "../type/type"
+
+import type { QueryNode } from "./node"
+
+/**
+ * Values of the columns that a query over table `T` sorts by, by column key, which `after` and `before` take.
+ *
+ * A value is one that the column takes, an expression, such as a column of the row of a parent query, or a query of one value.
+ * The value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
+ *
+ * The object may have other properties, which are ignored, so that it can be a record of the table or the columns of a parent query.
+ */
+export type SortKeyValues<T extends AnyRowSource> = {
+  readonly [K in keyof T["columns"]]?:
+    | T["columns"][K]["type"]["types"]["operand"]
+    | T["columns"][K]["type"]["types"]["nullInput"]
+}
+
+/**
+ * Creates the condition of `after` or `before`, named by `method`, of query `node`.
+ *
+ * The condition keeps the rows that come strictly after, or before, `values` of the sort keys in the order that the query has; `values` is `SortKeyValues`, checked at runtime.
+ * It rejects a query without an order, a query of `distinctOn`, and a sort key other than a column of the table or the rank of `NULL` of such a column right before it.
+ * It also rejects an object without the value of a sort key, and `NULL` for a column that is not nullable.
+ */
+export function createKeysetFilter(
+  node: QueryNode,
+  method: "after" | "before",
+  values: unknown,
+): ExpressionNode {
+  const { orderBy, from } = node
+  const { table } = from
+  const count = orderBy.length
+  if (count === 0) {
+    throw new Error(`${method} requires an order of the query; call orderBy before it`)
+  }
+  if (node.distinctOn.length > 0) {
+    throw new Error(
+      `${method} cannot be used with distinctOn: it filters the rows before distinctOn chooses the first row of each group`,
+    )
+  }
+  // An expression or a query would read as an object of column values, whose keys are its properties.
+  if (isOperandSource(values) || !isColumnValues(values)) {
+    throw new TypeError(
+      `${method} takes an object of the values of the columns that the query sorts by`,
+    )
+  }
+  const given = values as Readonly<Record<string, unknown>>
+  // The rows before the values are those after them in the opposite order.
+  const reverse = method === "before"
+  const keys: ExpressionNode[] = []
+  const anchors: ExpressionNode[] = []
+  const operators: (">" | "<")[] = []
+  // The conditions of a sort key that reads `NULL`; a sort key without them compares as its operator does.
+  const afters: (ExpressionNode | undefined)[] = []
+  const ties: (ExpressionNode | undefined)[] = []
+  /** Reads the value of the sort key of column `key` from `values` as the node that the condition compares it with, and whether it is `NULL`, rejecting a missing value and `NULL` for a column that is not nullable. */
+  const readValue = (key: string, type: AnyType) => {
+    // An own property, as an object condition reads it, so that a column named as a member of `Object` is not read from the prototype.
+    const value = Object.hasOwn(given, key) ? given[key] : undefined
+    if (value === undefined) {
+      throw new TypeError(
+        `${method} got no value of column "${key}" of ${table.kind} "${table.name}", which the query sorts by`,
+      )
+    }
+    const anchor = toValueNode(value, type)
+    const isNull = isNullValue(anchor)
+    if (isNull === true && !type.isNullable) {
+      throw new TypeError(
+        `${method} got NULL for column "${key}" of ${table.kind} "${table.name}", which is not nullable`,
+      )
+    }
+    return { anchor, isNull }
+  }
+  const push = (
+    key: ExpressionNode,
+    anchor: ExpressionNode,
+    operator: ">" | "<",
+    after: ExpressionNode | undefined,
+    tie: ExpressionNode | undefined,
+  ) => {
+    keys.push(key)
+    anchors.push(anchor)
+    operators.push(operator)
+    afters.push(after)
+    ties.push(tie)
+  }
+  for (let index = 0; index < count; index++) {
+    const order = orderBy[index]!
+    const key = order.expression
+    const operator = (order.direction === "asc") !== reverse ? ">" : "<"
+    const next = orderBy[index + 1]
+    const ranked = getRankedColumn(key, from)
+    if (ranked !== undefined && next !== undefined && isSameValue(next.expression, ranked)) {
+      // The rank of `NULL` of a column and the column, such as `score IS NULL, score`, sort as the column does with its rows of `NULL` apart, which an index of both reads by one comparison of rows, so the rank is compared as a sort key that is never `NULL`.
+      const { type } = requireColumn(table, ranked.key)
+      if (!type.isNullable) {
+        // The rank of a column that is not nullable is the same for every row, so the column is compared alone, as without it.
+        continue
+      }
+      const { anchor, isNull } = readValue(ranked.key, type)
+      const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
+      // Whether the rank is `IS NULL` rather than `NOT ... IS NULL`.
+      const ranksNull = key.kind === "isNull"
+      if (isNull === undefined) {
+        // Only PostgreSQL tells the rank of the value, and within a rank, the rows of `NULL` tie and the others compare with the value.
+        push(
+          key,
+          ranksNull ? createIsNullNode(anchor) : negateNode(createIsNullNode(anchor)),
+          operator,
+          undefined,
+          undefined,
+        )
+        push(
+          ranked,
+          anchor,
+          columnOperator,
+          compare(ranked, columnOperator, anchor),
+          createNotDistinctNode(ranked, anchor),
+        )
+      } else {
+        const rank = ranksNull === isNull
+        const last = keys.length - 1
+        // Whether the rank continues the comparison of rows of the sort keys before it, which bounds an index of all of them.
+        const continuesRows =
+          last >= 0 && afters[last] === undefined && operators[last] === operator
+        if ((operator === ">") === rank && !continuesRows) {
+          // No rank comes after that of the value, so the rows after it are those of its rank, which the conditions of the rank select, rather than a comparison of the rank, which an index takes only as a bound of its first column where the column is left out or sorts in the other direction.
+          push(key, falseNode, operator, falseNode, rank ? key : negateNode(key))
+        } else {
+          push(key, rank ? trueNode : falseNode, operator, undefined, undefined)
+        }
+        // `NULL` ties with every row of its rank, so the column is compared only for a value.
+        if (!isNull) {
+          push(ranked, anchor, columnOperator, undefined, undefined)
+        }
+      }
+      index++
+      continue
+    }
+    // A selected column sorts by its column too, which a condition reads where it cannot read a selected field.
+    if (key.kind !== "column" || key.source !== from) {
+      throw new Error(
+        `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally after isNull() of the column or its negation; sort key ${index + 1} of the query is another expression`,
+      )
+    }
+    const { type } = requireColumn(table, key.key)
+    const { anchor, isNull } = readValue(key.key, type)
+    // Whether `NULL` comes before the other values in the order that the rows are compared in.
+    const nullsFirst =
+      (order.nulls === undefined ? order.direction === "desc" : order.nulls === "first") !== reverse
+    let after: ExpressionNode | undefined
+    let tie: ExpressionNode | undefined
+    if (!type.isNullable) {
+      // `NULL` of an expression compares as unknown, so it chooses no row from this sort key on.
+    } else if (isNull === true) {
+      // No comparison reads `NULL`: the rows of `NULL` tie, and every other row is on one side of them.
+      after = nullsFirst ? negateNode(createIsNullNode(key)) : falseNode
+      tie = createIsNullNode(key)
+    } else if (isNull === false) {
+      // A comparison leaves out the rows of `NULL`, which is right where they come first.
+      if (!nullsFirst) {
+        after = combineNodes("or", [compare(key, operator, anchor), createIsNullNode(key)])
+        tie = compare(key, "=", anchor)
+      }
+    } else {
+      // Only PostgreSQL tells whether the value is `NULL`, such as of a column of the row of a parent query.
+      after = combineNodes("or", [
+        compare(key, operator, anchor),
+        nullsFirst
+          ? combineNodes("and", [createIsNullNode(anchor), negateNode(createIsNullNode(key))])
+          : combineNodes("and", [createIsNullNode(key), negateNode(createIsNullNode(anchor))]),
+      ])
+      tie = createNotDistinctNode(key, anchor)
+    }
+    push(key, anchor, operator, after, tie)
+  }
+  // The rows after the values: those after the value of the first sort key, and of those that tie with it, the rows after the values of the other sort keys.
+  // It is built from the last sort key, taking the adjacent sort keys that compare with one operator together as a row.
+  let condition: ExpressionNode | undefined
+  let end = keys.length
+  while (end > 0) {
+    let start = end - 1
+    const after = afters[start]
+    if (after !== undefined) {
+      condition =
+        condition === undefined
+          ? after
+          : combineNodes("or", [after, combineNodes("and", [ties[start]!, condition])])
+    } else {
+      const operator = operators[start]!
+      while (start > 0 && afters[start - 1] === undefined && operators[start - 1] === operator) {
+        start--
+      }
+      const strict = compareRows(keys, operator, anchors, start, end)
+      if (condition === undefined || (condition.kind === "boolean" && !condition.value)) {
+        condition = strict
+      } else if (start === 0) {
+        // The bound of the first sort keys is a condition that an index of them takes, which the alternatives of `OR` are not; within it, the rows that are not after their values tie with them.
+        condition = combineNodes("and", [
+          compareRows(keys, `${operator}=`, anchors, start, end),
+          combineNodes("or", [strict, condition]),
+        ])
+      } else {
+        condition = combineNodes("or", [
+          strict,
+          combineNodes("and", [compareRows(keys, "=", anchors, start, end), condition]),
+        ])
+      }
+    }
+    end = start
+  }
+  return condition!
+}
+
+/**
+ * Tells whether the value of `node`, the value of a sort key, is `NULL`: of a parameter, by its value, and of a column that is not nullable, never.
+ *
+ * It returns `undefined` for another expression, whose value only PostgreSQL tells.
+ */
+function isNullValue(node: ExpressionNode): boolean | undefined {
+  switch (node.kind) {
+    case "param":
+      return node.value === null
+    case "cast":
+      return isNullValue(node.operand)
+    case "column": {
+      const { source } = node
+      return source.kind === "table" && !requireColumn(source.table, node.key).type.isNullable
+        ? false
+        : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Returns the column whose rank of `NULL` sort key `node` is, or `undefined` for another sort key.
+ *
+ * A rank is `IS NULL` of a column of table source `from`, or its negation.
+ */
+function getRankedColumn(node: ExpressionNode, from: SourceNode): ColumnRefNode | undefined {
+  const test = node.kind === "not" ? node.operand : node
+  if (test.kind !== "isNull") {
+    return undefined
+  }
+  const { operand } = test
+  return operand.kind === "column" && operand.source === from ? operand : undefined
+}
+
+/**
+ * Creates `left IS NOT DISTINCT FROM right`, with `right` in parentheses.
+ *
+ * A raw node interpolates its values as they are, so without the parentheses an operator of the value, such as `OR`, would bind to `IS NOT DISTINCT FROM`.
+ */
+function createNotDistinctNode(left: ExpressionNode, right: ExpressionNode): ExpressionNode {
+  return createNode({
+    kind: "raw",
+    fragments: ["", " IS NOT DISTINCT FROM (", ")"],
+    values: [left, right],
+    scalar: true,
+  })
+}
+
+function compare(
+  left: ExpressionNode,
+  operator: ComparisonNode["operator"],
+  right: ExpressionNode,
+): ExpressionNode {
+  return createNode({ kind: "comparison", operator, left, right })
+}
+
+/** Compares the sort keys `keys` from `start` to `end` with their values `anchors` by `operator`: one with its value, and several as rows, such as `(a, b) > ($1, $2)`, which PostgreSQL compares by the first pair that differs. */
+function compareRows(
+  keys: readonly ExpressionNode[],
+  operator: ComparisonNode["operator"],
+  anchors: readonly ExpressionNode[],
+  start: number,
+  end: number,
+): ExpressionNode {
+  if (end - start === 1) {
+    return compare(keys[start]!, operator, anchors[start]!)
+  }
+  // A list without parentheses: the compiler adds them to a fragment that is an operand of a comparison, which makes it a row.
+  return compare(
+    createList("", keys.slice(start, end), "", true),
+    operator,
+    createList("", anchors.slice(start, end), "", true),
+  )
+}

@@ -65,6 +65,8 @@ export interface QueryNode extends ResultMode {
    * `distinct` compares them, and the keys, the order, and the argument of the aggregate read a selected field through its projection.
    */
   readonly distinctFields: readonly SelectedNode[] | undefined
+  /** Whether `after` or `before` filters the rows by the values of sort keys, which `distinctOn` rejects, since the filter would change the first row of a group. */
+  readonly keyset: boolean
   /** Lock of the rows that the query reads. */
   readonly lock: RowLockNode | undefined
   /** Whether a required relation guarantees the row of the query, so that a filter makes a query of rows `one` resolve without it; see `SelectQueryState`. */
@@ -130,6 +132,7 @@ export function createQueryNode(
     distinct: false,
     distinctOn: [],
     distinctFields: undefined,
+    keyset: false,
     lock: undefined,
     rows: relation === undefined ? getTableRows(from.table) : getRelationRows(relation),
     value: false,

@@ -297,12 +297,32 @@ export const ormMatrix = defineMatrix({
           id: "keyset-pagination",
           title: "Keyset pagination",
           description: "Read the page after the sort keys of the last row of the previous page.",
+          research: research("queries.md#rows-after-the-values-of-sort-keys"),
           cells: {
             kern: {
+              status: "supported",
+              note: "`after` of the last record, for sort keys that are columns of the table.",
+              href: "/orm/queries/sorting#rows-after-a-record",
+            },
+            drizzle: {
               status: "unsupported",
-              note: "Filter by the sort keys of the last row with `where`.",
-              href: "/orm/queries/filtering",
-              plan: backlog("keyset-pagination.md"),
+              note: "Its guide writes the condition of the sort keys by hand.",
+              href: "https://github.com/drizzle-team/drizzle-orm-docs/blob/da4799761c443c42d688e4ef0290865aba0d7237/src/content/docs/guides/cursor-based-pagination.mdx",
+            },
+            kysely: {
+              status: "unsupported",
+              note: "Write the condition of the sort keys by hand, such as with `refTuple` and `tuple`.",
+              href: `${kysely}/src/expression/expression-builder.ts#L596-L669`,
+            },
+            prisma: {
+              status: "supported",
+              note: "`cursor` names the last record by a unique field, with `skip: 1`.",
+              href: `${prisma}/prisma-client/queries/pagination#cursor-based-pagination`,
+            },
+            orchid: {
+              status: "external",
+              note: "orchid-pagination adds pages by cursor.",
+              href: "https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/README.md#cursor-pagination",
             },
           },
         },

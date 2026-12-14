@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
-import { count, sum } from "../expression/aggregates"
+import { count, max, sum } from "../expression/aggregates"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
@@ -101,6 +101,23 @@ describe("isNoneStatement", () => {
     ]
 
     expect(queries.map(skips)).toEqual([false, false, false])
+  })
+
+  it("takes a query whose nested query compares its columns in after, and rejects one whose value of after aggregates a column of its rows or is a SQL fragment of it", () => {
+    const fields = schema.field.orderBy("position", "id")
+    const queries = [
+      schema.form.none().select(form => ({
+        next: fields.after({ position: form.id, id: form.id }).pluck("id"),
+      })),
+      schema.form.none().select(form => ({
+        next: fields.after({ position: max(form.id), id: 0 }).pluck("id"),
+      })),
+      schema.form.none().select(form => ({
+        next: fields.after({ position: sql(t.integer)`${form.id}`, id: 0 }).pluck("id"),
+      })),
+    ]
+
+    expect(queries.map(skips)).toEqual([true, false, false])
   })
 
   it("takes a query of groups, which has no group without rows", () => {

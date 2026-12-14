@@ -27,6 +27,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Parameters of keys without `param`](parameters-of-keys-without-param.md): binding every parameter once in a query of groups.
 - [Queries in aggregates of first rows](queries-in-aggregates-of-first-rows.md): evaluating the argument only over the first rows of `distinctOn`.
 - [First rows in another order](first-rows-in-another-order.md): `distinctOn` in an order that does not start with its keys.
+- [First rows after the values of sort keys](first-rows-after-the-values-of-sort-keys.md): `after` and `before` of a query of `distinctOn`.
 - [Other options of aggregate functions](other-options-of-aggregate-functions.md): `distinct`, `WITHIN GROUP`, and `OVER`.
 - [After-commit hooks](after-commit-hooks.md): callbacks that run after the outermost commit.
 - [Serializing statement recovery](serializing-statement-recovery.md): independent helpers can use `recover` in `Promise.all` within one transaction.
@@ -37,7 +38,9 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Generated columns](generated-columns.md): columns that inserts and updates must not set.
 - [Read-only tables](read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
 - [Bulk inserts beyond the parameter limit](bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
-- [Keyset pagination](keyset-pagination.md): pages after the sort keys of the last row.
+- [Keyset pagination](keyset-pagination.md): a package of pages and cursors on top of `after` and `before`.
+- [Expressions as sort keys of `after` and `before`](expressions-as-sort-keys-of-after-and-before.md): sort keys of expressions, aggregates, and related records, with values by position.
+- [Index bounds of nullable sort keys](index-bounds-of-nullable-sort-keys.md): a condition of `after` that an index bounds by every column after `NULL` of a rank of `NULL` that comes first, or last after other sort keys.
 - [Relations in `matches`](relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
 - [Index in the callback of `map`](index-in-the-callback-of-map.md): the arguments of `Array.map`.
@@ -54,7 +57,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Relations of conditions in types](relations-of-conditions-in-types.md): whether types check the relations that a condition reads.
 - [Aggregates by the type of their argument](aggregates-by-the-type-of-their-argument.md): types reject an argument that PostgreSQL cannot aggregate.
 - [`$select` as a field of a selection](select-as-a-field-of-a-selection.md): a nested query of `$select`.
-- [Scalar fragments of kern-orm in pages after an offset](scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking fragments known to be scalar.
+- [Scalar fragments of kern-orm in pages after an offset](scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking the other fragments known to be scalar.
 - [SQL fragments of users in pages after an offset](sql-fragments-of-users-in-pages-after-an-offset.md): whether a fragment of a user keeps a page on its table.
 - [Column keys of string enums](column-keys-of-string-enums.md): a key typed as a member of a string enum told as the column of its value.
 - [Unions of queries of `find` and `findBy` by different keys](unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.

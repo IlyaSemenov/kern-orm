@@ -1,0 +1,1026 @@
+import { describe, expect, it } from "bun:test"
+
+import { getThrownError } from "@kern-orm/test-harness/errors"
+import type { PlanNode } from "kern-db/testing"
+import { explainStatement } from "kern-db/testing"
+
+import { describePostgres } from "../../testing/postgres"
+import { bindSchema } from "../execution/db"
+import { max } from "../expression/aggregates"
+import { not } from "../expression/predicates"
+import { param, sql } from "../expression/sql"
+import { defineSchema } from "../schema/schema"
+import { declareTable } from "../table/table"
+import * as t from "../types"
+
+import type { SelectQueryKind } from "./kind"
+import type { OrderDirection } from "./order"
+import { desc } from "./order"
+import type { AnySelectQuery, SelectQuery } from "./select"
+import { from } from "./select"
+
+const item = declareTable("item", {
+  id: t.integer.primaryKey(),
+  rank: t.integer,
+  score: t.integer.nullable(),
+  level: t.integer.nullable(),
+})
+const items = from(item)
+
+/** Compiles `query` and returns the condition of its `WHERE` with the parameters of its statement. */
+function compileFilter(query: AnySelectQuery): { filter: string; parameters: readonly unknown[] } {
+  const { text, parameters } = query.toSQL()
+  const start = text.indexOf(" WHERE ") + " WHERE ".length
+  return { filter: text.slice(start, text.indexOf(" ORDER BY ")), parameters }
+}
+
+describe("createKeysetFilter", () => {
+  it("compares one sort key with its value in the direction of the order, and the other way for before", () => {
+    expect(compileFilter(items.orderBy("id").after({ id: 5 }))).toEqual({
+      filter: '"item"."id" > $1',
+      parameters: ["5"],
+    })
+    expect(compileFilter(items.orderBy({ id: "desc" }).after({ id: 5 })).filter).toBe(
+      '"item"."id" < $1',
+    )
+    expect(compileFilter(items.orderBy("id").before({ id: 5 })).filter).toBe('"item"."id" < $1')
+    expect(compileFilter(items.orderBy({ id: "desc" }).before({ id: 5 })).filter).toBe(
+      '"item"."id" > $1',
+    )
+  })
+
+  it("compares the sort keys of one direction as rows", () => {
+    expect(compileFilter(items.orderBy("rank", "id").after({ rank: 2, id: 5 }))).toEqual({
+      filter: '("item"."rank", "item"."id") > ($1, $2)',
+      parameters: ["2", "5"],
+    })
+    expect(
+      compileFilter(items.orderBy({ rank: "desc", id: "desc" }).after({ rank: 2, id: 5 })).filter,
+    ).toBe('("item"."rank", "item"."id") < ($1, $2)')
+    expect(compileFilter(items.orderBy("rank", "id").before({ rank: 2, id: 5 })).filter).toBe(
+      '("item"."rank", "item"."id") < ($1, $2)',
+    )
+  })
+
+  it("bounds the first sort keys of one direction, which an index takes, before the sort keys of another one", () => {
+    expect(
+      compileFilter(items.orderBy({ rank: "asc", id: "desc" }).after({ rank: 2, id: 5 })),
+    ).toEqual({
+      filter: '"item"."rank" >= $1 AND ("item"."rank" > $2 OR "item"."id" < $3)',
+      parameters: ["2", "2", "5"],
+    })
+    const wide = declareTable("wide", {
+      a: t.integer,
+      b: t.integer,
+      c: t.integer,
+      d: t.integer,
+      e: t.integer,
+    })
+    expect(
+      compileFilter(
+        from(wide)
+          .orderBy({ a: "desc", b: "desc", c: "asc", d: "asc", e: "desc" })
+          .after({ a: 1, b: 2, c: 3, d: 4, e: 5 }),
+      ),
+    ).toEqual({
+      filter:
+        '("wide"."a", "wide"."b") <= ($1, $2) AND (("wide"."a", "wide"."b") < ($3, $4) OR ("wide"."c", "wide"."d") > ($5, $6) OR (("wide"."c", "wide"."d") = ($7, $8) AND "wide"."e" < $9))',
+      parameters: ["1", "2", "1", "2", "3", "4", "3", "4", "5"],
+    })
+  })
+
+  describe("of a nullable column", () => {
+    it("keeps the rows of NULL that come after a value, and compares as rows where they come before it", () => {
+      // `NULL` comes last in ascending order.
+      expect(compileFilter(items.orderBy("score", "id").after({ score: 3, id: 5 }))).toEqual({
+        filter:
+          '"item"."score" > $1 OR "item"."score" IS NULL OR ("item"."score" = $2 AND "item"."id" > $3)',
+        parameters: ["3", "3", "5"],
+      })
+      expect(
+        compileFilter(items.orderBy({ score: "desc nulls last" }).after({ score: 3 })).filter,
+      ).toBe('"item"."score" < $1 OR "item"."score" IS NULL')
+      // `NULL` comes first in descending order, and a comparison leaves it out.
+      expect(
+        compileFilter(items.orderBy({ score: "desc", id: "desc" }).after({ score: 3, id: 5 }))
+          .filter,
+      ).toBe('("item"."score", "item"."id") < ($1, $2)')
+      expect(
+        compileFilter(items.orderBy({ score: "asc nulls first" }).after({ score: 3 })).filter,
+      ).toBe('"item"."score" > $1')
+    })
+
+    it("takes the rows before a value as those after it in the opposite order", () => {
+      expect(compileFilter(items.orderBy("score", "id").before({ score: 3, id: 5 })).filter).toBe(
+        '("item"."score", "item"."id") < ($1, $2)',
+      )
+      expect(compileFilter(items.orderBy({ score: "desc" }).before({ score: 3 })).filter).toBe(
+        '"item"."score" > $1 OR "item"."score" IS NULL',
+      )
+    })
+
+    it("takes null as the value of the rows of NULL, without comparing it", () => {
+      expect(compileFilter(items.orderBy("score", "id").after({ score: null, id: 5 }))).toEqual({
+        filter: '"item"."score" IS NULL AND "item"."id" > $1',
+        parameters: ["5"],
+      })
+      expect(
+        compileFilter(items.orderBy({ score: "desc", id: "desc" }).after({ score: null, id: 5 }))
+          .filter,
+      ).toBe('NOT "item"."score" IS NULL OR ("item"."score" IS NULL AND "item"."id" < $1)')
+      expect(compileFilter(items.orderBy("id", "score").after({ id: 5, score: null })).filter).toBe(
+        '"item"."id" > $1',
+      )
+      expect(compileFilter(items.orderBy("score").before({ score: null })).filter).toBe(
+        'NOT "item"."score" IS NULL',
+      )
+      // No row comes after `NULL` where it comes last.
+      expect(compileFilter(items.orderBy("score").after({ score: null })).filter).toBe("FALSE")
+    })
+
+    it("compares an expression that may be NULL as PostgreSQL sorts NULL", () => {
+      const others = from(item)
+      const query = others.select(other => ({
+        next: items.orderBy("score", "id").after(other).take().optional().get("id"),
+        previous: items
+          .orderBy({ score: "desc nulls last", id: "desc" })
+          .after({ score: sql`nullif(${other.score}, 0)`, id: other.id })
+          .take()
+          .optional()
+          .get("id"),
+      }))
+
+      const { text } = query.toSQL()
+      expect(text).toContain(
+        'WHERE "item_2"."score" > "item"."score" OR ("item_2"."score" IS NULL AND NOT "item"."score" IS NULL) OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id") ORDER BY',
+      )
+      expect(text).toContain(
+        'WHERE "item_3"."score" < (nullif("item"."score", 0)) OR ("item_3"."score" IS NULL AND NOT (nullif("item"."score", 0)) IS NULL) OR (("item_3"."score" IS NOT DISTINCT FROM (nullif("item"."score", 0))) AND "item_3"."id" < "item"."id") ORDER BY',
+      )
+      expect(
+        compileFilter(
+          items.orderBy({ score: "desc" }).after({ score: others.find(7).get("score") }),
+        ).filter,
+      ).toStartWith('"item"."score" < (SELECT "item_2"."score" AS "score" FROM')
+    })
+
+    it("compares an expression that is never NULL as a value: a column that is not nullable and a parameter, also of param of a nullable type", () => {
+      const others = from(item)
+      const query = others.select(other => ({
+        next: items
+          .orderBy("score", "id")
+          .after({ score: other.rank, id: other.id })
+          .take()
+          .optional()
+          .get("id"),
+        previous: items
+          .orderBy({ score: "desc", id: "desc" })
+          .after({ score: other.rank, id: other.id })
+          .take()
+          .optional()
+          .get("id"),
+      }))
+
+      const { text } = query.toSQL()
+      expect(text).toContain(
+        'WHERE "item_2"."score" > "item"."rank" OR "item_2"."score" IS NULL OR ("item_2"."score" = "item"."rank" AND "item_2"."id" > "item"."id") ORDER BY',
+      )
+      expect(text).toContain(
+        'WHERE ("item_3"."score", "item_3"."id") < ("item"."rank", "item"."id") ORDER BY',
+      )
+      expect(
+        compileFilter(items.orderBy({ score: "desc" }).after({ score: param(t.integer, 3) })),
+      ).toEqual({ filter: '"item"."score" < $1::integer', parameters: ["3"] })
+      expect(
+        compileFilter(
+          items.orderBy("score", "id").after({ score: param(t.integer.nullable(), null), id: 5 }),
+        ).filter,
+      ).toBe('"item"."score" IS NULL AND "item"."id" > $1')
+      expect(
+        compileFilter(
+          items.orderBy("score", "id").after({ score: param(t.integer.nullable(), 2), id: 5 }),
+        ).filter,
+      ).toBe(
+        '"item"."score" > $1::integer OR "item"."score" IS NULL OR ("item"."score" = $1::integer AND "item"."id" > $2)',
+      )
+    })
+  })
+
+  describe("after the rank of NULL of a column", () => {
+    const ranked = items.orderBy(columns => [columns.score.isNull(), columns.score, columns.id])
+    const rankedFirst = items.orderBy(columns => [
+      not(columns.score.isNull()),
+      columns.score,
+      columns.id,
+    ])
+
+    it("compares the rank with the rank of a value, and the rows of that rank as rows where no rank comes after it", () => {
+      expect(compileFilter(ranked.after({ score: 3, id: 5 }))).toEqual({
+        filter: '(("item"."score" IS NULL), "item"."score", "item"."id") > (FALSE, $1, $2)',
+        parameters: ["3", "5"],
+      })
+      expect(compileFilter(rankedFirst.after({ score: 3, id: 5 })).filter).toBe(
+        'NOT "item"."score" IS NULL AND ("item"."score", "item"."id") > ($1, $2)',
+      )
+      expect(compileFilter(ranked.before({ score: 3, id: 5 })).filter).toBe(
+        'NOT "item"."score" IS NULL AND ("item"."score", "item"."id") < ($1, $2)',
+      )
+      // The rank of a column that is not nullable is the same for every row, so the column compares alone.
+      expect(
+        compileFilter(
+          items
+            .orderBy(columns => [columns.rank.isNull(), columns.rank, columns.id])
+            .after({ rank: 2, id: 5 }),
+        ).filter,
+      ).toBe('("item"."rank", "item"."id") > ($1, $2)')
+    })
+
+    it("compares the rank in the rows of the sort keys before it of one direction, which an index of all of them bounds", () => {
+      const sorted = items.orderBy(columns => [
+        columns.rank,
+        not(columns.score.isNull()),
+        columns.score,
+        columns.id,
+      ])
+
+      expect(compileFilter(sorted.after({ rank: 1, score: 3, id: 2 })).filter).toBe(
+        '("item"."rank", (NOT "item"."score" IS NULL), "item"."score", "item"."id") > ($1, TRUE, $2, $3)',
+      )
+      expect(compileFilter(sorted.after({ rank: 1, score: null, id: 2 })).filter).toBe(
+        '("item"."rank", (NOT "item"."score" IS NULL), "item"."id") > ($1, FALSE, $2)',
+      )
+      // No rank comes after that of NULL here; without the sort key before the rank, the filter would select only the rows of the rank.
+      expect(
+        compileFilter(
+          items
+            .orderBy(columns => [columns.rank, columns.score.isNull(), columns.score, columns.id])
+            .after({ rank: 1, score: null, id: 2 }),
+        ).filter,
+      ).toBe('("item"."rank", ("item"."score" IS NULL), "item"."id") > ($1, TRUE, $2)')
+    })
+
+    it("takes null as the rank of the rows of NULL, which tie in the column", () => {
+      expect(compileFilter(ranked.after({ score: null, id: 5 }))).toEqual({
+        filter: '"item"."score" IS NULL AND "item"."id" > $1',
+        parameters: ["5"],
+      })
+      expect(compileFilter(rankedFirst.after({ score: null, id: 5 })).filter).toBe(
+        '((NOT "item"."score" IS NULL), "item"."id") > (FALSE, $1)',
+      )
+    })
+
+    it("compares the rank of an expression that may be NULL, and the column as PostgreSQL sorts NULL", () => {
+      const others = from(item)
+      const { text } = others
+        .select(other => ({
+          next: ranked.after(other).take().optional().get("id"),
+        }))
+        .toSQL()
+
+      expect(text).toContain(
+        'WHERE ("item_2"."score" IS NULL) >= ("item"."score" IS NULL) AND (("item_2"."score" IS NULL) > ("item"."score" IS NULL) OR "item_2"."score" > "item"."score" OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id")) ORDER BY',
+      )
+    })
+  })
+
+  it("compares a column that is not nullable with an expression as it is, also where the expression may be NULL", () => {
+    const others = from(item)
+    const query = others.select(other => ({
+      next: items
+        .orderBy("rank", "id")
+        .after({ rank: other.score, id: other.id })
+        .take()
+        .optional()
+        .get("id"),
+    }))
+
+    expect(query.toSQL().text).toContain(
+      'WHERE ("item_2"."rank", "item_2"."id") > ("item"."score", "item"."id") ORDER BY',
+    )
+  })
+
+  it("keeps a nested query of after of the row of a parent query out of the rows that an offset of the parent skips, unless a value may aggregate the rows of the parent", () => {
+    const parent = from(item).orderBy("id").offset(20)
+    for (const keys of [
+      ["rank", "id"],
+      ["score", "id"],
+    ] as const) {
+      const query = parent.select("id", row => ({
+        next: items
+          .orderBy(...keys)
+          .after(row)
+          .take()
+          .optional()
+          .get("id"),
+      }))
+
+      expect(query.toSQL().text).toEndWith(' OFFSET $1) AS "item" ORDER BY "item"."id"')
+    }
+    // PostgreSQL assigns an aggregate of a column of the parent row to the parent query, also in the rows that the sort keys are compared as, and a SQL fragment may hold one.
+    const aggregate = parent.select("id", row => ({
+      next: items
+        .orderBy("rank", "id")
+        .after({ rank: max(row.rank), id: row.id })
+        .take()
+        .optional()
+        .get("id"),
+    }))
+    const fragment = parent.select("id", row => ({
+      next: items
+        .orderBy("rank", "id")
+        .after({ rank: sql(t.integer)`${row.rank}`, id: row.id })
+        .take()
+        .optional()
+        .get("id"),
+    }))
+
+    for (const query of [aggregate, fragment]) {
+      expect(query.toSQL().text).toEndWith(' FROM "item" AS "item" ORDER BY 1 OFFSET $1')
+    }
+  })
+
+  it("encodes a value with the type of its column, and takes a value that the type stores as NULL for NULL", () => {
+    const product = declareTable("product", {
+      id: t.integer.primaryKey(),
+      price: t.integer.transform({
+        decode: cents => ({ cents }),
+        encode: (price: { cents: number }) => price.cents,
+      }),
+      note: t.text.nullable().transformWithNull({
+        decodeNull: () => "",
+        encode: (value: string) => (value === "" ? null : value),
+      }),
+      slug: t.text.transformWithNull({
+        decode: value => (value === "" ? null : value),
+        encodeNull: () => "",
+      }),
+    })
+    const products = from(product)
+
+    expect(
+      compileFilter(products.orderBy("price", "id").after({ price: { cents: 250 }, id: 5 })),
+    ).toEqual({
+      filter: '("product"."price", "product"."id") > ($1, $2)',
+      parameters: ["250", "5"],
+    })
+    expect(compileFilter(products.orderBy("note", "id").after({ note: "", id: 5 }))).toEqual({
+      filter: '"product"."note" IS NULL AND "product"."id" > $1',
+      parameters: ["5"],
+    })
+    expect(compileFilter(products.orderBy("note").before({ note: "draft" })).filter).toBe(
+      '"product"."note" < $1',
+    )
+    // `null` of a column that stores it as another value is that value.
+    expect(compileFilter(products.orderBy("slug", "id").after({ slug: null, id: 5 }))).toEqual({
+      filter: '("product"."slug", "product"."id") > ($1, $2)',
+      parameters: ["", "5"],
+    })
+  })
+
+  it("reads the sort keys of columns that a callback of orderBy returns, also of a selected column", () => {
+    expect(
+      compileFilter(
+        items.orderBy(columns => [desc(columns.rank), columns.id]).after({ rank: 2, id: 5 }),
+      ).filter,
+    ).toBe('"item"."rank" <= $1 AND ("item"."rank" < $2 OR "item"."id" > $3)')
+    const { text } = items
+      .select(columns => ({
+        position: columns.rank,
+      }))
+      .orderBy((_columns, selected) => selected.position)
+      .after({ rank: 2 })
+      .toSQL()
+    expect(text).toBe(
+      'SELECT "item"."rank" AS "position" FROM "item" AS "item" WHERE "item"."rank" > $1 ORDER BY 1',
+    )
+  })
+
+  it("ignores the other properties of the values, such as of a record", () => {
+    const record = { id: 5, rank: 2, score: null, label: "Other", fields: [{ id: 1 }] }
+
+    expect(compileFilter(items.orderBy("rank", "id").after(record))).toEqual({
+      filter: '("item"."rank", "item"."id") > ($1, $2)',
+      parameters: ["2", "5"],
+    })
+  })
+
+  it("rejects a query without an order", () => {
+    expect(getThrownError(() => items.after({ id: 5 }))).toEqual(
+      new Error("after requires an order of the query; call orderBy before it"),
+    )
+    expect(getThrownError(() => items.where({ id: 5 }).before({ id: 5 }))).toEqual(
+      new Error("before requires an order of the query; call orderBy before it"),
+    )
+  })
+
+  it("rejects a sort key other than a column of the table of the query", () => {
+    const expression = new Error(
+      'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 2 of the query is another expression',
+    )
+    expect(
+      getThrownError(() =>
+        items.orderBy(columns => [columns.rank, sql`abs(${columns.score})`]).after({ rank: 2 }),
+      ),
+    ).toEqual(expression)
+    expect(
+      getThrownError(() =>
+        items.orderBy(columns => [columns.rank, items.count()]).after({ rank: 2 }),
+      ),
+    ).toEqual(expression)
+    expect(
+      getThrownError(() =>
+        items
+          .select(columns => ({
+            score: sql(t.integer)`coalesce(${columns.score}, 0)`,
+          }))
+          .orderBy((_columns, selected) => selected.score)
+          .before({ score: 3 }),
+      ),
+    ).toEqual(
+      new Error(
+        'before takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+      ),
+    )
+    // A column of the row of a parent query is the same for every row of the query.
+    const others = from(item)
+    expect(
+      getThrownError(() =>
+        others.select(other => ({
+          next: items.orderBy(() => other.rank).after({ rank: 2 }),
+        })),
+      ),
+    ).toEqual(
+      new Error(
+        'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+      ),
+    )
+    // A rank of NULL compares only before its column, from which it reads its value.
+    expect(
+      getThrownError(() =>
+        items.orderBy(columns => [columns.score.isNull(), columns.id]).after({ id: 2 }),
+      ),
+    ).toEqual(
+      new Error(
+        'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+      ),
+    )
+  })
+
+  it("rejects values without the value of a sort key", () => {
+    const sorted = items.orderBy("rank", "id")
+
+    for (const values of [{ id: 5 }, { rank: undefined, id: 5 }, {}]) {
+      expect(getThrownError(() => sorted.after(values))).toEqual(
+        new TypeError(
+          'after got no value of column "rank" of table "item", which the query sorts by',
+        ),
+      )
+    }
+    // A column named as a member of `Object` is not read from the prototype of the values.
+    const inherited = declareTable("inherited", {
+      toString: t.text,
+    })
+    expect(getThrownError(() => from(inherited).orderBy("toString").before({}))).toEqual(
+      new TypeError(
+        'before got no value of column "toString" of table "inherited", which the query sorts by',
+      ),
+    )
+  })
+
+  it("rejects NULL for a column that is not nullable", () => {
+    const sorted = items.orderBy("rank", "id")
+    const error = new TypeError(
+      'after got NULL for column "rank" of table "item", which is not nullable',
+    )
+
+    // @ts-expect-error A column that is not nullable takes no null.
+    expect(getThrownError(() => sorted.after({ rank: null, id: 5 }))).toEqual(error)
+    expect(
+      getThrownError(() => sorted.after({ rank: param(t.integer.nullable(), null), id: 5 })),
+    ).toEqual(error)
+  })
+
+  it("rejects values other than an object of column values", () => {
+    const sorted = items.orderBy("id")
+    const error = new TypeError(
+      "after takes an object of the values of the columns that the query sorts by",
+    )
+
+    for (const values of [5, null, undefined, [5], sql`5`, items.find(5).get("id"), new Date(0)]) {
+      expect(getThrownError(() => sorted.after(values as never))).toEqual(error)
+    }
+  })
+})
+
+/** Rows of `item` in PostgreSQL, with values of `rank`, `score`, and `level` that several rows share. */
+const rows = [
+  { id: 1, rank: 20, score: 4, level: 1 },
+  { id: 2, rank: 10, score: null, level: null },
+  { id: 3, rank: 20, score: 2, level: 1 },
+  { id: 4, rank: 30, score: 4, level: null },
+  { id: 5, rank: 10, score: 2, level: 2 },
+  { id: 6, rank: 20, score: null, level: 1 },
+  { id: 7, rank: 30, score: null, level: null },
+  { id: 8, rank: 10, score: 4, level: 2 },
+  { id: 9, rank: 20, score: 4, level: null },
+  { id: 10, rank: 20, score: null, level: 1 },
+] as const
+
+type ItemKey = "id" | "rank" | "score" | "level"
+interface ItemValues {
+  readonly id: number
+  readonly rank: number
+  readonly score: number | null
+  readonly level: number | null
+}
+type ItemOrder = readonly (readonly [ItemKey, OrderDirection])[]
+
+/** Values of sort keys that no row has: between the rows, and before and after all of them. */
+const otherValues: readonly ItemValues[] = [
+  { id: 0, rank: 0, score: 0, level: 0 },
+  { id: 11, rank: 40, score: 5, level: 3 },
+  { id: 0, rank: 15, score: 3, level: 1 },
+  { id: 11, rank: 20, score: 3, level: null },
+  { id: 0, rank: 20, score: null, level: 2 },
+  { id: 11, rank: 25, score: null, level: null },
+]
+
+const nullableDirections: readonly OrderDirection[] = [
+  "asc",
+  "desc",
+  "asc nulls first",
+  "asc nulls last",
+  "desc nulls first",
+  "desc nulls last",
+]
+// The placement of `NULL` of a column that is not nullable chooses no rows.
+const rankDirections: readonly OrderDirection[] = ["asc", "desc", "desc nulls last"]
+const idDirections: readonly OrderDirection[] = ["asc", "desc"]
+
+/** Orders of `item` by its columns in `keys`, in every combination of their directions. */
+function listOrders(keys: readonly ItemKey[]): ItemOrder[] {
+  let orders: ItemOrder[] = [[]]
+  for (const key of keys) {
+    const directions =
+      key === "rank" ? rankDirections : key === "id" ? idDirections : nullableDirections
+    orders = orders.flatMap(order =>
+      directions.map(direction => [...order, [key, direction]] as const),
+    )
+  }
+  return orders
+}
+
+const orders = [
+  ["score"],
+  ["score", "id"],
+  ["rank", "score"],
+  ["score", "rank"],
+  ["rank", "score", "id"],
+  ["score", "rank", "id"],
+  ["id", "score"],
+  ["level", "score", "id"],
+].flatMap(keys => listOrders(keys as ItemKey[]))
+
+/** Sort keys of a nullable column of `item` after its rank of `NULL`, `IS NULL` or its negation, in the directions of the rank and the column. */
+interface RankedColumn {
+  readonly key: "level" | "score"
+  readonly rank: "isNull" | "isNotNull"
+  readonly directions: readonly ["asc" | "desc", "asc" | "desc"]
+}
+
+/** Order of `item` by ranked `columns` and `id` in the direction of `id`, optionally after `rank` in the direction of `prefix`. */
+interface RankOrder {
+  readonly prefix: "asc" | "desc" | undefined
+  readonly columns: readonly RankedColumn[]
+  readonly id: "asc" | "desc"
+}
+
+/** Ranked columns of `key` in every combination of the rank and the directions. */
+function listRankedColumns(key: RankedColumn["key"]): RankedColumn[] {
+  return (["isNull", "isNotNull"] as const).flatMap(rank =>
+    (["asc", "desc"] as const).flatMap(rankDirection =>
+      (["asc", "desc"] as const).map(direction => ({
+        key,
+        rank,
+        directions: [rankDirection, direction] as const,
+      })),
+    ),
+  )
+}
+
+/** Orders by ranked `score` in every combination of the directions and `prefix`, and by ranked `level` and ranked `score` in every combination of their directions. */
+const rankOrders: readonly RankOrder[] = [
+  ...([undefined, "asc", "desc"] as const).flatMap(prefix =>
+    listRankedColumns("score").flatMap(score =>
+      (["asc", "desc"] as const).map(id => ({ prefix, columns: [score], id })),
+    ),
+  ),
+  ...listRankedColumns("level").flatMap(level =>
+    listRankedColumns("score").map(score => ({
+      prefix: undefined,
+      columns: [level, score],
+      id: "asc" as const,
+    })),
+  ),
+]
+
+/** Converts `order` into the order of the columns that sorts the rows the same, with the placement of `NULL` that each rank gives. */
+function toRankedItemOrder(order: RankOrder): ItemOrder {
+  const keys: [ItemKey, OrderDirection][] = []
+  if (order.prefix !== undefined) {
+    keys.push(["rank", order.prefix])
+  }
+  for (const { key, rank, directions } of order.columns) {
+    // `IS NULL` in ascending order puts the rows of `NULL` last, as its negation in descending order does.
+    const nullsLast = (rank === "isNull") === (directions[0] === "asc")
+    keys.push([key, `${directions[1]} nulls ${nullsLast ? "last" : "first"}`])
+  }
+  keys.push(["id", order.id])
+  return keys
+}
+
+type ItemState = typeof items extends SelectQuery<infer S, "unbound"> ? S : never
+
+/** Sorts `query` of `item` in `order`, by a callback of `orderBy`. */
+function sortByRank<Q extends SelectQuery<ItemState, SelectQueryKind>>(
+  query: Q,
+  order: RankOrder,
+): Q {
+  return query.orderBy(row => {
+    const keys = []
+    if (order.prefix !== undefined) {
+      keys.push(order.prefix === "desc" ? desc(row.rank) : row.rank)
+    }
+    for (const { key, rank, directions } of order.columns) {
+      const isNull = rank === "isNull" ? row[key].isNull() : not(row[key].isNull())
+      keys.push(directions[0] === "desc" ? desc(isNull) : isNull)
+      keys.push(directions[1] === "desc" ? desc(row[key]) : row[key])
+    }
+    keys.push(order.id === "desc" ? desc(row.id) : row.id)
+    return keys
+  })
+}
+
+/** Compares values `left` and `right` of sort keys in `order` as PostgreSQL sorts them: negative when `left` comes first, and zero when their sort keys are equal. */
+function compareInOrder(order: ItemOrder, left: ItemValues, right: ItemValues): number {
+  for (const [key, direction] of order) {
+    const [way, , placement] = direction.split(" ")
+    const nullsFirst = placement === undefined ? way === "desc" : placement === "first"
+    const a = left[key]
+    const b = right[key]
+    let compared: number
+    if (a === null || b === null) {
+      compared = a === b ? 0 : (a === null) === nullsFirst ? -1 : 1
+    } else {
+      compared = way === "asc" ? a - b : b - a
+    }
+    if (compared !== 0) {
+      return compared
+    }
+  }
+  return 0
+}
+
+/** Converts `order` into the argument of `orderBy`: an object of columns with directions for each sort key. */
+function toOrderKeys(order: ItemOrder): Partial<Record<ItemKey, OrderDirection>>[] {
+  return order.map(([key, direction]) => ({ [key]: direction }))
+}
+
+describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+  const db = bindSchema(defineSchema({ item }), database)
+
+  describe("rows", () => {
+    useTestFixture(() =>
+      database.script(`
+        CREATE TABLE item (id integer PRIMARY KEY, rank integer NOT NULL, score integer, level integer);
+        INSERT INTO item VALUES ${rows.map(row => `(${row.id}, ${row.rank}, ${row.score}, ${row.level})`).join(", ")};
+      `),
+    )
+
+    /** Returns the IDs of `sorted`, rows in an order, as the query of `order` gives them: in their order when the sort keys tell every row apart, and sorted otherwise, since PostgreSQL gives the rows of equal sort keys in any order. */
+    function listIds(order: ItemOrder, sorted: readonly { id: number }[]): number[] {
+      const ids = sorted.map(row => row.id)
+      return order.some(([key]) => key === "id") ? ids : ids.toSorted((a, b) => a - b)
+    }
+
+    /** Checks that `after` and `before` of `sorted`, a query of `item` in `order`, keep the rows after and before each row and each of `otherValues` in that order. */
+    async function expectRowsAround(order: ItemOrder, sorted: typeof db.item) {
+      const reference = await sorted.select("id", "rank", "score", "level")
+      // The reference result is in the order that the expected rows are compared in.
+      for (let index = 1; index < reference.length; index++) {
+        expect(compareInOrder(order, reference[index - 1]!, reference[index]!)).toBeLessThanOrEqual(
+          0,
+        )
+      }
+      const anchors = [...reference, ...otherValues]
+      const queries: Record<string, AnySelectQuery> = {}
+      for (const [index, anchor] of anchors.entries()) {
+        queries[`after${index}`] = sorted.after(anchor).pluck("id")
+        queries[`before${index}`] = sorted.before(anchor).pluck("id")
+      }
+      const selected: Record<string, number[]> = await db.$select(queries)
+      for (const [index, anchor] of anchors.entries()) {
+        const message = `${JSON.stringify(order)} ${JSON.stringify(anchor)}`
+        expect(
+          listIds(
+            order,
+            selected[`after${index}`]!.map(id => ({ id })),
+          ),
+          message,
+        ).toEqual(
+          listIds(
+            order,
+            reference.filter(row => compareInOrder(order, row, anchor) > 0),
+          ),
+        )
+        expect(
+          listIds(
+            order,
+            selected[`before${index}`]!.map(id => ({ id })),
+          ),
+          message,
+        ).toEqual(
+          listIds(
+            order,
+            reference.filter(row => compareInOrder(order, row, anchor) < 0),
+          ),
+        )
+      }
+    }
+
+    it("are those after and before the values in the order of the query, for every direction and placement of NULL", async () => {
+      await testTransaction(async () => {
+        for (const order of orders) {
+          await expectRowsAround(order, db.item.orderBy(...toOrderKeys(order)))
+        }
+      })
+    })
+
+    it("are those after and before the values in the order of a rank of NULL before its column, for every direction, also of two columns", async () => {
+      await testTransaction(async () => {
+        for (const rank of rankOrders) {
+          await expectRowsAround(toRankedItemOrder(rank), sortByRank(db.item, rank))
+        }
+      })
+    })
+
+    /** Checks that `after` and `before` of `sorted`, a query of `item` in `order`, keep the rows after and before the row of a parent query of `item` in that order, reading `reference`, `sorted` of the database. */
+    async function expectRowsAroundParentRow(
+      order: ItemOrder,
+      sorted: typeof items,
+      reference: typeof db.item,
+    ) {
+      const expected = await reference.select("id", "rank", "score", "level")
+      const selected = await db.item.select("id", "rank", "score", "level", outer => ({
+        after: sorted.after(outer).pluck("id"),
+        before: sorted.before(outer).pluck("id"),
+      }))
+      expect(selected).toHaveLength(rows.length)
+      for (const { after, before, ...anchor } of selected) {
+        const message = `${JSON.stringify(order)} ${JSON.stringify(anchor)}`
+        expect(
+          listIds(
+            order,
+            after.map(id => ({ id })),
+          ),
+          message,
+        ).toEqual(
+          listIds(
+            order,
+            expected.filter(row => compareInOrder(order, row, anchor) > 0),
+          ),
+        )
+        expect(
+          listIds(
+            order,
+            before.map(id => ({ id })),
+          ),
+          message,
+        ).toEqual(
+          listIds(
+            order,
+            expected.filter(row => compareInOrder(order, row, anchor) < 0),
+          ),
+        )
+      }
+    }
+
+    it("are those after and before the row of a parent query, whose values PostgreSQL tells", async () => {
+      await testTransaction(async () => {
+        for (const order of orders) {
+          await expectRowsAroundParentRow(
+            order,
+            from(item).orderBy(...toOrderKeys(order)),
+            db.item.orderBy(...toOrderKeys(order)),
+          )
+        }
+        for (const rank of rankOrders) {
+          await expectRowsAroundParentRow(
+            toRankedItemOrder(rank),
+            sortByRank(from(item), rank),
+            sortByRank(db.item, rank),
+          )
+        }
+      })
+    })
+
+    it("are the next and the previous record of each record, in the order and in the opposite one", async () => {
+      const neighbors = from(item)
+      const selected = await testTransaction(
+        async () =>
+          await db.item
+            .where({ rank: 20 })
+            .orderBy("score", "id")
+            .select("id", current => ({
+              next: neighbors
+                .where({ rank: 20 })
+                .orderBy("score", "id")
+                .after(current)
+                .take()
+                .optional()
+                .get("id"),
+              previous: neighbors
+                .where({ rank: 20 })
+                .orderBy({ score: "desc nulls first", id: "desc" })
+                .after(current)
+                .take()
+                .optional()
+                .get("id"),
+            })),
+      )
+
+      expect(selected).toEqual([
+        { id: 3, next: 1, previous: undefined },
+        { id: 1, next: 9, previous: 3 },
+        { id: 9, next: 6, previous: 1 },
+        { id: 6, next: 10, previous: 9 },
+        { id: 10, next: undefined, previous: 6 },
+      ])
+    })
+
+    it("stop comparing at a sort key that is not nullable whose value is an expression that is NULL", async () => {
+      const sorted = from(item).orderBy("rank", "id")
+      const selected = await testTransaction(
+        async () =>
+          await db.item
+            .where(row => row.id.in([2, 5]))
+            .orderBy("id")
+            .select("id", outer => ({
+              after: sorted.after({ rank: outer.score, id: 0 }).pluck("id"),
+              // The rank of a column that is not nullable is the same for every row, so it changes nothing.
+              ranked: from(item)
+                .orderBy(columns => [not(columns.rank.isNull()), columns.rank, columns.id])
+                .after({ rank: outer.score, id: 0 })
+                .pluck("id"),
+              later: from(item)
+                .orderBy("id", "rank")
+                .after({ id: 8, rank: outer.score })
+                .pluck("id"),
+            })),
+      )
+
+      expect(selected).toEqual([
+        { id: 2, after: [], ranked: [], later: [9, 10] },
+        {
+          id: 5,
+          after: [2, 5, 8, 1, 3, 6, 9, 10, 4, 7],
+          ranked: [2, 5, 8, 1, 3, 6, 9, 10, 4, 7],
+          later: [8, 9, 10],
+        },
+      ])
+    })
+
+    it("leave out the rows of equal sort keys, and stay the rows of the query when it is executed again", async () => {
+      await testTransaction(async () => {
+        const after = db.item.orderBy("rank").after({ rank: 20 }).pluck("id")
+
+        expect((await after).toSorted()).toEqual([4, 7])
+        expect((await after).toSorted()).toEqual([4, 7])
+        expect(await db.item.orderBy("rank").before({ rank: 20 }).count()).toBe(3)
+      })
+    })
+
+    it("are the pages of a list read one after another, each after the last record of the previous one", async () => {
+      await testTransaction(async () => {
+        const sorted = db.item.orderBy({ rank: "desc", score: "asc", id: "desc" })
+        const reference = await sorted.pluck("id")
+        const read: number[] = []
+        let page = await sorted.limit(3).select("id", "rank", "score", "level")
+        while (page.length > 0) {
+          read.push(...page.map(row => row.id))
+          page = await sorted.after(page.at(-1)!).limit(3).select("id", "rank", "score", "level")
+        }
+
+        expect(read).toEqual(reference)
+      })
+    })
+  })
+
+  describe("query plans", () => {
+    const groups = 200
+    const perGroup = 100
+
+    // With `default_statistics_target` of 100, ANALYZE reads every row of a table of at most 30000 rows, so the statistics are the same on every run.
+    useTestFixture(() =>
+      database.script(`
+        CREATE TABLE item (id integer PRIMARY KEY, rank integer NOT NULL, score integer, level integer);
+        INSERT INTO item SELECT n, n % ${groups}, NULLIF(n % 7, 0) FROM generate_series(1, ${groups * perGroup}) AS n;
+        CREATE INDEX item_rank_id ON item (rank, id);
+        CREATE INDEX item_rank_id_desc ON item (rank, id DESC);
+        CREATE INDEX item_score_rank_id ON item ((score IS NULL), score, id);
+        ANALYZE item;
+      `),
+    )
+
+    /** Rows that the scans of `item` in `plan` read, including those that their conditions removed, and the tables that it scans sequentially. */
+    function summarize(plan: PlanNode): { rowsRead: number; sequentialScans: number } {
+      let rowsRead = 0
+      let sequentialScans = 0
+      const visit = (node: PlanNode) => {
+        if (node["Relation Name"] === "item") {
+          sequentialScans += node["Node Type"] === "Seq Scan" ? 1 : 0
+          rowsRead +=
+            (node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0)) * node["Actual Loops"]
+        }
+        node.Plans?.forEach(visit)
+      }
+      visit(plan)
+      return { rowsRead: Math.round(rowsRead), sequentialScans }
+    }
+
+    /** Executes `query` with `EXPLAIN ANALYZE` under the plan for the values of its parameters, as the drivers run it, and returns the summary of its plan. */
+    async function explain(query: AnySelectQuery) {
+      const explained = await explainStatement(database, db.$compile(query), { plan: "custom" })
+      return summarize(explained.plan)
+    }
+
+    it("read only the rows of a page after the values of sort keys of one direction, from an index of them", async () => {
+      const page = db.item
+        .orderBy("rank", "id")
+        .after({ rank: groups / 2, id: (groups * perGroup) / 2 })
+        .limit(20)
+        .select("id")
+
+      expect(await testTransaction(() => explain(page))).toEqual({
+        rowsRead: 20,
+        sequentialScans: 0,
+      })
+    })
+
+    it("read the rows of a page after the values of sort keys of two directions from the first value on", async () => {
+      const page = db.item
+        .orderBy({ rank: "asc", id: "desc" })
+        .after({ rank: groups / 2, id: (groups * perGroup) / 2 })
+        .limit(20)
+        .select("id")
+
+      const plan = await testTransaction(() => explain(page))
+      expect(plan.sequentialScans).toBe(0)
+      // Beside the rows of the page, it reads at most the rows of the first value, which the rest of the condition filters.
+      expect(plan.rowsRead).toBeLessThanOrEqual(perGroup + 20)
+    })
+
+    it("read only the rows of a page after the values of a nullable sort key after its rank, also of NULL, from an index of both", async () => {
+      const ranked = db.item.orderBy(columns => [columns.score.isNull(), columns.score, columns.id])
+      // Row 10004 has the score 1, and row 10003 no score; the scan of the index starts at the values when its condition bounds `id` within the rank, rather than as a part of a comparison of rows that leaves out `score`, which would bound only the rank and pass over the rows of `NULL` before the values.
+      for (const [values, condition] of [
+        [
+          { score: 1, id: 10004 },
+          /^\(ROW\(.*score IS NULL.*, score, id\) > ROW\(false, 1, 10004\)\)$/,
+        ],
+        [{ score: null, id: 10003 }, /^\(.*score IS NULL.* AND \(id > 10003\)\)$/],
+      ] as const) {
+        const page = ranked.after(values).limit(20).select("id")
+        const explained = await testTransaction(() =>
+          explainStatement(database, db.$compile(page), { plan: "custom" }),
+        )
+
+        expect(summarize(explained.plan)).toEqual({ rowsRead: 20, sequentialScans: 0 })
+        const conditions: string[] = []
+        const visit = (node: PlanNode) => {
+          if (node["Index Name"] === "item_score_rank_id") {
+            conditions.push(node["Index Cond"] ?? "")
+          }
+          node.Plans?.forEach(visit)
+        }
+        visit(explained.plan)
+        expect(conditions, JSON.stringify(values)).toEqual([expect.stringMatching(condition)])
+      }
+    })
+
+    it("read one row for the next record of each record of a page", async () => {
+      const page = db.item
+        .orderBy("rank", "id")
+        .limit(20)
+        .select("id", current => ({
+          next: from(item).orderBy("rank", "id").after(current).take().optional().get("id"),
+        }))
+
+      // The rows of the page, and one row of each of their subqueries.
+      expect(await testTransaction(() => explain(page))).toEqual({
+        rowsRead: 40,
+        sequentialScans: 0,
+      })
+    })
+  })
+})

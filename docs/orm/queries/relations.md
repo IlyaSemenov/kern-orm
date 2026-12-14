@@ -84,6 +84,7 @@ const forms = await db.form.select("id", form => ({
 Each form gets all its fields in order and the labels of its first three fields.
 
 To sort the rows by their related records, such as forms by the number of their fields, see [Sorting](./sorting#related-records).
+To load the next or the previous record of each row, see [Rows after a record](./sorting#rows-after-a-record).
 
 ## Aggregates of related records
 

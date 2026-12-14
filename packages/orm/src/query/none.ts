@@ -44,7 +44,7 @@ export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode
 }
 
 /**
- * Tells whether a statement without groups over `source` may aggregate its rows into one row: whether its `fields`, the expressions of `orderBy`, or `keys` hold an `aggregate` node or a SQL fragment, or a query nested in them holds one that refers to a column of `source`.
+ * Tells whether a statement without groups over `source` may aggregate its rows into one row: whether its `fields`, the expressions of `orderBy`, or `keys` hold an `aggregate` node or a SQL fragment that is not `scalar`, or a query nested in them holds one that refers to a column of `source`.
  *
  * PostgreSQL assigns an aggregate whose arguments refer only to `source` to the statement, also from a nested query, and SQL fragments are not parsed, so it is conservative, as `mayAggregateSource` is.
  */
@@ -78,6 +78,8 @@ function fieldMayAggregate(field: SelectedNode, source: SourceNode, own: boolean
 
 /**
  * Tells whether `node` may aggregate the rows of `source`: with `own`, for an expression of the statement over `source`, whether it holds an `aggregate` node or a SQL fragment, and otherwise, or in a query nested in it, whether it holds one that refers to a column of `source` or holds a query.
+ *
+ * A SQL fragment marked `scalar` aggregates nothing itself, so only its values are checked.
  */
 function holdsAggregate(node: ExpressionNode, source: SourceNode, own: boolean): boolean {
   let found = false
@@ -85,7 +87,7 @@ function holdsAggregate(node: ExpressionNode, source: SourceNode, own: boolean):
     if (found) {
       return
     }
-    if (child.kind === "aggregate" || child.kind === "raw") {
+    if (child.kind === "aggregate" || (child.kind === "raw" && child.scalar !== true)) {
       found = own || refersToSource(child, source)
     } else if (child.kind === "nestedQuery") {
       found = queryMayAggregate(child.query, source)

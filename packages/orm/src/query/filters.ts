@@ -129,11 +129,15 @@ export function addUserFilter(
   source: TableSourceNode,
   context: QueryContext,
 ): QueryFilters {
-  const predicate = toFilterNode(filter, source, context)
+  return addUserCondition(filters, toFilterNode(filter, source, context))
+}
+
+/** Creates query filters with `condition`, the node of a condition without object conditions, combined with `AND` with the user filters of `filters`. */
+export function addUserCondition(filters: QueryFilters, condition: ExpressionNode): QueryFilters {
   const { user } = filters
   return Object.freeze({
     ...filters,
-    user: user ? combineNodes("and", [user, predicate]) : predicate,
+    user: user ? combineNodes("and", [user, condition]) : condition,
   })
 }
 

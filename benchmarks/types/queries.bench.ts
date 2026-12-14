@@ -64,6 +64,7 @@ bench.baseline(async () => {
   rowsOf(declareRows({ label: t.text }), "b").label.eq("baseline")
   await tenantDb.field.where(field => field.label.eq("baseline")).pluck("id")
   await tenantDb.field.whereDefined({ label: "baseline" }).pluck("id")
+  await tenantDb.field.orderBy("position").after({ position: 0 }).pluck("id")
   // Another table, since reading the references instantiates the columns of the table, which the other benchmarks count.
   await storeDb.brand.where(brand => matches(brand, { name: "baseline" })).pluck("id")
   await tenantDb.field.pluck(field => field.label.lower())
@@ -470,7 +471,7 @@ bench("pluck of an aggregate function after groupBy", async () => {
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
-}).types([293, "instantiations"])
+}).types([266, "instantiations"])
 
 bench("distinctOn of a selected field", async () => {
   await tenantDb.form
@@ -529,6 +530,10 @@ bench("order by an aggregate of a relation", async () => {
   await tenantDb.form.orderBy(form => desc(form.fields.count())).pluck("name")
 }).types([304, "instantiations"])
 
+bench("rows after the values of sort keys", async () => {
+  await tenantDb.form.orderBy("name").after({ name: "x" }).pluck("name")
+}).types([199, "instantiations"])
+
 bench("map of records", async () => {
   await tenantDb.form
     .where({ published: true })
@@ -558,15 +563,15 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([1013, "instantiations"])
+}).types([1025, "instantiations"])
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1756, "instantiations"])
+}).types([1762, "instantiations"])
 
 bench("helper of map that nests the record of a query", async () => {
   await tenantDb.form.select("id").use(withNestedRecord)
-}).types([1129, "instantiations"])
+}).types([1135, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
@@ -581,11 +586,11 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1186, "instantiations"])
+}).types([1192, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1314, "instantiations"])
+}).types([1320, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)

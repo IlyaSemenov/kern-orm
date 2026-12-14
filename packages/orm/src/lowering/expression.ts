@@ -102,9 +102,14 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
     }
     case "raw": {
       const values = lowerEach(node.values, context, lowerExpression)
-      return values === node.values
-        ? node
-        : createNode({ kind: "raw", fragments: node.fragments, values })
+      if (values === node.values) {
+        return node
+      }
+      return createNode(
+        node.scalar === undefined
+          ? { kind: "raw", fragments: node.fragments, values }
+          : { kind: "raw", fragments: node.fragments, values, scalar: node.scalar },
+      )
     }
     case "aggregate": {
       const args = lowerEach(node.arguments, context, lowerExpression)

@@ -910,6 +910,118 @@ describe("limit and offset", () => {
   })
 })
 
+describe("after and before", () => {
+  const first = "00000000-0000-4000-8000-000000000001"
+  const last = "00000000-0000-4000-8000-000000000009"
+
+  it("filter the rows by the sort keys of the query, with AND with its filters, and keep its order, limit, and offset", () => {
+    const query = from(post)
+      .where({ title: "First" })
+      .select("id")
+      .orderBy({ createdAt: "desc", id: "desc" })
+      .limit(10)
+      .offset(5)
+      .after({ createdAt: "2026-01-15T07:00:00.123456Z", id: first })
+
+    expect(query.toSQL()).toEqual({
+      text: 'SELECT "post"."id" AS "id" FROM "post" AS "post" WHERE "post"."title" = $1 AND ("post"."created_at", "post"."id") < ($2, $3) ORDER BY "post"."created_at" DESC, 1 DESC LIMIT $4 OFFSET $5',
+      parameters: ["First", "2026-01-15T07:00:00.123456Z", first, "10", "5"],
+    })
+  })
+
+  it("compare the sort keys that the query has when they are called, each call adding a condition", () => {
+    const query = from(post)
+      .orderBy("title")
+      .after({ title: "First" })
+      .orderBy("id")
+      .before({ title: "Last", id: last })
+      .where({ title: "Other" })
+
+    expect(query.toSQL()).toEqual({
+      text: 'SELECT FROM "post" AS "post" WHERE "post"."title" > $1 AND ("post"."title", "post"."id") < ($2, $3) AND "post"."title" = $4 ORDER BY "post"."title", "post"."id"',
+      parameters: ["First", "Last", last, "Other"],
+    })
+  })
+
+  it("leave the query they are called on unchanged", () => {
+    const sorted = from(post).select("id").orderBy("id")
+    sorted.after({ id: first })
+    sorted.before({ id: last })
+
+    expect(sorted.toSQL().text).toBe('SELECT "post"."id" AS "id" FROM "post" AS "post" ORDER BY 1')
+  })
+
+  it("keep the rows mode of a query whose row is not guaranteed, and the conversion of map", () => {
+    const sorted = from(post).select("id").orderBy("id")
+
+    expect(compile(sorted.take().after({ id: first }))).toMatchObject({ rows: "one" })
+    expect(compile(sorted.after({ id: first }).take().optional())).toMatchObject({
+      text: 'SELECT "post"."id" AS "id" FROM "post" AS "post" WHERE "post"."id" > $1 ORDER BY 1 LIMIT 1',
+      rows: "optional",
+    })
+    const mapped = sorted.map(row => row.id).after({ id: first })
+    expect(mapped.node.conversion).toBeDefined()
+    expect(mapped.toSQL().text).toBe(sorted.after({ id: first }).toSQL().text)
+  })
+
+  it("filter the rows that an aggregate method and exists read, before or after them", () => {
+    const sorted = from(post).orderBy("id")
+
+    expect(sorted.after({ id: first }).count().toSQL().text).toBe(
+      'SELECT count(*) AS "count" FROM "post" AS "post" WHERE "post"."id" > $1',
+    )
+    expect(sorted.count().before({ id: last }).toSQL().text).toBe(
+      'SELECT count(*) AS "count" FROM "post" AS "post" WHERE "post"."id" < $1',
+    )
+    expect(sorted.after({ id: first }).exists().toSQL().text).toBe(
+      'SELECT EXISTS (SELECT FROM "post" AS "post" WHERE "post"."id" > $1) AS "exists"',
+    )
+  })
+
+  it("choose no row after none", () => {
+    expect(from(post).orderBy("id").none().after({ id: first }).select("id").toSQL().text).toBe(
+      'SELECT "post"."id" AS "id" FROM "post" AS "post" WHERE FALSE ORDER BY 1',
+    )
+  })
+
+  it("reject a query of distinctOn, called before or after them, also under an aggregate method", () => {
+    const sorted = from(post).select("id").orderBy("title", "id")
+    const values = { title: "First", id: first }
+
+    expect(getThrownError(() => sorted.distinctOn("title").after(values))).toEqual(
+      new Error(
+        "after cannot be used with distinctOn: it filters the rows before distinctOn chooses the first row of each group",
+      ),
+    )
+    expect(getThrownError(() => sorted.distinctOn("title").count().before(values))).toEqual(
+      new Error(
+        "before cannot be used with distinctOn: it filters the rows before distinctOn chooses the first row of each group",
+      ),
+    )
+    for (const query of [sorted.after(values), sorted.before(values).where({ title: "First" })]) {
+      expect(getThrownError(() => query.distinctOn("title"))).toEqual(
+        new Error(
+          "distinctOn cannot be used with after or before, which filter the rows before distinctOn chooses the first row of each group",
+        ),
+      )
+    }
+  })
+
+  it("filter the rows of groups and of distinct by their sort keys", () => {
+    expect(
+      from(post).groupBy("title").select("title").orderBy("title").after({ title: "First" }).toSQL()
+        .text,
+    ).toBe(
+      'SELECT "post"."title" AS "title" FROM "post" AS "post" WHERE "post"."title" > $1 GROUP BY 1 ORDER BY 1',
+    )
+    expect(
+      from(post).distinct().select("title").orderBy("title").before({ title: "Last" }).toSQL().text,
+    ).toBe(
+      'SELECT DISTINCT "post"."title" AS "title" FROM "post" AS "post" WHERE "post"."title" < $1 ORDER BY 1',
+    )
+  })
+})
+
 describe("distinct", () => {
   const selected = from(post).select("title").distinct()
 

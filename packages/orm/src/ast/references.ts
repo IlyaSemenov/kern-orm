@@ -16,13 +16,13 @@ export function collectColumnKeys(
 }
 
 /**
- * Tells whether `node` holds, at any depth, what may aggregate the rows of the query of `source`: an `aggregate` node or a SQL fragment that refers to a column of `source` at any depth, also in the queries nested in it.
+ * Tells whether `node` holds, at any depth, what may aggregate the rows of the query of `source`: an `aggregate` node or a SQL fragment that is not `scalar` and refers to a column of `source` at any depth, also in the queries nested in it.
  *
  * PostgreSQL assigns an aggregate whose arguments and filter refer only to the sources of an enclosing query to that query, also through a query nested in them ([PostgreSQL](https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES)), so such a call in a nested query, such as `sum` of a column of the parent row, aggregates the rows of the query of `source`.
- * Lowering does not parse SQL fragments to identify their aggregates, so a fragment counts as such a call.
+ * Lowering does not parse SQL fragments to identify their aggregates, so a fragment counts as such a call, unless it is marked `scalar`, whose values alone are checked.
  *
  * It is conservative: an aggregate whose arguments read both `source` and its own query belongs to its own query, yet it counts, since this walk cannot tell a source of the query that holds the aggregate from one of an enclosing query.
- * So does a scalar fragment, also one that reads `source` only through a query correlated with it, such as of a relation.
+ * So does a fragment that aggregates nothing but is not marked `scalar`, also one that reads `source` only through a query correlated with it, such as of a relation.
  */
 export function mayAggregateSource(node: ExpressionNode, source: SourceNode): boolean {
   let found = false
@@ -33,7 +33,8 @@ export function mayAggregateSource(node: ExpressionNode, source: SourceNode): bo
     return found
   }
   visitNodes(node, child => {
-    if (found || (child.kind !== "aggregate" && child.kind !== "raw")) {
+    // A scalar fragment aggregates nothing itself, but its values may.
+    if (found || (child.kind !== "aggregate" && (child.kind !== "raw" || child.scalar === true))) {
       return found
     }
     visitNodes(child, check)

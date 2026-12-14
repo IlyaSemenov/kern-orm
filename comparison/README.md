@@ -41,6 +41,7 @@ When changing the version of a project, recheck against it the records and cells
 - [MikroORM](https://github.com/mikro-orm/mikro-orm) 7.2.11.
 - [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy) 2.1.9.
 - [objection-reorder](https://github.com/IlyaSemenov/objection-reorder) 2.0.0, the order of records of a query of Objection.js.
+- [orchid-pagination](https://github.com/IlyaSemenov/orchid-pagination) 2.4.3, pages by number and by cursor of queries of Orchid ORM.
 
 ## Topics
 

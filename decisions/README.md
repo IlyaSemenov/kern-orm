@@ -25,6 +25,7 @@ Query objects, their types, and the methods that choose rows.
 - [`fixed` for a field of a value from code](queries/name-of-fixed.md): a function named by what the field is, rather than `literal`, which writes a value into SQL text in `kern-db`, `constant`, `jsValue`, or a plain value without a function.
 - [Conditional clauses without `if`](queries/conditional-clauses.md): a callback of `use` that returns either query, and `TRUE` for a condition left out, rather than a method that takes a condition and a callback.
 - [Statement recovery on bound queries](queries/statement-recovery.md): one method `recover` with a check of the error, rather than a method of each condition, such as `catchUniqueViolation`, or a savepoint in `catch`.
+- [Rows after the values of sort keys](queries/rows-after-the-values-of-sort-keys.md): `after` and `before`, filters by values by column key, checked against the order at the call, rather than positional values, an order tracked by types, a condition built at lowering, or a method of pages with cursors; an explicit rank of `NULL` in `orderBy`, rather than one that `after` adds; sort keys of one direction compared as rows and the others as alternatives after a bound.
 
 ## Filters and expressions
 

@@ -39,12 +39,14 @@ import { addMap, transformQuery } from "./conversion"
 import type { ExistsValueType } from "./exists"
 import { getExistsProjection, isExistsQuery } from "./exists"
 import type { QueryWhereFilter, WhereDefinedValues, WhereFilter } from "./filters"
-import { addUserFilter, omitUndefinedValues } from "./filters"
+import { addUserCondition, addUserFilter, omitUndefinedValues } from "./filters"
 import type { KeyCheck, KeyValue, PrimaryKeyColumn, PrimaryKeyValues } from "./find"
 import { toKeyValues, toPrimaryKeyValues } from "./find"
 import type { GroupTerms, QueryHavingFilter } from "./group"
 import { addGroupKeys, addHaving } from "./group"
 import type { AnyHelper, Helper, HelperResult } from "./helper"
+import type { SortKeyValues } from "./keyset"
+import { createKeysetFilter } from "./keyset"
 import type {
   AnyQuery,
   QueryCatch,
@@ -971,6 +973,61 @@ export class SelectQuery<
     return this.derive({ offset: createPageCount(this.node, "offset", count) })
   }
 
+  // A query whose row no relation guarantees keeps its state, as for `where`.
+  /**
+   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the columns that the query sorts by when it is called, combined with `AND` with the previous ones.
+   *
+   * `values` holds the values of those columns by key, among other properties, such as a record of the table or the columns of the row of a parent query.
+   * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
+   * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
+   * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
+   * The query must sort by columns of its table only, also with `isNull()` of a column or its negation right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   */
+  after<Q extends QueryOf<UnguaranteedQueryState>>(
+    this: Q,
+    values: SortKeyValues<Q["types"]["table"]>,
+  ): Q
+  /**
+   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the columns that the query sorts by when it is called, combined with `AND` with the previous ones.
+   *
+   * `values` holds the values of those columns by key, among other properties, such as a record of the table or the columns of the row of a parent query.
+   * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
+   * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
+   * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
+   * The query must sort by columns of its table only, also with `isNull()` of a column or its negation right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
+   */
+  after<S extends SelectQueryState, Kind extends SelectQueryKind>(
+    this: SelectQuery<S, Kind>,
+    values: SortKeyValues<S["table"]>,
+  ): SelectQuery<FilteredState<S>, Kind>
+  after(values: unknown): unknown {
+    return this.filterByKeyset("after", values)
+  }
+
+  /**
+   * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
+   *
+   * To get the rows next to `values` on that side, such as the previous record, sort in the opposite order and call `after`.
+   */
+  before<Q extends QueryOf<UnguaranteedQueryState>>(
+    this: Q,
+    values: SortKeyValues<Q["types"]["table"]>,
+  ): Q
+  /**
+   * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
+   *
+   * To get the rows next to `values` on that side, such as the previous record, sort in the opposite order and call `after`.
+   * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
+   */
+  before<S extends SelectQueryState, Kind extends SelectQueryKind>(
+    this: SelectQuery<S, Kind>,
+    values: SortKeyValues<S["table"]>,
+  ): SelectQuery<FilteredState<S>, Kind>
+  before(values: unknown): unknown {
+    return this.filterByKeyset("before", values)
+  }
+
   // It keeps the state, as `orderBy` and `limit` do, so that a conditional call can assign the query back to its variable and gives no union of states that `select` rejects.
   /**
    * Removes the duplicate rows of a query of many rows, such as of `pluck` for `in`, comparing the fields that the query selects, also those selected after it.
@@ -1059,6 +1116,11 @@ export class SelectQuery<
     if (node.lock !== undefined) {
       throw new Error(
         "distinctOn cannot be used after a row lock; PostgreSQL does not allow row locks with DISTINCT ON",
+      )
+    }
+    if (node.keyset) {
+      throw new Error(
+        "distinctOn cannot be used with after or before, which filter the rows before distinctOn chooses the first row of each group",
       )
     }
     return this.derive({ distinctOn: addGroupKeys("distinctOn", node, this.context, args) })
@@ -1467,6 +1529,20 @@ export class SelectQuery<
   ): NodeChanges {
     const { node } = this
     return this.toFilteredChanges(addUserFilter(node.filters, filter, node.from, context))
+  }
+
+  /**
+   * Creates the query of `after` or `before`, named by `method`.
+   *
+   * It adds the condition of `values` of the sort keys to this query, as `where` adds a filter.
+   */
+  private filterByKeyset(method: "after" | "before", values: unknown): AnySelectQuery {
+    const { node } = this
+    const changes = this.toFilteredChanges(
+      addUserCondition(node.filters, createKeysetFilter(node, method, values)),
+    )
+    changes.keyset = true
+    return this.derive(changes)
   }
 
   /** Returns the changes of the node that replace its filters with `filters` and end the guarantee of the row, as `FilteredState` does in types. */
