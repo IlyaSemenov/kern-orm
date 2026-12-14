@@ -123,7 +123,8 @@
   - Its `path` names the conversion by the fields before it, as the callbacks see them: the field of nested rows, such as `fields`, with the index of the row for `map` of rows `many`, such as `fields[2]`.
     A failure of `map` of an executed query of rows `many` has the index, such as `[2]`, and one of the only row or the whole result of an executed query has no `path`.
 - A conversion of [sort columns](queries.md#text-of-sort-columns) of many rows holds the number of trailing projections outside the item and a function that pairs the mapped item with values from the original driver or packed row.
-  The width check includes all projections, while the record template and item decoder exclude the extra ones.
+  The decoder [computes the record width once per result](../decisions/results/record-width.md), including for each nested result.
+  It checks each row against all projections, while the record template and item decoder exclude the extra ones.
   The original rows belong only to the execution and the pairing precedes any whole-result transformation.
 
 ## Nested rows

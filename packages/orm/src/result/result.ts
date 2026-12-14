@@ -213,15 +213,24 @@ function convertResult(
   return transform === undefined ? converted : transform(converted)
 }
 
+/**
+ * Number of fields to decode into each record, excluding trailing projections used only by the result conversion.
+ * Compute it once per result to keep the conversion lookup out of the row loop.
+ */
+function getRecordWidth(plan: ResultPlan): number {
+  return plan.fields.length - (plan.conversion?.attach?.extra ?? 0)
+}
+
 /** Decodes driver rows into the result of a query before its conversion: an array of rows `many`, one row, or the result of a missing row. */
 function decodeRows(plan: ResultPlan, rows: DriverResult["rows"]): unknown {
+  const width = getRecordWidth(plan)
   if (plan.rows === "many") {
     const results: unknown[] = []
     // One try per query rather than per row; the index tells which row failed.
     let index = 0
     try {
       for (; index < rows.length; index++) {
-        results.push(decodeRow(plan, rows[index]!, false))
+        results.push(decodeRow(plan, rows[index]!, false, width))
       }
     } catch (error) {
       throw createRowError(`[${index}].`, error)
@@ -234,7 +243,7 @@ function decodeRows(plan: ResultPlan, rows: DriverResult["rows"]): unknown {
     return toMissingResult(plan)
   }
   try {
-    return decodeRow(plan, row, false)
+    return decodeRow(plan, row, false, width)
   } catch (error) {
     throw createRowError("", error)
   }
@@ -293,9 +302,14 @@ function createRowError(prefix: string, error: unknown): unknown {
  *
  * A row of the driver holds text and `null`; a packed row of nested rows holds parsed JSON.
  */
-function decodeRow(plan: ResultPlan, row: readonly unknown[], packed: boolean): unknown {
+function decodeRow(
+  plan: ResultPlan,
+  row: readonly unknown[],
+  packed: boolean,
+  width: number,
+): unknown {
   const { fields } = plan
-  // A row of another width does not match the result plan, rather than having NULL values.
+  // Validate the entire row, including any projections beyond the record width.
   if (row.length !== fields.length) {
     // The field that holds a packed row adds the path to its failure.
     if (packed) {
@@ -313,8 +327,6 @@ function decodeRow(plan: ResultPlan, row: readonly unknown[], packed: boolean): 
       return packed ? decodePackedValue(fields[0]!, row[0]) : decodeDriverValue(fields[0]!, row[0])
     }
     const record = createRecord(plan)
-    // Extra projections belong to the result conversion alone, even for a record with fixed fields.
-    const width = fields.length - (plan.conversion?.attach?.extra ?? 0)
     for (; index < width; index++) {
       const field = fields[index]!
       record[field.key] = packed
@@ -379,6 +391,7 @@ function decodeNested(plan: ResultPlan, json: unknown): unknown {
 
 /** Decodes the rows of a nested query from JSON: an array of packed rows for rows `many`, and a packed row or `null` otherwise. */
 function decodeNestedRows(plan: ResultPlan, json: unknown): unknown {
+  const width = getRecordWidth(plan)
   if (plan.rows === "many") {
     if (!Array.isArray(json)) {
       throw new TypeError(`Nested rows must be an array, not ${describeJson(json)}`)
@@ -387,7 +400,7 @@ function decodeNestedRows(plan: ResultPlan, json: unknown): unknown {
     let index = 0
     try {
       for (; index < json.length; index++) {
-        results.push(decodePackedRow(plan, json[index]))
+        results.push(decodePackedRow(plan, json[index], width))
       }
     } catch (error) {
       throw prefixPath(`[${index}]`, error)
@@ -400,15 +413,15 @@ function decodeNestedRows(plan: ResultPlan, json: unknown): unknown {
     }
     return toMissingResult(plan)
   }
-  return decodePackedRow(plan, json)
+  return decodePackedRow(plan, json, width)
 }
 
 /** Decodes a packed row, which must be an array. */
-function decodePackedRow(plan: ResultPlan, json: unknown): unknown {
+function decodePackedRow(plan: ResultPlan, json: unknown, width: number): unknown {
   if (!Array.isArray(json)) {
     throw new TypeError(`Nested row must be an array, not ${describeJson(json)}`)
   }
-  return decodeRow(plan, json, true)
+  return decodeRow(plan, json, true, width)
 }
 
 /** Describes the kind of a parsed JSON value for an error message. */

@@ -1,6 +1,6 @@
 // Time of executing a query, of the ORM through `db.$execute` or of SQL text, against a driver that answers with prepared rows, as PostgreSQL returns them as text.
 // It includes preparing the statement and routing it to the driver, as every execution does, besides decoding the rows into records.
-// The scenarios decode wide records of scalars, records of columns of one type, which tell the cost of its decoder, and records with nested rows packed as JSON.
+// Single-column records expose per-row work with and without a mapping, alongside wide records, columns of one type and nested rows packed as JSON.
 
 import assert from "node:assert/strict"
 
@@ -11,6 +11,8 @@ import { createEvent, createFixture, createUuid } from "./fixture.ts"
 import type { Topic } from "./scenario.ts"
 
 const decoding: Topic = {
+  "1000 records of one text column": createNameScenario(false),
+  "1000 records of one text column with map": createNameScenario(true),
   "1000 records of 10 columns": async () => {
     const rows: TextValue[][] = []
     for (let index = 0; index < 1000; index++) {
@@ -128,6 +130,23 @@ const decoding: Topic = {
     assert.deepEqual(record.fields[2], { id: createUuid(12), position: 2, label: "Field 2" })
     return () => db.$execute(query)
   },
+}
+
+/** Selects a single field as a record, optionally mapping the record to its name after decoding. */
+function createNameScenario(mapped: boolean) {
+  return async () => {
+    const rows: TextValue[][] = []
+    for (let index = 0; index < 1000; index++) {
+      rows.push([`Form ${index}`])
+    }
+    const { db } = createFixture(createResult(["name"], rows))
+    const formsQuery = db.form.select("name")
+    const query = mapped ? formsQuery.map(form => form.name) : formsQuery
+    const items = await db.$execute(query)
+    assert.equal(items.length, 1000)
+    assert.deepEqual(items[10], mapped ? "Form 10" : { name: "Form 10" })
+    return () => db.$execute(query)
+  }
 }
 
 /** Names of the result columns of the scenarios of columns of one type. */

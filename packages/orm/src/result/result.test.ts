@@ -437,6 +437,40 @@ describe("conversion", () => {
     ).toEqual([[2]])
   })
 
+  it("checks the full row width but keeps extra fields out of driver and nested records", () => {
+    const plan: ResultPlan = {
+      ...createRecordsPlan([...fields, { key: "rank", type: t.integer }]),
+      conversion: {
+        map: undefined,
+        transform: undefined,
+        attach: { extra: 1, apply: (item, row) => ({ item, rank: row[2] }) },
+      },
+    }
+    const rows = [
+      ["1", "Draft", "3"],
+      ["2", "Final", "4"],
+    ]
+    const items = [
+      { item: { id: 1, title: "Draft" }, rank: "3" },
+      { item: { id: 2, title: "Final" }, rank: "4" },
+    ]
+    expect(decodeResult(plan, rows)).toEqual(items)
+    expect(decodeResult(createNestedPlan(plan), [[JSON.stringify(rows)]])).toEqual({ items })
+
+    expect(getThrownError(() => decodeResult(plan, [["1", "Draft"]]))).toEqual(
+      new ResultDecodeError("Driver returned a row of 2 values for 3 result fields", undefined),
+    )
+    expect(
+      getThrownError(() => decodeResult(createNestedPlan(plan), [['[["1","Draft"]]']])),
+    ).toEqual(
+      new ResultDecodeError(
+        'Cannot decode result field "items[0]": Nested row of 2 values for 3 result fields',
+        "items[0]",
+        { cause: new Error("Nested row of 2 values for 3 result fields") },
+      ),
+    )
+  })
+
   it("does not map a missing row, and transforms its result", () => {
     for (const rows of ["optional", "nullable"] as const) {
       const missing = rows === "optional" ? undefined : null
