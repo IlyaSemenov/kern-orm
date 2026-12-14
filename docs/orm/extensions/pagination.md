@@ -1,0 +1,187 @@
+# Pagination
+
+Use `@kern-orm/pagination` to give a list Previous and Next links or to let readers jump to a page by number.
+Both functions take the query of the list, a page size policy and optional request parameters.
+They return lazy queries unless you request [totals](#with-totals).
+
+## Install
+
+```sh
+npm install @kern-orm/pagination
+```
+
+Make sure your application and `@kern-orm/pagination` use the same copy of `kern-orm`.
+
+## Previous and next links
+
+For a feed with the newest records first, sort by creation time and then by ID to tell records with identical timestamps apart.
+Pass the cursor from the URL, leaving it `undefined` for the first page.
+
+```ts
+import { paginateByCursor } from "@kern-orm/pagination"
+
+const formsQuery = db.form
+  .where({ published: true })
+  .orderBy({ createdAt: "desc", id: "desc" })
+  .select("id", "name")
+
+const page = await paginateByCursor(formsQuery, { limit: 2 }, { cursor })
+// First page of three forms
+// {
+//   items: [{ id: surveyId, name: "Survey" }, { id: contactId, name: "Contact" }],
+//   limit: 2, prevCursor: undefined, nextCursor: "WzEsZmFsc2Us…"
+// }
+
+const prevLink = page.prevCursor && `?cursor=${page.prevCursor}`
+const nextLink = page.nextCursor && `?cursor=${page.nextCursor}`
+```
+
+`page.items` contains up to `page.limit` forms in the order of the query, even when you follow a Previous link.
+Pass `prevCursor` or `nextCursor` as `cursor` to get the corresponding page.
+A missing link has an `undefined` cursor, and an empty page has neither link.
+
+The cursor keeps the original position even if the record is deleted or its sort values change.
+The list itself can change between requests, so a link can lead to an empty page and a record that moves across the boundary can appear again or be missed.
+
+Start without a cursor whenever you change the filters or order.
+Reusing a cursor from another list can give you the wrong page without an error.
+
+Cursors are neither signed nor encrypted.
+Anyone with the URL can read or change the sort values.
+**Only sort by values you can disclose**, including columns omitted from the selection and values hidden by a conversion.
+Apply access restrictions in the query on every request.
+
+A malformed token, including an empty string, an unknown version or mismatched keys, throws `TypeError` when you build the query.
+A modified cursor can also cause a database error when you run the query.
+
+### Sort columns
+
+Use the [sort columns of `after`](../queries/sorting#rows-after-a-record), including an ordinary column selected under another name.
+You can mix directions, specify `nulls first` or `nulls last`, and include an explicit [rank of NULL](../queries/sorting#nullable-sort-columns).
+The order stays as you wrote it.
+Cursor pagination cannot use other sort expressions, `groupBy`, `distinct` or `distinctOn`.
+
+Cursor positions preserve microseconds even when a column decodes to a JavaScript `Date`.
+SQL `NULL` stays distinct from a value that the application maps to the same result.
+For custom types, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
+
+## Page numbers and totals
+
+Use `paginateByPage` to jump to a page by number.
+By default you get the items and the page numbers for Previous and Next links.
+Set `total: true` to also show “Page 2 of 3” or “5 results”.
+
+### Without totals
+
+Page numbers start at one, and omitting `page` gives you the first page.
+Suppose the published forms are Contact, Feedback, Registration, Survey and Waitlist.
+Here is the second page with two forms per page.
+
+```ts
+import { paginateByPage } from "@kern-orm/pagination"
+
+const formsQuery = db.form.where({ published: true }).orderBy("name", "id").pluck("name")
+const page = await paginateByPage(formsQuery, { limit: 2 }, { page: 2 })
+// {
+//   items: ["Registration", "Survey"],
+//   page: 2, limit: 2, offset: 2,
+//   prevPage: 1, nextPage: 3
+// }
+```
+
+`limit` is the maximum number of items on the page, and `offset` is its starting position in the list, counting from zero.
+`prevPage` is `undefined` on the first page and `nextPage` is `undefined` on the last.
+
+### With totals
+
+`total: true` adds two fields to the same page.
+`totalItems` is the number of items matching the filters across all pages.
+`totalPages` is the number of pages at the current page size.
+
+```ts
+const page = await paginateByPage(formsQuery, { limit: 2, total: true }, { page: 2 })
+// {
+//   items: ["Registration", "Survey"],
+//   page: 2, limit: 2, offset: 2,
+//   prevPage: 1, nextPage: 3,
+//   totalItems: 5, totalPages: 3
+// }
+```
+
+### Pages past the end
+
+In either mode, requesting page 4 of this list returns `page: 4`, `items: []`, `prevPage: 3` and `nextPage: undefined`.
+To return the last page instead, set `clampPage: true` with `total: true`.
+
+```ts
+const page = await paginateByPage(
+  formsQuery,
+  { limit: 2, total: true, clampPage: true },
+  { page: 4 },
+)
+// {
+//   items: ["Waitlist"],
+//   page: 3, limit: 2, offset: 4,
+//   prevPage: 2, nextPage: undefined,
+//   totalItems: 5, totalPages: 3
+// }
+```
+
+An empty list counts as one page with `totalItems: 0` and `totalPages: 1`.
+Clamping returns page one for any request on an empty list.
+
+## Page sizes
+
+Set `limit` in the configuration.
+To let a client choose a size, set `maxLimit` too.
+
+```ts
+const sizes = { limit: 20, maxLimit: 100 }
+const page = await paginateByCursor(formsQuery, sizes, { cursor, limit: requestedSize })
+```
+
+Without a maximum, the configured size wins.
+With one, the maximum caps both the default and the requested size.
+Page numbers and sizes must be positive safe integers.
+The offset must be a safe integer and the effective page size must be less than `Number.MAX_SAFE_INTEGER`.
+
+## Supported queries
+
+Both functions require an ordered query of many rows without `limit`, `offset`, a row lock or a whole-result `transform`.
+Include a tie-breaker yourself.
+You can use `select`, nested relations, `pluck` and `map`.
+Both functions accept fields defined by built-in expressions such as `form.name.lower()`, and numbered pages can also sort by them.
+
+You can use raw SQL in filters.
+Without `groupBy`, keep aggregates and raw SQL fragments out of the list's selection, sort order and `distinctOn` keys.
+For a display field you can compute in JavaScript, select its inputs and use [`map`](../queries/selecting#results-converted-in-code).
+
+With `total: true`, the selection must produce exactly one item per row or group.
+Selecting a set-returning function such as `generate_series` can give you incorrect totals and page links.
+
+For an unbound query, pass the page query to `db.$execute`.
+Totals require a query bound to a `Db`.
+
+## Loading a page with other data
+
+To show a page of published forms and a count on the Drafts tab, pass both queries to [`db.$select`](../queries/selecting#several-queries-at-once).
+
+```ts
+const formsQuery = db.form.where({ published: true }).orderBy("name", "id").select("id", "name")
+
+const { page, draftCount } = await db.$select({
+  page: paginateByCursor(formsQuery, { limit: 20 }, { cursor }),
+  draftCount: db.form.where({ published: false }).count(),
+})
+```
+
+This approach doesn’t work with [`total: true`](#with-totals).
+In that case, await `paginateByPage` directly.
+
+::: info Row mappings and concurrent changes
+For cursor pages and numbered pages without totals, [`map`](../queries/selecting#results-converted-in-code) can run on one item beyond the page.
+Keep side effects out of the callback.
+
+Inserts and deletions can shift items between numbered pages.
+With `clampPage: true`, use a [transaction](../transactions) with repeatable read isolation if the items and totals must reflect the same snapshot during concurrent writes.
+:::

@@ -150,7 +150,7 @@ export function positionIn(value: unknown, list: unknown): unknown {
   }
   // One parameter of an array rather than one for each value, as in `IN`, since a statement takes a limited number of parameters.
   const listNode = toCastValueNode(values, getListType(type))
-  return toExpression(createList("array_position(", [listNode, node], ")"), getIntegerType())
+  return toExpression(createList("array_position(", [listNode, node], ")", true), getIntegerType())
 }
 
 /** Types of the lists of `positionIn` by the types of their values. */
@@ -265,7 +265,7 @@ export function caseWhen(
     values.push(toCastValueNode(otherwise, type))
   }
   fragments.push(" END")
-  return toExpression(createNode({ kind: "raw", fragments, values }), type)
+  return toExpression(createNode({ kind: "raw", fragments, values, scalar: true }), type)
 }
 
 /** Converts a condition of `caseWhen` into a node, rejecting a value other than an expression or a query, such as an object of column values, which has no table here. */
@@ -284,7 +284,7 @@ function callFunction(name: string, first: unknown, rest: readonly unknown[]): A
   for (const value of rest) {
     operands.push(toFunctionOperandNode(value, type, name))
   }
-  return toExpression(createList(`${name}(`, operands, ")"), type)
+  return toExpression(createList(`${name}(`, operands, ")", true), type)
 }
 
 /** Returns the node and the type of the first operand of the function `name`, a `TypedOperand` checked at runtime. */

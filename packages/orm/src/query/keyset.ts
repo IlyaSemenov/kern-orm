@@ -99,16 +99,16 @@ export function createKeysetFilter(
     const order = orderBy[index]!
     const key = order.expression
     const operator = (order.direction === "asc") !== reverse ? ">" : "<"
-    const next = orderBy[index + 1]
-    const ranked = getRankedColumn(key, from)
-    if (ranked !== undefined && next !== undefined && isSameValue(next.expression, ranked)) {
+    const column = getKeysetColumn(node, index, method)
+    if (key !== column) {
+      const next = orderBy[index + 1]!
       // The rank of `NULL` of a column and the column, such as `score IS NULL, score`, sort as the column does with its rows of `NULL` apart, which an index of both reads by one comparison of rows, so the rank is compared as a sort key that is never `NULL`.
-      const { type } = requireColumn(table, ranked.key)
+      const { type } = requireColumn(table, column.key)
       if (!type.isNullable) {
         // The rank of a column that is not nullable is the same for every row, so the column is compared alone, as without it.
         continue
       }
-      const { anchor, isNull } = readValue(ranked.key, type)
+      const { anchor, isNull } = readValue(column.key, type)
       const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
       // Whether the rank is `IS NULL` rather than `NOT ... IS NULL`.
       const ranksNull = key.kind === "isNull"
@@ -122,11 +122,11 @@ export function createKeysetFilter(
           undefined,
         )
         push(
-          ranked,
+          column,
           anchor,
           columnOperator,
-          compare(ranked, columnOperator, anchor),
-          createNotDistinctNode(ranked, anchor),
+          compare(column, columnOperator, anchor),
+          createNotDistinctNode(column, anchor),
         )
       } else {
         const rank = ranksNull === isNull
@@ -142,20 +142,14 @@ export function createKeysetFilter(
         }
         // `NULL` ties with every row of its rank, so the column is compared only for a value.
         if (!isNull) {
-          push(ranked, anchor, columnOperator, undefined, undefined)
+          push(column, anchor, columnOperator, undefined, undefined)
         }
       }
       index++
       continue
     }
-    // A selected column sorts by its column too, which a condition reads where it cannot read a selected field.
-    if (key.kind !== "column" || key.source !== from) {
-      throw new Error(
-        `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally after isNull() of the column or its negation; sort key ${index + 1} of the query is another expression`,
-      )
-    }
-    const { type } = requireColumn(table, key.key)
-    const { anchor, isNull } = readValue(key.key, type)
+    const { type } = requireColumn(table, column.key)
+    const { anchor, isNull } = readValue(column.key, type)
     // Whether `NULL` comes before the other values in the order that the rows are compared in.
     const nullsFirst =
       (order.nulls === undefined ? order.direction === "desc" : order.nulls === "first") !== reverse
@@ -243,6 +237,25 @@ function isNullValue(node: ExpressionNode): boolean | undefined {
     default:
       return undefined
   }
+}
+
+/** Returns a sort column or the column immediately following its NULL rank, rejecting other expressions. */
+export function getKeysetColumn(node: QueryNode, index: number, method: string): ColumnRefNode {
+  const { orderBy, from } = node
+  const key = orderBy[index]!.expression
+  // A selected column sorts by its column too, which a condition reads where it cannot read a selected field.
+  if (key.kind === "column" && key.source === from) {
+    return key
+  }
+  const ranked = getRankedColumn(key, from)
+  const next = orderBy[index + 1]
+  if (ranked !== undefined && next !== undefined && isSameValue(next.expression, ranked)) {
+    return ranked
+  }
+  const { table } = from
+  throw new Error(
+    `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally after isNull() of the column or its negation; sort key ${index + 1} of the query is another expression`,
+  )
 }
 
 /**

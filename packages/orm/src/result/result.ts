@@ -38,8 +38,15 @@ export interface RecordTemplateField {
   readonly value: unknown
 }
 
-/** How code converts the decoded result of a query, by `map` and `transform` of the query: `map` runs before `transform`, since `map` does not apply after `transform`. */
+/** How code converts the decoded result of a query, by `map` of each item, attaching extra values to it, and `transform` of the whole result. */
 export interface ResultConversion {
+  /** Reads extra values from the original row of a query of many rows, after mapping the item decoded without the last `extra` fields. */
+  readonly attach?:
+    | {
+        readonly extra: number
+        readonly apply: (item: unknown, row: readonly unknown[]) => unknown
+      }
+    | undefined
   /** Converts each record or value, also what a `NULL` value decodes to, such as `null`, and is not called for a missing row. */
   readonly map: ((row: unknown) => unknown) | undefined
   /** Converts the whole result, once: an array of rows, one row, or `null` or `undefined` of a missing row. */
@@ -150,7 +157,7 @@ export function decodeResult(plan: ResultPlan, rows: DriverResult["rows"]): unkn
   const { conversion } = plan
   return conversion === undefined
     ? result
-    : convertTopResult(plan, conversion, result, rows.length === 0)
+    : convertTopResult(plan, conversion, result, rows.length === 0, rows)
 }
 
 /** Converts `result`, which `plan` decoded for a statement rather than for nested rows, as `convertResult` does, rejecting with the error of the statement. */
@@ -159,11 +166,12 @@ function convertTopResult(
   conversion: ResultConversion,
   result: unknown,
   missing: boolean,
+  raw?: readonly (readonly unknown[])[],
 ): unknown {
   try {
-    return convertResult(plan, conversion, result, missing)
+    return convertResult(plan, conversion, result, missing, raw)
   } catch (error) {
-    // Only `map` of rows `many` tells a path here, the index of its row: the whole result and the only row have no field.
+    // Only a conversion of each of many rows tells a path here, the index of its row: the whole result and the only row have no field.
     throw error instanceof NestedFailure
       ? createRowError("", error)
       : createResultDecodeError("Cannot convert the result", undefined, error)
@@ -174,29 +182,31 @@ function convertTopResult(
  * Converts `result`, which `plan` decoded, by `conversion`.
  *
  * It tells a missing row by `missing` rather than by the value, since a row may decode to `null` or `undefined`.
- * A failure of `map` of rows `many` is a `NestedFailure` of the index of its row; any other failure is the error of the callback, which the enclosing field adds its path to.
+ * A failure of `map` or `attach` of rows `many` is a `NestedFailure` of the index of its row; any other failure is the error of the callback, which the enclosing field adds its path to.
  */
 function convertResult(
   plan: ResultPlan,
   conversion: ResultConversion,
   result: unknown,
   missing: boolean,
+  raw?: readonly (readonly unknown[])[],
 ): unknown {
-  const { map, transform } = conversion
+  const { map, transform, attach } = conversion
   let converted = result
-  if (map !== undefined) {
+  if (map !== undefined || attach !== undefined) {
     if (plan.rows === "many") {
       // Decoding creates the array of rows, so it is converted in place.
       const rows = result as unknown[]
       let index = 0
       try {
         for (; index < rows.length; index++) {
-          rows[index] = map(rows[index])
+          const item = map === undefined ? rows[index] : map(rows[index])
+          rows[index] = attach === undefined ? item : attach.apply(item, raw![index]!)
         }
       } catch (error) {
         throw new NestedFailure(`[${index}]`, error)
       }
-    } else if (!missing) {
+    } else if (map !== undefined && !missing) {
       converted = map(result)
     }
   }
@@ -303,7 +313,9 @@ function decodeRow(plan: ResultPlan, row: readonly unknown[], packed: boolean): 
       return packed ? decodePackedValue(fields[0]!, row[0]) : decodeDriverValue(fields[0]!, row[0])
     }
     const record = createRecord(plan)
-    for (; index < fields.length; index++) {
+    // Extra projections belong to the result conversion alone, even for a record with fixed fields.
+    const width = fields.length - (plan.conversion?.attach?.extra ?? 0)
+    for (; index < width; index++) {
       const field = fields[index]!
       record[field.key] = packed
         ? decodePackedValue(field, row[index])
@@ -360,7 +372,9 @@ function decodeNested(plan: ResultPlan, json: unknown): unknown {
   const result = decodeNestedRows(plan, json)
   const { conversion } = plan
   // The field that holds the rows adds its path to a failure.
-  return conversion === undefined ? result : convertResult(plan, conversion, result, json === null)
+  return conversion === undefined
+    ? result
+    : convertResult(plan, conversion, result, json === null, json as unknown[][])
 }
 
 /** Decodes the rows of a nested query from JSON: an array of packed rows for rows `many`, and a packed row or `null` otherwise. */

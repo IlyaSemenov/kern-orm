@@ -2,7 +2,10 @@ import { defineConfig } from "vitepress"
 
 const extensions = {
   text: "Extensions",
-  items: [{ text: "Reordering Records", link: "/orm/extensions/reorder" }],
+  items: [
+    { text: "Pagination", link: "/orm/extensions/pagination" },
+    { text: "Reordering Records", link: "/orm/extensions/reorder" },
+  ],
 }
 
 export default defineConfig({

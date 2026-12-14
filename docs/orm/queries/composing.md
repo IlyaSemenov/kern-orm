@@ -103,6 +103,9 @@ Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before 
 Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
 To discard the entire selection, return values, an aggregate, or whether rows exist instead of records, or convert the whole result, call `clearSelect`, `get`, `pluck`, the aggregate, `exists`, or `transform` on the query rather than in a helper.
 
+If your helper needs the entire ordered list, call `query.use(requireOrderedRows)` before applying a limit or offset.
+It returns the query unchanged and throws for an unordered query, a single row, a limit, an offset, a row lock or a possible aggregate without `groupBy`.
+
 To add a field computed in code to the fields that a query selects, spread the record in the callback of [`map`](./selecting#results-converted-in-code):
 
 ```ts

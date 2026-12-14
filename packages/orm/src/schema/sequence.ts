@@ -101,6 +101,6 @@ export class SequenceReference<S extends AnySequence = AnySequence> {
       regclass: true,
     })
     operands.unshift(sequence)
-    return toExpression(createList(`${name}(`, operands, ")"), bigint) as SequenceValue<never>
+    return toExpression(createList(`${name}(`, operands, ")", true), bigint) as SequenceValue<never>
   }
 }

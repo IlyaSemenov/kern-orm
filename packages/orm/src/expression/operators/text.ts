@@ -86,5 +86,5 @@ function createTextConversion(name: string) {
 
 /** Calls a SQL function of text whose result has `type`, whatever the type of the expression: a decoder of a transformed type expects values that it encoded rather than results of the function. */
 function callTextFunction(name: string, self: AnyExpression, type: AnyType) {
-  return toExpression(createList(`${name}(`, [toNode(self)], ")"), type)
+  return toExpression(createList(`${name}(`, [toNode(self)], ")", true), type)
 }

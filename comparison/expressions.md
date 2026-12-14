@@ -22,7 +22,8 @@ An empty group of conditions compiles to valid SQL beside the conditions around 
 
 ## Filters by related records
 
-An object of conditions under the name of a relation, to one or to many and nested at any depth, finds the records that have a related record matching all of them, such as `where({ arrest: { state: "approved" } })`, as a correlated `EXISTS`, and `not({ arrest: {} })` finds the records without any.
+An object of conditions under the name of a relation, to one or to many and nested at any depth, compiles to a correlated `EXISTS`.
+For example, `where({ fields: { label: "Email", position: 1 } })` finds forms with a field matching both conditions, and `not({ fields: {} })` finds forms without fields.
 
 - Drizzle ORM, differs: `where` of its relational queries takes an object of conditions under the name of a relation, such as `where: { posts: { title: "a" } }`, which compiles to a correlated `EXISTS`, for relations to one and to many at any depth, so the conditions of one object match the same related record ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/relations.ts#L2239-L2284)).
   `posts: true` and `posts: false` find the records with and without any related record, `NOT: { posts: { title: "a" } }` finds those without a matching one, and `posts: {}` adds no condition ([types](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/relations.ts#L1635-L1644), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/relations.ts#L2242-L2278)).

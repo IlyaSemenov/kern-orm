@@ -28,7 +28,9 @@ How to write the user documentation of kern-orm, the VitePress site in `docs/`, 
   - Give `limited` to a feature that users compose by hand when the project does a part of it with something made for it, such as a builder of the change whose rollback users write in `down`, an option that stops a run before a given migration, or a mode that runs statements outside a transaction.
     Give `unsupported` when users do the whole feature with SQL, code, or tools of their own, such as a test against a database of their own, which every project allows.
     Apply the same criterion to every cell of a row, and before publishing a change of cells, compare the cells of each changed row across the projects.
-  - Give a project the status of the packages that [Projects](../comparison/README.md#projects) lists with it, such as rake-db of Orchid ORM, and `external` for a feature that only a separate library gives, such as kysely-ctl, naming the library in the note.
+  - Count each project's official packages as part of the project, even when installed separately, such as `@kern-orm/reorder` for Kern and rake-db for Orchid ORM (see [Projects](../comparison/README.md#projects)).
+    Use `external` only when a feature requires a third-party library.
+    Name the separately installed package or third-party library in the note.
   - Give a project `unsupported` for a defect only when its listed version has the defect, and `declined` only when the cell links the decision of its maintainers, such as a closed issue.
   - Leave out the cell of another project until such a source checks it, which makes it `unknown`, and give `unknown` to a cell whose sources do not settle it.
   - Keep the rows an inventory of what users can build and operate with the Kern library: the features that its site documents, and the features of other projects that it lacks, rather than the items of backlog/ alone.
@@ -60,4 +62,8 @@ How to write the user documentation of kern-orm, the VitePress site in `docs/`, 
 
 ## Examples
 
+- Use forms, fields and submissions for ORM examples.
+- Name a query `query` or give it a `Query` suffix, such as `formsQuery` or `pageQuery`.
+  Reserve `forms` and `page` for the results.
+- Use `prev` and `next` in identifiers for navigation, such as `prevId` and `nextId`.
 - Name the `Db` `db`, the schema `schema`, and other such values by their kind, such as `database`, unless the page uses several of one kind; then name each by its role, such as `tenantDb` and `saasDb`.

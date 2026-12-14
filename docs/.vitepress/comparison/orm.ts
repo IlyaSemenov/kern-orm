@@ -298,8 +298,18 @@ export const ormMatrix = defineMatrix({
           id: "pages-with-total-count",
           title: "Pages with their total count",
           description: "Read a page of rows together with the number of the rows of all pages.",
+          research: research("queries.md#pages-with-a-total"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/sorting#pagination" },
+            kern: {
+              status: "supported",
+              note: "`$select` with `count`, or `paginateByPage` with `total: true` from `@kern-orm/pagination`.",
+              href: "/orm/queries/sorting#pagination",
+            },
+            orchid: {
+              status: "external",
+              note: "orchid-pagination counts and then reads the page.",
+              href: "https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/page/paginator.ts",
+            },
           },
         },
         {
@@ -332,6 +342,40 @@ export const ormMatrix = defineMatrix({
               status: "external",
               note: "orchid-pagination adds pages by cursor.",
               href: "https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/README.md#cursor-pagination",
+            },
+          },
+        },
+        {
+          id: "cursor-links",
+          title: "Previous and next cursors",
+          description:
+            "Return a page with encoded cursors for both directions, including sort columns omitted from its records.",
+          research: research("queries.md#pages-with-cursors"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`paginateByCursor` of `@kern-orm/pagination`.",
+              href: "/orm/extensions/pagination",
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "The application builds both the filter and the cursors.",
+              href: "https://github.com/drizzle-team/drizzle-orm-docs/blob/da4799761c443c42d688e4ef0290865aba0d7237/src/content/docs/guides/cursor-based-pagination.mdx",
+            },
+            kysely: {
+              status: "unsupported",
+              note: "The application builds both the filter and the cursors.",
+              href: `${kysely}/src/query-builder/select-query-builder.ts#L2646-L2655`,
+            },
+            prisma: {
+              status: "limited",
+              note: "`cursor` takes a unique key and a negative `take` reads backwards. The application builds both cursors.",
+              href: `${prisma}/reference/prisma-client-reference#findmany`,
+            },
+            orchid: {
+              status: "external",
+              note: "`paginateByCursor` of orchid-pagination.",
+              href: "https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/cursor/paginator.ts",
             },
           },
         },
@@ -1125,7 +1169,7 @@ export const ormMatrix = defineMatrix({
           research: research("mutations.md#moving-a-record-to-a-position-in-an-ordered-list"),
           cells: {
             kern: {
-              status: "external",
+              status: "supported",
               note: "`reorder` of `@kern-orm/reorder`.",
               href: "/orm/extensions/reorder",
             },

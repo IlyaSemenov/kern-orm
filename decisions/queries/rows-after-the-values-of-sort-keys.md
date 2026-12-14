@@ -3,16 +3,16 @@
 `after` and `before` are filters that keep the rows after, or before, the values of the sort keys of a query, read by column key against the order that the query has when the method is called:
 
 ```ts
-const forms = db.form.orderBy("name", "id").select("id", "name")
+const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 
 // Chosen
-const page = await forms.after(lastForm).limit(20)
+const page = await formsQuery.after(lastForm).limit(20)
 
 // Positional values
-const page = await forms.after(["Survey", formId]).limit(20)
+const page = await formsQuery.after(["Survey", formId]).limit(20)
 
 // A method of pages with cursors
-const page = await forms.paginate({ first: 20, after: cursor })
+const page = await formsQuery.paginate({ first: 20, after: cursor })
 ```
 
 ## Values by column key
@@ -43,14 +43,14 @@ But a missing value would be reported when the query is compiled, far from the c
 `after` and `before` keep the order, the limit, the offset, and the fields of the query, and read no cursor.
 
 Pagination by a cursor, as MikroORM, Prisma ORM, and Hibernate ORM have, would also read the previous page in the opposite order, and return an encoded cursor of the next page in MikroORM or a `KeyedPage` in Hibernate ORM ([comparison](../../comparison/queries.md#rows-after-the-values-of-sort-keys)).
-As filters, `after` and `before` also give the next record of each record in a nested query and the number of rows before a record with `count`, and leave cursors and pages to a package on top of them ([backlog](../../backlog/keyset-pagination.md)).
+As filters, `after` and `before` also give the next record of each record in a nested query and the number of rows before a record with `count`, and leave cursors and pages to [a package on top of them](pages-of-a-list.md).
 
 ## A rank of `NULL` chosen by the order
 
 An index of a nullable column does not bound the rows after a value where the rows of `NULL` come after it, which the condition then joins with `OR`, so a list of a nullable column whose every page starts at its values in an index sorts by the rank of `NULL` before the column, with an index of both:
 
 ```ts
-const forms = db.form.orderBy(form => [form.archivedAt.isNull(), form.archivedAt, form.id])
+const formsQuery = db.form.orderBy(form => [form.archivedAt.isNull(), form.archivedAt, form.id])
 // CREATE INDEX ON form ((archived_at IS NULL), archived_at, id)
 ```
 

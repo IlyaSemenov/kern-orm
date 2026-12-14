@@ -143,7 +143,7 @@ describe("createKeysetFilter", () => {
       const others = from(item)
       const query = others.select(other => ({
         next: items.orderBy("score", "id").after(other).take().optional().get("id"),
-        previous: items
+        prev: items
           .orderBy({ score: "desc nulls last", id: "desc" })
           .after({ score: sql`nullif(${other.score}, 0)`, id: other.id })
           .take()
@@ -174,7 +174,7 @@ describe("createKeysetFilter", () => {
           .take()
           .optional()
           .get("id"),
-        previous: items
+        prev: items
           .orderBy({ score: "desc", id: "desc" })
           .after({ score: other.rank, id: other.id })
           .take()
@@ -853,16 +853,16 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
             .orderBy("score", "id")
             .select("id", current => ({
               next: neighbors.after(current).take().optional().get("id"),
-              previous: reverseOrderBy(neighbors).after(current).take().optional().get("id"),
+              prev: reverseOrderBy(neighbors).after(current).take().optional().get("id"),
             })),
       )
 
       expect(selected).toEqual([
-        { id: 3, next: 1, previous: undefined },
-        { id: 1, next: 9, previous: 3 },
-        { id: 9, next: 6, previous: 1 },
-        { id: 6, next: 10, previous: 9 },
-        { id: 10, next: undefined, previous: 6 },
+        { id: 3, next: 1, prev: undefined },
+        { id: 1, next: 9, prev: 3 },
+        { id: 9, next: 6, prev: 1 },
+        { id: 6, next: 10, prev: 9 },
+        { id: 10, next: undefined, prev: 6 },
       ])
     })
 

@@ -122,6 +122,9 @@
   - A failure of a callback is `ResultDecodeError`, as of a decoder of a type, with the error as its cause, so that a bug in a callback names the value that it fails on; an error that a callback throws to reject a result needs `cause` to be told apart.
   - Its `path` names the conversion by the fields before it, as the callbacks see them: the field of nested rows, such as `fields`, with the index of the row for `map` of rows `many`, such as `fields[2]`.
     A failure of `map` of an executed query of rows `many` has the index, such as `[2]`, and one of the only row or the whole result of an executed query has no `path`.
+- A conversion of [sort columns](queries.md#text-of-sort-columns) of many rows holds the number of trailing projections outside the item and a function that pairs the mapped item with values from the original driver or packed row.
+  The width check includes all projections, while the record template and item decoder exclude the extra ones.
+  The original rows belong only to the execution and the pairing precedes any whole-result transformation.
 
 ## Nested rows
 
@@ -140,7 +143,8 @@
   PostgreSQL assigns an aggregate whose arguments and filter refer only to the sources of an enclosing query to that query, also through a query nested in them, and lowering does not parse SQL fragments to identify their aggregates, so such a fragment or an [aggregate function](queries.md#aggregate-functions), such as `sum` of a column of the parent row, may aggregate the rows of the query before its offset.
   The check is conservative, which costs only the speed of the page: an `aggregate` node whose arguments and filter read both such a column and its own query, such as of `every(field => field.position.eq(form.position))` of a nested query, belongs to its own query, yet keeps the page on its table, since the check does not tell a source of its own query from one of an enclosing query.
   So does a fragment that aggregates nothing but is not marked `scalar`, also one that reads the table only through a query correlated with it, such as ``sql`${field.position} < ${form.fields.count()}` `` of a nested query of fields.
-  A fragment that kern-orm marks `scalar`, such as of the comparisons of [`after` and `before`](queries.md#rows-after-the-values-of-sort-keys), does not count, but its values are checked.
+  For fragments marked `scalar`, the check inspects only their operands.
+  The `scalar` mark applies to the comparisons of [`after` and `before`](queries.md#rows-after-the-values-of-sort-keys), [built-in functions](types.md#functions-of-expressions) such as `coalesce` and `positionIn`, text operators such as `lower`, sequence functions and `caseWhen`.
   An aggregate method of only such a column reads it from a derived source, so its `aggregate` node does not refer to the column and leaves the page derived.
   The SQL that [packs](#nested-rows) the rows of a nested query also leaves the page of the enclosing query derived, since its fragments and its aggregate refer to a column of that query only through a derived source.
 - A nested aggregate query without a conversion is selected as a scalar subquery of its statement, decoded by the type of the aggregate, rather than packed: it always returns one row of one value ([decision](../decisions/nested-rows/nested-aggregates-unpacked.md)).

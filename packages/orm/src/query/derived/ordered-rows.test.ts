@@ -1,0 +1,71 @@
+import { expect, test } from "bun:test"
+
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
+import { count } from "../../expression/aggregates"
+import { caseWhen, coalesce, greatest, least } from "../../expression/functions"
+import { sql } from "../../expression/sql"
+import { defineSchema } from "../../schema/schema"
+import { declareSequence } from "../../schema/sequence"
+import { declareTable } from "../../table/table"
+import * as t from "../../types"
+import { from } from "../select"
+
+import { requireOrderedRows } from "./ordered-rows"
+
+test("requires an ordered list without a slice, lock or possible ungrouped aggregate", () => {
+  const itemsQuery = from(
+    declareTable("item", {
+      id: t.integer,
+    }),
+  )
+  const sortedQuery = itemsQuery.orderBy("id")
+  expect(sortedQuery.use(requireOrderedRows)).toBe(sortedQuery)
+  const countsQuery = sortedQuery.select(() => ({
+    total: count(),
+  }))
+  const groupedQuery = countsQuery.groupBy("id")
+  expect(requireOrderedRows(groupedQuery)).toBe(groupedQuery)
+  expect(getThrownError(() => requireOrderedRows(itemsQuery))).toEqual(
+    new Error("Expected an ordered query of many rows"),
+  )
+  for (const query of [sortedQuery.limit(0), sortedQuery.offset(0), sortedQuery.forUpdate()]) {
+    expect(getThrownError(() => requireOrderedRows(query))).toEqual(
+      new Error("Expected a query without limit, offset or a row lock"),
+    )
+  }
+  for (const query of [countsQuery, sortedQuery.pluck(() => sql(t.integer)`count(*)`)]) {
+    expect(getThrownError(() => requireOrderedRows(query))).toEqual(
+      new Error("The query may aggregate its rows without groupBy"),
+    )
+  }
+})
+
+test("accepts scalar expressions in the order and selection but checks their operands", () => {
+  const schema = defineSchema({
+    form: declareTable("form", {
+      id: t.integer,
+      name: t.text,
+    }),
+    formNumber: declareSequence("form_number"),
+  })
+  const formsQuery = schema.form.orderBy(form => [form.name.lower(), form.id])
+  const fieldsQuery = formsQuery.select(form => ({
+    name: coalesce(form.name.trim(), "Untitled"),
+    length: greatest(least(form.name.length(), 50), 1),
+    label: caseWhen(t.text, [[form.id.eq(1), "First"]], form.name),
+    number: schema.formNumber.currval(),
+  }))
+  expect(requireOrderedRows(fieldsQuery)).toBe(fieldsQuery)
+  const namesQuery = formsQuery.pluck("name").coalesce("Untitled")
+  expect(requireOrderedRows(namesQuery)).toBe(namesQuery)
+  for (const query of [
+    formsQuery.pluck(() => coalesce(count(), 0)),
+    formsQuery.pluck(() => sql(t.text)`max(name)`.lower()),
+    formsQuery.orderBy(() => caseWhen(t.integer, [[count().gt(1), 1]], 0)),
+  ]) {
+    expect(getThrownError(() => requireOrderedRows(query))).toEqual(
+      new Error("The query may aggregate its rows without groupBy"),
+    )
+  }
+})

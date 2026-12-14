@@ -168,7 +168,7 @@ function lowerSelectStatement(
       ? aggregate
       : Object.freeze({ ...aggregate, projections: fields })
   }
-  const recordTemplate = createRecordTemplate(node.projections)
+  const recordTemplate = createRecordTemplate(node.projections, node.conversion?.attach?.extra)
   const selected = dropFixedFields(node.projections)
   const projections = lowerProjections(selected, context)
   if (node.groupBy.length > 0) {

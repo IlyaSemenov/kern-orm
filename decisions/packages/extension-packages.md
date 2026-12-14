@@ -1,7 +1,7 @@
 # Extensions of the ORM as packages of the scope `@kern-orm`
 
 A solution of a task of applications built on the queries of the ORM, such as moving a record to a position in an ordered list, is a package of its own in the scope `@kern-orm`, such as `@kern-orm/reorder` in `packages/reorder`, rather than a part of `kern-orm`.
-It requires `kern-orm` as a peer dependency by a range of one minor line, and uses only its public API, imported only as types, through the queries and the `Db` of the application:
+It requires `kern-orm` as a peer dependency by a range of one minor line and uses only its public API.
 
 ```ts
 import { reorder } from "@kern-orm/reorder"
@@ -11,6 +11,10 @@ await reorder(db.field.where({ formId }), { id: fieldId, column: "position", ind
 
 Publishing extensions separately keeps higher-level operations out of `kern-orm`.
 It has no plugin interface, registration, or augmentation of queries: a function of a query is enough until an extension needs more.
+
+An extension that only calls methods on the application's queries needs only type imports from `kern-orm`.
+An extension that imports standalone functions such as `reverseOrderBy` must share the application's copy of `kern-orm`, since each copy has its own query classes.
+Delegating construction to the copy that created the query would allow duplicate installations, but would require a shared protocol for the internal nodes and result conversions across versions.
 
 ## A subpath of `kern-orm`
 

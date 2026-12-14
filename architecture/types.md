@@ -187,7 +187,7 @@
   An array of following operands may be empty, so it does not make a nullable first operand a value other than `NULL`.
   The following operands are `const`, since TypeScript otherwise widens a literal of a union of literals, such as of an enum, which fails the constraint and leaves the constraint itself, whose operands can be `NULL`; a plain array, which the mutable values of an array type do not take as `const`, keeps `null` in the same way, unlike the expression of `param`.
 - Unlike the method `coalesce` of a query, which keeps a missing row missing, a query among the operands of `coalesce` is `NULL` without its row, as in any expression, so the function replaces a missing row too.
-- A call is a raw node of `createList`, so lowering takes it for a SQL fragment in a page after an offset ([SQL generation](sql.md#nested-rows)), which only costs the speed of the page.
+- `coalesce`, `greatest`, `least`, `positionIn` and `caseWhen` mark their raw nodes `scalar` so [list validation](queries.md#sorting-and-pagination), `none` and [page lowering](sql.md#nested-rows) check only their operands for possible aggregates.
 - `positionIn` is `array_position` of a list of plain values and of its first operand, which gives the type of the values, as it does for the other functions ([decision](../decisions/expressions/position-in-a-list.md)).
   - The list is one parameter, whatever its length, cast to an array of the cast type of the values.
     The array type only encodes it, so it also takes a type with a read expression, which the array types of users reject.

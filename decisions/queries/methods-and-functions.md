@@ -10,15 +10,15 @@ An application operation that uses only the public API, such as moving a record 
 ```ts
 import { reverseOrderBy } from "kern-orm"
 
-const forms = db.form.orderBy("name", "id")
+const formsQuery = db.form.orderBy("name", "id")
 
-const previous = await reverseOrderBy(forms).after(form).take().optional()
-const last = await forms.use(reverseOrderBy).take().optional()
+const prev = await reverseOrderBy(formsQuery).after(form).take().optional()
+const last = await formsQuery.use(reverseOrderBy).take().optional()
 ```
 
 ## A method for every transformation
 
-A method such as `forms.reverseOrderBy()` appears beside `orderBy` in completion, needs no import, and keeps a chain shorter.
+A method such as `formsQuery.reverseOrderBy()` appears beside `orderBy` in completion, needs no import, and keeps a chain shorter.
 Each such method also appears on every select query, including queries without sort keys.
 
 Both esbuild and Rolldown keep the methods of the query class when an application uses it.

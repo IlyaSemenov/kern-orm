@@ -34,15 +34,16 @@ const page = await db.form.orderBy("name", "id").limit(20).offset(40).select("id
 
 Sort by columns that tell every row apart, such as `id` last, so that rows with equal values of the other columns come in the same order on every request.
 For a long list, read each page [after the last record](#rows-after-a-record) of the previous one instead.
+For Previous and Next links or page numbers with totals, see [Pagination](../extensions/pagination) with `@kern-orm/pagination`.
 
 To get a page together with the number of rows of all pages, select both in [`$select`](./selecting#several-queries-at-once), and call [`count`](./aggregates#aggregates) on the query without `limit` and `offset`:
 
 ```ts
-const published = db.form.where({ published: true })
+const publishedFormsQuery = db.form.where({ published: true })
 
 const page = await db.$select({
-  forms: published.orderBy("name", "id").limit(20).offset(40).select("id", "name"),
-  total: published.count(),
+  forms: publishedFormsQuery.orderBy("name", "id").limit(20).offset(40).select("id", "name"),
+  total: publishedFormsQuery.count(),
 })
 // page: { forms: { id: string; name: string }[]; total: number }
 ```
@@ -60,9 +61,9 @@ To sort and paginate the related records of each row, see [Related Records](./re
 To get the rows that follow a record in the order of the query, such as the next page of a long list after the last record of the previous one, pass the record to `after`:
 
 ```ts
-const forms = db.form.orderBy("name", "id").select("id", "name")
+const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 
-const page = await forms.after(lastForm).limit(20)
+const page = await formsQuery.after(lastForm).limit(20)
 ```
 
 Unlike offset pagination, such a page does not shift when records before it are inserted or deleted, and PostgreSQL can start reading it at the record in an index of the sort columns rather than read the rows before it.
@@ -86,12 +87,12 @@ For the previous record, [reverse the order](#reversing-the-order) before callin
 ```ts
 import { reverseOrderBy } from "kern-orm"
 
-const next = await forms.after(form).take().optional()
-const previous = await forms.use(reverseOrderBy).after(form).take().optional()
+const next = await formsQuery.after(form).take().optional()
+const prev = await formsQuery.use(reverseOrderBy).after(form).take().optional()
 ```
 
 `after` and `before` use the sort keys and directions in effect when you call them.
-For example, `forms.after(form).use(reverseOrderBy)` keeps the forms after `form` and returns them in reverse order.
+For example, `formsQuery.after(form).use(reverseOrderBy)` keeps the forms after `form` and returns them in reverse order.
 Sort columns added later are not compared, and `limit` and `offset` apply to the rows that the filters keep.
 
 A value can also be an expression, such as a column of the row of another query.
@@ -102,13 +103,13 @@ To load the next and previous fields in the same form for each field, pass the c
 
 ```ts
 const fields = await db.field.select("id", "label", field => {
-  const siblings = db.field.where({ formId: field.formId }).orderBy("position", "id")
+  const siblingsQuery = db.field.where({ formId: field.formId }).orderBy("position", "id")
   return {
-    nextId: siblings.after(field).take().optional().get("id"),
-    previousId: reverseOrderBy(siblings).after(field).take().optional().get("id"),
+    nextId: siblingsQuery.after(field).take().optional().get("id"),
+    prevId: reverseOrderBy(siblingsQuery).after(field).take().optional().get("id"),
   }
 })
-// fields: { id: string; label: string; nextId: string | undefined; previousId: string | undefined }[]
+// fields: { id: string; label: string; nextId: string | undefined; prevId: string | undefined }[]
 ```
 
 `after` and `before` apply to a query that sorts only by columns of its table, also with `isNull()` of a column or its negation right before the column, as [below](#nullable-sort-columns).
@@ -120,11 +121,11 @@ Where the `NULL` values of a nullable sort column come after the record, such as
 So that PostgreSQL can start its scan at the record in an index, sort by whether the column is `NULL` right before the column, and create an index of both:
 
 ```ts
-const fields = db.field
+const fieldsQuery = db.field
   .orderBy(field => [field.hint.isNull(), field.hint, field.id])
   .select("id", "hint")
 
-const page = await fields.after(lastField).limit(20)
+const page = await fieldsQuery.after(lastField).limit(20)
 ```
 
 ```sql
@@ -135,6 +136,41 @@ CREATE INDEX form_field_hint ON form_field ((hint IS NULL), hint, id);
 If other columns precede `hint` in the same direction, PostgreSQL scans the records without a hint that share their values, including those before the record.
 `isNull()` puts the fields without a hint last; to put them first, sort by `not(field.hint.isNull())` and index `(hint IS NOT NULL)` instead, but then a page after a record without a hint reads the records without a hint before it too.
 
+## Keeping the values of sort columns
+
+To list form names and resume after the last form, you need both its name and its ID, even though `pluck("name")` returns only names.
+`withSortKeyValues` returns an array of `{ item, sortKeyValues }` objects.
+
+```ts
+import { createKeysetAnchor, withSortKeyValues } from "kern-orm"
+
+const formsQuery = db.form.orderBy("name", "id").pluck("name")
+const rows = await withSortKeyValues(formsQuery.limit(2))
+// [
+//   { item: "Contact", sortKeyValues: { name: "Contact", id: contactId } },
+//   { item: "Survey", sortKeyValues: { name: "Survey", id: surveyId } }
+// ]
+
+const last = rows.at(-1)
+if (last) {
+  const anchor = createKeysetAnchor(formsQuery, last.sortKeyValues)
+  const next = await formsQuery.after(anchor).limit(2)
+}
+```
+
+`item` is the value the original query returns, including any `map` conversions.
+`sortKeyValues` contains the PostgreSQL text of each sort column before application conversions, with `null` for SQL `NULL`.
+Always pass `sortKeyValues` through `createKeysetAnchor` before using it with `after` or `before`.
+Only share these values with callers allowed to see the underlying columns.
+
+Use columns whose PostgreSQL output reads back as the same value of the column's cast type.
+Keep compatible session settings across requests, including ISO `DateStyle` for timestamps and positive `extra_float_digits` for floating-point values.
+For a custom type, check this property with its PostgreSQL output and input functions.
+The ORM cannot verify it from an application codec.
+
+The query must return many rows ordered as for `after`, without grouping, possible aggregates, raw SQL fields, `distinct` or `distinctOn`.
+The result of `withSortKeyValues` executes and nests like the result of `transform`.
+
 ## Reversing the order
 
 To read a list from either end, define the order once and call `reverseOrderBy` to start at the end.
@@ -142,10 +178,10 @@ To read a list from either end, define the order once and call `reverseOrderBy` 
 ```ts
 import { reverseOrderBy } from "kern-orm"
 
-const fields = db.field.orderBy({ hint: "asc nulls last", id: "desc" }).select("id", "hint")
+const fieldsQuery = db.field.orderBy({ hint: "asc nulls last", id: "desc" }).select("id", "hint")
 
-const first = await fields.limit(10)
-const last = await reverseOrderBy(fields).limit(10)
+const first = await fieldsQuery.limit(10)
+const last = await reverseOrderBy(fieldsQuery).limit(10)
 ```
 
 The second query sorts by `hint` in descending order with `NULL` first, then by `id` in ascending order.
@@ -160,8 +196,8 @@ To reverse the order within a chain, pass `reverseOrderBy` to [`use`](./composin
 For example, to get the previous page, read the ten fields closest to the first field of the current page, then put them back in list order.
 
 ```ts
-const rows = await fields.use(reverseOrderBy).after(firstField).limit(10)
-const previousPage = rows.toReversed()
+const rows = await fieldsQuery.use(reverseOrderBy).after(firstField).limit(10)
+const prevPage = rows.toReversed()
 ```
 
 ## Expressions

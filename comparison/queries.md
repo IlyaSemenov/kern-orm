@@ -81,6 +81,23 @@ The type of the query can leave out the fields that only one branch of the callb
 - Doctrine ORM, lacks: queries page by `setFirstResult` and `setMaxResults` ([docs](https://github.com/doctrine/orm/blob/3.5.0/docs/en/tutorials/pagination.rst?plain=1#L15-L16)).
 - knex, lacks: queries page by `offset` and `limit` ([docs](https://github.com/knex/knex/blob/3.3.0/docs/src/guide/query-builder.md?plain=1#L517-L535)).
 
+## Pages with cursors
+
+`@kern-orm/pagination` returns the items and directed cursors of a page from a lazy query, reading the PostgreSQL text of sort columns apart from mapped items and rejecting a malformed cursor.
+
+- Drizzle ORM, lacks: [the guide](https://github.com/drizzle-team/drizzle-orm-docs/blob/da4799761c443c42d688e4ef0290865aba0d7237/src/content/docs/guides/cursor-based-pagination.mdx?plain=1#L110-L171) builds the filter by hand and takes the cursor from the returned rows.
+- Kysely, lacks: [`execute`](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L2646-L2655) returns the rows, leaving the [filter](#rows-after-the-values-of-sort-keys) and the cursors to the application.
+- Prisma ORM, differs: [`findMany`](https://www.prisma.io/docs/orm/v7/reference/prisma-client-reference#findmany) accepts a unique key as `cursor` and a negative `take` for a previous page, but the [application takes the key from a returned record](https://www.prisma.io/docs/orm/v7/prisma-client/queries/pagination#cursor-based-pagination) and encodes the cursors itself.
+- orchid-pagination, differs: [the paginator](https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/cursor/paginator.ts) provides a lazy query with a separate finalizer, converts decoded values to strings and starts at the beginning for an unparseable cursor or a different number of values.
+  It [captures the fields before mapping](https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/cursor/alias.ts) and [adds a NULL rank](https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/cursor/order.ts) for nullable columns and fields of unknown nullability.
+
+## Pages with a total
+
+`@kern-orm/pagination` counts the rows and reads the page in one statement unless the count chooses the page number.
+
+- orchid-pagination, differs: [the page paginator](https://github.com/IlyaSemenov/orchid-pagination/blob/f0ce10806d2d2c3bd360e6d9b7e565845d77771c/src/paginators/page/paginator.ts) counts first whenever totals are requested, optionally clamps the number to the last page, then reads the items.
+  Both count an empty list as one page.
+
 ## Row locks of a query that selects related records
 
 A row lock locks only the rows of its own query, since a nested query is a subquery of the select list, so a query names no tables to lock.

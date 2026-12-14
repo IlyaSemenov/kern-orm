@@ -181,6 +181,7 @@ export function addTransform(
   callback: (result: unknown) => unknown,
 ): ResultConversion {
   return Object.freeze({
+    attach: conversion?.attach,
     map: conversion?.map,
     transform: chainConversions(conversion?.transform, createConversion(callback, "transform")),
   })

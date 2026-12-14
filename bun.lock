@@ -117,6 +117,17 @@
         "typescript-6": "catalog:",
       },
     },
+    "packages/pagination": {
+      "name": "@kern-orm/pagination",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@kern-orm/test-harness": "workspace:*",
+        "kern-orm": "workspace:*",
+      },
+      "peerDependencies": {
+        "kern-orm": "^0.45.0",
+      },
+    },
     "packages/reorder": {
       "name": "@kern-orm/reorder",
       "version": "0.2.4",
@@ -358,6 +369,8 @@
     "@kern-orm/example-forms": ["@kern-orm/example-forms@workspace:examples/forms"],
 
     "@kern-orm/orchid-interop": ["@kern-orm/orchid-interop@workspace:packages/orchid-interop"],
+
+    "@kern-orm/pagination": ["@kern-orm/pagination@workspace:packages/pagination"],
 
     "@kern-orm/reorder": ["@kern-orm/reorder@workspace:packages/reorder"],
 

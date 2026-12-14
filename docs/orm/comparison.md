@@ -40,7 +40,9 @@ Hover over, focus, or tap a feature to see what it means, and an icon to see wha
 
 ## About this comparison
 
-- The column of kern-orm includes the transactions, test transactions, and queries of SQL text of kern-db, which kern-orm installs, and the migrations of kern-migrations, which you install beside it; see [Kern Libraries](../ecosystem).
+- Each project includes its official packages, even when you install them separately.
+  “Separate library” means a feature requires a third-party library.
+- The kern-orm column includes kern-db, which kern-orm installs, and the optional [Kern libraries](../ecosystem) `kern-migrations`, `@kern-orm/pagination` and `@kern-orm/reorder`.
 - The matrix compares the versions under the names of the libraries, as of November 2026, by their documentation and sources; a cell checked in another version names it.
 - A question mark marks a feature not reviewed yet for a library, which it may have.
 - The [research](https://github.com/IlyaSemenov/kern-orm/tree/main/comparison) behind the matrix records each scenario with its sources, including differences of implementation and edge cases that the matrix leaves out:

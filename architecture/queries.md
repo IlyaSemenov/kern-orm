@@ -22,6 +22,7 @@ Queries come in two kinds that share the query methods and differ only by execut
 - Common operations such as adding sort keys are query methods.
   `query/derived/` holds standalone functions that derive a query from another, such as [`reverseOrderBy`](#sorting-and-pagination), and compose through [`use`](#helpers) ([decision](../decisions/queries/methods-and-functions.md)).
   They can call `derive` in `query/select.ts` just as the methods of `SelectQuery` do, without a dependency of the class on these functions.
+  They check for a `SelectQuery` of the same copy of the ORM with `checkSelectQuery`, since a helper can also receive a mutation.
 - Reusable query nodes hold no connection, transaction, or per-execution state.
 - Nodes, queries, and their nested objects, such as query filters and column attributes, are frozen.
   Arrays of nodes, such as operands and projections, are immutable only by their `readonly` types, since freezing an array makes iterating it many times slower on every query built and compiled ([decision](../decisions/queries/unfrozen-node-arrays.md)).
@@ -228,6 +229,10 @@ Queries come in two kinds that share the query methods and differ only by execut
 - `limit` and `offset` apply only to a query of many rows, in types and at runtime, since a query of one row must find a second row to reject it.
   A helper that paginates passes types when it is applied to a query of one row and fails at runtime, since its effect does not record pagination.
   Their counts are non-negative safe integers, sent as parameters; a later call replaces the earlier one.
+- `requireOrderedRows` checks the input of a list helper and returns it unchanged.
+  It requires many rows, an order and no limit, offset or row lock.
+  Without groups it rejects a possible aggregate by the same conservative check as `none` (`query/may-aggregate.ts`).
+  The caller must supply a deterministic order.
 
 ## Rows after the values of sort keys
 
@@ -258,6 +263,20 @@ Queries come in two kinds that share the query methods and differ only by execut
   - A value is in the condition once for each comparison of its sort key, up to three times, and up to four times for a column after its rank, as a parameter of its own or as its expression, so a query given as a value is a subquery at each place, and a volatile expression has a value at each.
 - The rows that `groupBy` and `distinct` read are filtered before them, which keeps the groups and the distinct rows after the values, since a sort key that is a column has one value in each group and is one of the fields that `distinct` compares.
   `distinctOn` chooses the first row of each group among the rows that pass the filters, so a filter by the values would change the first rows rather than keep those after the values: `after` and `before` reject a query of `distinctOn`, and `distinctOn` rejects a query of them, which its node marks with `keyset` ([backlog](../backlog/first-rows-after-the-values-of-sort-keys.md)).
+
+## Text of sort columns
+
+- `withSortKeyValues` in `query/derived/sort-key-values.ts` pairs each item of a query of many rows with the PostgreSQL text of its sort columns by column key, with `null` for SQL NULL ([decision](../decisions/queries/pages-of-a-list.md)).
+  It returns a `TransformedQuery`, so it closes the selection and the order, preserves the binding and nests as `transform` does.
+  It rejects `distinct`, `distinctOn`, groups and possible aggregates, since extra projections or filtering before grouping can change the rows.
+- The columns are those of `getKeysetColumn` in `query/keyset.ts`, shared with `after` and `before`, once per column key even with a NULL rank or a repeated key.
+  A scalar field of the column without a read expression supplies its text by position.
+  Any other column gets a separate projection of the column itself without a read expression, under a fresh key for SQL alone ([result decoding](sql.md#result-decoding)).
+- `createKeysetAnchor` requires exactly those keys, each with a string or, for a nullable column, `null`.
+  It creates expressions of parameters without application encoding, cast to the declared cast type of each column.
+  The keyset filter sees the parameter's nullness through the cast.
+  The type and session settings must give a PostgreSQL output that its input function reads as the same value.
+  An optional symbol key in `SortKeyText` keeps the text record from matching the all-optional `SortKeyValues` of a declared table directly.
 
 ## Distinct rows
 
@@ -546,7 +565,10 @@ Queries come in two kinds that share the query methods and differ only by execut
   An awaited query of a `Db` is checked only at runtime: the references of its `select` give the relations of the `Db`, but a nested query of another schema can select others.
 - `$execute` of a query whose filters `none` marks compiles and checks the statement, such as for a row lock outside a transaction, and decodes the result of no rows without running the statement where the statement returns and changes no row: of a query of rows, of an update, and of a delete (`isNoneStatement` of `query/none.ts`).
   - The statement of an aggregate query and of a query of `exists` returns one row, so it runs, and so does a statement that holds a query of `none`, such as of `$select` or of a parent query.
-  - Without groups, a statement aggregates its rows into one row when its select list or order holds an aggregate, also of a query nested in it whose arguments refer only to the statement, so it runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds one that refers to a column of its table or holds a query; the check is conservative, as SQL fragments are not parsed, apart from those that kern-orm marks `scalar`, such as of the comparisons of [`after` and `before`](#rows-after-the-values-of-sort-keys), whose values alone are checked.
+  - Without groups, a statement aggregates its rows into one row when its select list or order holds an aggregate, also of a query nested in it whose arguments refer only to the statement.
+    It runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds one that refers to a column of its table or holds a query.
+    The check does not parse SQL fragments.
+    For [fragments marked `scalar`](sql.md#nested-rows), such as the comparisons of [`after` and `before`](#rows-after-the-values-of-sort-keys), built-in calls such as `coalesce`, text operators, sequence functions and `caseWhen`, it checks only their operands.
     A query of groups has no group without rows, so it does not run.
   - An update or a delete runs when its fields hold such a node: PostgreSQL rejects an aggregate in `RETURNING`, and an update without values compiles to a select, which may aggregate its rows.
 

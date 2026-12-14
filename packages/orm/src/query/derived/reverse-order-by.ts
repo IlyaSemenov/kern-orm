@@ -1,6 +1,6 @@
 import type { OrderNode } from "../../ast/nodes"
 import type { AnySelectQuery } from "../select"
-import { derive, SelectQuery } from "../select"
+import { checkSelectQuery, derive } from "../select"
 
 // A standalone function lets a bundler drop the reversal even when the application uses `orderBy`.
 /**
@@ -12,10 +12,7 @@ import { derive, SelectQuery } from "../select"
  * Without sort keys, returns `query` itself.
  */
 export function reverseOrderBy<Q extends AnySelectQuery>(query: Q): Q {
-  // A helper can receive a mutation at runtime even though its parameter is typed as a select query.
-  if (!(query instanceof SelectQuery)) {
-    throw new TypeError("reverseOrderBy requires a select query")
-  }
+  checkSelectQuery(query, "reverseOrderBy")
   const { orderBy } = query.node
   if (orderBy.length === 0) {
     // Deriving a query here would drop the key of `find` even though the query has no order to change.

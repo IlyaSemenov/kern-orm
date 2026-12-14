@@ -34,6 +34,7 @@ const packageDirs = [
   "packages/orm",
   "packages/migrations",
   "packages/orchid-interop",
+  "packages/pagination",
   "packages/reorder",
 ]
 
@@ -82,6 +83,8 @@ let dbConsumer: string
 let isolatedOrmConsumer: string
 /** Consumer of the Orchid adapter, with its pinned legacy packages. */
 let orchidConsumer: string
+/** Consumer of `@kern-orm/pagination` with its peer dependency `kern-orm`. */
+let paginationConsumer: string
 /** Consumer of `@kern-orm/reorder` with `kern-orm`, its peer dependency, and the `postgres` client that every consumer installs. */
 let reorderConsumer: string
 
@@ -425,6 +428,7 @@ beforeAll(async () => {
   orchidConsumer = await createConsumer("orchid", ["kern-db", "@kern-orm/orchid-interop"], [], {
     skipLibCheck: true,
   })
+  paginationConsumer = await createConsumer("pagination", ["kern-orm", "@kern-orm/pagination"], [])
   reorderConsumer = await createConsumer("reorder", ["kern-orm", "@kern-orm/reorder"], [])
   isolatedOrmConsumer = await createConsumer("orm", ["kern-orm"], [], {
     dir: "orm-isolated-consumer",
@@ -562,6 +566,7 @@ describe("manifests", () => {
     expect(unsatisfied).toEqual([])
     expect(required.toSorted()).toEqual([
       "@kern-orm/orchid-interop peerDependencies kern-db",
+      "@kern-orm/pagination peerDependencies kern-orm",
       "@kern-orm/reorder peerDependencies kern-orm",
       "kern-migrations peerDependencies kern-db",
       "kern-orm dependencies kern-db",
@@ -600,6 +605,12 @@ describe.each([
   test("emits and checks declarations of a consumer of the Orchid adapter", () => {
     run([...tsc, "-p", orchidConsumer], orchidConsumer)
     run([...tsc, "-p", "tsconfig.declarations.json"], orchidConsumer)
+  }, 60_000)
+
+  test("emits and checks portable declarations of a consumer of @kern-orm/pagination", async () => {
+    run([...tsc, "-p", paginationConsumer], paginationConsumer)
+    await expectPortableDeclarations(paginationConsumer)
+    run([...tsc, "-p", "tsconfig.declarations.json"], paginationConsumer)
   }, 60_000)
 
   test("emits and checks portable declarations of a consumer of @kern-orm/reorder", async () => {
@@ -882,6 +893,10 @@ describe.each(["node", "bun"])("%s", runtime => {
         })
       },
     )
+  })
+
+  test("compiles a backward cursor page on its own and in a nested selection", () => {
+    run([runtime, "pagination.ts"], paginationConsumer)
   })
 })
 
@@ -1314,11 +1329,20 @@ describe.each(Object.keys(bundlers) as (keyof typeof bundlers)[])("%s", bundler 
       "timestamptz",
       "jsonb",
       "reverseOrderBy",
+      "withSortKeyValues",
+      "createKeysetAnchor",
+      "requireOrderedRows",
     ]
     expect(markers.filter(marker => code.includes(marker))).toEqual([])
     const file = join(ormConsumer, `compile-only.${bundler}.mjs`)
     await writeFile(file, code)
     expect(JSON.parse(run(["node", file], ormConsumer))).toEqual(compileOnlyOutput)
+  })
+
+  test("drops cursor pagination from a consumer of numbered pages", async () => {
+    const { code } = await bundlers[bundler](paginationConsumer, "numbered.ts")
+    expect(code.includes("withSortKeyValues")).toBe(false)
+    expect(code.includes("Invalid pagination cursor")).toBe(false)
   })
 
   test("keeps the query and execution code a consumer of kern-orm uses", async () => {

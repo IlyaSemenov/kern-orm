@@ -131,7 +131,7 @@ export function coalesceValue(field: ScalarProjection, fallback: unknown): Scala
   }
   return Object.freeze({
     key: field.key,
-    expression: createList("coalesce(", [field.expression, value], ")"),
+    expression: createList("coalesce(", [field.expression, value], ")", true),
     type: field.type,
   })
 }

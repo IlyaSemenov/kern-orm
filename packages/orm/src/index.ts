@@ -307,6 +307,9 @@ export type {
   SelectedRefs,
 } from "./query/order"
 export { asc, desc, orderBy } from "./query/order"
+export { requireOrderedRows } from "./query/derived/ordered-rows"
+export type { RowWithSortKeyValues, SortKeyText } from "./query/derived/sort-key-values"
+export { createKeysetAnchor, withSortKeyValues } from "./query/derived/sort-key-values"
 export { reverseOrderBy } from "./query/derived/reverse-order-by"
 export type { SortKeyValues } from "./query/keyset"
 export type { GroupTerms } from "./query/group"

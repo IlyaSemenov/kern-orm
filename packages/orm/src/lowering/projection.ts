@@ -94,15 +94,21 @@ export function dropFixedFields(selected: readonly SelectedNode[]): readonly Sql
   return fields
 }
 
-/** Creates the template of the records of `selected`: every field in its order with the value of a fixed field, or `undefined` without fixed fields. */
+/**
+ * Creates a template in selection order with each field's key and its fixed value or `undefined`, excluding the last `extra` projections.
+ * Returns `undefined` when no field is fixed.
+ */
 export function createRecordTemplate(
   selected: readonly SelectedNode[],
+  extra = 0,
 ): readonly RecordTemplateField[] | undefined {
   if (!selected.some(isFixedSelection)) {
     return undefined
   }
   const template: RecordTemplateField[] = []
-  for (const field of selected) {
+  // Trailing projections of a result conversion have no keys on the record.
+  for (let index = 0; index < selected.length - extra; index++) {
+    const field = selected[index]!
     template.push(
       Object.freeze({
         key: field.key,

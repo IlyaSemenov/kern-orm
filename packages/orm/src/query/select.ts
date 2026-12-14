@@ -1657,6 +1657,13 @@ export function requireDerived<R>(
 // oxlint-disable-next-line typescript/no-explicit-any -- any select query regardless of its result
 export type AnySelectQuery = SelectQuery<any, SelectQueryKind>
 
+/** Rejects a mutation passed through a helper or a query from a different copy of kern-orm. */
+export function checkSelectQuery(query: AnySelectQuery, name: string): void {
+  if (!(query instanceof SelectQuery)) {
+    throw new TypeError(`${name} requires a select query from the same copy of kern-orm`)
+  }
+}
+
 /**
  * Type of a record of a query result, also of a query of SQL text, or of its value for a query made by `get`, `pluck`, or an aggregate method.
  *

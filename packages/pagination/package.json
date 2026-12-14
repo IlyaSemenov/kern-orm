@@ -1,0 +1,50 @@
+{
+  "name": "@kern-orm/pagination",
+  "version": "0.0.0",
+  "description": "Bidirectional cursor and page number pagination for kern-orm queries",
+  "keywords": [
+    "cursor",
+    "kern-orm",
+    "keyset",
+    "pagination",
+    "postgres"
+  ],
+  "homepage": "https://ilyasemenov.github.io/kern-orm/orm/extensions/pagination",
+  "bugs": "https://github.com/IlyaSemenov/kern-orm/issues",
+  "license": "MIT",
+  "author": "Ilya Semenov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IlyaSemenov/kern-orm.git",
+    "directory": "packages/pagination"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@kern-orm/test-harness": "workspace:*",
+    "kern-orm": "workspace:*"
+  },
+  "peerDependencies": {
+    "kern-orm": "^0.45.0"
+  },
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=24"
+  }
+}
