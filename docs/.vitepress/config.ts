@@ -1,5 +1,10 @@
 import { defineConfig } from "vitepress"
 
+const extensions = {
+  text: "Extensions",
+  items: [{ text: "Reordering Records", link: "/orm/extensions/reorder" }],
+}
+
 export default defineConfig({
   title: "kern-orm",
   description:
@@ -10,9 +15,10 @@ export default defineConfig({
   themeConfig: {
     outline: [2, 3],
     nav: [
-      { text: "ORM", link: "/orm/getting-started", activeMatch: "^/orm/" },
+      { text: "ORM", link: "/orm/getting-started", activeMatch: "^/orm/(?!extensions/)" },
       { text: "Database", link: "/database/getting-started", activeMatch: "^/database/" },
       { text: "Migrations", link: "/migrations/getting-started", activeMatch: "^/migrations/" },
+      { ...extensions, activeMatch: "^/orm/extensions/" },
       {
         text: "Kern",
         items: [
@@ -104,10 +110,7 @@ export default defineConfig({
             },
           ],
         },
-        {
-          text: "Extensions",
-          items: [{ text: "Reordering Records", link: "/orm/extensions/reorder" }],
-        },
+        extensions,
       ],
       "/database/": [
         {
