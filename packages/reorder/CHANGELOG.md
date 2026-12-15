@@ -1,5 +1,15 @@
 # @kern-orm/reorder
 
+## 0.3.0
+
+### Minor Changes
+
+- 62da581: Pass `group` to `reorder` to move a record to another list within the query.
+
+### Patch Changes
+
+- Updated dependencies: kern-orm@0.46.0
+
 ## 0.2.5
 
 ### Patch Changes

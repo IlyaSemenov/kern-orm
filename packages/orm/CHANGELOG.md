@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.46.0
+
+### Minor Changes
+
+- 9065bfd: Mix column keys, objects with sort directions, and callbacks in one `orderBy` call, such as `db.field.orderBy(field => field.form.get("name"), "position")`.
+
 ## 0.45.0
 
 ### Minor Changes
