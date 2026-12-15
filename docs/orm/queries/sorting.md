@@ -1,32 +1,201 @@
 # Sorting and Pagination
 
-To get rows in order, such as the fields of a form by position, list the columns in `orderBy`:
+## Column keys
+
+To list forms by name in ascending order, pass the column key to `orderBy`.
 
 ```ts
-const fields = await db.field.where({ formId }).orderBy("position").select("id", "label")
+const forms = await db.form.orderBy("name").select("id", "name")
 ```
 
-Columns sort in ascending order.
-To sort in another direction, pass an object of columns with their directions:
+## Column directions
+
+To show published forms first, pass an object with the column key and the sort direction.
 
 ```ts
-const forms = await db.form.orderBy({ published: "desc", name: "asc" }).select("id", "name")
+const forms = await db.form.orderBy({ published: "desc" }).select("id", "name")
 ```
 
-A direction is `"asc"` or `"desc"`, optionally with the placement of `NULL`, such as `"desc nulls last"`.
-Without it, `NULL` comes last in ascending order and first in descending order.
+Use `"asc"` or `"desc"`, optionally followed by `"nulls first"` or `"nulls last"`, as in `"desc nulls last"`.
 
-Column keys and objects can be mixed, such as `orderBy({ published: "desc" }, "name")`, and each `orderBy` adds its columns after those of earlier calls.
-
-The column and the direction can come from variables, such as the sort of a list that the user chose:
+If your application lets users choose the sort column and direction, pass both as variables.
 
 ```ts
-const forms = await db.form.orderBy({ [sort.column]: sort.direction }, "id").select("id", "name")
+const forms = await db.form.orderBy({ [sort.column]: sort.direction }).select("id", "name")
+```
+
+## Callbacks
+
+To sort by a computed value, pass a callback that returns it.
+For example, sort by name ignoring case by converting each name to lowercase.
+
+```ts
+const forms = await db.form.orderBy(form => form.name.lower()).select("id", "name")
+```
+
+## Multiple sort keys
+
+Pass several arguments to `orderBy` to break ties from left to right.
+You can mix column keys, objects with directions, and callbacks in any order.
+
+For example, show published forms first, sort each group by name ignoring case, and break ties by ID.
+
+```ts
+const forms = await db.form
+  .orderBy({ published: "desc" }, form => form.name.lower(), "id")
+  .select("id", "name")
+```
+
+Chaining calls gives the same order.
+Each call appends its sort keys to those of the previous calls.
+
+```ts
+const forms = await db.form
+  .orderBy({ published: "desc" })
+  .orderBy(form => form.name.lower())
+  .orderBy("id")
+  .select("id", "name")
+```
+
+An object can also specify several columns in the order of its keys.
+For example, `.orderBy({ published: "desc", name: "asc" })` gives the same order as `.orderBy({ published: "desc" }, "name")`.
+
+## Expressions
+
+To put forms with longer names first, return the length of the name from a callback and wrap it in `desc`.
+Use the name itself to break ties.
+
+```ts
+import { desc } from "kern-orm"
+
+const forms = await db.form.orderBy(form => desc(form.name.length()), "name").select("id", "name")
+```
+
+A callback receives the columns and [relations](#related-records) of the table.
+Return an expression or a [query of one value](./expressions#values-of-other-queries) to sort in ascending order.
+To specify where `NULL` goes, use the `orderBy` function from `kern-orm` inside the callback, as in `orderBy(form.name, "desc nulls last")`.
+
+You can pass several callbacks or return an array of sort keys from one callback.
+The array's keys go where the callback appears, so `.orderBy(form => [desc(form.name.length()), form.name])` gives the same order as the example above.
+
+For an order that operators do not cover, such as by the bytes of text rather than by the rules of the locale, return a [`sql` fragment](./sql-fragments):
+
+```ts
+import { sql } from "kern-orm"
+
+const forms = await db.form.orderBy(form => sql`${form.name} COLLATE "C"`).select("id", "name")
+```
+
+## Selected fields
+
+A string in `orderBy` names a column of the table.
+To sort by a field you select, such as a computed score, take it from the second parameter of the callback.
+
+```ts
+import { desc, sql } from "kern-orm"
+import * as t from "kern-orm/types"
+
+const forms = await db.form
+  .select("id", "name", form => ({
+    score: sql(t.real)`similarity(${form.name}, ${search})`,
+  }))
+  .orderBy((form, selected) => desc(selected.score))
+```
+
+PostgreSQL sorts by the value of the selected expression before the [read expression](../custom-types#reading-values-by-an-expression) of its type is applied.
+
+After `pluck` or `get`, the second parameter is the expression of the value.
+
+To sort groups of rows by their aggregates, see [Sorting groups](./aggregates#sorting-groups).
+
+## Related records
+
+To list fields by form name and then by position, get the name from the [relation](../schemas#relations) in a callback.
+
+```ts
+const fields = await db.field
+  .orderBy(field => field.form.get("name"), "position")
+  .select("id", "label")
+```
+
+You can also sort by whether related records exist, as in `form => desc(form.fields.exists())`, or by an aggregate.
+For example, list forms with the most fields first.
+
+```ts
+import { desc } from "kern-orm"
+
+const forms = await db.form.orderBy(form => desc(form.fields.count())).select("id", "name")
+```
+
+To return the count too, select it and sort by the selected field so PostgreSQL counts the fields once.
+
+```ts
+import { desc } from "kern-orm"
+
+const forms = await db.form
+  .select("id", "name", form => ({
+    fieldCount: form.fields.count(),
+  }))
+  .orderBy((form, selected) => desc(selected.fieldCount))
+// forms: { id: string; name: string; fieldCount: number }[]
+```
+
+## Order of a list
+
+To get records in the order of a list, such as IDs from a search engine, sort by `positionIn` of the column and the list:
+
+```ts
+import { positionIn } from "kern-orm"
+
+const forms = await db.form
+  .where(form => form.id.in(ids))
+  .orderBy(form => positionIn(form.id, ids))
+  .select("id", "name")
+```
+
+IDs without a record are skipped.
+
+`positionIn` gives the position of a value in the list, counted from one, and `NULL` for a value that is not in the list.
+Without the filter, the records out of the list come last, so you can show pinned forms first and the others by name:
+
+```ts
+const forms = await db.form
+  .orderBy(form => positionIn(form.id, pinnedIds), "name")
+  .select("id", "name")
+```
+
+## Reversing the order
+
+To read a list from either end, define the order once and call `reverseOrderBy` to start at the end.
+
+```ts
+import { reverseOrderBy } from "kern-orm"
+
+const fieldsQuery = db.field.orderBy({ hint: "asc nulls last", id: "desc" }).select("id", "hint")
+
+const first = await fieldsQuery.limit(10)
+const last = await reverseOrderBy(fieldsQuery).limit(10)
+```
+
+The second query sorts by `hint` in descending order with `NULL` first, then by `id` in ascending order.
+`reverseOrderBy` flips the direction and `NULL` placement of each sort key, including [expressions](#expressions), and keeps the keys in the same sequence.
+Without sort keys it has no effect, and a later `orderBy` appends its keys in the directions you give them.
+
+`limit` and `offset` choose rows in the reversed order even if you call them before `reverseOrderBy`.
+With [`distinctOn`](./selecting#first-row-of-each-group), the first row of each group can change too.
+To reverse just the rows of a page, call `toReversed()` on the array you get back.
+
+To reverse the order within a chain, pass `reverseOrderBy` to [`use`](./composing#conditional-clauses).
+For example, to get the previous page with [`after`](#rows-after-a-record), read the ten fields closest to the first field of the current page, then put them back in list order.
+
+```ts
+const rows = await fieldsQuery.use(reverseOrderBy).after(firstField).limit(10)
+const prevPage = rows.toReversed()
 ```
 
 ## Pagination
 
-To get one page of rows, call `limit` and `offset` after sorting:
+To get a page with any of the orders above, call `limit` and `offset` after sorting.
 
 ```ts
 const page = await db.form.orderBy("name", "id").limit(20).offset(40).select("id", "name")
@@ -58,7 +227,7 @@ To sort and paginate the related records of each row, see [Related Records](./re
 
 ## Rows after a record
 
-To get the rows that follow a record in the order of the query, such as the next page of a long list after the last record of the previous one, pass the record to `after`:
+To get the next page, pass the last record of the current page to `after`.
 
 ```ts
 const formsQuery = db.form.orderBy("name", "id").select("id", "name")
@@ -66,11 +235,20 @@ const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 const page = await formsQuery.after(lastForm).limit(20)
 ```
 
-Unlike offset pagination, such a page does not shift when records before it are inserted or deleted, and PostgreSQL can start reading it at the record in an index of the sort columns rather than read the rows before it.
-With sort columns of both directions, the scan starts at the values of the leading columns that share the same direction instead; for a nullable column, see [Nullable sort columns](#nullable-sort-columns).
+For `after` and `before`, sort by columns of the query's own table.
+You can also put `isNull()` or its negation immediately before the corresponding [nullable column](#nullable-sort-columns).
+Other [expressions](#expressions), including those referenced through [selected fields](#selected-fields), and values from [related records](#related-records) cannot be used as sort keys for these methods.
+Queries with [`distinctOn`](./selecting#first-row-of-each-group) cannot use these methods either.
 
-`after` compares the columns that the query sorts by with their values in the record, so call it after `orderBy`, and pass a record that has these columns, or only their values, such as `after({ name: "Survey", id: formId })`; no record needs to have these values.
-It leaves out the rows that have the same values, so sort by columns that tell every row apart, such as `id` last.
+Inserting or deleting records before `lastForm` does not shift the page.
+With an index on the sort columns, PostgreSQL can start reading at the values in `lastForm`.
+If the sort directions differ, the scan starts at the values of the leading columns that share a direction.
+For nullable columns, see [Nullable sort columns](#nullable-sort-columns).
+
+Call `after` after defining the order.
+Pass a record with all the sort columns or just their values, such as `after({ name: "Survey", id: formId })`.
+The values need not match an existing record.
+`after` skips every row that ties on all sort keys, so include a unique key such as `id` to break ties.
 The value that a nullable column stores as `NULL`, `null` unless its type [converts it](../types#values-that-stand-for-null), stands for the rows of `NULL` in the place that the order gives them.
 
 Sort by columns whose values the query returns exactly, and pass them unchanged: a value read with less precision than the column stores, such as of a `timestamptz` column of a [type](../types#deriving-types) that reads a `Date`, which drops the microseconds, is not the value of its record, so a page would repeat or skip records.
@@ -112,9 +290,6 @@ const fields = await db.field.select("id", "label", field => {
 // fields: { id: string; label: string; nextId: string | undefined; prevId: string | undefined }[]
 ```
 
-`after` and `before` apply to a query that sorts only by columns of its table, also with `isNull()` of a column or its negation right before the column, as [below](#nullable-sort-columns).
-A query that sorts by another [expression](#expressions), a [selected field](#selected-fields) of an expression, or [related records](#related-records) does not take them, and neither does a query with [`distinctOn`](./selecting#first-row-of-each-group).
-
 ### Nullable sort columns
 
 Where the `NULL` values of a nullable sort column come after the record, such as in ascending order, an index of the sort columns cannot start its scan at the record, so PostgreSQL reads rows before it too.
@@ -122,7 +297,7 @@ So that PostgreSQL can start its scan at the record in an index, sort by whether
 
 ```ts
 const fieldsQuery = db.field
-  .orderBy(field => [field.hint.isNull(), field.hint, field.id])
+  .orderBy(field => field.hint.isNull(), "hint", "id")
   .select("id", "hint")
 
 const page = await fieldsQuery.after(lastField).limit(20)
@@ -170,126 +345,3 @@ The ORM cannot verify it from an application codec.
 
 The query must return many rows ordered as for `after`, without grouping, possible aggregates, raw SQL fields, `distinct` or `distinctOn`.
 The result of `withSortKeyValues` executes and nests like the result of `transform`.
-
-## Reversing the order
-
-To read a list from either end, define the order once and call `reverseOrderBy` to start at the end.
-
-```ts
-import { reverseOrderBy } from "kern-orm"
-
-const fieldsQuery = db.field.orderBy({ hint: "asc nulls last", id: "desc" }).select("id", "hint")
-
-const first = await fieldsQuery.limit(10)
-const last = await reverseOrderBy(fieldsQuery).limit(10)
-```
-
-The second query sorts by `hint` in descending order with `NULL` first, then by `id` in ascending order.
-`reverseOrderBy` flips the direction and `NULL` placement of each sort key, including [expressions](#expressions), and keeps the keys in the same sequence.
-Without sort keys it has no effect, and a later `orderBy` appends its keys in the directions you give them.
-
-`limit` and `offset` choose rows in the reversed order even if you call them before `reverseOrderBy`.
-With [`distinctOn`](./selecting#first-row-of-each-group), the first row of each group can change too.
-To reverse just the rows of a page, call `toReversed()` on the array you get back.
-
-To reverse the order within a chain, pass `reverseOrderBy` to [`use`](./composing#conditional-clauses).
-For example, to get the previous page, read the ten fields closest to the first field of the current page, then put them back in list order.
-
-```ts
-const rows = await fieldsQuery.use(reverseOrderBy).after(firstField).limit(10)
-const prevPage = rows.toReversed()
-```
-
-## Expressions
-
-To sort by expressions, such as the length of a name, pass a callback that returns one or an array of them:
-
-```ts
-import { desc } from "kern-orm"
-
-const forms = await db.form
-  .orderBy(form => [desc(form.name.length()), form.name])
-  .select("id", "name")
-```
-
-An expression sorts in ascending order.
-Wrap it in `desc` to sort in descending order, or in `orderBy` with a direction, such as `orderBy(form.name, "desc nulls last")`.
-
-For an order that operators do not cover, such as by the bytes of text rather than by the rules of the locale, return a [`sql` fragment](./sql-fragments):
-
-```ts
-import { sql } from "kern-orm"
-
-const forms = await db.form.orderBy(form => sql`${form.name} COLLATE "C"`).select("id", "name")
-```
-
-## Order of a list
-
-To get records in the order of a list, such as IDs from a search engine, sort by `positionIn` of the column and the list:
-
-```ts
-import { positionIn } from "kern-orm"
-
-const forms = await db.form
-  .where(form => form.id.in(ids))
-  .orderBy(form => positionIn(form.id, ids))
-  .select("id", "name")
-```
-
-IDs without a record are skipped.
-
-`positionIn` gives the position of a value in the list, counted from one, and `NULL` for a value that is not in the list.
-Without the filter, the records out of the list come last, so you can show pinned forms first and the others by name:
-
-```ts
-const forms = await db.form
-  .orderBy(form => [positionIn(form.id, pinnedIds), form.name])
-  .select("id", "name")
-```
-
-## Selected fields
-
-To sort by a field you select, such as a computed score, take it from the second parameter of the callback:
-
-```ts
-import { desc, sql } from "kern-orm"
-import * as t from "kern-orm/types"
-
-const forms = await db.form
-  .select("id", "name", form => ({
-    score: sql(t.real)`similarity(${form.name}, ${search})`,
-  }))
-  .orderBy((form, selected) => desc(selected.score))
-```
-
-PostgreSQL sorts by the value of the selected expression before the [read expression](../custom-types#reading-values-by-an-expression) of its type is applied.
-
-After `pluck` or `get`, the second parameter is the expression of the value.
-
-To sort groups of rows by their aggregates, see [Sorting groups](./aggregates#sorting-groups).
-
-## Related records
-
-To sort by an aggregate of related records, such as forms by the number of their fields, call it on the [relation](../schemas#relations) in the callback:
-
-```ts
-import { desc } from "kern-orm"
-
-const forms = await db.form.orderBy(form => desc(form.fields.count())).select("id", "name")
-```
-
-The callback receives the relations of the table beside its columns.
-Sort the same way by whether related records exist, such as `desc(form.fields.exists())`, by a value of a related record, such as `field.form.get("name")`, or by the value of any other [query of one value](./expressions#values-of-other-queries).
-
-To also get the number, select it and sort by the selected field, so that the statement counts the fields once:
-
-```ts
-import { desc } from "kern-orm"
-
-const forms = await db.form
-  .select("id", "name", form => ({
-    fieldCount: form.fields.count(),
-  }))
-  .orderBy((form, selected) => desc(selected.fieldCount))
-// forms: { id: string; name: string; fieldCount: number }[]
-```

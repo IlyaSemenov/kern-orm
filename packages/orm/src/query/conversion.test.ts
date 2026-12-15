@@ -205,10 +205,8 @@ describe("map of a query", () => {
       }),
     ).toThrow(message)
     expect(() =>
-      from(form).orderBy(
-        // @ts-expect-error A sort key takes no query of `map`.
-        () => value,
-      ),
+      // @ts-expect-error A sort key takes no query of `map`.
+      from(form).orderBy(() => value),
     ).toThrow(message)
   })
 

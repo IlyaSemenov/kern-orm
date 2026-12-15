@@ -169,6 +169,7 @@ bench.baseline(async () => {
   await storeDb.brand.where(brand => brand.products.count().expr().gt(1)).pluck("id")
   await storeDb.supplier.orderBy(supplier => desc(supplier.email)).pluck("name")
   await storeDb.supplier.orderBy(() => desc(storeDb.review.count())).pluck("email")
+  await storeDb.product.orderBy(product => product.brand.get("name"), "id")
   await storeDb.supplier.where(supplier => supplier.id.in(["baseline"])).pluck("name")
   await storeDb.review
     .where(review => review.id.in(storeDb.supplier.where({ email: "baseline" }).pluck("id")))
@@ -524,11 +525,19 @@ bench("comparison of an aggregate of a relation", async () => {
 
 bench("order of a callback", async () => {
   await tenantDb.form.orderBy(form => desc(form.name)).pluck("name")
-}).types([176, "instantiations"])
+}).types([200, "instantiations"])
 
 bench("order by an aggregate of a relation", async () => {
   await tenantDb.form.orderBy(form => desc(form.fields.count())).pluck("name")
-}).types([304, "instantiations"])
+}).types([328, "instantiations"])
+
+bench("order by a relation and a column", async () => {
+  await tenantDb.field.orderBy(field => field.form.get("name"), "position")
+}).types([254, "instantiations"])
+
+bench("order by a relation and a column in two calls", async () => {
+  await tenantDb.field.orderBy(field => field.form.get("name")).orderBy("position")
+}).types([254, "instantiations"])
 
 bench("rows after the values of sort keys", async () => {
   await tenantDb.form.orderBy("name").after({ name: "x" }).pluck("name")

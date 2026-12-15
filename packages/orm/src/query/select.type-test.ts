@@ -1664,6 +1664,37 @@ describe("orderBy", () => {
     from(post).orderBy({ title: "DESC" })
   })
 
+  test("mixes columns and callbacks with the references of each result mode", () => {
+    const records = from(post).select("id")
+    const values = records.pluck("hint")
+    const mapped = records.map(row => row.id)
+
+    const sorted = records.orderBy(
+      "title",
+      (columns, selected) => [columns.hint, selected.id],
+      { hint: "desc" },
+      columns => columns.id,
+    )
+    expectTypeOf(sorted).toEqualTypeOf<typeof records>()
+    values.orderBy("id", (_columns, value) => {
+      expectTypeOf(value).toEqualTypeOf<AnyExpression<string | null>>()
+      return desc(value)
+    })
+    mapped.orderBy(columns => columns.title, "id")
+
+    const either = flag ? records : values
+    expectTypeOf(either.orderBy(columns => columns.hint, "id")).toEqualTypeOf<typeof either>()
+
+    // @ts-expect-error A key after a callback must name a column.
+    records.orderBy(columns => columns.id, "heading")
+    // @ts-expect-error A callback after a column must return sort keys.
+    records.orderBy("title", () => "id")
+    // @ts-expect-error Only selected fields are available.
+    records.orderBy("title", (_columns, selected) => selected.hint)
+    // @ts-expect-error A mapped query has no selected fields.
+    mapped.orderBy("title", (_columns, selected) => selected.id)
+  })
+
   test("passes the columns and the expressions of the selected fields to the callback", () => {
     from(post)
       .select("id")

@@ -1139,7 +1139,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     const results = await testTransaction(async () => [
       await db.form.orderBy(form => form.fields.count()).pluck("id"),
       await db.form.orderBy(form => [desc(form.fields.exists()), desc(form.id)]).pluck("id"),
-      await db.field.orderBy(field => [field.form.get("name"), field.id]).pluck("id"),
+      await db.field.orderBy(field => field.form.get("name"), "id").pluck("id"),
       await db.form
         .select(form => ({
           id: form.id,

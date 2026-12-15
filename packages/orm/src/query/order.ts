@@ -41,7 +41,7 @@ export type OrderColumns<T extends AnyRowSource> = {
   readonly [K in keyof T["columns"]]?: OrderDirection
 }
 
-/** Argument of `orderBy` of a query over table `T`: a column key, sorted in ascending order, or columns with directions. */
+/** Column argument of `orderBy` of a query over table `T`: a column key, sorted in ascending order, or columns with directions. */
 export type OrderKey<T extends AnyRowSource> = (keyof T["columns"] & string) | OrderColumns<T>
 
 declare const ordering: unique symbol
@@ -116,7 +116,7 @@ export function orderBy(value: ScalarOperand, direction: OrderDirection): Orderi
 /**
  * Creates the order of `node` with the sort keys of the arguments of `orderBy` after its own.
  *
- * `args` are column keys and objects of columns with directions, or a callback that receives the columns with the relations of `context` and the selected fields, and returns one sort key or an array of them.
+ * `args` are column keys, objects of columns with directions, and callbacks that receive the columns with the relations of `context` and the selected fields, and return one sort key or an array of them.
  */
 export function addOrder(
   node: QueryNode,
@@ -124,18 +124,22 @@ export function addOrder(
   args: readonly unknown[],
 ): OrderNode[] {
   const order = node.orderBy.slice()
-  const first = args[0]
-  if (typeof first === "function") {
-    const terms: unknown = (first as (columns: unknown, selected: unknown) => unknown)(
-      createSelectionRefs(node.from, context),
-      createSelectedRefs(node, "sorted by"),
-    )
-    addTerms(order, terms, "The callback of orderBy must return")
-    return order
-  }
+  let refs: object | undefined
+  let selected: unknown
   for (const arg of args) {
     if (typeof arg === "string") {
       order.push(createOrderNode(createColumnNode(node.from, arg), "asc"))
+    } else if (typeof arg === "function") {
+      // Build the references only for callbacks and share them within this call.
+      if (!refs) {
+        refs = createSelectionRefs(node.from, context)
+        selected = createSelectedRefs(node, "sorted by")
+      }
+      const terms: unknown = (arg as (columns: object, selected: unknown) => unknown)(
+        refs,
+        selected,
+      )
+      addTerms(order, terms, "The callback of orderBy must return")
     } else if (typeof arg === "object" && arg !== null && !Array.isArray(arg)) {
       const columns = arg as Readonly<Record<string, unknown>>
       for (const key of Object.keys(columns)) {
@@ -143,7 +147,7 @@ export function addOrder(
       }
     } else {
       throw new TypeError(
-        "orderBy takes column keys and objects of columns with directions, or a callback",
+        "orderBy takes column keys, objects of columns with directions, and callbacks",
       )
     }
   }

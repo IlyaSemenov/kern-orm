@@ -918,47 +918,57 @@ export class SelectQuery<
     })
   }
 
+  // Separate overloads for single callbacks cost more when a second orderBy call adds a column.
   /**
-   * Sorts the rows by the sort keys returned by `callback`, after the sort keys of earlier calls.
+   * Sorts rows by column keys, objects of columns with directions, and callbacks in argument order, after the sort keys of earlier calls.
    *
-   * `callback` receives the columns with the queries of the relations of the table, and the fields selected so far.
-   * It returns an expression or a query of one value, such as of an aggregate of related records, sorted in ascending order, `asc`, `desc`, or `orderBy` of one, or an array of them.
+   * Each callback receives the columns and relations of the table and the fields selected so far.
+   * It returns an expression or a query of one value, sorted in ascending order, a sort key made with `asc`, `desc`, or `orderBy`, or an array of these.
    * A selected field sorts by the value of the field, also when it changes from row to row, such as `random()`; a field of nested rows cannot be sorted by.
    */
   orderBy<Q extends QueryOf<RecordQueryState>>(
     this: Q,
-    callback: (
-      // An intersection rather than one alias of both, as for the callback of `select`.
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-      selected: SelectedRefs<Q["types"]["result"]>,
-    ) => OrderTerms,
+    ...args: (
+      | OrderKey<Q["types"]["table"]>
+      | ((
+          // An intersection rather than one alias of both, as for the callback of `select`.
+          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
+          selected: SelectedRefs<Q["types"]["result"]>,
+        ) => OrderTerms)
+    )[]
   ): Q
   /**
-   * Sorts the values of a query made by `get` or `pluck` by the sort keys returned by `callback`, after the sort keys of earlier calls.
+   * Sorts values by column keys, objects of columns with directions, and callbacks in argument order, after the sort keys of earlier calls.
    *
-   * `callback` receives the columns with the queries of the relations of the table, and the expression of the value.
-   * It returns an expression or a query of one value, sorted in ascending order, `asc`, `desc`, or `orderBy` of one, or an array of them.
+   * Each callback receives the columns and relations of the table and the expression of the value.
+   * It returns an expression or a query of one value, sorted in ascending order, a sort key made with `asc`, `desc`, or `orderBy`, or an array of these.
    */
   orderBy<Q extends QueryOf<ValueQueryState>>(
     this: Q,
-    callback: (
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-      value: AnyExpression<Q["types"]["result"]>,
-    ) => OrderTerms,
+    ...args: (
+      | OrderKey<Q["types"]["table"]>
+      | ((
+          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
+          value: AnyExpression<Q["types"]["result"]>,
+        ) => OrderTerms)
+    )[]
   ): Q
+  // Keep callbacks in the last overload so a misspelled column after one does not leave its parameter untyped.
   /**
-   * Sorts the rows of a query that `map` converts by the sort keys returned by `callback`, after the sort keys of earlier calls.
+   * Sorts rows by column keys, objects of columns with directions, and callbacks in argument order, after the sort keys of earlier calls.
    *
-   * `callback` receives the columns with the queries of the relations of the table, and returns what `orderBy` of a query of records takes.
+   * Each callback can use the columns and relations of the table, even after `map`.
+   * It returns an expression or a query of one value, sorted in ascending order, a sort key made with `asc`, `desc`, or `orderBy`, or an array of these.
    */
-  orderBy<Q extends QueryOf<MappedQueryState>>(
+  orderBy<Q extends AnySelectQuery>(
     this: Q,
-    callback: (
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-    ) => OrderTerms,
+    ...args: (
+      | OrderKey<Q["types"]["table"]>
+      | ((
+          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
+        ) => OrderTerms)
+    )[]
   ): Q
-  /** Sorts the rows by the listed columns in ascending order, or in the directions of objects of columns, after the sort keys of earlier calls. */
-  orderBy<Q extends AnySelectQuery>(this: Q, ...keys: OrderKey<Q["types"]["table"]>[]): Q
   orderBy(...args: unknown[]): unknown {
     return derive(this, { orderBy: addOrder(this.node, this.context, args) })
   }

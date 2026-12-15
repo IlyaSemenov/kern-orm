@@ -205,6 +205,8 @@ Queries come in two kinds that share the query methods and differ only by execut
 ## Sorting and pagination
 
 - `orderBy` adds sort keys after those of earlier calls, and applies to a query of any rows: sorting a query of one row is the same as sorting it before `take`.
+  - Column keys, objects with directions, and callbacks can appear in any order, and each callback contributes its keys at its position.
+    The last [overload for mixed arguments](../decisions/queries/mixed-sort-keys.md) gives callbacks the columns and relations even when the query type does not specify a result mode.
   - A string names a column, sorted in ascending order, and an object gives columns with their directions in the order of its keys, which JavaScript gives to integer-like keys first.
   - A direction is `asc` or `desc`, optionally followed by `nulls first` or `nulls last`, in lower case.
     The columns and directions of an object are checked at runtime too, since TypeScript accepts a computed key of type `string` as any column.
@@ -544,8 +546,8 @@ Queries come in two kinds that share the query methods and differ only by execut
   - In types, `map` sets the `value` part of the state to `"mapped"`, which the states of those methods do not take, with no part of its own ([decision](../decisions/results/map-state.md)).
     The `valueType` part stays, which tells a query of records that it converts from a query of values for the [check of a helper](#helpers).
   - The result of `map` is no value of a column, so `null` of its missing row does not read as `NULL`: a filter of a query of a required relation that it converts makes rows `one` `nullable`, also of a query of values, and `nullable` applies to such a query.
-  - The callback of `orderBy` has no selected fields in types, by an overload of its own, since the result of the query no longer tells them, and the columns and the relations of the table still sort it.
-    At runtime, the callback receives them as without `map`, which is what its result comes from.
+  - After `map`, the [last overload of `orderBy`](#sorting-and-pagination) exposes only columns and relations to callbacks because the mapped result type does not identify the selected fields.
+    At runtime, callbacks still receive the selected fields or value from before `map` as their second argument.
   - `insert`, `update`, and `delete` reject it at runtime only, as they reject a query with selected fields.
 - `transform` returns a `TransformedQuery`, a class apart from `SelectQuery`, like `RecordQuery`, with the members that differ by kind, `toSQL`, the method `transform`, and [`comment`](#comments), which leaves the result as it is, so that no other method of a query applies after it, in types as well as at runtime, since each would change what its callback receives, as `take` changes the rows.
   - It has the type-only member `transformed`, which `SelectQuery` lacks, so that TypeScript rejects a query of a table as a query of `transform` by the missing member rather than by comparing their states ([decision](../decisions/results/transformed-member.md)).

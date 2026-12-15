@@ -59,6 +59,23 @@ describe("addOrder", () => {
     ])
   })
 
+  it("expands each callback in place among column keys and directions", () => {
+    const query = posts.select("title").orderBy(
+      columns => columns.createdAt,
+      "id",
+      (columns, selected) => [desc(selected.title), columns.id],
+      { createdAt: "desc" },
+    )
+
+    expect(query.node.orderBy).toEqual([
+      sortByColumn("createdAt"),
+      sortByColumn("id"),
+      sortByColumn("title", "desc"),
+      sortByColumn("id"),
+      sortByColumn("createdAt", "desc"),
+    ])
+  })
+
   it("adds the sort keys after the order of the query", () => {
     const node = posts.orderBy("title").node
 
@@ -84,7 +101,7 @@ describe("addOrder", () => {
     )
     for (const arg of [1, null, ["id"]]) {
       expect(() => addOrder(posts.node, noContext, [arg])).toThrow(
-        "orderBy takes column keys and objects of columns with directions, or a callback",
+        "orderBy takes column keys, objects of columns with directions, and callbacks",
       )
     }
   })

@@ -181,17 +181,12 @@ describe("map", () => {
     })
 
     test("orderBy rejects the fields selected before it, which the result no longer tells", () => {
-      void names.orderBy(
-        // @ts-expect-error The callback of `orderBy` has no selected fields after `map`.
-        (columns, selected) => selected,
-      )
-      void db.form
-        .pluck("name")
-        .map(String)
-        .orderBy(
-          // @ts-expect-error The callback of `orderBy` has no value after `map`.
-          (columns, value) => value,
-        )
+      // @ts-expect-error The callback of `orderBy` has no selected fields after `map`.
+      void names.orderBy((columns, selected) => selected)
+
+      const values = db.form.pluck("name").map(String)
+      // @ts-expect-error The callback of `orderBy` has no value after `map`.
+      void values.orderBy((_columns, value) => value)
     })
 
     test("that replace the rows with a value drop it", async () => {
@@ -572,10 +567,8 @@ describe("expressions", () => {
     })
     // @ts-expect-error The callback of `get` takes no query of `map`.
     void from(form).get(() => value)
-    void from(form).orderBy(
-      // @ts-expect-error A sort key takes no query of `map`.
-      () => value,
-    )
+    // @ts-expect-error A sort key takes no query of `map`.
+    void from(form).orderBy(() => value)
   })
 })
 
@@ -1330,10 +1323,8 @@ describe("helpers", () => {
     >()
     expectTypeOf(await db.form.use(withSlug).find(1)).toEqualTypeOf<View>()
     expectTypeOf(await db.form.use(withSlug).take().optional()).toEqualTypeOf<View | undefined>()
-    void db.form.use(withSlug).orderBy(
-      // @ts-expect-error The callback of `orderBy` has no selected fields after `map`.
-      (columns, selected) => selected,
-    )
+    // @ts-expect-error The callback of `orderBy` has no selected fields after `map`.
+    void db.form.use(withSlug).orderBy((columns, selected) => selected)
     // @ts-expect-error `select` does not apply after `map`.
     void db.form.use(withSlug).select("id")
   })
