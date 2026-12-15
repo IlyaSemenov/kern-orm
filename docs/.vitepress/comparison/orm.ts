@@ -1176,6 +1176,18 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "moves-to-another-list",
+          title: "Moves between lists",
+          description: "Move a record to a position in another ordered list in one call.",
+          cells: {
+            kern: {
+              status: "supported",
+              note: "Pass `group` to `reorder` of `@kern-orm/reorder`.",
+              href: "/orm/extensions/reorder#moving-between-lists",
+            },
+          },
+        },
+        {
           id: "nested-writes",
           title: "Nested writes",
           description: "Insert or update a record together with its related records in one call.",

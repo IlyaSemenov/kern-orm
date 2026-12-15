@@ -55,12 +55,32 @@ await reorder(query, { id: fieldId, column: "position", before: null })
 Unlike an index, the ID places the record next to its neighbor in the current order, also when other users have changed the list since the client read it.
 `null` stands for the start or the end of the whole list, also when the client shows only a page of it; for a record dropped first on a page, pass `before` with the ID of the record that follows it.
 
+## Moving between lists
+
+Pass the column values that identify the target list in `group`.
+`reorder` uses them to find the list within the query and sets them together with the position when the record moves into it.
+
+```ts
+await reorder(db.field.where({ formId }), {
+  id: fieldId,
+  column: "position",
+  group: { sectionId },
+  after: otherFieldId,
+})
+```
+
+The query must include the record before and after the move.
+Your application must check that the user may move the record to the target list.
+The index or neighbor refers to the target list, whether the record is already in it or comes from another list.
+
+For concurrent moves between lists, [lock the parent](#transactions-and-concurrent-moves).
+
 ## Errors
 
 Before it changes anything, `reorder` rejects:
 
 - with `NotFoundError` of `kern-orm` when the query has no record of `id`, such as a field of another form;
-- with `NeighborNotFoundError` of `@kern-orm/reorder` when the query has no record of `after` or `before`, such as one that another user has deleted since the client read the list; its `option` and `id` tell which record is missing;
+- with `NeighborNotFoundError` of `@kern-orm/reorder` when the target list has no record of `after` or `before`, such as one that another user has deleted since the client read the list; its `option` and `id` tell which record is missing;
 - with `RangeError` when `index` is not a non-negative safe integer, or `after` or `before` is the moved record itself.
 
 ## The sort column
@@ -74,16 +94,20 @@ To add a record at the end, insert it with the largest value plus 1, as [Locking
 `reorder` may change the sort values of other records and leave gaps between them, so the values grow with the moves; prefer `integer` or `bigint` to `smallint` for lists that users reorder often.
 
 A unique constraint that includes the sort column must be deferred, such as `UNIQUE (form_id, position) DEFERRABLE INITIALLY DEFERRED`, since the records may take the values of each other during a move.
-`reorder` preserves uniqueness within the query but may create duplicates with records outside it, so the constraint must not compare the records of the query with others: `UNIQUE (form_id, position)` may fail at `COMMIT` when the query also filters the fields of the form, such as by their status.
+Scope the constraint to the list.
+For example, if each section has its own list, use `UNIQUE (form_id, section_id, position) DEFERRABLE INITIALLY DEFERRED`.
 
 ## Transactions and concurrent moves
 
 `reorder` runs in the current [transaction](../transactions), or in a transaction of its own outside of one.
 In your transaction, its changes commit or roll back with it; to roll back only the changes of `reorder` after an error, run it in a [nested transaction](../transactions#nested-transactions).
 
-It [locks the rows](../locks#locking-rows) of the records of the list before it reads their order, so moves in one list run one after another, while moves in other lists, such as of other forms, do not wait for these locks.
-Records that join the list meanwhile, such as an inserted field or a field moved from another form, escape that first lock, and the moved record may then not end up at its position.
-To keep every change of a list from running at once, lock the row of the parent in each of them, also before `reorder`:
+`reorder` [locks the rows](../locks#locking-rows) of the target list and the record to move.
+At `READ COMMITTED`, this serializes moves within a list while its membership stays the same.
+
+If records can enter or leave a list concurrently, lock its parent before every change, including inserts and calls to `reorder`.
+For example, two records moving into an empty list share no rows to lock.
+For a move between lists, lock their common parent or both parents in a consistent order.
 
 ```ts
 await db.$transaction(async () => {
@@ -91,6 +115,7 @@ await db.$transaction(async () => {
   await reorder(db.field.where({ formId }), {
     id: fieldId,
     column: "position",
+    group: { sectionId },
     index,
   })
 })

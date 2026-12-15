@@ -22,6 +22,7 @@ import { NeighborNotFoundError, reorder } from "./reorder"
 const task = declareTable("task", {
   id: t.integer.primaryKey(),
   columnId: t.integer.columnName("column_id"),
+  lane: t.integer.nullable(),
   position: t.integer,
 })
 
@@ -50,12 +51,19 @@ const event = declareTable("event", {
 const alias = declareTable("alias", {
   id: t.integer.primaryKey(),
   position: t.integer.columnName("id"),
+  rank: t.integer,
+  category: t.integer,
+  categoryAlias: t.integer.columnName("category").defaultOnUpdate(1),
+  data: t.json,
+  code: t.text.withOperators({
+    eq: (self, value: string) => sql(t.boolean)`lower(${self}) = lower(${value})`,
+  }),
 })
 
 const schema = defineSchema({ task, label, badge, rank, event, alias })
 
 const createTables = `
-  CREATE TABLE task (id integer PRIMARY KEY, column_id integer NOT NULL, position integer NOT NULL);
+  CREATE TABLE task (id integer PRIMARY KEY, column_id integer NOT NULL, lane integer, position integer NOT NULL);
   CREATE TABLE labels (id bigint PRIMARY KEY, position smallint NOT NULL);
   CREATE TABLE badge (id bytea PRIMARY KEY, position integer NOT NULL);
   CREATE TABLE rank (id integer PRIMARY KEY, position bigint NOT NULL);
@@ -138,6 +146,71 @@ describe("arguments", () => {
     expect(recording.statements).toEqual([])
   })
 
+  test.each([
+    { group: {}, message: "reorder takes a non-empty object of column values as group" },
+    { group: { id: 2 }, message: 'reorder cannot group by "id", the primary key' },
+    { group: { position: 2 }, message: 'reorder cannot group by "position", the sort column' },
+    {
+      group: { missing: 2 },
+      message: 'reorder cannot group by "missing", which is not a column of table "task"',
+    },
+  ])("rejects an invalid group $group before it queries", async ({ group, message }) => {
+    await expect(
+      reorder(db.task.all(), { id: 1, column: "position", index: 0, group: group as any }),
+    ).rejects.toEqual(new TypeError(message))
+    expect(recording.statements).toEqual([])
+  })
+
+  test.each([
+    { group: { position: 2 }, message: 'reorder cannot group by "position", the primary key' },
+    {
+      group: { category: 1, categoryAlias: 2 },
+      message: 'reorder cannot group by "categoryAlias", which names the same column as "category"',
+    },
+    {
+      group: { category: 2 },
+      message:
+        'reorder cannot group by "category", whose column has defaultOnUpdate under "categoryAlias"',
+    },
+    {
+      group: { categoryAlias: 2 },
+      message: 'reorder cannot group by "categoryAlias", whose column has defaultOnUpdate',
+    },
+    {
+      group: { data: {} },
+      message: 'reorder cannot group by "data", whose type has no eq operator',
+    },
+    {
+      group: { code: "A" },
+      message:
+        'reorder cannot group by "code", whose eq differs from equalityOperators.eq in this copy of kern-orm',
+    },
+  ])("rejects an incompatible group $group before it queries", async ({ group, message }) => {
+    await expect(
+      reorder(db.alias.all(), { id: 1, column: "rank", index: 0, group: group as any }),
+    ).rejects.toEqual(new TypeError(message))
+    expect(recording.statements).toEqual([])
+  })
+
+  test.each([
+    { name: "undefined", value: undefined },
+    { name: "a SQL fragment", value: sql`1` },
+    { name: "a query of SQL text", value: db.$query`SELECT 1` },
+    { name: "a subquery", value: db.task.find(1).get("columnId") },
+  ])("rejects $name in group before it queries", async ({ value }) => {
+    await expect(
+      reorder(db.task.all(), {
+        id: 1,
+        column: "position",
+        index: 0,
+        group: { columnId: value as unknown as number },
+      }),
+    ).rejects.toEqual(
+      new TypeError('reorder requires a concrete value for group column "columnId"'),
+    )
+    expect(recording.statements).toEqual([])
+  })
+
   test("takes an option of undefined as missing", async () => {
     await expect(
       reorder(db.task.where({ columnId: 1 }), {
@@ -192,6 +265,23 @@ describe("arguments", () => {
     ).rejects.toEqual(
       new TypeError("reorder takes a query of a Db, such as db.task.where({ columnId })"),
     )
+  })
+})
+
+test("locks the moved record and target group together in key order within the base filter", async () => {
+  const recording = createRecordingDriver()
+  const db = bindTasks(createDatabase({ driver: recording.driver }))
+  await expect(
+    reorder(db.task.where({ lane: 7 }), {
+      id: 1,
+      column: "position",
+      index: 0,
+      group: { columnId: 2 },
+    }),
+  ).rejects.toBeInstanceOf(NotFoundError)
+  expect(recording.statements[1]).toMatchObject({
+    text: 'SELECT "task"."id" AS "id" FROM "task" AS "task" WHERE "task"."lane" = $1 AND ("task"."id" = $2 OR "task"."column_id" = $3) ORDER BY 1 FOR UPDATE',
+    parameters: ["7", "1", "2"],
   })
 })
 
@@ -416,7 +506,7 @@ describePostgres("reorder", ({ database, testTransaction }) => {
         expect(error).toMatchObject({
           option,
           id: 3,
-          message: `reorder could not find the record of ${option} among the records of the query`,
+          message: `reorder could not find the record of ${option} in the target list`,
         })
         expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1, 0])
       }),
@@ -464,6 +554,99 @@ describePostgres("reorder", ({ database, testTransaction }) => {
       await reorder(db.label.all(), { id: 3n, column: "position", after: 1 })
       expect(await db.label.orderBy("position", "id").pluck("id")).toEqual([1n, 3n, 2n])
     }))
+
+  describe("group", () => {
+    const group = { columnId: 2 }
+    const move = { id: 1, column: "position", group } as const
+
+    test.each([
+      { destination: { after: null }, order: [1, 3, 4] },
+      { destination: { after: 3 }, order: [3, 1, 4] },
+      { destination: { before: 4 }, order: [3, 1, 4] },
+      { destination: { index: 1 }, order: [3, 1, 4] },
+      { destination: { index: 9 }, order: [3, 4, 1] },
+      { destination: { before: null }, order: [3, 4, 1] },
+    ])("moves to $destination in another group", ({ destination, order }) =>
+      runWithTables(async () => {
+        await insertTasks(db, 1, [1, 2])
+        await insertTasks(db, 2, [3, 4])
+        await database.script(
+          "ALTER TABLE task ADD UNIQUE (column_id, position) DEFERRABLE INITIALLY DEFERRED",
+        )
+        await reorder(db.task.all(), { ...move, ...destination })
+        await database.script("SET CONSTRAINTS ALL IMMEDIATE")
+        expect(await readOrder(db, 2)).toEqual([...order])
+        expect(await readOrder(db, 1)).toEqual([2])
+        expect(await db.task.find(2).get("position")).toBe(1)
+      }),
+    )
+
+    test("moves into an empty group and reorders within it", () =>
+      runWithTables(async () => {
+        await insertTasks(db, 1, [1, 2])
+        await reorder(db.task.all(), { ...move, before: null })
+        expect(await db.task.find(1).select("columnId", "position")).toEqual({
+          columnId: 2,
+          position: 0,
+        })
+        await reorder(db.task.all(), { ...move, id: 2, after: 1 })
+        await reorder(db.task.all(), { ...move, index: 1 })
+        expect(await readOrder(db, 2)).toEqual([2, 1])
+      }))
+
+    test("leaves positions unchanged at the current index in the same group", () =>
+      runWithTables(async () => {
+        await insertTasks(db, 2, [1, 2])
+        await reorder(db.task.all(), { ...move, index: 0 })
+        expect(await db.task.orderBy("id").pluck("position")).toEqual([0, 1])
+      }))
+
+    test("enters a group at the same index when the old group value is NULL", () =>
+      runWithTables(async () => {
+        await insertTasks(db, 2, [1, 2])
+        await db.task.find(2).update({ lane: 7 })
+        await reorder(db.task.all(), { ...move, group: { columnId: 2, lane: 7 }, index: 0 })
+        expect(await db.task.where({ lane: 7 }).orderBy("position", "id").pluck("id")).toEqual([
+          1, 2,
+        ])
+      }))
+
+    test("matches all group columns, including NULL, within the base query", () =>
+      runWithTables(async () => {
+        await insertTasks(db, 1, [1])
+        await insertTasks(db, 2, [2, 3, 4])
+        await db.task.where(task => task.id.in([1, 3])).update({ lane: 7 })
+        await reorder(
+          db.task.where(task => task.id.ne(4)),
+          {
+            ...move,
+            group: { columnId: 2, lane: null },
+            before: 2,
+          },
+        )
+        expect(
+          await db.task.where({ columnId: 2, lane: null }).orderBy("position", "id").pluck("id"),
+        ).toEqual([1, 2, 4])
+        expect(await db.task.orderBy("id").pluck("position")).toEqual([1, 2, 1, 2])
+      }))
+
+    test("checks the moved record in the base query and the neighbor in the target group", () =>
+      runWithTables(async () => {
+        await insertTasks(db, 1, [1, 2])
+        await insertTasks(db, 2, [3])
+        await expect(
+          reorder(db.task.where({ columnId: 2 }), { ...move, before: 3 }),
+        ).rejects.toBeInstanceOf(NotFoundError)
+        await expect(reorder(db.task.all(), { ...move, after: 2 })).rejects.toMatchObject(
+          new NeighborNotFoundError("after", 2),
+        )
+        await expect(reorder(db.task.all(), { ...move, before: 1 })).rejects.toBeInstanceOf(
+          RangeError,
+        )
+        expect(await readOrder(db, 1)).toEqual([1, 2])
+        expect(await readOrder(db, 2)).toEqual([3])
+      }))
+  })
 
   test("works with a deferred unique constraint of the position", () =>
     runWithTables(async () => {

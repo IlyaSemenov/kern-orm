@@ -131,6 +131,29 @@ describe("reorder", () => {
     void reorder(db.document.all(), options)
   })
 
+  test("takes a non-empty group of comparable column values outside the primary key and sort column", () => {
+    const move = { id: taskId, column: "position", index: 0 } as const
+    void reorder(db.task.all(), { ...move, group: { columnId, pinned: null } })
+    void reorder(db.task.all(), { ...move, group: { priority: 1 } })
+    // @ts-expect-error -- empty group
+    void reorder(db.task.all(), { ...move, group: {} })
+    // @ts-expect-error -- unknown column
+    void reorder(db.task.all(), { ...move, group: { columnId, missing: 1 } })
+    // @ts-expect-error -- wrong input type
+    void reorder(db.task.all(), { ...move, group: { columnId: 1 } })
+    // @ts-expect-error -- missing value
+    void reorder(db.task.all(), { ...move, group: { columnId: undefined } })
+    // @ts-expect-error -- primary key
+    void reorder(db.task.all(), { ...move, group: { id: taskId } })
+    const group = { columnId, position: 2 }
+    // @ts-expect-error -- sort column, also through a variable
+    void reorder(db.task.all(), { ...move, group })
+    // @ts-expect-error -- SQL fragment
+    void reorder(db.task.all(), { ...move, group: { columnId: sql`1` } })
+    // @ts-expect-error -- subquery
+    void reorder(db.task.all(), { ...move, group: { columnId: db.task.get("columnId") } })
+  })
+
   test("takes exactly one destination of index, after, and before", () => {
     void reorder(db.task.where({ columnId }), { id: taskId, column: "position", after: taskId })
     void reorder(db.task.where({ columnId }), { id: taskId, column: "position", after: null })

@@ -11,7 +11,7 @@ import type {
   TypeOutput,
 } from "kern-orm"
 
-/** Options of `reorder`: the primary key of the record to move, the sort column, and its destination, exactly one of `index`, `after`, and `before`. */
+/** Options of `reorder`: the primary key of the record to move, the sort column, an optional target group, and its destination, exactly one of `index`, `after`, and `before`. */
 export type ReorderOptions<T extends AnyTable, K extends string> = ReorderRecord<T, K> &
   (ReorderToIndex | ReorderAfter<T> | ReorderBefore<T>)
 
@@ -21,28 +21,52 @@ interface ReorderRecord<T extends AnyTable, K extends string> {
   readonly id: RecordId<T>
   /** Key of the sort column: a non-nullable column of `smallint`, `integer`, or `bigint` outside the primary key and without a transform of its values. */
   readonly column: K & SortColumnCheck<T, K>
+  /** Column values that select the target list within the query and are assigned to a record entering it. */
+  readonly group?: ReorderGroup<T, NoInfer<K>>
+}
+
+/** Values that can both select a group by equality and assign the moved record to it. */
+type GroupValues<T extends AnyTable, K extends string> = {
+  readonly [
+    C in Exclude<keyof T["columns"] & string, K | PrimaryKeyColumn<T>> as TypeOperators<
+      T["columns"][C]["type"]
+    > extends { eq: EqualityOperators["eq"] }
+      ? C
+      : never
+  ]: Exclude<TypeInput<T["columns"][C]["type"]>, undefined>
+}
+
+/** Type of `group` with at least one key of `GroupValues`, excluding the primary key and sort column even in a variable with extra keys. */
+type ReorderGroup<T extends AnyTable, K extends string, V = GroupValues<T, K>> = Partial<V> &
+  { [C in keyof V]: Pick<V, C> }[keyof V] & {
+    readonly [C in K | PrimaryKeyColumn<T>]?: NotAGroupColumn
+  }
+
+/** Type that a key of `group` is checked against when it is the primary key or the sort column. */
+export interface NotAGroupColumn {
+  readonly "group cannot include the primary key or the sort column": never
 }
 
 /** Destination of `reorder` as an index in the resulting order. */
 interface ReorderToIndex {
-  /** Index of the record in the resulting order of the records of the query from 0, a non-negative safe integer; one past the last record or more moves it to the end. */
+  /** Index of the record in the resulting order of the target list from 0, a non-negative safe integer; one past the last record or more moves it to the end. */
   readonly index: number
   // `undefined` counts as a missing destination, as at runtime, also under `exactOptionalPropertyTypes`.
   readonly after?: NotTheOnlyDestination | undefined
   readonly before?: NotTheOnlyDestination | undefined
 }
 
-/** Destination of `reorder` right after another record of the query. */
+/** Destination of `reorder` right after another record of the target list. */
 interface ReorderAfter<T extends AnyTable> {
-  /** Value of the primary key of the record of the query that the record goes right after, or `null` to move it to the start. */
+  /** Value of the primary key of the record of the target list that the record goes right after, or `null` to move it to the start. */
   readonly after: RecordId<T> | null
   readonly index?: NotTheOnlyDestination | undefined
   readonly before?: NotTheOnlyDestination | undefined
 }
 
-/** Destination of `reorder` right before another record of the query. */
+/** Destination of `reorder` right before another record of the target list. */
 interface ReorderBefore<T extends AnyTable> {
-  /** Value of the primary key of the record of the query that the record goes right before, or `null` to move it to the end. */
+  /** Value of the primary key of the record of the target list that the record goes right before, or `null` to move it to the end. */
   readonly before: RecordId<T> | null
   readonly index?: NotTheOnlyDestination | undefined
   readonly after?: NotTheOnlyDestination | undefined

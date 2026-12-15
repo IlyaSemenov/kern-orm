@@ -92,7 +92,8 @@ A mutation is one statement, and the compiler rejects a statement of more than 6
 
 ## Moving a record to a position in an ordered list
 
-`reorder` of `@kern-orm/reorder` moves the record of a primary key to a position among the records of a query, ordered by an integer sort column and then by the primary key, after it locks every record of the query and checks that the record is among them.
+`reorder` of `@kern-orm/reorder` moves the record of a primary key to a position among the records of a query, ordered by an integer sort column and then by the primary key, after it locks the record and the target list within the query.
+The list is the whole query or the records matching `group`.
 
 - objection-reorder, differs: `reorder` takes the ID and the position in one object, whose other key names the sort column, and runs two updates in a nested transaction: the records after the position, ordered by the column alone, gain 2, and the record takes the value of the first of them minus 1, or the largest value plus 1 ([source](https://github.com/IlyaSemenov/objection-reorder/blob/v2.0.0/src/index.ts#L36-L75)).
   It locks no record before it reads the order, only the records that its updates change, and it shifts the records also when the query has no record of the ID, whose update then changes no row.

@@ -1,5 +1,6 @@
 export type {
   NotAComparablePrimaryKey,
+  NotAGroupColumn,
   NotASingleColumnPrimaryKey,
   NotASortColumn,
   NotTheOnlyDestination,

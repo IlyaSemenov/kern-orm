@@ -18,4 +18,4 @@ await reorder(db.field.where({ formId }), { id: fieldId, column: "position", ind
 const fields = await db.field.where({ formId }).orderBy("position", "id").select("id", "label")
 ```
 
-See [the documentation](https://ilyasemenov.github.io/kern-orm/orm/extensions/reorder) for the sort column, transactions, and concurrent moves.
+See [the documentation](https://ilyasemenov.github.io/kern-orm/orm/extensions/reorder) for more examples and details.
