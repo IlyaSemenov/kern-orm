@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.47.0
+
+### Minor Changes
+
+- e30bc13: Add `isNotNull()` to expressions for SQL `IS NOT NULL`, as in `db.field.where(field => field.hint.isNotNull())`.
+
 ## 0.46.0
 
 ### Minor Changes
