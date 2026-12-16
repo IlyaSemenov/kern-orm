@@ -128,12 +128,12 @@ describe("createKeysetFilter", () => {
       expect(
         compileFilter(items.orderBy({ score: "desc", id: "desc" }).after({ score: null, id: 5 }))
           .filter,
-      ).toBe('NOT "item"."score" IS NULL OR ("item"."score" IS NULL AND "item"."id" < $1)')
+      ).toBe('"item"."score" IS NOT NULL OR ("item"."score" IS NULL AND "item"."id" < $1)')
       expect(compileFilter(items.orderBy("id", "score").after({ id: 5, score: null })).filter).toBe(
         '"item"."id" > $1',
       )
       expect(compileFilter(items.orderBy("score").before({ score: null })).filter).toBe(
-        'NOT "item"."score" IS NULL',
+        '"item"."score" IS NOT NULL',
       )
       // No row comes after `NULL` where it comes last.
       expect(compileFilter(items.orderBy("score").after({ score: null })).filter).toBe("FALSE")
@@ -153,16 +153,16 @@ describe("createKeysetFilter", () => {
 
       const { text } = query.toSQL()
       expect(text).toContain(
-        'WHERE "item_2"."score" > "item"."score" OR ("item_2"."score" IS NULL AND NOT "item"."score" IS NULL) OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id") ORDER BY',
+        'WHERE "item_2"."score" > "item"."score" OR ("item_2"."score" IS NULL AND "item"."score" IS NOT NULL) OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id") ORDER BY',
       )
       expect(text).toContain(
-        'WHERE "item_3"."score" < (nullif("item"."score", 0)) OR ("item_3"."score" IS NULL AND NOT (nullif("item"."score", 0)) IS NULL) OR (("item_3"."score" IS NOT DISTINCT FROM (nullif("item"."score", 0))) AND "item_3"."id" < "item"."id") ORDER BY',
+        'WHERE "item_3"."score" < (nullif("item"."score", 0)) OR ("item_3"."score" IS NULL AND (nullif("item"."score", 0)) IS NOT NULL) OR (("item_3"."score" IS NOT DISTINCT FROM (nullif("item"."score", 0))) AND "item_3"."id" < "item"."id") ORDER BY',
       )
-      expect(
-        compileFilter(
-          items.orderBy({ score: "desc" }).after({ score: others.find(7).get("score") }),
-        ).filter,
-      ).toStartWith('"item"."score" < (SELECT "item_2"."score" AS "score" FROM')
+      const { filter } = compileFilter(
+        items.orderBy({ score: "desc" }).after({ score: others.find(7).get("score") }),
+      )
+      expect(filter).toStartWith('"item"."score" < (SELECT "item_2"."score" AS "score" FROM')
+      expect(filter).toEndWith('IS NULL AND "item"."score" IS NOT NULL)')
     })
 
     it("compares an expression that is never NULL as a value: a column that is not nullable and a parameter, also of param of a nullable type", () => {
@@ -210,7 +210,7 @@ describe("createKeysetFilter", () => {
   describe("after the rank of NULL of a column", () => {
     const ranked = items.orderBy(columns => [columns.score.isNull(), columns.score, columns.id])
     const rankedFirst = items.orderBy(columns => [
-      not(columns.score.isNull()),
+      columns.score.isNotNull(),
       columns.score,
       columns.id,
     ])
@@ -221,7 +221,7 @@ describe("createKeysetFilter", () => {
         parameters: ["3", "5"],
       })
       expect(compileFilter(rankedFirst.after({ score: 3, id: 5 })).filter).toBe(
-        'NOT "item"."score" IS NULL AND ("item"."score", "item"."id") > ($1, $2)',
+        '"item"."score" IS NOT NULL AND ("item"."score", "item"."id") > ($1, $2)',
       )
       expect(compileFilter(ranked.before({ score: 3, id: 5 })).filter).toBe(
         'NOT "item"."score" IS NULL AND ("item"."score", "item"."id") < ($1, $2)',
@@ -266,7 +266,7 @@ describe("createKeysetFilter", () => {
         parameters: ["5"],
       })
       expect(compileFilter(rankedFirst.after({ score: null, id: 5 })).filter).toBe(
-        '((NOT "item"."score" IS NULL), "item"."id") > (FALSE, $1)',
+        '(("item"."score" IS NOT NULL), "item"."id") > (FALSE, $1)',
       )
     })
 
@@ -275,12 +275,14 @@ describe("createKeysetFilter", () => {
       const { text } = others
         .select(other => ({
           next: ranked.after(other).take().optional().get("id"),
+          nextNullsFirst: rankedFirst.after(other).take().optional().get("id"),
         }))
         .toSQL()
 
       expect(text).toContain(
         'WHERE ("item_2"."score" IS NULL) >= ("item"."score" IS NULL) AND (("item_2"."score" IS NULL) > ("item"."score" IS NULL) OR "item_2"."score" > "item"."score" OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id")) ORDER BY',
       )
+      expect(text).toContain('WHERE ("item_3"."score" IS NOT NULL) >= ("item"."score" IS NOT NULL)')
     })
   })
 
@@ -416,7 +418,7 @@ describe("createKeysetFilter", () => {
 
   it("rejects a sort key other than a column of the table of the query", () => {
     const expression = new Error(
-      'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 2 of the query is another expression',
+      'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 2 of the query is another expression',
     )
     expect(
       getThrownError(() =>
@@ -439,7 +441,7 @@ describe("createKeysetFilter", () => {
       ),
     ).toEqual(
       new Error(
-        'before takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+        'before takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
       ),
     )
     // A column of the row of a parent query is the same for every row of the query.
@@ -452,7 +454,7 @@ describe("createKeysetFilter", () => {
       ),
     ).toEqual(
       new Error(
-        'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+        'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
       ),
     )
     // A rank of NULL compares only before its column, from which it reads its value.
@@ -462,7 +464,7 @@ describe("createKeysetFilter", () => {
       ),
     ).toEqual(
       new Error(
-        'after takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+        'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
       ),
     )
   })
@@ -582,7 +584,7 @@ const orders = [
   ["level", "score", "id"],
 ].flatMap(keys => listOrders(keys as ItemKey[]))
 
-/** Sort keys of a nullable column of `item` after its rank of `NULL`, `IS NULL` or its negation, in the directions of the rank and the column. */
+/** Sort keys of a nullable column of `item` after its rank of `NULL`, `IS NULL` or `IS NOT NULL`, in the directions of the rank and the column. */
 interface RankedColumn {
   readonly key: "level" | "score"
   readonly rank: "isNull" | "isNotNull"
@@ -632,7 +634,7 @@ function toRankedItemOrder(order: RankOrder): ItemOrder {
     keys.push(["rank", order.prefix])
   }
   for (const { key, rank, directions } of order.columns) {
-    // `IS NULL` in ascending order puts the rows of `NULL` last, as its negation in descending order does.
+    // `IS NULL` in ascending order puts the rows of `NULL` last, as `IS NOT NULL` in descending order does.
     const nullsLast = (rank === "isNull") === (directions[0] === "asc")
     keys.push([key, `${directions[1]} nulls ${nullsLast ? "last" : "first"}`])
   }
@@ -653,8 +655,8 @@ function sortByRank<Q extends SelectQuery<ItemState, SelectQueryKind>>(
       keys.push(order.prefix === "desc" ? desc(row.rank) : row.rank)
     }
     for (const { key, rank, directions } of order.columns) {
-      const isNull = rank === "isNull" ? row[key].isNull() : not(row[key].isNull())
-      keys.push(directions[0] === "desc" ? desc(isNull) : isNull)
+      const test = row[key][rank]()
+      keys.push(directions[0] === "desc" ? desc(test) : test)
       keys.push(directions[1] === "desc" ? desc(row[key]) : row[key])
     }
     keys.push(order.id === "desc" ? desc(row.id) : row.id)
@@ -772,7 +774,9 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         for (const sorted of [
           ...nullableDirections.map(score => db.item.orderBy({ score, id: "desc" })),
           db.item.orderBy(row => [row.score.isNull(), row.score, row.id]),
+          db.item.orderBy(row => [row.score.isNotNull(), row.score, row.id]),
           db.item.orderBy(row => [not(row.score.isNull()), row.score, row.id]),
+          db.item.orderBy(row => [not(row.score.isNotNull()), row.score, row.id]),
         ]) {
           const ids = await sorted.pluck("id")
           const reversed = reverseOrderBy(sorted)
@@ -844,6 +848,22 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       })
     })
 
+    it("are those after and before the parent row when the order negates a null test", async () => {
+      await testTransaction(async () => {
+        for (const test of ["isNull", "isNotNull"] as const) {
+          const order: ItemOrder = [
+            ["score", test === "isNull" ? "asc nulls first" : "asc nulls last"],
+            ["id", "asc"],
+          ]
+          await expectRowsAroundParentRow(
+            order,
+            from(item).orderBy(row => [not(row.score[test]()), row.score, row.id]),
+            db.item.orderBy(...toOrderKeys(order)),
+          )
+        }
+      })
+    })
+
     it("are the next and the previous record of each record, in the order and in the opposite one", async () => {
       const neighbors = from(item).where({ rank: 20 }).orderBy("score", "id")
       const selected = await testTransaction(
@@ -877,7 +897,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
               after: sorted.after({ rank: outer.score, id: 0 }).pluck("id"),
               // The rank of a column that is not nullable is the same for every row, so it changes nothing.
               ranked: from(item)
-                .orderBy(columns => [not(columns.rank.isNull()), columns.rank, columns.id])
+                .orderBy(columns => [columns.rank.isNotNull(), columns.rank, columns.id])
                 .after({ rank: outer.score, id: 0 })
                 .pluck("id"),
               later: from(item)

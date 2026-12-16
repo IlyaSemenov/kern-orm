@@ -233,17 +233,18 @@ describe("compileStatement", () => {
     )
   })
 
-  it("parenthesizes composite operands of comparisons, IN, and IS NULL", () => {
+  it("parenthesizes composite operands of comparisons, IN, and null tests", () => {
     const query = from(post).where(columns =>
       or(
         or(columns.title.eq("First"), columns.title.eq("Draft")).eq(false),
         columns.title.eq("First").isNull(),
+        columns.title.eq("Draft").isNotNull(),
         sql`lower(${columns.title})`.in(["first"]),
       ),
     )
 
     expect(compileStatement(lower(query)).text).toEndWith(
-      'WHERE ("post"."title" = $1 OR "post"."title" = $2) = $3 OR ("post"."title" = $4) IS NULL OR (lower("post"."title")) IN ($5)',
+      'WHERE ("post"."title" = $1 OR "post"."title" = $2) = $3 OR ("post"."title" = $4) IS NULL OR ("post"."title" = $5) IS NOT NULL OR (lower("post"."title")) IN ($6)',
     )
   })
 

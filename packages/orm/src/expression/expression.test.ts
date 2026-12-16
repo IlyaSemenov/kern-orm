@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
+import { describePostgres } from "../../testing/postgres"
 import { compileStatement } from "../compiler/postgres/compile"
 import { bindSchema } from "../execution/db"
 import { lower } from "../lowering/testing"
@@ -38,6 +39,7 @@ describe("Boolean results", () => {
     ["in", value.in([1])],
     ["in with an empty list", value.in([])],
     ["isNull", value.isNull()],
+    ["isNotNull", value.isNotNull()],
     ["like", name.like("a%")],
     ["ilike", name.ilike("a%")],
     ["and", and(value.eq(1), value.eq(2))],
@@ -68,6 +70,24 @@ describe("Boolean results", () => {
 
   it("compare with Boolean values", () => {
     expect(from(user).where(value.eq(1).eq(true)).toSQL().parameters).toEqual(["1", "1", "t"])
+  })
+})
+
+describePostgres("null tests", ({ database, testTransaction }) => {
+  const db = bindSchema(defineSchema({ user }), database)
+
+  it("distinguishes IS NOT NULL from negating IS NULL on a row with a NULL field", async () => {
+    const row = sql`ROW(1, NULL)`
+    const query = db.$select({
+      isNull: row.isNull(),
+      isNotNull: row.isNotNull(),
+      negated: not(row.isNull()),
+    })
+    expect(await testTransaction(async () => await query)).toEqual({
+      isNull: false,
+      isNotNull: false,
+      negated: true,
+    })
   })
 })
 

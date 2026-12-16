@@ -39,7 +39,8 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Read-only tables](read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
 - [Bulk inserts beyond the parameter limit](bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Errors for invalid pagination parameters](pagination-input-errors.md): distinguishing bad cursors, page numbers and requested limits from programming errors.
-- [Standalone `isNull()` sort keys](standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
+- [Standalone null tests as sort keys](standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
+- [Composite columns in keyset pagination](composite-sort-columns.md): distinguishing a missing value from a value with missing fields in `after` and `before`.
 - [Shorter pagination cursors](shorter-pagination-cursors.md): values by position in public URLs, with a choice of how to validate the keys.
 - [Pagination cursors across PostgreSQL sessions](portable-pagination-cursors.md): checking that dates and timestamps preserve the page boundary across session settings.
 - [Expressions as sort keys of `after` and `before`](expressions-as-sort-keys-of-after-and-before.md): sort keys of expressions, aggregates, and related records, with values by position.

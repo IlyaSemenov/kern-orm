@@ -513,8 +513,8 @@ function compileExpression(
       }
       return `${compileOperand(context, scope, node.operand, "value")} IN ${compileSubquery(context, scope, query, "A subquery of IN")}`
     }
-    case "isNull":
-      return `${compileOperand(context, scope, node.operand, "value")} IS NULL`
+    case "nullTest":
+      return `${compileOperand(context, scope, node.operand, "value")} ${node.operator}`
     case "raw": {
       let text = node.fragments[0]!
       for (let index = 0; index < node.values.length; index++) {

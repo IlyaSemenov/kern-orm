@@ -91,7 +91,8 @@
   - `Type` of the ORM declares the members of `Type` of `kern-db` and these methods itself rather than inheriting them, which would cost instantiations for each type derived in user code ([decision](../decisions/types/db-type-members-of-a-type.md)); type tests check that a type of the ORM is assignable to `Type` of `kern-db`.
   - A type of the database layer is not a type of the ORM, which `isType` of the ORM tells by a brand of its own: `sql`, `param`, `caseWhen`, and `declareTable` reject it in types and at runtime, with an error that names `kern-orm/types` and `defineType` of `kern-orm`.
 - **Expression** (`expression/`): public wrapper over an expression node and its type, with operators, `and`/`or`/`not`, `sql`/`param` fragments, and functions such as `coalesce` and `caseWhen`.
-  Every expression has `isNull`; the operators of its type are added to it and replace `isNull` if one has its name, in types and at runtime alike.
+  Every expression has `isNull` and `isNotNull`.
+  The operators of its type replace either method of the same name in types and at runtime alike.
   SQL `=` is a capability of a type given only by the operators of `equalityOperators`, which `orderingOperators` include; these operators are marked, so that another operator named `eq` does not give it, and an array type has them only when its element type has the capability.
   Two types are compared with `=` as they are, as the keys of a relation, when both have the capability and they are one SQL type by their cast types, whatever their type parameters and the representation of their values, or both belong to an explicit family of one B-tree operator family: `smallint`, `integer`, and `bigint`, or `text` and `varchar`.
   Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
@@ -103,7 +104,7 @@
   Its `Self` constraint checks which types can receive it through `withOperators`, independently of its method signature on derived types; the implementation accepts any expression because `transform` can change the value representation.
   A SQL expression has no intrinsic JavaScript type.
   The type that decodes the SQL value determines its JavaScript representation.
-  A raw expression, such as a fragment of `sql`, has `isNull` and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../decisions/expressions/raw-sql-operands.md)).
+  A raw expression, such as a fragment of `sql`, has `isNull`, `isNotNull`, and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../decisions/expressions/raw-sql-operands.md)).
   Only a raw expression can bypass the JavaScript value check of a SQL operand.
   Operations that infer nullability treat a raw expression as possibly `NULL` by default.
   Calling its method `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
@@ -157,6 +158,7 @@
 ## Boolean logic
 
 - Boolean logic is an expression tree; the compiler parenthesizes by tree structure, not by call order.
+- The AST preserves an explicit `not` around `isNull` or `isNotNull`, since both tests are false for a row value with a mix of `NULL` and non-null fields.
 - `and`/`or`/`not` simplify constants only with identities valid in three-valued logic.
   An empty `IN` list is `FALSE`, an empty `and` is `TRUE`, and an empty `or` is `FALSE`.
 - `TRUE` and `FALSE` (`expression/constants.ts`) are Boolean expressions of the constant nodes, so every position of a condition or an expression takes them, and `or` drops `FALSE` and `and` drops `TRUE`, as the neutral branch of a condition built in code.
@@ -165,7 +167,7 @@
 - A condition of a type of `transformWithNull` must store Boolean values, whatever its `decode` returns, also in a query of one value.
 - Built-in Boolean expressions carry the Boolean runtime type for encoding and decoding.
   Their nullability is tracked only in TypeScript: results include `null` when the value of the expression an operator is called on or of an operand can be `NULL`, such as of a nullable column, of a query of `get` without its row, or among the values of a query of `in`.
-  `isNull` and `in` with an empty list never include it, and `and`/`or` include it when any operand does, such as a query of a condition whose value can be `NULL` ([queries](queries.md#queries-in-expressions)).
+  `isNull`, `isNotNull`, and `in` with an empty list never include it, and `and`/`or` include it when any operand does, such as a query of a condition whose value can be `NULL` ([queries](queries.md#queries-in-expressions)).
   Comparison methods assume that non-null operands give a non-null result, which row constructor comparisons and user-defined PostgreSQL operators can violate.
   The shared runtime type does not describe whether an expression can evaluate to `NULL`; result decoding reads `NULL` independently of it.
 

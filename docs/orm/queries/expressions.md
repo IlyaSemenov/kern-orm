@@ -47,10 +47,10 @@ To keep a missing row missing, call the [method `coalesce`](./selecting#one-valu
 To get the values of a nullable column without `null` in their type from a query that leaves out `NULL`, pass the column to `assumeNotNull`:
 
 ```ts
-import { assumeNotNull, not } from "kern-orm"
+import { assumeNotNull } from "kern-orm"
 
 const hints = await db.field
-  .where(field => not(field.hint.isNull()))
+  .where(field => field.hint.isNotNull())
   .pluck(field => assumeNotNull(field.hint))
 // hints: string[]
 ```

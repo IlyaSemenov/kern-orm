@@ -8,7 +8,7 @@ import type {
   QueryFilters,
   SelectNode,
 } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, createNullTestNode } from "../ast/nodes"
 import { isExistsQuery } from "../query/exists"
 import type { QueryNode, SqlSelectedNode } from "../query/node"
 import { isNestedSelection } from "../query/node"
@@ -62,9 +62,9 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
       const operand = lowerExpression(node.operand, context)
       return operand === node.operand ? node : createNode({ kind: "not", operand })
     }
-    case "isNull": {
+    case "nullTest": {
       const operand = lowerExpression(node.operand, context)
-      return operand === node.operand ? node : createNode({ kind: "isNull", operand })
+      return operand === node.operand ? node : createNullTestNode(operand, node.operator)
     }
     case "and":
     case "or": {

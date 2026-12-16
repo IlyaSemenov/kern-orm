@@ -3,7 +3,7 @@ import type { BinaryNode, ExpressionNode } from "../../ast/nodes"
 /**
  * Position of an operand in its parent node.
  *
- * - `value`: an operand of a comparison, `IN`, or `IS NULL`.
+ * - `value`: an operand of a comparison, `IN`, or a null test.
  * - `cast`: the operand of a cast.
  * - `condition`: an operand of `AND`, `OR`, or `NOT`.
  * - `interpolation`: an expression interpolated into a SQL fragment.
@@ -94,7 +94,7 @@ export function needsParentheses(node: ExpressionNode, position: OperandPosition
     case "comparison":
     case "in":
     case "inQuery":
-    case "isNull":
+    case "nullTest":
       // A condition operand cannot regroup with the `AND`, `OR`, or `NOT` around it.
       return position !== "condition"
     case "binary":

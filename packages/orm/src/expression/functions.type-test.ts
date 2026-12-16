@@ -12,7 +12,7 @@ import * as t from "../types"
 
 import { min } from "./aggregates"
 import { assumeNotNull, caseWhen, coalesce, greatest, least, positionIn } from "./functions"
-import { and, not, or } from "./predicates"
+import { and, or } from "./predicates"
 import { param, sql } from "./sql"
 
 const scoreType = t.integer.transform({
@@ -297,7 +297,7 @@ describe("positionIn", () => {
 
 describe("assumeNotNull", () => {
   test("leaves null out of the values of select, pluck, and get", () => {
-    const base = from(form).where(form => not(form.hint.isNull()))
+    const base = from(form).where(form => form.hint.isNotNull())
     const selected = base.select(form => ({
       hint: assumeNotNull(form.hint),
       name: assumeNotNull(form.name),
@@ -348,7 +348,7 @@ describe("assumeNotNull", () => {
   })
 
   test("takes an aggregate of a group", () => {
-    const base = from(form).where(form => not(form.limit.isNull()))
+    const base = from(form).where(form => form.limit.isNotNull())
     const before = base.groupBy("name").pluck(form => assumeNotNull(min(form.limit)))
     const after = base.pluck(form => assumeNotNull(min(form.limit))).groupBy("name")
 

@@ -39,7 +39,7 @@ const now = sql`now()`
 await db.form.where(numberedDraft).update({ updatedAt: now })
 ```
 
-A fragment without a type has the operators `eq`, `ne`, `in`, and `isNull`.
+A fragment without a type has the operators `eq`, `ne`, `in`, `isNull`, and `isNotNull`.
 TypeScript treats its value as possibly `NULL` in comparisons and functions such as [`coalesce`](./expressions#type-of-the-result).
 When the SQL guarantees a value, use `now.assumeNotNull()` to tell TypeScript.
 If the SQL returns `NULL` anyway, a comparison typed as `boolean` can return `null`.

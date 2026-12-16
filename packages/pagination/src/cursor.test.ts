@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { bindSchema, createDatabase, declareTable, defineSchema, desc, many, not } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, desc, many } from "kern-orm"
 import { explainStatement } from "kern-orm/testing"
 import * as t from "kern-orm/types"
 
@@ -120,7 +120,7 @@ test("keeps an invalid sort expression distinct from an invalid cursor", () => {
   ] as const) {
     expect(getThrownError(() => paginateByCursor(query, config, params))).toEqual(
       new Error(
-        `${method} takes only sort keys of columns of table "form_submission", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression`,
+        `${method} takes only sort keys of columns of table "form_submission", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression`,
       ),
     )
   }
@@ -177,7 +177,7 @@ describePostgres("cursor traversal", ({ database, useTestFixture, testTransactio
         submissionsQuery.orderBy({ score: "asc nulls first", id: "desc" }),
         submissionsQuery.orderBy({ score: "desc nulls last", id: "desc" }),
         submissionsQuery.orderBy(row => [row.score.isNull(), row.score, row.id]),
-        submissionsQuery.orderBy(row => [not(row.score.isNull()), desc(row.score), row.id]),
+        submissionsQuery.orderBy(row => [row.score.isNotNull(), desc(row.score), row.id]),
       ]) {
         const query = listQuery.select("id", "note")
         const reference = await query

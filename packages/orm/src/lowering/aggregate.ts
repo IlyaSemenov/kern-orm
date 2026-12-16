@@ -167,7 +167,7 @@ function refersToSource(node: ExpressionNode, source: SourceNode): boolean {
     case "cast":
     case "read":
     case "not":
-    case "isNull":
+    case "nullTest":
     case "inQuery":
       return refersToSource(node.operand, source)
     case "and":

@@ -131,7 +131,7 @@ export function visitNodes(
     case "cast":
     case "read":
     case "not":
-    case "isNull":
+    case "nullTest":
       visitNodes(node.operand, visit, queries)
       return
     case "and":

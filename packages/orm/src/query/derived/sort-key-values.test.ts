@@ -91,7 +91,7 @@ test("rejects orders outside the keyset contract and projections that could chan
   ]) {
     expect(getThrownError(() => withSortKeyValues(query))).toEqual(
       new Error(
-        'withSortKeyValues takes only sort keys of columns of table "item", each optionally after isNull() of the column or its negation; sort key 1 of the query is another expression',
+        'withSortKeyValues takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
       ),
     )
   }

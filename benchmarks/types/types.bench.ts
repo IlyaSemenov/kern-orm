@@ -78,11 +78,11 @@ bench("table of derived types", () => {
 
 bench("param of a type", () => {
   return param(t.uuid, "x")
-}).types([24, "instantiations"])
+}).types([26, "instantiations"])
 
 bench("sql of a type", () => {
   return sql(t.date)`CURRENT_DATE`
-}).types([34, "instantiations"])
+}).types([36, "instantiations"])
 
 bench("custom type with an operator", () => {
   return defineType({ sqlType: "ltree" })
@@ -90,4 +90,4 @@ bench("custom type with an operator", () => {
     .withOperators({
       isAncestorOf: (self, other: string) => sql(t.boolean)`${self} @> ${param(self, other)}`,
     })
-}).types([163, "instantiations"])
+}).types([164, "instantiations"])

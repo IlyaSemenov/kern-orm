@@ -1,10 +1,10 @@
 // Keyset filters of queries: the conditions of `after` and `before`, which keep the rows that come after or before the values of the sort keys of a query in its order.
 
 import { combineNodes, negateNode } from "../ast/boolean"
-import type { ColumnRefNode, ComparisonNode, ExpressionNode, SourceNode } from "../ast/nodes"
-import { createList, createNode, falseNode, trueNode } from "../ast/nodes"
+import type { ColumnRefNode, ComparisonNode, ExpressionNode, NullTestNode } from "../ast/nodes"
+import { createList, createNode, createNullTestNode, falseNode, trueNode } from "../ast/nodes"
 import { isSameValue } from "../ast/projections"
-import { createIsNullNode, isOperandSource, toValueNode } from "../expression/expression"
+import { isOperandSource, toValueNode } from "../expression/expression"
 import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
 import { requireColumn } from "../table/table"
@@ -110,17 +110,13 @@ export function createKeysetFilter(
       }
       const { anchor, isNull } = readValue(column.key, type)
       const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
-      // Whether the rank is `IS NULL` rather than `NOT ... IS NULL`.
-      const ranksNull = key.kind === "isNull"
+      // getKeysetColumn checked that the key is a null test of this column, possibly negated.
+      const test = getNullTest(key)!
+      const negated = key.kind === "not"
       if (isNull === undefined) {
         // Only PostgreSQL tells the rank of the value, and within a rank, the rows of `NULL` tie and the others compare with the value.
-        push(
-          key,
-          ranksNull ? createIsNullNode(anchor) : negateNode(createIsNullNode(anchor)),
-          operator,
-          undefined,
-          undefined,
-        )
+        const rank = createNullTestNode(anchor, test.operator)
+        push(key, negated ? negateNode(rank) : rank, operator, undefined, undefined)
         push(
           column,
           anchor,
@@ -129,6 +125,7 @@ export function createKeysetFilter(
           createNotDistinctNode(column, anchor),
         )
       } else {
+        const ranksNull = (test.operator === "IS NULL") !== negated
         const rank = ranksNull === isNull
         const last = keys.length - 1
         // Whether the rank continues the comparison of rows of the sort keys before it, which bounds an index of all of them.
@@ -159,21 +156,25 @@ export function createKeysetFilter(
       // `NULL` of an expression compares as unknown, so it chooses no row from this sort key on.
     } else if (isNull === true) {
       // No comparison reads `NULL`: the rows of `NULL` tie, and every other row is on one side of them.
-      after = nullsFirst ? negateNode(createIsNullNode(key)) : falseNode
-      tie = createIsNullNode(key)
+      tie = createNullTestNode(key, "IS NULL")
+      after = nullsFirst ? createNullTestNode(key, "IS NOT NULL") : falseNode
     } else if (isNull === false) {
       // A comparison leaves out the rows of `NULL`, which is right where they come first.
       if (!nullsFirst) {
-        after = combineNodes("or", [compare(key, operator, anchor), createIsNullNode(key)])
+        after = combineNodes("or", [
+          compare(key, operator, anchor),
+          createNullTestNode(key, "IS NULL"),
+        ])
         tie = compare(key, "=", anchor)
       }
     } else {
       // Only PostgreSQL tells whether the value is `NULL`, such as of a column of the row of a parent query.
       after = combineNodes("or", [
         compare(key, operator, anchor),
-        nullsFirst
-          ? combineNodes("and", [createIsNullNode(anchor), negateNode(createIsNullNode(key))])
-          : combineNodes("and", [createIsNullNode(key), negateNode(createIsNullNode(anchor))]),
+        combineNodes("and", [
+          createNullTestNode(nullsFirst ? anchor : key, "IS NULL"),
+          createNullTestNode(nullsFirst ? key : anchor, "IS NOT NULL"),
+        ]),
       ])
       tie = createNotDistinctNode(key, anchor)
     }
@@ -247,29 +248,26 @@ export function getKeysetColumn(node: QueryNode, index: number, method: string):
   if (key.kind === "column" && key.source === from) {
     return key
   }
-  const ranked = getRankedColumn(key, from)
+  const ranked = getNullTest(key)?.operand
   const next = orderBy[index + 1]
-  if (ranked !== undefined && next !== undefined && isSameValue(next.expression, ranked)) {
+  if (
+    ranked?.kind === "column" &&
+    ranked.source === from &&
+    next !== undefined &&
+    isSameValue(next.expression, ranked)
+  ) {
     return ranked
   }
   const { table } = from
   throw new Error(
-    `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally after isNull() of the column or its negation; sort key ${index + 1} of the query is another expression`,
+    `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key ${index + 1} of the query is another expression`,
   )
 }
 
-/**
- * Returns the column whose rank of `NULL` sort key `node` is, or `undefined` for another sort key.
- *
- * A rank is `IS NULL` of a column of table source `from`, or its negation.
- */
-function getRankedColumn(node: ExpressionNode, from: SourceNode): ColumnRefNode | undefined {
+/** Returns the null test of a sort key, including one inside an explicit `NOT`. */
+function getNullTest(node: ExpressionNode): NullTestNode | undefined {
   const test = node.kind === "not" ? node.operand : node
-  if (test.kind !== "isNull") {
-    return undefined
-  }
-  const { operand } = test
-  return operand.kind === "column" && operand.source === from ? operand : undefined
+  return test.kind === "nullTest" ? test : undefined
 }
 
 /**

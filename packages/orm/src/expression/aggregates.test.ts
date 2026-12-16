@@ -380,13 +380,13 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         async () =>
           await groups.orderBy("required").select(field => ({
             required: field.required,
-            labelled: count({ filter: not(field.label.isNull()) }),
+            labelled: count({ filter: field.label.isNotNull() }),
             positions: stringAgg(sql(t.text)`${field.position}::text`, ",", {
               orderBy: desc(field.position),
             }),
             labelledPositions: stringAgg(sql(t.text)`${field.position}::text`, ",", {
               orderBy: field.position,
-              filter: not(field.label.isNull()),
+              filter: field.label.isNotNull(),
             }),
           })),
       )

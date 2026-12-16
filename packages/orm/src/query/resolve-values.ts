@@ -1,8 +1,7 @@
 import { combineNodes, negateNode } from "../ast/boolean"
 import type { ColumnRefNode, ExpressionNode, TableSourceNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, createNullTestNode } from "../ast/nodes"
 import {
-  createIsNullNode,
   isExpression,
   isOperandSource,
   toExpression,
@@ -104,12 +103,12 @@ export function matchColumn(
     if (!isEqReplaced) {
       const right = toValueNode(value, type)
       if (!isOperandSource(value) && right.kind === "param" && right.value === null)
-        return createIsNullNode(column)
+        return createNullTestNode(column, "IS NULL")
       if (type.operators.eq)
         return createNode({ kind: "comparison", operator: "=", left: column, right })
     }
   } else if (value === null) {
-    return createIsNullNode(column)
+    return createNullTestNode(column, "IS NULL")
   }
   return matchValue(source, column, type, value)
 }

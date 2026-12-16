@@ -3,7 +3,7 @@
 [`after`](../architecture/queries.md#rows-after-the-values-of-sort-keys) after `NULL` of a rank of `NULL` compares the rank without the column in two cases, which an index of the rank, the column, and the sort keys after it bounds only up to the rank, so PostgreSQL passes over the rows of `NULL` before the values.
 `before` does the same in these cases with the opposite directions and places of `NULL`.
 
-- `NULL` of a rank that comes first, such as of `not(row.score.isNull())` in ascending order, `(NOT score IS NULL, id) > (FALSE, $1)`: about 16 times as long as the rows of the rank that comes last in the [benchmark](../benchmarks/suites/keyset-filter.ts), for 5000 rows of `NULL` up to and including the values.
+- `NULL` of a rank that comes first, such as of `row.score.isNotNull()` in ascending order, `(score IS NOT NULL, id) > (FALSE, $1)`: about 16 times as long as the rows of the rank that comes last in the [benchmark](../benchmarks/suites/keyset-filter.ts), for 5000 rows of `NULL` up to and including the values.
   The rows after the values are the rest of the rows of `NULL` and all the rows of the other rank.
 - `NULL` of a rank that comes last after sort keys of its direction, such as `(rank, score IS NULL, id) > ($1, TRUE, $2)`: the scan passes over the rows of `NULL` of the same values of the sort keys before the rank.
   The rows after the values are the rest of those rows of `NULL` and the rows of the next values of the sort keys before the rank.

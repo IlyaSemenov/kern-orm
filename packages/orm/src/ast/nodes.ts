@@ -171,8 +171,13 @@ export interface InQueryNode {
   readonly query: NestedQueryNode | SelectNode
 }
 
-export interface IsNullNode {
-  readonly kind: "isNull"
+/**
+ * A PostgreSQL null test.
+ * Both tests are false for a row value with a mix of `NULL` and non-null fields.
+ */
+export interface NullTestNode {
+  readonly kind: "nullTest"
+  readonly operator: "IS NULL" | "IS NOT NULL"
   readonly operand: ExpressionNode
 }
 
@@ -255,7 +260,7 @@ export type ExpressionNode =
   | BinaryNode
   | InNode
   | InQueryNode
-  | IsNullNode
+  | NullTestNode
   | RawSqlNode
   | FragmentNode
   | NameNode
@@ -433,6 +438,14 @@ export type StatementNode = SelectNode | MutationStatementNode
 /** Freezes an expression node; nodes are shared between queries and never change. */
 export function createNode<N extends ExpressionNode>(node: N): N {
   return Object.freeze(node)
+}
+
+/** Creates a null test node, `operand IS NULL` or `operand IS NOT NULL`. */
+export function createNullTestNode(
+  operand: ExpressionNode,
+  operator: NullTestNode["operator"],
+): NullTestNode {
+  return createNode({ kind: "nullTest", operator, operand })
 }
 
 /**

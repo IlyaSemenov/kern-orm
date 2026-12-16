@@ -15,14 +15,12 @@ const forms = await db.form.select(form => ({
 
 Operators by type:
 
-- every type: `isNull`;
+- every type: `isNull` and `isNotNull`;
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
 - ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, and `gte`;
 - `text`, `varchar`, and `char`: `like`, `ilike`, `lower`, `upper`, `trim`, and `length`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
-
-To match `NULL`, call `isNull` rather than pass `null` to a comparison.
 
 The result of an operator has the operators of its own type, so you can chain them:
 
@@ -31,6 +29,19 @@ await db.form.where(form => form.name.lower().like("draft%")).select("id")
 
 await db.form.where(form => form.name.trim().length().gt(100)).select("id")
 ```
+
+## Testing for NULL
+
+To match only `NULL` values, call `isNull()` on the column or expression.
+To exclude `NULL` values, call `isNotNull()`.
+
+```ts
+await db.field.where(field => field.hint.isNull()).select("id")
+await db.field.where(field => field.hint.isNotNull()).select("id")
+```
+
+These tests compile to `IS NULL` and `IS NOT NULL` and always return a Boolean.
+Passing `null` to a comparison such as `eq` or `ne` cannot test for `NULL`.
 
 ## Arithmetic
 

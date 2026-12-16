@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test"
 
 import type { ExpressionNode } from "../../ast/nodes"
-import { createNode } from "../../ast/nodes"
+import { createNode, createNullTestNode } from "../../ast/nodes"
 import { createParameter, createRef } from "../../ast/testing"
 import { declareTable } from "../../table/table"
 import { integer } from "../../type/builtins/numeric"
@@ -69,7 +69,7 @@ it("puts the value of a read expression in parentheses unless it is a name, a pa
     createBinary("+"),
     createNode({ kind: "cast", operand: parameter, type: integer }),
     createNode({ kind: "raw", fragments: ["now()"], values: [] }),
-    createNode({ kind: "isNull", operand: parameter }),
+    createNullTestNode(parameter, "IS NULL"),
   ] satisfies ExpressionNode[]) {
     expect(needsParentheses(node, "read")).toBe(true)
   }

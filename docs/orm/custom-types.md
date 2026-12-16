@@ -2,7 +2,7 @@
 
 To use a PostgreSQL type that kern-orm does not provide, define it by its SQL name with `defineType`.
 Its values are the PostgreSQL text representations, and [`transform`](./types#deriving-types) converts them to other values.
-Its expressions have only `isNull` until [`withOperators`](#operators) adds the operators that PostgreSQL has for the type.
+Its expressions have only `isNull` and `isNotNull` until [`withOperators`](#operators) adds the operators that PostgreSQL has for the type.
 Such a type is used like a built-in one, in tables and in queries.
 
 ```ts

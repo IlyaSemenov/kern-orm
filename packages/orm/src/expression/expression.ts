@@ -2,7 +2,7 @@ import type { UntypedValue } from "kern-db"
 import { prepareParameter, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, createNullTestNode } from "../ast/nodes"
 import { getBooleanType } from "../type/boolean"
 import type { AnyType, NotNull, SqlValue } from "../type/type"
 
@@ -59,7 +59,7 @@ export type ExpressionOperand<E extends AnyExpression> =
 interface ExpressionValues<T, I, M>
   extends AnyExpression<T, I, M>, SqlValueSource<SqlValue<M, T>> {}
 
-/** Expression of values `T` accepting compared values `I`, with `isNull` and operators `O`, whether or not it has a type. */
+/** Expression of values `T` accepting compared values `I`, with `isNull`, `isNotNull`, and operators `O`, whether or not it has a type. */
 type ExpressionWithOperators<T, O extends OperatorDefinitions, I, M = undefined> = ExpressionValues<
   T,
   I,
@@ -72,7 +72,7 @@ type ExpressionWithOperators<T, O extends OperatorDefinitions, I, M = undefined>
  * Expression with a runtime type that decodes its result to `T`.
  *
  * Compared plain values are of type `I`, which differs from `T` when the type of the expression accepts other values than it returns, such as a `Date` for `timestamptz`.
- * It has `isNull` and the operators `O` of its type, which also decodes its values, so it can be selected.
+ * It has `isNull`, `isNotNull`, and the operators `O` of its type, which also decodes its values, so it can be selected.
  * The AST node behind it is internal.
  */
 export type Expression<
@@ -92,7 +92,7 @@ interface RawExpression<T> extends ExpressionWithOperators<T, EqualityOperators,
 }
 
 /**
- * Expression without a runtime type, such as a fragment of `sql`, with `isNull` and the equality operators.
+ * Expression without a runtime type, such as a fragment of `sql`, with `isNull`, `isNotNull`, and the equality operators.
  * Selecting its value requires a type supplied by `sql(type)`.
  */
 export type UntypedExpression = RawExpression<unknown>
@@ -113,7 +113,10 @@ export type ExpressionOperators<E extends TypedExpression> = E[typeof typed]
 
 /** Operators of expressions of every type. */
 export interface BaseOperators {
+  /** Tests the expression with SQL `IS NULL`, which also holds for a row value whose fields are all `NULL`. */
   isNull(): Expression<boolean>
+  /** Tests the expression with SQL `IS NOT NULL`, which requires every field of a row value to be non-null. */
+  isNotNull(): Expression<boolean>
 }
 
 /**
@@ -127,7 +130,11 @@ class ExpressionObject {
   declare readonly [expressionType]: AnyType | undefined
 
   isNull() {
-    return toBooleanExpression(createIsNullNode(this[expressionNode]))
+    return toBooleanExpression(createNullTestNode(this[expressionNode], "IS NULL"))
+  }
+
+  isNotNull() {
+    return toBooleanExpression(createNullTestNode(this[expressionNode], "IS NOT NULL"))
   }
 
   /** Returns the node of the expression as an operand of another expression. */
@@ -260,9 +267,4 @@ export function toFunctionOperandNode(value: unknown, type: AnyType, name: strin
     )
   }
   return node
-}
-
-/** Creates an `IS NULL` node directly, so that resolving an object condition never calls an `isNull` operator replaced by a type. */
-export function createIsNullNode(operand: ExpressionNode): ExpressionNode {
-  return createNode({ kind: "isNull", operand })
 }

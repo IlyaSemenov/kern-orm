@@ -57,7 +57,7 @@ export type SqlTemplate<T, O extends OperatorDefinitions, I = T, M = undefined> 
  * Another query of a table becomes a subquery in parentheses, and a query of one value, such as of an aggregate or of `exists`, its value, as in a condition.
  * A parameter takes a string, a number, a bigint, a Boolean, `null` for `NULL`, a `Date`, or a `Uint8Array`: pass any other value, such as JSON or an array, with `param` and its type.
  * Use a raw fragment in a condition, an assignment, or another expression.
- * It has `isNull` and the operators of `equalityOperators`.
+ * It has `isNull`, `isNotNull`, and the operators of `equalityOperators`.
  * Call `assumeNotNull()` when the fragment always returns a value other than `NULL`.
  * To select its value, wrap it in a fragment of `sql(type)`.
  */

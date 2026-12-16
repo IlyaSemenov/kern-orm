@@ -94,7 +94,7 @@ Calling `assumeNotNull()` on a raw fragment tells TypeScript its SQL value is ne
 
 ## Nullability of expressions
 
-A filter such as `not(field.hint.isNull())` does not change the type of a nullable column, and `assumeNotNull(field.hint)` leaves `null` out of it.
+A filter such as `field.hint.isNotNull()` does not change the type of a nullable column, and `assumeNotNull(field.hint)` leaves `null` out of it.
 
 - Kysely, same: `where("last_name", "is not", null)` keeps `null` in the result type ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L302-L307)), and `$notNull()` of an expression leaves it out ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-wrapper.ts#L254-L263)).
   `$narrowType<{ last_name: NotNull }>()` of a query also leaves it out of fields that the query has already selected ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L2043-L2069)).

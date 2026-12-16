@@ -993,7 +993,7 @@ export class SelectQuery<
    * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
    * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
-   * The query must sort by columns of its table only, also with `isNull()` of a column or its negation right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   * The query must sort by columns of its table only, optionally with `isNull()`, `isNotNull()`, or their negations right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
    */
   after<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
@@ -1006,7 +1006,7 @@ export class SelectQuery<
    * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
    * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
-   * The query must sort by columns of its table only, also with `isNull()` of a column or its negation right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   * The query must sort by columns of its table only, optionally with `isNull()`, `isNotNull()`, or their negations right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
   after<S extends SelectQueryState, Kind extends SelectQueryKind>(

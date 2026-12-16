@@ -236,7 +236,8 @@ const page = await formsQuery.after(lastForm).limit(20)
 ```
 
 For `after` and `before`, sort by columns of the query's own table.
-You can also put `isNull()` or its negation immediately before the corresponding [nullable column](#nullable-sort-columns).
+You can also put `isNull()` or `isNotNull()` immediately before the corresponding [nullable column](#nullable-sort-columns).
+You can negate either test with `not`.
 Other [expressions](#expressions), including those referenced through [selected fields](#selected-fields), and values from [related records](#related-records) cannot be used as sort keys for these methods.
 Queries with [`distinctOn`](./selecting#first-row-of-each-group) cannot use these methods either.
 
@@ -309,7 +310,12 @@ CREATE INDEX form_field_hint ON form_field ((hint IS NULL), hint, id);
 
 `after` takes the values of the columns, as for any order, and derives from `hint` whether the record has no hint.
 If other columns precede `hint` in the same direction, PostgreSQL scans the records without a hint that share their values, including those before the record.
-`isNull()` puts the fields without a hint last; to put them first, sort by `not(field.hint.isNull())` and index `(hint IS NOT NULL)` instead, but then a page after a record without a hint reads the records without a hint before it too.
+
+In ascending order, `field.hint.isNull()` puts the fields without a hint last.
+To put them first, sort by `field.hint.isNotNull()` and index `(hint IS NOT NULL)`.
+Then a page after a record without a hint also reads the records without a hint before it.
+
+When the query sorts by a nullable column of a [composite type](https://www.postgresql.org/docs/current/functions-comparison.html) or by a null test on a composite column, `after` and `before` can skip or repeat records.
 
 ## Keeping the values of sort columns
 

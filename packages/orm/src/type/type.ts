@@ -124,7 +124,7 @@ export interface BaseType<
   readonly read: ((value: string) => string) | undefined
   /** Optional function that returns the value that a result has for `NULL` instead of `null`, such as `undefined`; it does not read `this`. */
   readonly decodeNull: (() => DecodedNull<Mapping>) | undefined
-  /** Operators of expressions of this type, in addition to `isNull` or replacing it. */
+  /** Operators of expressions of this type, in addition to `isNull` and `isNotNull` or replacing either. */
   readonly operators: Operators
   /**
    * Creates a type whose expressions also have `operators`.
@@ -337,7 +337,7 @@ export function defineType<
 /**
  * Defines a type from `dbType`, a type of kern-db, such as one defined without kern-orm, keeping its values and PostgreSQL type parameters.
  *
- * Its expressions have only `isNull` until `withOperators` adds operators.
+ * Its expressions have only `isNull` and `isNotNull` until `withOperators` adds operators.
  * Apply `transformWithNull` to the defined type so its expressions carry the conversions.
  */
 export function defineType<Output, Input, Parameters extends unknown[] | undefined>(

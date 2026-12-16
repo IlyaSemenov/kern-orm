@@ -9,8 +9,11 @@ import type { Expression } from "./expression"
 import { toExpression, toNode } from "./expression"
 import { param, sql } from "./sql"
 
-test("isNull is non-nullable", () => {
-  expectTypeOf(param(t.integer.nullable(), null).isNull()).toEqualTypeOf<Expression<boolean>>()
+test("null tests are non-nullable", () => {
+  const value = param(t.integer.nullable(), null)
+  expectTypeOf(value.isNull()).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(value.isNotNull()).toEqualTypeOf<Expression<boolean>>()
+  expectTypeOf(sql`NULL`.isNotNull()).toEqualTypeOf<Expression<boolean>>()
 })
 
 test("raw sql is not assignable to Expression<T>", () => {
