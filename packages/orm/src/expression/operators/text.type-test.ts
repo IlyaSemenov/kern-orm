@@ -101,6 +101,39 @@ test("lower, upper, and trim give an expression with the operators of text", () 
   name.lower().eq(1)
 })
 
+test("left, right, and substr give text, nullable when any operand is", () => {
+  const name = param(t.text, "a")
+  const nullableName = param(t.text.nullable(), null)
+  const count = param(t.integer, 1)
+  const nullableCount = param(t.integer.nullable(), null)
+
+  for (const operator of ["left", "right"] as const) {
+    expectTypeOf(name[operator](1)).toEqualTypeOf(sql(t.text)`name`)
+    expectTypeOf(name[operator](count)).toEqualTypeOf(sql(t.text)`name`)
+    expectTypeOf(nullableName[operator](1)).toEqualTypeOf(sql(t.text.nullable())`name`)
+    expectTypeOf(name[operator](nullableCount)).toEqualTypeOf(sql(t.text.nullable())`name`)
+    expectTypeOf(param(t.varchar.with(10), "a")[operator](1)).toEqualTypeOf(sql(t.text)`name`)
+  }
+  expectTypeOf(name.substr(1)).toEqualTypeOf(sql(t.text)`name`)
+  expectTypeOf(name.substr(1, undefined)).toEqualTypeOf(sql(t.text)`name`)
+  expectTypeOf(name.substr(1, count)).toEqualTypeOf(sql(t.text)`name`)
+  expectTypeOf(nullableName.substr(1, 2)).toEqualTypeOf(sql(t.text.nullable())`name`)
+  expectTypeOf(name.substr(nullableCount)).toEqualTypeOf(sql(t.text.nullable())`name`)
+  expectTypeOf(name.substr(1, nullableCount)).toEqualTypeOf(sql(t.text.nullable())`name`)
+  expectTypeOf(name.left(1).upper().eq("A")).toEqualTypeOf<Expression<boolean>>()
+
+  // @ts-expect-error A count is a number.
+  name.left("1")
+  // @ts-expect-error A count is not null.
+  name.right(null)
+  // @ts-expect-error A start is a number.
+  name.substr(param(t.text, "1"))
+  // @ts-expect-error A count is a number.
+  name.substr(1, "2")
+  // @ts-expect-error UUID columns have no parts of text.
+  from(account).where(columns => columns.id.left(1).eq("a"))
+})
+
 test("length gives integer, nullable when the expression is", () => {
   const tags = sql(
     t.text.nullable().transform({

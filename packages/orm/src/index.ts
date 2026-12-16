@@ -51,7 +51,9 @@ export type {
 export { arithmeticOperators, exactArithmeticOperators } from "./expression/operators/arithmetic"
 export type {
   PatternSignature,
+  SubstrSignature,
   TextConversionSignature,
+  TextEndSignature,
   TextLengthSignature,
   TextOperators,
   TextTypeOperators,

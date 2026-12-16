@@ -383,7 +383,7 @@ bench("case of two branches", async () => {
       "b",
     ),
   )
-}).types([673, "instantiations"])
+}).types([898, "instantiations"])
 
 bench("count function", async () => {
   await tenantDb.form.select(() => ({

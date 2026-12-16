@@ -1,11 +1,11 @@
-import type { ComparisonNode } from "../../ast/nodes"
+import type { ComparisonNode, ExpressionNode } from "../../ast/nodes"
 import { createList } from "../../ast/nodes"
 import type { ExactNumberTypeOperators } from "../../type/number"
 import { getIntegerType } from "../../type/number"
 import { getTextType } from "../../type/text"
 import type { AnyType } from "../../type/type"
 import type { AnyExpression, Expression } from "../expression"
-import { toBooleanExpression, toExpression, toNode } from "../expression"
+import { toBooleanExpression, toExpression, toNode, toValueNode } from "../expression"
 
 import type { BooleanResult, Operand, SqlOperandValue } from "./comparison"
 import { compareNodes } from "./comparison"
@@ -29,6 +29,28 @@ export interface TextConversionSignature extends OperatorSignature {
   >
 }
 
+/** Signature of `left` and `right`: a value of `text`, whatever the representation of the text values, and `NULL` when the text or the count can be. */
+export interface TextEndSignature extends OperatorSignature {
+  readonly method: <N extends Operand<number>>(
+    count: N,
+  ) => Expression<
+    string | (null extends this["sqlValue"] | SqlOperandValue<N> ? null : never),
+    TextTypeOperators
+  >
+}
+
+/** Signature of `substr`: a value of `text`, whatever the representation of the text values, and `NULL` when the text, the start, or the count can be. */
+export interface SubstrSignature extends OperatorSignature {
+  readonly method: <S extends Operand<number>, N extends Operand<number> | undefined = never>(
+    start: S,
+    count?: N,
+  ) => Expression<
+    | string
+    | (null extends this["sqlValue"] | SqlOperandValue<S> | SqlOperandValue<N> ? null : never),
+    TextTypeOperators
+  >
+}
+
 /** Signature of `length`: the number of characters of the text, and `NULL` when the text can be. */
 export interface TextLengthSignature extends OperatorSignature {
   readonly method: () => Expression<
@@ -44,6 +66,9 @@ export type TextOperators = {
   lower: GenericOperator<TextConversionSignature, AnyExpression<string | null>>
   upper: GenericOperator<TextConversionSignature, AnyExpression<string | null>>
   trim: GenericOperator<TextConversionSignature, AnyExpression<string | null>>
+  left: GenericOperator<TextEndSignature, AnyExpression<string | null>>
+  right: GenericOperator<TextEndSignature, AnyExpression<string | null>>
+  substr: GenericOperator<SubstrSignature, AnyExpression<string | null>>
   length: GenericOperator<TextLengthSignature, AnyExpression<string | null>>
 }
 
@@ -54,9 +79,12 @@ export type TextTypeOperators = MergeOperators<
 >
 
 /**
- * Operators of text types: pattern matching with `LIKE` and `ILIKE`, `lower` and `upper`, which convert the case of the text, `trim`, which removes spaces from both of its ends, and `length`, which counts its characters.
+ * Operators of text types: pattern matching with `LIKE` and `ILIKE`, `lower` and `upper`, which convert the case of the text, `trim`, which removes spaces from both of its ends, `left`, `right`, and `substr`, which extract parts of the text, and `length`, which counts its characters.
  *
  * A string pattern is sent as it is; `param(type, pattern)` encodes it with a type.
+ * `left(n)` and `right(n)` take up to `n` characters from the beginning and the end of the text.
+ * For a negative `n`, `left(n)` drops the last `-n` characters and `right(n)` the first `-n`.
+ * `substr(start, count)` takes up to `count` characters starting at the position `start`, counted from 1; without `count`, it takes the rest of the text.
  */
 export const textOperators: TextOperators = {
   like: /* @__PURE__ */ createPatternComparison("LIKE"),
@@ -64,8 +92,20 @@ export const textOperators: TextOperators = {
   lower: /* @__PURE__ */ createTextConversion("lower"),
   upper: /* @__PURE__ */ createTextConversion("upper"),
   trim: /* @__PURE__ */ createTextConversion("btrim"),
+  left: /* @__PURE__ */ createTextEnd("left"),
+  right: /* @__PURE__ */ createTextEnd("right"),
+  substr: /* @__PURE__ */ defineGenericOperator<SubstrSignature, AnyExpression<string | null>>(
+    (self, start, count) =>
+      callTextFunction(
+        "substr",
+        count === undefined
+          ? [toNode(self), toIntegerNode(start)]
+          : [toNode(self), toIntegerNode(start), toIntegerNode(count)],
+        getTextType(),
+      ) as never,
+  ),
   length: /* @__PURE__ */ defineGenericOperator<TextLengthSignature, AnyExpression<string | null>>(
-    self => callTextFunction("length", self, getIntegerType()) as never,
+    self => callTextFunction("length", [toNode(self)], getIntegerType()) as never,
   ),
 }
 
@@ -80,11 +120,28 @@ function createPatternComparison(operator: ComparisonNode["operator"]) {
 
 function createTextConversion(name: string) {
   return defineGenericOperator<TextConversionSignature, AnyExpression<string | null>>(
-    self => callTextFunction(name, self, getTextType()) as never,
+    self => callTextFunction(name, [toNode(self)], getTextType()) as never,
   )
 }
 
-/** Calls a SQL function of text whose result has `type`, whatever the type of the expression: a decoder of a transformed type expects values that it encoded rather than results of the function. */
-function callTextFunction(name: string, self: AnyExpression, type: AnyType) {
-  return toExpression(createList(`${name}(`, [toNode(self)], ")", true), type)
+function createTextEnd(name: string) {
+  return defineGenericOperator<TextEndSignature, AnyExpression<string | null>>(
+    (self, count) =>
+      callTextFunction(name, [toNode(self), toIntegerNode(count)], getTextType()) as never,
+  )
+}
+
+// PostgreSQL resolves a parameter of a position or a count from the signature of the function, so it takes no cast.
+/** Converts a position or a count of characters into a node, encoding a plain number as `integer`. */
+function toIntegerNode(value: unknown): ExpressionNode {
+  return toValueNode(value, getIntegerType())
+}
+
+/**
+ * Calls a SQL function of text with the nodes of its arguments, the text first, and gives its result `type`.
+ *
+ * The result does not take the type of the text, since a decoder of a transformed type expects values that it encoded rather than results of the function.
+ */
+function callTextFunction(name: string, args: ExpressionNode[], type: AnyType) {
+  return toExpression(createList(`${name}(`, args, ")", true), type)
 }

@@ -18,7 +18,7 @@ Operators by type:
 - every type: `isNull` and `isNotNull`;
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
 - ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, and `gte`;
-- `text`, `varchar`, and `char`: `like`, `ilike`, `lower`, `upper`, `trim`, and `length`;
+- `text`, `varchar`, and `char`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
 
@@ -45,6 +45,30 @@ Passing `null` to a comparison such as `eq` or `ne` cannot test for `NULL`.
 
 Filtering with `isNotNull()` does not change the type of the column.
 To keep `null` out of the result type, use [`assumeNotNull(column)`](./expressions#values-that-are-never-null) in the callback of `select`, `pluck`, or `get`.
+
+## Parts of text
+
+Call `left` and `right` to take the first or the last characters of text, such as to filter by the first letter of a name:
+
+```ts
+await db.form.where(form => form.name.left(1).upper().eq("D")).select("id")
+```
+
+Call `substr(start, count)` to take up to `count` characters starting at the position `start`, counted from 1.
+Omit `count` to take the rest of the text, such as the name after the prefix `Draft: `:
+
+```ts
+const drafts = await db.form
+  .where(form => form.name.like("Draft: %"))
+  .select(form => ({
+    id: form.id,
+    title: form.name.substr(8),
+  }))
+// drafts: { id: string; title: string }[]
+```
+
+Pass an integer as a count or a position, or an expression or a query of one value of the PostgreSQL type `integer`.
+A negative count of `left` or `right` takes all but the last or the first characters, such as `left(-1)`, which drops the last one.
 
 ## Arithmetic
 

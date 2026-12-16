@@ -61,7 +61,7 @@ bench("chain of nullable, transform, and with", () => {
 
 bench("array", () => {
   return t.array(t.text)
-}).types([134, "instantiations"])
+}).types([152, "instantiations"])
 
 bench("enum", () => {
   return t.enum("status", ["draft", "published"])

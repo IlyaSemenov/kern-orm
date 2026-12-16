@@ -84,7 +84,7 @@ Add the operators that PostgreSQL has for the type with `withOperators`, reusing
 
 - `equalityOperators`: `eq`, `ne`, and `in`, for a type with SQL `=`.
 - `orderingOperators`: those of `equalityOperators`, and `lt`, `lte`, `gt`, and `gte`, for an ordered type.
-- `textOperators`: `like`, `ilike`, `lower`, `upper`, `trim`, and `length`, for a type of strings.
+- `textOperators`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`, for a type of strings.
 - `arithmeticOperators`: `add`, `sub`, `mul`, and `div`, for a type of numbers; their results have the type of the expression.
 - `exactArithmeticOperators`: those of `arithmeticOperators`, and `mod`, for a type of integers or exact numbers.
 - `vectorOperators`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`, for a vector type of pgvector, such as `halfvec`.

@@ -64,6 +64,38 @@ it("trim calls btrim and gives an expression of text, whatever the type it is ca
   expect(getType(name.trim())).toBe(t.text)
 })
 
+it.each(["left", "right"] as const)(
+  "%s calls the function with an integer count and gives an expression of text, whatever the type it is called on",
+  operator => {
+    const name = sql(encodedText.withOperators(textOperators))`name`
+
+    expect(from(user).where(name[operator](2).eq("a")).toSQL()).toMatchObject({
+      text: `SELECT FROM "user" AS "user" WHERE (${operator}(name, $1)) = $2`,
+      parameters: ["2", "a"],
+    })
+    expect(
+      from(user)
+        .where(name[operator](sql(t.integer)`n`).eq("a"))
+        .toSQL().text,
+    ).toBe(`SELECT FROM "user" AS "user" WHERE (${operator}(name, n)) = $1`)
+    expect(getType(name[operator](2))).toBe(t.text)
+  },
+)
+
+it("substr calls the function with a start and an optional count and gives an expression of text, whatever the type it is called on", () => {
+  const name = sql(encodedText.withOperators(textOperators))`name`
+
+  expect(from(user).where(name.substr(2, 3).eq("a")).toSQL()).toMatchObject({
+    text: 'SELECT FROM "user" AS "user" WHERE (substr(name, $1, $2)) = $3',
+    parameters: ["2", "3", "a"],
+  })
+  expect(from(user).where(name.substr(2).eq("a")).toSQL()).toMatchObject({
+    text: 'SELECT FROM "user" AS "user" WHERE (substr(name, $1)) = $2',
+    parameters: ["2", "a"],
+  })
+  expect(getType(name.substr(2))).toBe(t.text)
+})
+
 it("length calls the function and gives an expression of integer, whatever the type it is called on", () => {
   const name = sql(encodedText.withOperators(textOperators))`name`
 
@@ -128,6 +160,39 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     })
   })
 
+  it("takes the first, the last, and the middle characters of text, and NULL as null", async () => {
+    const query = accounts.select(columns => ({
+      left: columns.name.left(9),
+      right: columns.name.right(3),
+      substr: columns.name.substr(8, 2),
+      rest: columns.name.substr(8),
+      empty: columns.name.substr(8, 0),
+    }))
+
+    expect(await testTransaction(async () => await query)).toEqual([
+      { left: "prefix:An", right: "Ann", substr: "An", rest: "Ann", empty: "" },
+      { left: null, right: null, substr: null, rest: null, empty: null },
+    ])
+  })
+
+  it("takes all but the last or the first characters for a negative count", async () => {
+    const query = accounts.take().select(() => ({
+      left: param(t.text, "abcd").left(-1),
+      right: param(t.text, "abcd").right(-1),
+    }))
+
+    expect(await testTransaction(async () => await query)).toEqual({ left: "abc", right: "bcd" })
+  })
+
+  it("takes a count from an expression", async () => {
+    const query = accounts.take().select(columns => ({
+      left: param(t.text, "abcd").left(columns.id.add(1)),
+      substr: param(t.text, "abcd").substr(columns.id, columns.id.add(1)),
+    }))
+
+    expect(await testTransaction(async () => await query)).toEqual({ left: "ab", substr: "ab" })
+  })
+
   it("counts the characters of varchar, and of char without its trailing spaces", async () => {
     const query = accounts.take().select(() => ({
       varchar: param(t.varchar, "äb").length(),
@@ -141,6 +206,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     const query = accounts
       .where(columns => columns.name.upper().like("PREFIX:%"))
       .where(columns => columns.name.length().gt(1))
+      .where(columns => columns.name.left(7).upper().eq("PREFIX:"))
       .orderBy(columns => columns.name.lower())
       .pluck(columns => columns.name.upper().lower())
 

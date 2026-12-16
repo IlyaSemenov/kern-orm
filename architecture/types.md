@@ -232,9 +232,13 @@
 
 ## Text functions
 
-- `lower`, `upper`, `trim`, and `length` of `textOperators` are operators rather than [functions](#functions-of-expressions), since they have a single operand and only text types have them.
-- The result of `lower`, `upper`, and `trim` is an expression of `text`, and of `length` of `integer`, whatever the type they are called on, since PostgreSQL returns these types for `varchar`, `char`, and `citext` too, and a decoder of `transform` expects values that it encoded rather than results of a function.
-  It is `NULL` when the expression can be.
+- `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length` of `textOperators` are operators rather than [functions](#functions-of-expressions), since their first operand is text and only text types have them.
+- The result of `lower`, `upper`, `trim`, `left`, `right`, and `substr` is an expression of `text`, and of `length` of `integer`, whatever the type they are called on, since PostgreSQL returns these types for `varchar`, `char`, and `citext` too, and a decoder of `transform` expects values that it encoded rather than results of a function.
+  It is `NULL` when the expression or another operand can be.
+- A count or a position of `left`, `right`, and `substr` is a number or an expression or a query of one number.
+  A plain number is encoded as `integer` without a cast, since the signature of the function types its parameter, and PostgreSQL rejects a fraction; an expression or a query keeps its SQL type.
+  Types check its values rather than its SQL type, as for the operands of arithmetic, so PostgreSQL rejects an expression of `doublePrecision` or `bigint`, such as `count()`.
+  Omitting the count of `substr`, or passing `undefined`, calls `substr` of two arguments, which takes the rest of the text.
 - `trim` removes only spaces, as `btrim` of one argument does, rather than all whitespace.
 - `length` counts what PostgreSQL stores: the characters of the text encoded by the type, without the trailing spaces of `char`.
 - `type/text.ts` and `type/number.ts` create `text` and `integer` on first use, as `type/boolean.ts` creates `boolean`, since text operators and these types depend on each other.
