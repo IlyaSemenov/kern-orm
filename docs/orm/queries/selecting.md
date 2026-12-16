@@ -136,6 +136,9 @@ const draftFlags = await db.form.pluck(form => form.name.ilike("draft%"))
 
 The callback also receives the [relations](./relations#values-of-related-records) of the table, as do those of `get` and of aggregates.
 
+To exclude `NULL` values from the array, call [`isNotNull()`](./operators#testing-for-null) on the column in `where`.
+To keep `null` out of the result type as well, use [`assumeNotNull(column)`](./expressions#values-that-are-never-null) in the callback of `pluck`.
+
 ## One value
 
 To get one value, such as the ID of a form, call `get` with a column or an expression:

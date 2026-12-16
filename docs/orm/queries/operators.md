@@ -43,6 +43,9 @@ await db.field.where(field => field.hint.isNotNull()).select("id")
 These tests compile to `IS NULL` and `IS NOT NULL` and always return a Boolean.
 Passing `null` to a comparison such as `eq` or `ne` cannot test for `NULL`.
 
+Filtering with `isNotNull()` does not change the type of the column.
+To keep `null` out of the result type, use [`assumeNotNull(column)`](./expressions#values-that-are-never-null) in the callback of `select`, `pluck`, or `get`.
+
 ## Arithmetic
 
 Call `add`, `sub`, `mul`, `div`, and `mod` to compute a number, such as the number of a field counted from one:

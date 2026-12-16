@@ -12,6 +12,8 @@ To find records where a column is `NULL`, pass `null` as its value, or, for a ty
 A nullable `json` column, which has no `=`, can only be matched with `NULL` this way.
 
 To exclude `NULL` values, call [`isNotNull()`](./operators#testing-for-null) on the column in a callback, as in `db.field.where(field => field.hint.isNotNull())`.
+When you select `hint` from this query, TypeScript still infers `string | null`.
+To keep `null` out of the result type, use [`assumeNotNull(field.hint)`](./expressions#values-that-are-never-null).
 
 `where` throws for a value of `undefined`, so that a value missing by mistake does not match more records.
 To have TypeScript report such a value, set [`exactOptionalPropertyTypes`](https://www.typescriptlang.org/tsconfig/#exactOptionalPropertyTypes) in your `tsconfig.json`.
