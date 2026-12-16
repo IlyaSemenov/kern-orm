@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.49.0
+
+### Minor Changes
+
+- 950a34e: Add the `left`, `right`, and `substr` operators to extract parts of text.
+
 ## 0.48.0
 
 ### Minor Changes
