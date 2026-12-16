@@ -44,6 +44,15 @@ it("applies its clauses with arguments to the query it is applied to or called w
   expect(compile(ownedBy(query, "owner-id"))).toEqual(compile(query.use(ownedBy, "owner-id")))
 })
 
+it("replaces the whole selection with the value of pluck or get", () => {
+  const names = defineHelper(schema.form, query => query.orderBy("name").pluck("name"))
+  const name = defineHelper(schema.form, query => query.orderBy("name").get("name"))
+  const query = schema.form.select("id")
+
+  expect(compile(query.use(names))).toEqual(compile(query.orderBy("name").pluck("name")))
+  expect(compile(name(query))).toEqual(compile(query.orderBy("name").get("name")))
+})
+
 it("makes the query it is applied to resolve to null or reject without a row", () => {
   const nullable = defineHelper(schema.form, form => form.take().nullable())
   const required = defineHelper(schema.form, form => form.take().optional().required())

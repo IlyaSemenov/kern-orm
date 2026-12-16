@@ -19,7 +19,8 @@ Query objects, their types, and the methods that choose rows.
 - [Row locks rejected by the state in types](queries/row-lock-state.md).
 - [Relations in the references of callbacks](queries/relations-in-callbacks.md).
 - [One parameter of `$execute` for every class of query](queries/execute-parameter.md).
-- [`ResultOf` of a helper](queries/result-of-a-helper.md): one type for the record of a query and of a helper, rather than a type of its own.
+- [`ResultOf` of a helper](queries/result-of-a-helper.md): one type for a record or value of a query and of a helper.
+- [Values of a helper](queries/values-of-a-helper.md): a helper of `pluck` or `get` takes a query of records and replaces the selection.
 - [Arrays of nodes not frozen](queries/unfrozen-node-arrays.md).
 - [Comments of nested queries left out](queries/comments-of-nested-queries.md): only the query that runs a statement writes its comment.
 - [`fixed` for a field of a value from code](queries/name-of-fixed.md): a function named by what the field is, rather than `literal`, which writes a value into SQL text in `kern-db`, `constant`, `jsValue`, or a plain value without a function.

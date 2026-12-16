@@ -131,8 +131,9 @@
 ## Helpers
 
 - `use` takes a callback or a helper of [`defineHelper`](queries.md#helpers), so that one helper that selects fields and maps them serves a query of a table and a mutation alike; the callback returns the mutation it receives or one derived from it, in types and at runtime, as `use` of a query does.
-  - The callback of a helper receives the mutation at runtime, typed as a query of a table, so it may call only what both have: `select` and `map`, with the columns and the relations of the changed rows.
-  - The effect of the helper tells whether it filters or takes one row, so types reject either on a mutation.
+  - The callback of a helper receives the mutation at runtime, typed as a query of a table, and may call only `select` and `map`, with the columns and the relations of the changed rows.
+  - Types reject a helper with a branch that filters, takes one row or returns values, since the effect of a helper on a mutation describes only the fields of records and their conversion.
+    Returning values requires `pluck` or `get` on the mutation itself.
     Types allow sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
     These operations fail at runtime because a mutation lacks the corresponding methods and `reverseOrderBy` requires a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.

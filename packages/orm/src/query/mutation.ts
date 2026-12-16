@@ -140,7 +140,7 @@ type ReturningMutationState = MutationQueryState & {
   readonly value: boolean | "mapped"
 }
 
-/** Constraint of a mutation that does not accept a helper that filters or takes one row, whose methods it lacks. */
+/** Constraint that rejects a helper whose effect a mutation cannot apply. */
 interface NotMutationEffect {
   readonly returning: HelperError<"A helper of a mutation can only select fields and map them">
 }
@@ -149,19 +149,17 @@ interface NotMutationEffect {
 type HelperMutationInput<T extends AnyTable, E extends HelperEffect> = MutationQueryState & {
   readonly table: T
   readonly schema: ReadsContext<E>
-} & ([E["guaranteed"]] extends [true]
-    ? [E["rows"]] extends ["many"]
-      ? [E extends HelperEffect ? keyof E["fields"] : never, E["mapped"]] extends [never, false]
-        ? unknown
-        : RecordMutationState
-      : NotMutationEffect
+} & ([E["guaranteed"], E["rows"], E["value"]] extends [true, "many", false | "mapped"]
+    ? [E extends HelperEffect ? keyof E["fields"] : never, E["value"]] extends [never, false]
+      ? unknown
+      : RecordMutationState
     : NotMutationEffect)
 
 /** State of a mutation of state `S` after a helper of effect `E`: the rows that `map` gives, or the records with the fields that it selects. */
 type HelperMutationState<
   S extends MutationQueryState,
   E extends HelperEffect,
-> = E["mapped"] extends true
+> = E["value"] extends "mapped"
   ? ChangeMutationState<
       S,
       {
@@ -445,7 +443,7 @@ export class MutationQuery<
   /**
    * Applies a helper of `defineHelper` that only selects fields and maps them to what the mutation returns, as `use` of a select query does.
    *
-   * A helper that filters or takes one row fails in types and at runtime.
+   * A helper that filters, takes one row, or returns values is rejected in types.
    * A helper that uses `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
    * A selection of no fields fails as well on a mutation that returns the number of its rows.
    */

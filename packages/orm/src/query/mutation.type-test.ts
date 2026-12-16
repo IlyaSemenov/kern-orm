@@ -1051,6 +1051,20 @@ describe("use", () => {
     void db.post.insert(values).use(optional)
   })
 
+  test("rejects a helper that replaces records with values in any branch", () => {
+    const titles = defineHelper(blog.post, query => query.pluck("title"))
+    const title = defineHelper(blog.post, query => query.get("title"))
+    const maybeTitles = defineHelper(blog.post, (query, values: boolean) =>
+      values ? query.use(titles) : query,
+    )
+    // @ts-expect-error A helper of pluck requires a select query.
+    void db.post.insertMany([values]).use(titles)
+    // @ts-expect-error A helper of get requires a select query.
+    void db.post.insert(values).use(title)
+    // @ts-expect-error One branch returns values.
+    void db.post.insert(values).select("id").use(maybeTitles, true)
+  })
+
   test("rejects a helper of another table", () => {
     const ofComment = defineHelper(comment, query => query.select("postId"))
 

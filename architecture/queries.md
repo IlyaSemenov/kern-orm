@@ -584,7 +584,8 @@ Queries come in two kinds that share the query methods and differ only by execut
   The check does not tell a derived query from an ancestor, which drops the clauses added after it.
   A callback can apply a clause in one branch and return the query it receives in the other ([decision](../decisions/queries/conditional-clauses.md)).
   Branches of a callback that leave different states give a union of queries, which takes the methods that keep the state, such as `orderBy`, and `where` unless one of the queries is guaranteed, but not those that change it, such as `select` and `take`, unless TypeScript reduces the union to a query of fewer fields ([decision](../decisions/queries/state-changing-methods-on-unions.md), [backlog](../backlog/conditional-filters-of-required-relations-in-use.md)).
-- The callback of a helper of `defineHelper` receives a query of either kind whose result is a marker record, and the effect of the helper is read from the query it returns: the fields selected beside the marker, the rows mode, `one` after `take` or `required`, and `nullable` or `optional` after the method of the same name, and whether the callback ends the guarantee of the row, which its query starts with.
+- The callback of a helper of `defineHelper` receives a query of either kind whose result is a marker record.
+  The effect of the helper is read from the query it returns and describes its selection, rows mode, and whether the callback ends the guarantee of the row, which its query starts with.
   - The effect records only the rows mode that the callback ends with: `required` is typed as `take`, so a query of one row keeps its rows mode in types while the helper makes it `one`, and a helper that calls `nullable` before `optional` or `required` passes types on a query of values and fails at runtime.
   - The effect records only whether the callback ends the guarantee, not which call ends it: a helper that calls `required` makes the row of a required relation `nullable` in types, as a filter does, while the helper makes it `one`.
     Branches that differ only by a filter give one query type.
@@ -594,8 +595,14 @@ Queries come in two kinds that share the query methods and differ only by execut
     The marker prevents a branch selecting extra keys from being reduced to one selecting fewer fields or none, preserving possible overwrites of input fields.
   - The public type of a helper holds the record of the selected fields without the marker, so that the record of a query does not get it.
     Declarations can name the marker without an import, so that a module can export a helper whose `map` nests the record inside its result ([decision](../decisions/results/key-of-the-marker-of-a-helper.md)).
-  - `ResultOf` of a helper reads its effect: the fields that its callback selects, or what its `map` gives, for each branch, without the fields of a query it is applied to and the narrowing of its aggregate fields on a query grouped before it ([decision](../decisions/queries/result-of-a-helper.md)).
-  - Every branch of a helper must either retain the marker and remain a record query, or convert the records with `map`; `clearSelect`, `get`, `pluck`, the aggregate methods, and `exists` are rejected because its effect cannot describe the discarded input fields, and so is `transform`, whose [query](#converting-results) takes no method that the effect could describe.
+  - `ResultOf` of a helper gives the fields that its callback selects, what its `map` gives, or one value of `pluck` or `get` for each branch, without the fields or grouping of the query it is applied to ([decision](../decisions/queries/result-of-a-helper.md)).
+  - Each branch must retain the marker on its records, convert records with `map`, or select a value with `pluck` or `get`.
+    A record selection after `clearSelect` lacks the marker, an aggregate method or `exists` makes an aggregate query, and `transform` leaves no select query, so the helper rejects each.
+  - A branch returning values requires a query of records, since its effect cannot tell which calls preceded the value ([decision](../decisions/queries/values-of-a-helper.md)).
+    The callback's schema context carries a mark that survives the replacement of the record, so a separate query of values fails the check of the result.
+    The effect replaces the entire selection with the value and carries its `valueType` for grouping, operators and `coalesce`.
+    It applies the filter and the limit to one row of `get` as for records, then changes rows `nullable` to `optional` as a direct `pluck` does.
+    A helper that only filters or sorts keeps the selected value and its type.
   - The callback of `map` in a helper keeps the fields selected before the helper where its result keeps the marker, which TypeScript copies through a spread, the rest of a destructured record, and a generic function of the record ([decision](../decisions/results/fields-kept-by-map-of-a-helper.md)).
     The effect records such a result as an extension of the record: its fields, which the record merges as those of `select`, and the keys that the helper knows and the result lacks, whose fields types take for removed by the callback.
     The helper knows the keys that the marker lists, of the fields that it has selected, and those of the fields that a result of an earlier `map` gave; the marker of a selection under a key of any string lists every key.
@@ -613,11 +620,13 @@ Queries come in two kinds that share the query methods and differ only by execut
     The callback must leave the fields that the helper does not know as they are, or replace the record: types take them for unchanged where the marker stays, also when a generic function removes one by its key, such as `omit(row, "id")`, or converts fields by their types, such as each `Date` to a string, which TypeScript does not tell; a function that converts every field changes the marker too, so its result replaces the record.
     A parameter of the callback with a type of its own, such as of a function that is not generic over the record, has no marker, so its result replaces the record.
     A query of values, and one that `map` already converts, reject a helper that selects fields or maps them, as the callback could not read their fields.
+    A query of values also rejects a helper with any branch ending in rows `nullable`.
     A helper that only filters applies to a query that `map` converts.
-    A check that the result retains the marker or comes from `map` of records rejects a helper that maps a value, by the `valueType` part that `map` keeps.
+    The check of a mapped result rejects a helper that maps a value by the `valueType` part that `map` keeps.
   - A helper that only selects fields and maps them also applies to a [mutation](mutations.md#helpers), with its `use`.
-  - A helper adds or replaces fields and the [types of their values](#groups) by the same merge as `select`, for every branch of its effect; a query of values rejects a helper that selects fields or ends with a call of `nullable` in any branch.
-  - The aggregate fields of a helper narrow on a grouped query, whether the helper or the query groups it; a helper that groups only conditionally does not narrow them.
+  - A branch selecting records adds or replaces fields and the [types of their values](#groups) by the same merge as `select`.
+  - The aggregate fields and values of a helper narrow on a grouped query, whether the helper or the query groups it.
+    A helper that groups only conditionally does not narrow them.
   - A helper checks that its callback returns the input query or one derived from it, also when called directly.
     The returned query keeps the kind and the `Db` of the input query.
 - The callback of a helper defined with a query of a schema or a `Db` receives a query of its schema context in types, and at runtime the query it is applied to, whose schema shares the definitions of the relations by identity when it includes that schema.
@@ -632,7 +641,8 @@ Queries come in two kinds that share the query methods and differ only by execut
   - The further arguments are a tuple of the parameters of the callback, as of `defineHelper`, so a parameter without a type is `unknown`, and using it fails in the callback.
   - An expression defined with a query of a schema or a `Db` requires the relations of its schema context, so a query without them, such as of `from(table)`, calls only one defined with a table.
 - A helper checks the query it is applied to by the constraint of its state rather than by a conditional type: TypeScript defers a conditional type of a generic state and accepts a query for it only when the query fits both branches, one of which is the error.
-  So a function generic over the state applies every helper that the constraint of its state allows: one that selects fields or ends with `nullable` when the constraint has `value: false`, and one that reads relations when the constraint has a schema context with them.
+  A state constrained to `value: false` accepts helpers that select fields or values, map records, or end with `nullable`.
+  A helper that reads relations requires a schema context with those relations.
   The constraint of `value` is `false` or the error that names what the helper cannot do, so that the error of a query of values names it; for a missing relation, TypeScript names the relation itself.
 
 ## Open questions

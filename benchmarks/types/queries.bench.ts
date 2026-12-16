@@ -41,6 +41,8 @@ const withFieldIds = defineHelper(formsSchema.form, form =>
     fieldIds: columns.fields.pluck("id"),
   })),
 )
+const pluckLabels = defineHelper(formsSchema.field, field => field.pluck("label"))
+const pluckNames = defineHelper(formsSchema.form, form => form.pluck("name"))
 const withMappedLabel = defineHelper(formsSchema.field, field =>
   field.select("label").map(row => row.label.length),
 )
@@ -207,6 +209,7 @@ bench.baseline(async () => {
     .delete()
     .transform(count => count === 1)
   await tenantDb.field.select("id").use(withLabel)
+  await tenantDb.field.use(pluckLabels)
   await tenantDb.field
     .insert({ id: "baseline", formId: "baseline", position: 1, label: "baseline" })
     .use(withLabel)
@@ -572,19 +575,19 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([1025, "instantiations"])
+}).types([992, "instantiations"])
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1762, "instantiations"])
+}).types([1727, "instantiations"])
 
 bench("helper of map that nests the record of a query", async () => {
   await tenantDb.form.select("id").use(withNestedRecord)
-}).types([1135, "instantiations"])
+}).types([1100, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1151, "instantiations"])
+}).types([1104, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -595,15 +598,19 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1192, "instantiations"])
+}).types([1211, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1320, "instantiations"])
+}).types([1347, "instantiations"])
+
+bench("helper of pluck", async () => {
+  await tenantDb.form.use(pluckNames)
+}).types([920, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1269, "instantiations"])
+}).types([1274, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(

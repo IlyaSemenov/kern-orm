@@ -98,10 +98,11 @@ const selectFormWithFields = defineHelper(db.form, form =>
 const forms = await db.form.select("id").use(selectFormWithFields)
 ```
 
-A helper can also return one row with `take`, optionally followed by `optional`, `nullable`, or `required`, [sort and paginate](./sorting) the rows, [remove their duplicates](./selecting#distinct-rows), [keep the first row of each group](./selecting#first-row-of-each-group), [group them](./aggregates#grouping), and [lock them](../locks#locking-rows).
+A helper can return one row with `take`, optionally followed by `optional`, `nullable`, or `required`.
+It can also select values with [`pluck`](./selecting#values) or [`get`](./selecting#one-value), [sort and paginate](./sorting) the rows, [remove their duplicates](./selecting#distinct-rows), [keep the first row of each group](./selecting#first-row-of-each-group), [group them](./aggregates#grouping), and [lock them](../locks#locking-rows).
 Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before `take`, `get`, aggregates, such as `count`, and `exists`.
 Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
-To discard the entire selection, return values, an aggregate, or whether rows exist instead of records, or convert the whole result, call `clearSelect`, `get`, `pluck`, the aggregate, `exists`, or `transform` on the query rather than in a helper.
+Call `clearSelect`, aggregate methods such as `count`, `exists`, and `transform` outside the helper.
 
 If your helper needs the entire ordered list, call `query.use(requireOrderedRows)` before applying a limit or offset.
 It returns the query unchanged and throws for an unordered query, a single row, a limit, an offset, a row lock or a possible aggregate without `groupBy`.
@@ -141,7 +142,7 @@ type FormSummary = ResultOf<typeof selectFormSummary>
 // FormSummary: { id: string; name: string }
 ```
 
-It gives one record, with only the fields that the helper selects, or what its `map` gives.
+It gives one record with only the fields the helper selects, one value for `pluck` or `get`, or the result of the `map` callback.
 
 A helper that selects related records also applies to queries of other Dbs whose schemas have these relations, such as the tenant and SaaS Dbs of [shared code](../multiple-schemas#shared-code).
 When the code that defines a helper has no `Db`, define it with a table of the schema, such as `schema.form`.

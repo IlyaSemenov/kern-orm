@@ -641,6 +641,31 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     ])
   })
 
+  it("returns ordered values of a helper on a table and its relation many", async () => {
+    const labels = defineHelper(db.field, query =>
+      query
+        .where(field => field.id.gt(1))
+        .orderBy({ id: "desc" })
+        .pluck("label"),
+    )
+    const lastLabel = defineHelper(db.field, query =>
+      query.orderBy({ id: "desc" }).get("label").optional(),
+    )
+    const query = db.form.orderBy("id").select("id", form => ({
+      labels: form.fields.use(labels),
+      last: form.fields.use(lastLabel),
+    }))
+
+    await testTransaction(async () => {
+      expect(await db.field.select("id").use(labels)).toStrictEqual(["Comment", null, "Email"])
+      expect(await query).toStrictEqual([
+        { id: 1, labels: [null, "Email"], last: null },
+        { id: 2, labels: ["Comment"], last: "Comment" },
+        { id: 3, labels: [], last: undefined },
+      ])
+    })
+  })
+
   // Orchid ORM confused a missing record and NULL of a value nested three levels deep: https://github.com/romeerez/orchid-orm/issues/830
   it("tells a missing related row from a NULL value at any depth and through a helper", async () => {
     const last = defineHelper(schema.field, field =>

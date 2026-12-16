@@ -149,6 +149,9 @@ export const totalValues = schema.form.pluck(form => sum(form.name.length()))
 /** Helper whose declaration carries grouping to earlier and later selections. */
 export const groupNames = defineHelper(schema.form, query => query.groupBy("name"))
 
+/** Helper whose declaration carries the type and operators of the selected value. */
+export const pluckNames = defineHelper(schema.form, query => query.pluck("name"))
+
 /** Selects a column or a fixed field by a flag; see the file header. */
 export function selectNameOrFixed(withName: boolean) {
   return schema.form.select(form => ({

@@ -1677,7 +1677,7 @@ export function checkSelectQuery(query: AnySelectQuery, name: string): void {
 /**
  * Type of a record of a query result, also of a query of SQL text, or of its value for a query made by `get`, `pluck`, or an aggregate method.
  *
- * Of a helper of `defineHelper`, it is the type of a record of the fields that the helper selects, or of what its `map` gives.
+ * Of a helper of `defineHelper`, it is the type of one record of its selected fields, one value of `pluck` or `get`, or what its `map` gives.
  */
 export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends
   | AnyQuery

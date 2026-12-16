@@ -1332,7 +1332,7 @@ describe("helpers", () => {
   test("take the methods that replace the rows with a value after them, but not in their callback", async () => {
     expectTypeOf(await db.form.use(withSlug).count()).toEqualTypeOf<number>()
     expectTypeOf(await db.form.use(withSlug).where({ id: 1 }).exists()).toEqualTypeOf<boolean>()
-    // @ts-expect-error A helper returns records.
+    // @ts-expect-error A helper cannot return an aggregate query.
     defineHelper(schema.form, query => query.map(String).count())
   })
 
@@ -1355,9 +1355,9 @@ describe("helpers", () => {
   })
 
   test("reject a callback that maps a value, or that transforms", () => {
-    // @ts-expect-error A helper returns records.
+    // @ts-expect-error A helper can only map records.
     defineHelper(schema.form, query => query.pluck("id").map(String))
-    // @ts-expect-error A helper returns records.
+    // @ts-expect-error A helper cannot map the value of an aggregate.
     defineHelper(schema.form, query => query.count().map(String))
     // @ts-expect-error A helper returns a query of a table, whose effect it reads.
     defineHelper(schema.form, query => query.select("id").transform(rows => rows.length))

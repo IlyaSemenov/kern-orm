@@ -36,6 +36,13 @@ The type of the query can leave out the fields that only one branch of the callb
   `if` takes a condition and a callback, which must return the same kind of result, such as one record or many, and the fields that the callback adds become optional ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#conditional-select), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L1016-L1022), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L214-L232)).
 - Kysely, differs: `$if` takes a condition and a callback, and the fields that the callback adds become optional; its documentation suggests assigning the query of a conditional `where` back to its variable instead, since `$if` affects the performance of TypeScript ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L1778-L1851)).
 
+## Reusable clauses
+
+`defineHelper` defines clauses of a table that `use` applies to queries of the table and its relations, including a filter and an order followed by `pluck` for an array of related values.
+
+- Orchid ORM, same: `makeHelper` takes a callback that can return a query of `pluck`, and `useHelper` or a direct call applies it to the table or a relation inside `select` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#makehelper), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/query-methods.ts#L806-L833)).
+  The resulting query takes the return mode and the array type from the helper ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/extra-features/merge/merge.ts#L31-L55)).
+
 ## Columns and expressions in one selection
 
 `select` takes the keys of columns and, after them, a callback that returns expressions and nested queries under the keys of their fields.

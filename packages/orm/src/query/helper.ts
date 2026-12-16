@@ -1,4 +1,4 @@
-import type { OneRow, ResultRows } from "kern-db"
+import type { OneRow, ResultRows, ValueRows } from "kern-db"
 
 import type { NoRelations, SchemaContext, UsableRelation, UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
@@ -12,6 +12,7 @@ import type {
   AppliedResult,
   ExtendedRow,
   ExtendingRow,
+  GroupedField,
   GroupedRecord,
   HelperFields,
   MergeSelection,
@@ -28,6 +29,8 @@ import type { EmptyRecord, Grouped, HelperGuarantee, QueryStateOf, SelectQuerySt
  * It is guaranteed, so that the state that the callback returns tells whether the callback ends the guarantee of the query the helper is applied to.
  */
 interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends QueryStateOf<T, C> {
+  // The schema context survives `pluck` and `get`, which discard the marker of the input fields.
+  readonly schema: C & { readonly helper: true }
   readonly result: HelperFields<never>
   readonly valueType: never
   readonly fieldTypes: EmptyRecord
@@ -39,9 +42,9 @@ interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends Q
 }
 
 /**
- * Effect of a helper: the fields it selects and the types of their values, or whether `map` converts its rows and what it gives, its rows mode on a query of many rows, `one` after `take` or `required` and `nullable` or `optional` after the method of the same name, the relations it selects records of, and whether it keeps the guarantee of the row of a query of a required relation.
+ * Effect of a helper on the selection, rows mode, relations and guarantee of a row of a required relation.
  *
- * `reads` are the relations of the schema of the helper among them, which its callback may read from the references of the query it is applied to, and `key` is the key of its table there.
+ * `reads` lists the relations of the helper's schema that its callback may read from the query it receives, and `key` identifies its table there.
  */
 export interface HelperEffect {
   /** Whether the helper guarantees that the query is grouped. */
@@ -49,11 +52,13 @@ export interface HelperEffect {
   readonly fields: object
   /** Types of the values of the fields it selects, the `fieldTypes` part of the state that its callback returns, which `having` and the narrowing of grouped selections read. */
   readonly fieldTypes: unknown
-  /** Whether `map` converts the rows, whose fields the result no longer tells, so that `fields` are empty. */
-  readonly mapped: boolean
-  /** What `map` gives in place of each row of a query the helper is applied to; `never` when it only extends the rows, and when `mapped` is `false`. */
+  /** Whether the helper selects a value with `pluck` or `get`, converts records with `map`, or keeps records. */
+  readonly value: SelectQueryState["value"]
+  /** Type of the selected value, including its operators and the inputs it accepts. */
+  readonly valueType: unknown
+  /** The selected value or what `map` returns in place of a record, or `never` when the helper keeps or extends the records. */
   readonly output: unknown
-  /** What `map` changes in each row of a query the helper is applied to, keeping its other fields; `never` when it only replaces the rows, and when `mapped` is `false`. */
+  /** What `map` changes in each record while keeping its other fields, and `never` without such a conversion. */
   readonly extension: RowExtension
   readonly rows: ResultRows
   readonly uses: UsedRelation
@@ -70,12 +75,17 @@ type ReadEffect<
 > = S extends SelectQueryState
   ? {
       readonly grouped: S["aggregate"] extends Grouped ? true : false
-      readonly fields: S["value"] extends "mapped"
-        ? EmptyRecord
-        : { [K in keyof S["result"] as K extends keyof HelperFields ? never : K]: S["result"][K] }
-      readonly fieldTypes: S["value"] extends "mapped" ? EmptyRecord : S["fieldTypes"]
-      readonly mapped: S["value"] extends "mapped" ? true : false
-      readonly output: S["value"] extends "mapped" ? ReplacingRow<S["result"]> : never
+      readonly fields: S["value"] extends false
+        ? { [K in keyof S["result"] as K extends keyof HelperFields ? never : K]: S["result"][K] }
+        : EmptyRecord
+      readonly fieldTypes: S["value"] extends false ? S["fieldTypes"] : EmptyRecord
+      readonly value: S["value"]
+      readonly valueType: S["valueType"]
+      readonly output: S["value"] extends true
+        ? S["result"]
+        : S["value"] extends "mapped"
+          ? ReplacingRow<S["result"]>
+          : never
       readonly extension: S["value"] extends "mapped"
         ? ExtendingRow<S["result"], S["fieldTypes"]>
         : never
@@ -110,16 +120,16 @@ export interface HelperError<Message extends string> {
   readonly error: Message
 }
 
-// Clearing the selection would discard the marker, so the effect could not describe which input fields survive.
-// `value` is checked as well, since the value of `get` or `pluck` of an expression of `any` passes for the marker.
+// Only records need the marker of the input fields, since a value replaces them all.
 // After `map`, `valueType` tells a query of records that it converts, whose fields `map` read, from a query of values.
-/** `unknown` when every result state retains the input marker and returns records, or converts such records with `map`, or the error. */
+/** `unknown` if every branch returns records with the marker, a conversion of records by `map`, or a value of the input query, and `HelperError` otherwise. */
 type CheckResult<S extends SelectQueryState> = [S] extends [
   | { readonly result: HelperFields; readonly value: false }
-  | { readonly value: "mapped"; readonly valueType: never },
+  | { readonly value: "mapped"; readonly valueType: never }
+  | { readonly value: true; readonly aggregate: false; readonly schema: { readonly helper: true } },
 ]
   ? unknown
-  : HelperError<"A helper can filter, select fields, map them, and take one row, but cannot clear the selection or use get, pluck, or aggregates">
+  : HelperError<"Return a query derived from the input. Call clearSelect, aggregate methods, and exists outside the helper. To map values, call map after the helper">
 
 // The checks constrain the state of the query rather than test it with a conditional type, which TypeScript defers for a generic state, such as of a function that applies a helper.
 // A generic state passes them through its own constraint, such as `S extends QueryStateOf<T> & { readonly value: false }`.
@@ -131,19 +141,19 @@ type HelperInput<T extends AnyRowSource, E extends HelperEffect> = QueryStateOf<
   ValueCheck<E> &
   (true extends E["grouped"] ? { readonly aggregate: false } : unknown)
 
-// A query of values rejects even one branch that selects fields, maps them, or ends with a call of `nullable`, and so does a query that `map` converts, whose fields the callback of the helper could not read; the latter also rejects one branch that groups the rows.
+// A value may follow a selection or `nullable` that the effect cannot see, so even one such branch requires records.
 /** Constraint of `value` of a query that accepts a helper of effect `E`. */
-type ValueCheck<E extends HelperEffect> = [
-  E extends HelperEffect ? keyof E["fields"] : never,
-] extends [never]
-  ? [Extract<E["rows"], "nullable">] extends [never]
-    ? [E["mapped"]] extends [false]
-      ? true extends E["grouped"]
-        ? UnmappedRows
-        : unknown
-      : RecordRows<"A helper cannot apply map to a query made by get, pluck, an aggregate, or map">
-    : RecordRows<"A helper cannot apply nullable to a query made by get, pluck, an aggregate, or map">
-  : RecordRows<"A helper cannot select fields on a query made by get, pluck, an aggregate, or map">
+type ValueCheck<E extends HelperEffect> = true extends E["value"]
+  ? RecordRows<"A helper that returns values requires a query of records">
+  : "mapped" extends E["value"]
+    ? RecordRows<"A helper cannot apply map to a query made by get, pluck, an aggregate, or map">
+    : "nullable" extends E["rows"]
+      ? RecordRows<"A helper cannot apply nullable to a query made by get, pluck, an aggregate, or map">
+      : [E extends HelperEffect ? keyof E["fields"] : never] extends [never]
+        ? true extends E["grouped"]
+          ? UnmappedRows
+          : unknown
+        : RecordRows<"A helper cannot select fields on a query made by get, pluck, an aggregate, or map">
 
 // The error is a member of the union, so that the error of a query of values names it.
 /** Constraint of a query whose rows are records, which a query of values fails with error `Message`. */
@@ -179,32 +189,46 @@ type ApplyEffect<S extends SelectQueryState, E extends HelperEffect> = ApplySele
   E
 >
 
-/** Applies the selected fields and row effects after the grouping guaranteed by the helper. */
+// Choosing the changes inside one ChangeState costs fewer instantiations per helper than choosing between two states.
+/** Applies the selection and row effects after the grouping guaranteed by the helper. */
 type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = ChangeState<
   S,
   {
-    result: E["mapped"] extends true
-      ? AppliedResult<E["output"], S["result"]> | ExtendedRow<S["result"], E["extension"]>
-      : [keyof E["fields"]] extends [never]
-        ? S["result"]
-        : MergeSelection<
-            S["result"],
-            S["aggregate"] extends Grouped
-              ? GroupedRecord<E["fields"], SelectedFieldTypesOf<E["fieldTypes"]>>
-              : E["fields"]
-          >
-    fieldTypes: SelectedFieldTypes<S["fieldTypes"], SelectedFieldTypesOf<E["fieldTypes"]>>
-    value: E["mapped"] extends true ? "mapped" : S["value"]
-    // `required` also leaves `one`, which the effect cannot tell from `take`, so a query of one row keeps its mode in types while `required` changes it to `one`.
-    rows: E["rows"] extends "many"
-      ? EffectRows<S, E["guaranteed"]>
-      : E["rows"] extends "one"
-        ? OneRow<EffectRows<S, E["guaranteed"]>>
-        : E["rows"]
+    result: E["value"] extends true
+      ? S["aggregate"] extends Grouped
+        ? GroupedField<E["output"], E["valueType"]>
+        : E["output"]
+      : AppliedRecord<S, E>
+    fieldTypes: E["value"] extends true
+      ? S["fieldTypes"]
+      : SelectedFieldTypes<S["fieldTypes"], SelectedFieldTypesOf<E["fieldTypes"]>>
+    value: E["value"] extends false ? S["value"] : E["value"]
+    valueType: E["value"] extends true ? E["valueType"] : S["valueType"]
+    rows: E["value"] extends true ? ValueRows<AppliedRows<S, E>> : AppliedRows<S, E>
     uses: S["uses"] | E["uses"]
     guaranteed: AppliedGuarantee<S, E["guaranteed"]>
   }
 >
+
+/** Result of a helper that maps records, selects fields, or leaves the input result alone. */
+type AppliedRecord<S extends SelectQueryState, E extends HelperEffect> = E["value"] extends "mapped"
+  ? AppliedResult<E["output"], S["result"]> | ExtendedRow<S["result"], E["extension"]>
+  : [keyof E["fields"]] extends [never]
+    ? S["result"]
+    : MergeSelection<
+        S["result"],
+        S["aggregate"] extends Grouped
+          ? GroupedRecord<E["fields"], SelectedFieldTypesOf<E["fieldTypes"]>>
+          : E["fields"]
+      >
+
+// `required` also leaves `one`, which the effect cannot tell from `take`, so a query of one row keeps its mode in types while `required` changes it to `one`.
+/** Rows after filtering and taking one row, before a value makes a missing row optional. */
+type AppliedRows<S extends SelectQueryState, E extends HelperEffect> = E["rows"] extends "many"
+  ? EffectRows<S, E["guaranteed"]>
+  : E["rows"] extends "one"
+    ? OneRow<EffectRows<S, E["guaranteed"]>>
+    : E["rows"]
 
 // The effect does not record whether the callback filters or calls `required`, which both end the guarantee, so `required` relaxes the rows in types while it makes them `one` at runtime.
 /** Rows mode of a query of state `S` after a helper that keeps the rows, before `take`: relaxed as after a filter when the helper ends the guarantee, and either of them when `Guaranteed` is `boolean`. */
@@ -221,7 +245,8 @@ type AppliedGuarantee<
 /**
  * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query of the same kind.
  *
- * Selected fields replace earlier fields under the same keys; a query made by `get`, `pluck`, an aggregate method, or `map` does not accept a helper that selects fields or maps them.
+ * Selected fields replace earlier fields under the same keys, and `pluck` and `get` replace the whole selection.
+ * A helper that selects fields or values or maps records requires a query of records.
  * `use` of a mutation also applies a helper that only selects fields and maps them.
  */
 export type Helper<T extends AnyRowSource, E extends HelperEffect, A extends unknown[]> = <
@@ -236,20 +261,26 @@ export type Helper<T extends AnyRowSource, E extends HelperEffect, A extends unk
 // oxlint-disable-next-line typescript/no-explicit-any -- a helper of any effect and arguments
 export type AnyHelper = Helper<AnyRowSource, any, any>
 
-/** Type of a record of the fields that a helper of effect `E` selects, or of what its `map` gives, for each effect of a union. */
+/** The selected fields, the result of `map`, or one selected value for each branch of helper effect `E`. */
 export type HelperResult<E extends HelperEffect> = E extends HelperEffect
-  ? E["mapped"] extends true
-    ? AppliedResult<E["output"], EmptyRecord> | AppliedFields<E["extension"]["fields"], EmptyRecord>
-    : E["fields"]
+  ? E["value"] extends true
+    ? E["output"]
+    : E["value"] extends "mapped"
+      ?
+          | AppliedResult<E["output"], EmptyRecord>
+          | AppliedFields<E["extension"]["fields"], EmptyRecord>
+      : E["fields"]
   : never
 
 /**
- * Defines a reusable helper of a table that filters, selects fields, converts them with `map`, and applies `take`, `optional`, `nullable`, and `required`, used with `use` or called with a query.
+ * Defines reusable clauses of a table, applied with `use` or by calling the helper with a query.
  *
  * `helper` receives the query it is applied to and any further arguments, and returns the query with its clauses.
  * Defined with a query of a schema, such as `schema.form`, it can select the relations of the table in that schema, and applies to queries whose schema has them.
  * The helper returns a query of the same kind as the one it is applied to, bound to the same `Db` if any.
- * A helper that only selects fields and maps them also applies to an insert, an update, and a delete with their `use`, where it selects what they return; other methods fail there.
+ * To map values selected by `pluck` or `get`, call `map` after the helper.
+ * Call `clearSelect`, aggregate methods, `exists`, and `transform` outside the helper.
+ * A helper that only selects fields and maps them also applies to an insert, an update, and a delete with their `use`, where it selects what they return.
  */
 export function defineHelper<
   T extends AnyRowSource,

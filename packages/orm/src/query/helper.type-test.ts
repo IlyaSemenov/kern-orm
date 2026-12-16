@@ -82,6 +82,52 @@ describe("defineHelper", () => {
     expectTypeOf<Executed<typeof called>>().toEqualTypeOf<{ name: number }[]>()
   })
 
+  test("replaces selected fields with values and keeps their type through further clauses", () => {
+    const names = defineHelper(db.form, query => query.orderBy("id").pluck("name"))
+    const name = defineHelper(form, query => query.get("name"))
+    const nested = defineHelper(form, query => query.use(withName).use(names))
+    const selected = db.form.select("id").use(nested)
+
+    expectTypeOf<Awaited<typeof selected>>().toEqualTypeOf<string[]>()
+    expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof name>>().toEqualTypeOf<string>()
+    expectTypeOf(selected.use(first)).resolves.toEqualTypeOf<string>()
+    expectTypeOf(selected.map(value => value.length)).resolves.toEqualTypeOf<number[]>()
+    expectTypeOf(selected.get("published")).resolves.toEqualTypeOf<boolean>()
+    expectTypeOf(name(db.form)).resolves.toEqualTypeOf<string>()
+    expectTypeOf(db.form.take().nullable().use(names)).resolves.toEqualTypeOf<string | undefined>()
+    expectTypeOf(db.form.take().optional().use(name)).resolves.toEqualTypeOf<string | undefined>()
+    db.form.use(name).expr().ilike("a%")
+    // @ts-expect-error A text value needs a text fallback.
+    selected.coalesce(1)
+    // @ts-expect-error A helper of values leaves no record to select fields of.
+    selected.select("id")
+    // @ts-expect-error The callback receives a string.
+    selected.map(row => row.name)
+    // @ts-expect-error A helper cannot select fields on a query of values.
+    selected.use(withName)
+    // @ts-expect-error A helper of map needs records.
+    selected.use(defineHelper(form, query => query.map(String)))
+    // @ts-expect-error A helper of values needs records.
+    selected.use(names)
+    // @ts-expect-error A helper cannot replace an aggregate.
+    db.form.count().use(name)
+    // @ts-expect-error A helper cannot replace converted rows.
+    selected.map(String).use(names)
+  })
+
+  test("keeps a branch returning values apart from a branch that keeps the selected fields", () => {
+    const maybeNames = defineHelper(form, (query, values: boolean) =>
+      values ? query.pluck("name") : query,
+    )
+    const result = db.form.select("id").use(maybeNames, flag)
+    expectTypeOf<Awaited<typeof result>>().toEqualTypeOf<{ id: string }[] | string[]>()
+    // @ts-expect-error Every branch must accept the query.
+    db.form.pluck("id").use(maybeNames, flag)
+    // @ts-expect-error A branch returns an aggregate query.
+    defineHelper(form, query => (flag ? query.get("name") : query.count()))
+  })
+
   test("applies take, optional, and nullable to the rows of the query", () => {
     const one = db.form.select("id").use(first)
     expectTypeOf<Awaited<typeof one>>().toEqualTypeOf<{ id: string }>()
@@ -218,6 +264,15 @@ describe("defineHelper", () => {
     )
     const maybe = from(form).use(conditional, true).use(totals)
     expectTypeOf<ResultOf<typeof maybe>>().toEqualTypeOf<{ total: number | null }>()
+  })
+
+  test("narrows the selected value of a helper grouped before or after it", () => {
+    const total = defineHelper(form, query => query.pluck(columns => sum(columns.name.length())))
+    const before = db.form.groupBy("name").use(total)
+    const after = db.form.use(total).groupBy("name")
+    expectTypeOf<ResultOf<typeof total>>().toEqualTypeOf<number | null>()
+    expectTypeOf<ResultOf<typeof before>>().toEqualTypeOf<number>()
+    expectTypeOf<ResultOf<typeof after>>().toEqualTypeOf<number>()
   })
 
   test("locks the rows of the query", () => {
@@ -429,32 +484,35 @@ describe("defineHelper", () => {
     db.form.get("name").use(nullable)
   })
 
-  test("rejects a helper that clears the selection or returns values or an aggregate", () => {
+  test("rejects a helper that clears the selection or returns an aggregate or another query", () => {
     // @ts-expect-error A helper cannot clear the selection.
     defineHelper(schema.form, form => form.clearSelect().select("name"))
-    // @ts-expect-error A helper cannot return a query of one value.
-    defineHelper(schema.form, form => form.get("name"))
-    // @ts-expect-error A helper cannot return a query of values.
-    defineHelper(schema.form, form => form.pluck("name"))
+    // @ts-expect-error A helper cannot return a query of exists.
+    defineHelper(schema.form, form => form.exists())
     // @ts-expect-error A helper cannot return a query of the number of rows.
     defineHelper(schema.form, form => form.count())
     // @ts-expect-error A helper cannot return a query of an aggregate.
     defineHelper(schema.form, form => form.max("name"))
     // @ts-expect-error A helper cannot return a query it did not receive.
     defineHelper(schema.form, () => schema.form.select("name"))
+    // @ts-expect-error A value must also come from the query the helper receives.
+    defineHelper(schema.form, () => db.form.pluck("name"))
     const pick = (clear: boolean) =>
       // @ts-expect-error Every branch keeps the selection.
       defineHelper(schema.form, form => (clear ? form.take().clearSelect() : form))
     void pick
+  })
 
+  test("keeps the query of a value of any type distinct from a query of records", () => {
     const document = declareTable("document", {
       // oxlint-disable-next-line typescript/no-explicit-any -- a column of values of any type
       payload: t.json.of<any>(),
     })
-    // @ts-expect-error A query of one value is rejected even when its result is any.
-    defineHelper(document, query => query.get("payload"))
-    // @ts-expect-error A query of values is rejected even when its result is any.
-    defineHelper(document, query => query.pluck("payload"))
+    const payloads = defineHelper(document, query => query.pluck("payload"))
+    const query = from(document).use(payloads)
+    expectTypeOf<ResultOf<typeof query>>().toBeAny()
+    // @ts-expect-error Even a value of any type is not a record.
+    query.select("payload")
   })
 
   test("rejects a callback that does not return a query", () => {
@@ -484,6 +542,23 @@ describe("queries of relations", () => {
     },
   })
   const published = defineHelper(forms.form, form => form.where({ published: true }))
+
+  test("keeps one value for a required relation and makes a missing row optional", () => {
+    const names = defineHelper(forms.form, query => query.pluck("name"))
+    const publishedName = defineHelper(forms.form, query => query.use(published).get("name"))
+    const fields = forms.field.select(field => ({
+      name: field.form.use(names),
+      published: field.form.use(publishedName),
+      filtered: field.form.use(names).use(published),
+    }))
+    const parents = forms.form.select(form => ({
+      name: form.parent.use(names),
+    }))
+    expectTypeOf<Executed<typeof fields>>().toEqualTypeOf<
+      { name: string; published: string | undefined; filtered: string | undefined }[]
+    >()
+    expectTypeOf<Executed<typeof parents>>().toEqualTypeOf<{ name: string | undefined }[]>()
+  })
 
   test("keeps the record of a required relation unless the helper filters", () => {
     const withName = defineHelper(forms.form, form => form.select("name"))
@@ -668,6 +743,13 @@ describe("relations", () => {
         fields: columns.fields,
       })),
     )
+  })
+
+  test("requires the relations that a helper reads in the value of pluck", () => {
+    const counts = defineHelper(tenant.field, query => query.pluck(field => field.answers.count()))
+    expectTypeOf(tenantDb.field.use(counts)).resolves.toEqualTypeOf<number[]>()
+    // @ts-expect-error The field of this schema lacks answers.
+    forms.field.use(counts)
   })
 
   test("gives the records of the relations that the helper selects with ResultOf", () => {

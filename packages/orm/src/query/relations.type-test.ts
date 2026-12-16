@@ -78,6 +78,24 @@ describe("select", () => {
     >()
   })
 
+  test("gives the nullable values of a helper on a table and its relation many", () => {
+    const labels = defineHelper(tenantDb.field, query =>
+      query
+        .where(field => field.label.ne(""))
+        .orderBy("id")
+        .pluck("label"),
+    )
+    const query = tenantDb.form.select("id", form => ({
+      labels: form.fields.use(labels),
+    }))
+    expectTypeOf<Awaited<typeof query>>().toEqualTypeOf<
+      { id: string; labels: (string | null)[] }[]
+    >()
+    const values = tenantDb.field.use(labels)
+    expectTypeOf(values).resolves.toEqualTypeOf<(string | null)[]>()
+    expectTypeOf(values.coalesce("")).resolves.toEqualTypeOf<string[]>()
+  })
+
   test("gives the record of a relation one, and null without it unless the relation is required", () => {
     const query = tenant.answer.select(answer => ({
       field: answer.field.select("label").select(field => ({

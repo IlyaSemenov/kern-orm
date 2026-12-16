@@ -38,6 +38,7 @@ import {
   nestFormsWith,
   pageOfForms,
   plainNumeric,
+  pluckNames,
   publishedField,
   renameForm,
   requireLicenseToken,
@@ -73,6 +74,13 @@ describe("emitted query declarations", () => {
       }))
       .use(groupNames)
     expectTypeOf<ResultOf<typeof withHelper>>().toEqualTypeOf<{ total: number }>()
+  })
+
+  test("preserves the selected value of a helper and its operators", () => {
+    const names = schema.form.select("id").use(pluckNames)
+    expectTypeOf<ResultOf<typeof pluckNames>>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
+    names.take().expr().ilike("a%")
   })
 
   test("preserves the input fields and selects a column through a generic function", () => {
