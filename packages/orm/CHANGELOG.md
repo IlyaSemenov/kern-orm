@@ -1,5 +1,11 @@
 # kern-orm
 
+## 0.48.0
+
+### Minor Changes
+
+- 2318d32: Allow `pluck` and `get` in `defineHelper` callbacks.
+
 ## 0.47.0
 
 ### Minor Changes

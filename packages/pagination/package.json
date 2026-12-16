@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/pagination",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Bidirectional cursor and page number pagination for kern-orm queries",
   "keywords": [
     "cursor",
@@ -41,7 +41,7 @@
     "kern-orm": "workspace:*"
   },
   "peerDependencies": {
-    "kern-orm": "^0.47.0"
+    "kern-orm": "^0.48.0"
   },
   "engines": {
     "bun": ">=1.4",
