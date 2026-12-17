@@ -14,9 +14,12 @@ How to place and write the tests of kern-orm.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
 - Use `examples/` as acceptance tests of the public API in realistic multi-schema setups.
 - Name runtime tests `*.test.ts`, compile-only type tests `*.type-test.ts`, and tests of the packed packages `*.package-test.ts`.
+  Give a new kind of test that needs a run of its own, such as browser tests with a separate runner, a suffix of its own, so that the `test` and `test:node` scripts do not pick it up.
 
 ## Structure
 
+- Order the tests of a file and of each `describe` block as the chapters of a description of the contract: the main case first, then its variations, errors, and edge cases.
+  Add a new test at its place in this order rather than at the end of its file or block.
 - Add a `describe` block where the file gives a reason for it: several APIs or behaviors in one file, or a fixture that belongs to some cases but not all.
   Name such a block after what it covers and keep its fixtures inside it.
 - Distinguish several same-kind values by role rather than by order.
