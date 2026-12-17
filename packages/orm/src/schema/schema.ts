@@ -146,7 +146,7 @@ type ReadPart<P extends SchemaPart> =
     ? { tables: T; relations: P[typeof schemaRelations]; sequences: P["$sequences"] }
     : ReadObjects<P>
 
-// A part without sequences is read as its tables as they are, since splitting its keys makes TypeScript instantiate the queries of a `Db` of the schema again, such as their results; see `decisions/schemas/sequences-in-object-parts.md`.
+// A part without sequences is read as its tables as they are, since splitting its keys makes TypeScript instantiate the queries of a `Db` of the schema again, such as their results; see `contributing/decisions/schemas/sequences-in-object-parts.md`.
 /** Tables and sequences of an object part of a schema definition. */
 type ReadObjects<P> = [Extract<P[keyof P], AnySequence>] extends [never]
   ? { tables: P; relations: EmptyRecord; sequences: EmptyRecord }

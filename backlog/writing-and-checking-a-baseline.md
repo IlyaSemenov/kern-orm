@@ -1,6 +1,6 @@
 # Writing and checking a baseline
 
-Writing the [baseline](../architecture/migrations.md#histories) of a history, and checking that it builds what the migrations it replaces build: a target that the baseline built is never compared with one that the replaced migrations built, so a difference between them stays unnoticed until a later migration fails on one of them.
+Writing the [baseline](../contributing/architecture/migrations.md#histories) of a history, and checking that it builds what the migrations it replaces build: a target that the baseline built is never compared with one that the replaced migrations built, so a difference between them stays unnoticed until a later migration fails on one of them.
 
 ## Writing
 
@@ -10,7 +10,7 @@ Writing the [baseline](../architecture/migrations.md#histories) of a history, an
 - Decide whether the command writes the keys into a module that the project passes as `replaces`, as `new` writes the list module, or prints them for the options of `defineMigrations`.
 - Decide what the command does for a history that has a baseline, whose module it must not overwrite.
 - Decide whether anything writes the SQL of the baseline from a schema that the replaced migrations built.
-  The migrator leaves generating migrations to the application ([decision](../decisions/migrations/migrator-scope.md)), and `pg_dump --schema-only` names the schema of every object, while migrations rely on the search path.
+  The migrator leaves generating migrations to the application ([decision](../contributing/decisions/migrations/migrator-scope.md)), and `pg_dump --schema-only` names the schema of every object, while migrations rely on the search path.
 
 Other projects:
 

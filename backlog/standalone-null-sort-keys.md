@@ -18,4 +18,4 @@ Test `paginateByCursor` in both directions when the group boundary falls inside 
 
 Compare query plans with indexes on `(published, (deadline IS NULL), created_at DESC, id DESC)`, `(published, (deadline IS NOT NULL), created_at DESC, id DESC)`, and `(published, created_at, id)`.
 Document which conditions bound each scan and whether a sort remains.
-Update the [query architecture](../architecture/queries.md), the [decision on sort keys](../decisions/queries/rows-after-the-values-of-sort-keys.md), the sorting guide, tests and a changeset.
+Update the [query architecture](../contributing/architecture/queries.md), the [decision on sort keys](../contributing/decisions/queries/rows-after-the-values-of-sort-keys.md), the sorting guide, tests and a changeset.

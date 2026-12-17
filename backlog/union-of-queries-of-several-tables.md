@@ -8,4 +8,4 @@ Optional, research: a function that types a union of queries of several tables o
 - The state keeps the source tables as a new part, so that a `Db` still checks them against its schema.
 - Check first whether a union of tables in the state, `SelectQuery<InitialQueryState<typeof foo | typeof bar>, Kind>`, already gives the common columns.
 - Branches of a callback of `use` or of a helper that leave different states could become one query of a union state the same way.
-- Alternatively, methods that change the state could apply to a union of queries by one of the designs that [architecture/queries.md](../architecture/queries.md) weighs, at the costs it records.
+- Alternatively, methods that change the state could apply to a union of queries by one of the designs that [contributing/architecture/queries.md](../contributing/architecture/queries.md) weighs, at the costs it records.

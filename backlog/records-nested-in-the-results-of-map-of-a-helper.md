@@ -1,6 +1,6 @@
 # Records nested in the results of `map` of a helper
 
-The callback of `map` of a [helper](../architecture/queries.md#helpers) can put the record that it receives inside its result, such as in an object or an array:
+The callback of `map` of a [helper](../contributing/architecture/queries.md#helpers) can put the record that it receives inside its result, such as in an object or an array:
 
 ```ts
 import { declareTable, defineHelper, from, type ResultOf } from "kern-orm"

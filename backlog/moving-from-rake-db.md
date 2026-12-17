@@ -5,7 +5,7 @@ The migrations of rake-db are neither converted nor run, and the rows of its tab
 
 Preliminary decisions:
 
-- A call, such as `recordMigrations(target, history, { through, verify })`, records the keys of a history up to `through` as applied without running their migrations, since the [table of versions is the state of a target](../architecture/migrations.md#applying-and-rolling-back), and no row of it tells `migrate` that another migrator built the schema.
+- A call, such as `recordMigrations(target, history, { through, verify })`, records the keys of a history up to `through` as applied without running their migrations, since the [table of versions is the state of a target](../contributing/architecture/migrations.md#applying-and-rolling-back), and no row of it tells `migrate` that another migrator built the schema.
   - Under the lock of the target and in one transaction, it calls `verify` with the database of the migration, creates the table of versions, and records the keys, so that a `verify` that rejects changes nothing.
   - On a target that has `through`, also one with later migrations, it does nothing and does not call `verify`, so that an application may call it before every `migrate`.
   - It rejects a target that has rows and lacks `through`, which `migrate` takes there.
@@ -27,7 +27,7 @@ Open questions:
 - On a target that awaits the call, `migrate` runs the first migration, whose first `CREATE TABLE` fails, and the transaction rolls back, unless the migration has `IF NOT EXISTS`, which the guide must warn of.
   Decide whether the error of a first migration that fails on a target without rows names the call.
 - Test the check and the call against a real rake-db of the supported version: a complete table, a gap below the greatest version, repeated and unlisted versions, a configured schema and table, rows of the application that stay, a `verify` that rejects, two calls at once, and later migrations.
-  Record the supported version and what was learned of rake-db in [comparison](../comparison/README.md#topics).
+  Record the supported version and what was learned of rake-db in [comparison](../contributing/comparison.md#topics).
 
 ## Other projects
 

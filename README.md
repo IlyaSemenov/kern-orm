@@ -96,14 +96,4 @@ kern-orm is part of [Kern](https://ilyasemenov.github.io/kern-orm/ecosystem), a 
 
 ## Development
 
-```sh
-bun install
-bun run test
-bun run test:node
-bun run types
-bun run build
-bun run docs:dev
-```
-
-Set `DATABASE_URL` to an empty database to run tests against PostgreSQL, such as in `.env.test.local` copied from [`.env.test.local.example`](.env.test.local.example); without it, those tests are skipped.
-The tests leave the database unchanged.
+[CONTRIBUTING.md](CONTRIBUTING.md) describes how to set up the repository, its scripts, and its project documentation.

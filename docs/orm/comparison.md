@@ -45,18 +45,18 @@ Hover over, focus, or tap a feature to see what it means, and an icon to see wha
 - The kern-orm column includes kern-db, which kern-orm installs, and the optional [Kern libraries](../ecosystem) `kern-migrations`, `@kern-orm/pagination` and `@kern-orm/reorder`.
 - The matrix compares the versions under the names of the libraries, as of November 2026, by their documentation and sources; a cell checked in another version names it.
 - A question mark marks a feature not reviewed yet for a library, which it may have.
-- The [research](https://github.com/IlyaSemenov/kern-orm/tree/main/comparison) behind the matrix records each scenario with its sources, including differences of implementation and edge cases that the matrix leaves out:
-  - [Queries](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/queries.md)
-  - [Filters and expressions](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/expressions.md)
-  - [Aggregates and groups](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/aggregates.md)
-  - [Converting results](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/results.md)
-  - [Nested rows](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/nested-rows.md)
-  - [SQL generation](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/sql.md)
-  - [Mutations](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/mutations.md)
-  - [Queries of SQL text](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/sql-queries.md)
-  - [Tables and schemas](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/schemas.md)
-  - [Transactions](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/transactions.md)
-  - [Errors](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/errors.md)
-  - [Testing](https://github.com/IlyaSemenov/kern-orm/blob/main/comparison/testing.md)
-  - [Migrations](https://github.com/IlyaSemenov/kern-orm/tree/main/comparison/migrations)
+- The [research](https://github.com/IlyaSemenov/kern-orm/tree/main/contributing/comparison) behind the matrix records each scenario with its sources, including differences of implementation and edge cases that the matrix leaves out:
+  - [Queries](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/queries.md)
+  - [Filters and expressions](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/expressions.md)
+  - [Aggregates and groups](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/aggregates.md)
+  - [Converting results](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/results.md)
+  - [Nested rows](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/nested-rows.md)
+  - [SQL generation](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/sql.md)
+  - [Mutations](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/mutations.md)
+  - [Queries of SQL text](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/sql-queries.md)
+  - [Tables and schemas](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/schemas.md)
+  - [Transactions](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/transactions.md)
+  - [Errors](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/errors.md)
+  - [Testing](https://github.com/IlyaSemenov/kern-orm/blob/main/contributing/comparison/testing.md)
+  - [Migrations](https://github.com/IlyaSemenov/kern-orm/tree/main/contributing/comparison/migrations)
 - To report a wrong or outdated cell, [open an issue](https://github.com/IlyaSemenov/kern-orm/issues).

@@ -32,7 +32,7 @@ const asKeyword = /as(?![\w$\u0080-\uffff])/iy
 /**
  * Rejects direct transaction and savepoint commands, such as `COMMIT` of `$query`, so that they cannot end a transaction of Kern.
  * The driver runs one statement per text with the extended protocol, and every such statement of PostgreSQL starts with its keywords, so the leading keywords after whitespace, comments, and empty statements recognize it.
- * Statements that change settings, such as `SET TRANSACTION`, are allowed, as decisions/transactions/orchid-transaction-control.md explains.
+ * Statements that change settings, such as `SET TRANSACTION`, are allowed, as contributing/decisions/transactions/orchid-transaction-control.md explains.
  */
 export function assertNoTransactionControl(text: string): void {
   // PostgreSQL drops empty statements before the one statement that the extended protocol allows.

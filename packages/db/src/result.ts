@@ -232,7 +232,7 @@ function findColumns(
     return onlyColumn
   }
   // Keep up to four scans, or fewer than 256 comparisons, free of Map allocation; wider selections use an indexed pass.
-  // The cutoff and the trade-off against a full-column Map are measured in decisions/sql-queries/result-column-lookup.md.
+  // The cutoff and the trade-off against a full-column Map are measured in contributing/decisions/sql-queries/result-column-lookup.md.
   const byName =
     fields.length > 4 && fields.length * columns.length >= 256
       ? indexSelectedColumns(fields, columns)

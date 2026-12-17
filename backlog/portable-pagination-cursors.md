@@ -14,4 +14,4 @@ Consider the UTC expression of `timestamptzPortable`, `to_jsonb(value AT TIME ZO
 
 Check other built-in types, including `interval` with `IntervalStyle` and `money` with `lc_monetary`.
 Decide which need a portable representation and which require documented settings.
-Cover the affected cases in tests, update the [query architecture](../architecture/queries.md), the sorting and [pagination](../docs/orm/extensions/pagination.md) guides, and add a changeset for behavior changes.
+Cover the affected cases in tests, update the [query architecture](../contributing/architecture/queries.md), the sorting and [pagination](../docs/orm/extensions/pagination.md) guides, and add a changeset for behavior changes.

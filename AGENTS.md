@@ -6,22 +6,22 @@ Fully typed relational query builder for PostgreSQL with ambient transactions an
 
 Before changing the public API, package behavior, supported runtimes, or user documentation, read the pages of the user documentation in [docs/](docs/) that the change affects.
 
-Before changing a module, read [architecture/README.md](architecture/README.md) and the files that its map lists for the module, and keep them in sync with the code.
-Keep [architecture/](architecture/README.md) to the code as it is: record a contract, and a limitation of the current implementation, in the file of its topic, and track the question of whether and how to remove a limitation in [backlog/](backlog/README.md); list a new file in the map.
-In architecture/, state what users must do as a requirement of the contract, such as "must be split" or "requires a key", rather than as a description of what users do, such as "users split".
+Before changing a module, read [contributing/architecture.md](contributing/architecture.md) and the files that its map lists for the module, and keep them in sync with the code.
+Keep [contributing/architecture/](contributing/architecture.md) to the code as it is: record a contract, and a limitation of the current implementation, in the file of its topic, and track the question of whether and how to remove a limitation in [backlog/](backlog.md); list a new file in the map.
+In contributing/architecture/, state what users must do as a requirement of the contract, such as "must be split" or "requires a key", rather than as a description of what users do, such as "users split".
 
-Record a decision in [decisions/](decisions/README.md) when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it measures, so that it would be proposed again, including a choice of implementation, such as how a function recognizes its argument; keep a choice without such an alternative in architecture/ as its contract with a reason of one clause.
-Whenever you learn how another ORM, query builder, or migrator handles a scenario of kern-orm, such as from its issues, documentation, or sources, or while researching a design, record it in [comparison/](comparison/README.md).
-Track work not done yet in [backlog/](backlog/README.md).
-Follow the rules of the index of each of them.
+Record a decision in [contributing/decisions/](contributing/decisions.md) when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it measures, so that it would be proposed again, including a choice of implementation, such as how a function recognizes its argument; keep a choice without such an alternative in contributing/architecture/ as its contract with a reason of one clause.
+Whenever you learn how another ORM, query builder, or migrator handles a scenario of kern-orm, such as from its issues, documentation, or sources, or while researching a design, record it in [contributing/comparison/](contributing/comparison.md).
+Track work not done yet in [backlog/](backlog.md).
+Follow the rules of writing [decisions](contributing/conventions/documentation/decisions.md), [comparison records](contributing/conventions/documentation/comparison.md), and [backlog items](contributing/conventions/documentation/backlog.md).
 
-Read the relevant guide in [development/](development/README.md) before starting:
+Read the relevant guide of the [project documentation](CONTRIBUTING.md#documentation) before starting:
 
-- [testing.md](development/testing.md) before writing, changing, or running tests;
-- [benchmarks.md](development/benchmarks.md) before writing, changing, or running benchmarks;
-- [user-documentation.md](development/user-documentation.md) before changing `docs/` or a README;
-- [workspaces.md](development/workspaces.md) before adding a workspace package or a subpath export, or changing the dependencies of a package;
-- [supported-versions.md](development/supported-versions.md) before changing the supported versions of PostgreSQL, the client libraries, Node.js, Bun, or TypeScript.
+- [testing.md](contributing/conventions/testing.md) before writing, changing, or running tests;
+- [benchmarks.md](contributing/development/benchmarks.md) before writing, changing, or running benchmarks;
+- [user-documentation.md](contributing/conventions/documentation/user-documentation.md) before changing `docs/` or a README;
+- [workspaces.md](contributing/conventions/workspaces.md) before adding a workspace package or a subpath export, or changing the dependencies of a package;
+- [supported-versions.md](contributing/conventions/supported-versions.md) before changing the supported versions of PostgreSQL, the client libraries, Node.js, Bun, or TypeScript.
 
 Extend this guide only with stable, non-obvious conventions, architecture, contracts, workflows, and gotchas that most changes need; put those of one topic in the guide or the index of that topic.
 Do not catalog files or restate information evident from their names and locations.
@@ -29,7 +29,7 @@ Do not catalog files or restate information evident from their names and locatio
 ## Scope
 
 - Keep publishable packages in `packages/`, private usage examples in `examples/`, benchmarks in `benchmarks/`, and the test harness that the tests of several packages share in `testing/`.
-- Keep production code in `packages/*/src/`, and place tests as [development/testing.md](development/testing.md) describes.
+- Keep production code in `packages/*/src/`, and place tests as [contributing/conventions/testing.md](contributing/conventions/testing.md) describes.
 - Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.
 - Keep each package entry point, `src/index.ts` for `.` and `src/<subpath>.ts` for each subpath export, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, limited to explicit public exports.
 - Keep `index.ts` only as the root entry point: a directory inside `src/` has none, each module is imported by its own path, and only package entry points re-export.
@@ -50,7 +50,7 @@ Do not catalog files or restate information evident from their names and locatio
 - Check a call or a value that types reject against an interface whose only property is named after the reason, such as `NotAKey`, rather than against `never`, so that the error tells the reason.
   Give the property the details that users need to fix the call, such as the keys of the table, or `never` when there are none.
 - Reserve query methods for common operations such as filtering and sorting.
-  Prefer [standalone functions](decisions/queries/methods-and-functions.md) that compose through `use` for specialized query transformations, even when they need access to query internals.
+  Prefer [standalone functions](contributing/decisions/queries/methods-and-functions.md) that compose through `use` for specialized query transformations, even when they need access to query internals.
 - Before 1.0, change or remove a public API without a compatibility path in code, such as a deprecated alias, a runtime check of a removed option, or a type that rejects its former use, such as `alias?: never`.
 - Design the API and its documentation for the common case of one `Db` imported across the application, such as `import { db } from "#db"`: code of that case must not need to refer to a schema.
   Require schemas in user code only where the code has no `Db`, such as in code shared by several Dbs.
@@ -96,8 +96,7 @@ Do not catalog files or restate information evident from their names and locatio
 
 ## Tests
 
-- Tests that need PostgreSQL run only when `DATABASE_URL` is set; CI provides it.
-  Locally, set it in `.env.test.local`, copied from `.env.test.local.example`, to an empty database, connecting as a superuser to a server with the pgvector extension installed; `bun test` and the Vitest config load it instead of `.env.local`.
+- Tests that need PostgreSQL run only when `DATABASE_URL` is set, as [Setup](CONTRIBUTING.md#setup) describes.
 
 ## Checks
 
@@ -106,4 +105,4 @@ Do not catalog files or restate information evident from their names and locatio
   Warn when the growth is substantial, such as when existing queries become more expensive to type-check.
 - Run the `test` and `test:node` scripts when behavior changes.
 - Run the `test:package` script when package exports, declarations, build configuration, `engines`, or module-level code change, or when transactions or test helpers change; it builds the packages first.
-- Run the `docs:build` script when site pages, the VitePress configuration, or links in the READMEs, `AGENTS.md`, or the project documentation, such as `architecture/`, change.
+- Run the `docs:build` script when site pages, the VitePress configuration, or links in the READMEs, `AGENTS.md`, or the project documentation, such as `contributing/architecture/`, change.

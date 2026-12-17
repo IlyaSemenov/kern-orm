@@ -1,6 +1,6 @@
 # Scenarios to compare
 
-Scenarios worth comparing that the topics of [comparison/](../comparison/README.md#topics) do not cover yet, kept as one queue of candidates for research:
+Scenarios worth comparing that the topics of [contributing/comparison/](../contributing/comparison.md#topics) do not cover yet, kept as one queue of candidates for research:
 
 - Errors of drivers classified as a statement that PostgreSQL rejected or a lost connection, across clients.
 - A connection returned to the pool in a transaction, such as after a failed `COMMIT` or a `BEGIN` sent outside a transaction.

@@ -55,7 +55,7 @@ export function columnsOf<
   source: T | SelectQuery<QueryStateOf<T>, SelectQueryKind> | AliasedTable<T>,
   columns: C,
   options?: ColumnsOfOptions,
-  // `NoInfer`, so that a call in a field of `select` does not infer `C` from the type of the field too, which triples the instantiations of such a query; decisions/sql-queries/columns-of-return-type.md measures it and the alternatives.
+  // `NoInfer`, so that a call in a field of `select` does not infer `C` from the type of the field too, which triples the instantiations of such a query; contributing/decisions/sql-queries/columns-of-return-type.md measures it and the alternatives.
 ): NoInfer<
   SqlColumns<
     // Distributive, so that a union of `"*"` and a list makes a union of their records.

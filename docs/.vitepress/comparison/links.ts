@@ -2,9 +2,9 @@
 
 const repository = "https://github.com/IlyaSemenov/kern-orm/blob/main"
 
-/** Links a record of comparison/ in the repository, such as `nested-rows.md#related-records-in-one-statement`. */
+/** Links a record of contributing/comparison/ in the repository, such as `nested-rows.md#related-records-in-one-statement`. */
 export function research(path: string): string {
-  return `${repository}/comparison/${path}`
+  return `${repository}/contributing/comparison/${path}`
 }
 
 /** Links an item of backlog/ in the repository, such as `joins.md`. */

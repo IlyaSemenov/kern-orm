@@ -4,4 +4,4 @@ Columns that a table defines as expressions over its other columns, which querie
 
 - Decide whether a table or a schema defines them, so that they can read relations, as a schema defines relations, such as the profit of a record from its related records.
 - Inserts and updates reject them, as [generated columns](generated-columns.md); decide whether `select("*")` selects them.
-- Fields computed at runtime could be [`map`](../architecture/queries.md#converting-results) of a query instead.
+- Fields computed at runtime could be [`map`](../contributing/architecture/queries.md#converting-results) of a query instead.

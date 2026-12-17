@@ -1,6 +1,6 @@
 # Listening through `sql.listen` of postgres.js
 
-Switch `listen` of the driver of postgres.js from a client of its own over `createSessionListener` to `sql.listen` over `createRegistrationListener`, as the driver of Bun SQL does, once postgres.js fixes what made the driver create its own client ([decision](../decisions/drivers/listening-connections.md#sqllisten-of-postgresjs)):
+Switch `listen` of the driver of postgres.js from a client of its own over `createSessionListener` to `sql.listen` over `createRegistrationListener`, as the driver of Bun SQL does, once postgres.js fixes what made the driver create its own client ([decision](../contributing/decisions/drivers/listening-connections.md#sqllisten-of-postgresjs)):
 
 - `sql.listen` of a client with custom types given by name rejects with `TYPE_NOT_FOUND` ([porsager/postgres#1366](https://github.com/porsager/postgres/issues/1366));
 - failures of the `LISTEN` after a lost connection reach no handler ([porsager/postgres#1367](https://github.com/porsager/postgres/issues/1367));

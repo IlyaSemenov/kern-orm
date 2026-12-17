@@ -1,6 +1,6 @@
 # Expressions as sort keys of `after` and `before`
 
-[`after` and `before`](../architecture/queries.md#rows-after-the-values-of-sort-keys) of a query that sorts by an expression other than the rank of `NULL` of a column, such as a selected field of an expression, an aggregate, or related records, which they reject, with a positional form of the values, since an expression has no column key ([decision](../decisions/queries/rows-after-the-values-of-sort-keys.md)).
+[`after` and `before`](../contributing/architecture/queries.md#rows-after-the-values-of-sort-keys) of a query that sorts by an expression other than the rank of `NULL` of a column, such as a selected field of an expression, an aggregate, or related records, which they reject, with a positional form of the values, since an expression has no column key ([decision](../contributing/decisions/queries/rows-after-the-values-of-sort-keys.md)).
 
 - Encoding a value needs the type of each sort expression, which the order of the node does not keep.
 - A sort key of an aggregate of the groups of the query compares in `HAVING`, not in `WHERE`.

@@ -31,5 +31,5 @@ status=0
 check --index-files index.html,README.md "$dist" README.md packages/*/README.md || status=$?
 # The project documentation also links directories of the repository without an index file, such as benchmarks/types.
 # This also accepts a link to a directory of the site without an index page.
-check --index-files index.html,README.md,. AGENTS.md architecture backlog benchmarks comparison decisions development || status=$?
+check --index-files index.html,README.md,. AGENTS.md CONTRIBUTING.md backlog.md backlog benchmarks contributing || status=$?
 exit $status

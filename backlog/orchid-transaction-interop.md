@@ -1,7 +1,7 @@
 # Orchid transaction interoperability
 
 `@kern-orm/orchid-interop` supports shared queries and callback transactions through either ORM, nested savepoints, recoverable queries, transaction detection, and Kern's test helpers.
-Its [architecture](../architecture/orchid-interop.md) defines the supported versions and boundaries.
+Its [architecture](../contributing/architecture/orchid-interop.md) defines the supported versions and boundaries.
 Migrations and table-definition generation are separate work.
 
 ## Application acceptance

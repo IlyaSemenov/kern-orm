@@ -8,7 +8,7 @@ A statement prepared once under a name and run with other parameters, as `prepar
 The drivers of kern-orm send unnamed statements ([docs](../docs/orm/testing.md#plans-of-queries)).
 
 - Keep named statements an explicit choice for a query, so that other queries work through [transaction pooling](../docs/database/drivers.md#connection-poolers) of any pooler.
-- Bun SQL returns some values of a named statement in binary, so `bunSqlDriver` requires `prepare: false` ([decision](../decisions/drivers/bun-sql-results.md)).
+- Bun SQL returns some values of a named statement in binary, so `bunSqlDriver` requires `prepare: false` ([decision](../contributing/decisions/drivers/bun-sql-results.md)).
 
 ## Streaming of results
 

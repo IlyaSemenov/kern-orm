@@ -1,6 +1,6 @@
 # Composite columns in keyset pagination
 
-Revisit how [`after` and `before`](../architecture/queries.md#rows-after-the-values-of-sort-keys) handle columns of PostgreSQL composite types.
+Revisit how [`after` and `before`](../contributing/architecture/queries.md#rows-after-the-values-of-sort-keys) handle columns of PostgreSQL composite types.
 The [null tests](https://www.postgresql.org/docs/current/functions-comparison.html) used to place `NULL` also inspect the fields of a composite value.
 
 For a nullable column `pair` of a composite type with two integer fields, insert rows `(id, pair)` of `(1, NULL)`, `(2, ROW(1, NULL))`, and `(3, ROW(1, 2))`.

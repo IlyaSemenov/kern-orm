@@ -1,6 +1,6 @@
 # Write expression of a type
 
-A custom type that declares the SQL expression by which its parameters are written, such as `ST_GeomFromGeoJSON($1)` of a `geometry` of PostGIS, beside its [read expression](../architecture/types.md), so that `encode` of the type returns the text that the expression takes rather than the text of the PostgreSQL type.
+A custom type that declares the SQL expression by which its parameters are written, such as `ST_GeomFromGeoJSON($1)` of a `geometry` of PostGIS, beside its [read expression](../contributing/architecture/types.md), so that `encode` of the type returns the text that the expression takes rather than the text of the PostgreSQL type.
 
 - Preliminary decision: the option `write` of `defineType`, a function of SQL text as `read` is, from the SQL of the placeholder of a parameter to the SQL that writes it.
 - Decide where it applies: a parameter of `param` with the type, a compared value, an insert or update value, and a value of an array of the type, whose elements it does not reach.
