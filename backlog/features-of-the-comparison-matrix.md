@@ -1,6 +1,6 @@
 # Features of the comparison matrix
 
-Fill the matrices of [docs/orm/comparison.md](../docs/orm/comparison.md) and [docs/migrations/comparison.md](../docs/migrations/comparison.md) with the rows that the [rules of the site](../contributing/conventions/documentation/user-documentation.md#site) choose.
+Fill the matrices of [docs/orm/comparison.md](../docs/orm/comparison.md) and [docs/migrations/comparison.md](../docs/migrations/comparison.md) with the rows that the [rules of the comparison matrices](../contributing/conventions/documentation/user-documentation/comparison-matrices.md) choose.
 Start with the matrix of migrations, whose domain is smaller.
 
 ## Steps
