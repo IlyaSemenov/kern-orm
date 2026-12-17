@@ -21,7 +21,7 @@ The alternatives:
 - A loop of JavaScript over the digits, computing them or reading them from a table, runs the same code on every runtime and needs neither `node:buffer` nor a choice at load.
   In a microbenchmark of the conversions alone on Node.js, it decoded a value of 16 bytes faster than `Buffer` with its copy, but in the benchmarks above it is slower, and the loop that computes each digit is several times slower than the native conversion in encoding and on Bun.
 - Decoding by `write` of a `Buffer` over the memory of a new `Uint8Array` would fill the result without a copy, but it is slower in the benchmark above.
-- `toHex` and `fromHex` alone would be the simplest code, but Node.js 24, which the packages support, lacks them.
+- `toHex` and `fromHex` alone would be the simplest code, but Node.js 24, which the packages support, lacks them ([backlog](../../../backlog/hex-of-bytea-by-the-native-methods-alone.md)).
 - `Buffer` alone would need no choice at load, but on Bun it is slower than the native methods, and in decoding slower than a loop of JavaScript too.
 - Returning a `Uint8Array` over the memory of the `Buffer` of `Buffer.from`, without the copy, where the `Buffer` takes its memory whole rather than from the pool, would save the copy of a long value, but in a microbenchmark of the conversions alone on Node.js the copy took about 3% of the time of decoding a value of 1 MB.
 - Returning the `Buffer` of `Buffer.from` without the copy would save the copy.
