@@ -26,7 +26,7 @@ kern-orm exists to solve problems of production projects on Orchid ORM:
 - Shared tables across schemas ([orchid-orm#696](https://github.com/romeerez/orchid-orm/issues/696)): tenant and SaaS schemas share table declarations with their own relations, and typed business logic shared between them uses only what both have.
 - Dynamic PostgreSQL schemas ([orchid-orm#762](https://github.com/romeerez/orchid-orm/issues/762)): a PostgreSQL schema resolved at runtime, such as the schema of the current tenant from the async context, is read only when a query is compiled or `$schemaName` of its `Db` is read, never when a database is created or a schema is bound.
 - Singleton tables ([orchid-orm#752](https://github.com/romeerez/orchid-orm/issues/752)): a table that holds at most one row, such as application settings, is read and upserted without a sentinel key passed to every query or an `all()` that needs a comment at every use.
-- Migration verification ([rake-db-testing](https://github.com/IlyaSemenov/rake-db-testing)): every migration applies, rolls back to the structure before it, and applies again, and migration tests check how it transforms existing rows; [`kern-migrations/testing`](architecture/migrations.md#verification) includes it.
+- Migration verification ([rake-db-testing](https://github.com/IlyaSemenov/rake-db-testing)): every migration applies, rolls back to the structure before it, and applies again, and migration tests check how it transforms existing rows; [`kern-migrations/testing`](architecture/migrations/verification.md) includes it.
 
 ## Layers
 
@@ -51,13 +51,40 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 ## Map
 
 - [Types and expressions](architecture/types.md)
-  - `kern-orm`: `type/`, `expression/`, `query/alias-of.ts`, `query/rows-of.ts`, `query/column-name-of.ts`, and `query/aliased-source.ts`.
-  - `kern-db`: `type/`, `sql/`, `index.ts`, and `types.ts`.
+  - `kern-orm`: `type/type.ts`.
+  - `kern-db`: `transformWithNull` and `decodeNull` of `type/type.ts`.
+  - [Types of the database layer](architecture/types/database-layer.md)
+    - `kern-db`: `type/`, `types.ts`, and the types and `jsonNull` of `index.ts`.
+    - `kern-orm`: `type/builtins/` and `types.ts`.
+  - [Expressions](architecture/types/expressions.md)
+    - `kern-orm`: `expression/` apart from `expression/sql.ts`, and `type/boolean.ts`, `type/text.ts`, and `type/number.ts`.
+  - [Parameters and SQL fragments](architecture/types/sql-fragments.md)
+    - `kern-orm`: `expression/sql.ts`, `query/alias-of.ts`, `query/rows-of.ts`, `query/column-name-of.ts`, and `query/aliased-source.ts`.
+    - `kern-db`: `sql/fragment.ts`, `sql/parameter.ts`, and the fragments of `index.ts`.
 - [Tables, schemas, and Db](architecture/schemas.md)
   - `kern-orm`: `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
 - [Queries](architecture/queries.md)
-  - `kern-orm`: `query/` and `execution/db.ts`.
-  - `kern-db`: `selected-columns.ts` and `sql/comment.ts`.
+  - `kern-orm`: `query/kind.ts`, `query/node.ts`, `query/state.ts`, `query/select.ts`, and `query/select-method-state.ts`.
+  - [Selection](architecture/queries/selection.md)
+    - `kern-orm`: `query/selection.ts`, `query/projections.ts`, `query/fixed.ts`, `query/column-refs.ts`, `query/relations.ts`, and `query/record.ts`.
+    - `kern-db`: `selected-columns.ts`.
+  - [Results](architecture/queries/results.md)
+    - `kern-orm`: `query/rows.ts` and `query/conversion.ts`.
+  - [Filters](architecture/queries/filters.md)
+    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, and the filter of `query/none.ts`.
+  - [Sorting and pagination](architecture/queries/sorting.md)
+    - `kern-orm`: `query/order.ts`, `query/pagination.ts`, `query/keyset.ts`, and `query/derived/`.
+  - [Distinct rows](architecture/queries/distinct.md)
+    - `kern-orm`: `distinct` and `distinctOn` of `query/select.ts` and the keys of `distinctOn` in `query/group.ts`.
+  - [Aggregates](architecture/queries/aggregates.md)
+    - `kern-orm`: `query/aggregate.ts`, `query/exists.ts`, and `query/group.ts`.
+  - [Row locks](architecture/queries/locks.md)
+    - `kern-orm`: `query/lock.ts`.
+  - [Helpers](architecture/queries/helpers.md)
+    - `kern-orm`: `query/helper.ts` and `query/reusable-expression.ts`.
+  - [Execution](architecture/queries/execution.md)
+    - `kern-orm`: `execution/db.ts`, `isNoneStatement` of `query/none.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/kind.ts`.
+    - `kern-db`: `sql/comment.ts`.
 - [Mutations](architecture/mutations.md)
   - `kern-orm`: `query/mutation.ts` and `query/values.ts`.
 - [Queries of SQL text](architecture/sql-queries.md)
@@ -66,6 +93,8 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 - [SQL generation](architecture/sql.md)
   - `kern-orm`: `ast/`, `lowering/`, `compiler/`, and `result/`.
   - `kern-db`: `result.ts`, `identifier.ts`, and `builder.ts`.
+  - [Nested rows](architecture/sql/nested-rows.md)
+    - `kern-orm`: `lowering/nested.ts`, `lowering/page.ts`, the derived sources of `lowering/order.ts`, and `mayAggregateSource` of `ast/references.ts`.
 - [Transactions](architecture/transactions.md)
   - `kern-db`: `database.ts` and `transaction/`.
 - [Testing](architecture/testing.md)
@@ -73,7 +102,21 @@ Module paths are relative to the `src/` directory of their package: `packages/db
   - The repository: the test harness in `testing/`, and the package test in `packages/orm/tests/package/`.
 - [Drivers](architecture/drivers.md)
   - `kern-db`: `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `listener/`, and `drivers/`.
-- [Migrations](architecture/migrations.md): `packages/migrations/`.
+  - [postgres.js](architecture/drivers/postgres-js.md): `drivers/postgres-js.ts` of `kern-db`.
+  - [node-postgres](architecture/drivers/node-postgres.md): `drivers/node-postgres.ts` of `kern-db`.
+  - [Bun SQL](architecture/drivers/bun-sql.md): `drivers/bun-sql.ts` of `kern-db`.
+- [Migrations](architecture/migrations.md): `packages/migrations/`; in its `src/`, `index.ts`, `migration.ts`, `history.ts`, `files.ts`, and the targets of `target.ts`.
+  - [Applying and rolling back](architecture/migrations/applying.md): `migrate.ts`, `error.ts`, and the table of versions and the search path of `target.ts`.
+  - [Helpers](architecture/migrations/helpers.md): `sql.ts`, `helpers/step.ts`, and `helpers/enums.ts`.
+    - [Tables, columns, and constraints](architecture/migrations/helpers/tables.md): `helpers/tables.ts`, `helpers/columns.ts`, `helpers/constraints.ts`, and `helpers/column-changes.ts`.
+    - [Indexes](architecture/migrations/helpers/indexes.md): `helpers/indexes.ts`.
+    - [Sequences](architecture/migrations/helpers/sequences.md): `helpers/sequences.ts`.
+    - [Views](architecture/migrations/helpers/views.md): `helpers/views.ts`.
+    - [Functions](architecture/migrations/helpers/functions.md): `helpers/functions.ts`.
+    - [Triggers](architecture/migrations/helpers/triggers.md): `helpers/triggers.ts`.
+    - [Extensions](architecture/migrations/helpers/extensions.md): `helpers/extensions.ts`.
+  - [Command line](architecture/migrations/command-line.md): `cli.ts` and `cli/`.
+  - [Verification](architecture/migrations/verification.md): `testing.ts` and `verification/`.
 - [Orchid interoperability](architecture/orchid-interop.md): the `packages/orchid-interop/` adapter.
 - [Pagination](architecture/pagination.md): the `packages/pagination/` extension.
 - [Reorder](architecture/reorder.md): the `packages/reorder/` extension.

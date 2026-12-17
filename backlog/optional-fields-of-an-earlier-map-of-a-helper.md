@@ -1,6 +1,6 @@
 # Optional fields of an earlier `map` of a helper
 
-In a [helper](../contributing/architecture/queries.md#helpers), a later `map` can read `slug` as a string even when an earlier `map` leaves the numeric `slug` of the query in the record:
+In a [helper](../contributing/architecture/queries/helpers.md), a later `map` can read `slug` as a string even when an earlier `map` leaves the numeric `slug` of the query in the record:
 
 ```ts
 const withSlug = defineHelper(form, query =>

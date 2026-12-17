@@ -8,6 +8,7 @@
   Each object keeps its name and OID together, so they cannot get out of step ([decision](../decisions/drivers/result-type-oids.md)).
   The values remain text: the metadata lets another query builder choose its codecs and does not change decoding by Kern's types.
   A statement without a command, such as an empty text or only a comment, which PostgreSQL completes with `EmptyQueryResponse` instead of a command tag, gives `command: null`, `count: 0`, and empty `columns` and `rows`; `execute` does not reject it, since telling it apart takes parsing the SQL.
+  It rejects a statement whose text holds several statements, also without parameters, before running any, as the extended protocol of PostgreSQL does.
   It also executes a script of several statements without parameters, which a statement with parameters cannot hold, since PostgreSQL takes several statements only in a query of its simple protocol; it ignores the results of a script.
   A connection runs its statements and scripts one at a time in the order of calls, so a statement sent before `COMMIT` or `ROLLBACK` completes before it.
   It rejects a statement or script with the [errors](#errors) of `driver-error.ts`: with `QueryError` when PostgreSQL rejected it, and the connection stays usable, and with `ConnectionError` after any other failure, after which the connection may be lost or in an unknown state of its transaction.
@@ -17,7 +18,7 @@
   A script whose statement PostgreSQL rejected in that transaction may reject with that `QueryError` instead.
   Either way, the driver closes the connection or rolls the transaction back, so that no later statement on the pool runs in it.
   `release` returns a reserved connection to the pool once its statements complete, only when it is idle by the status of the transaction that PostgreSQL reports in `ReadyForQuery` after every statement, and closes it otherwise, which rolls back a transaction left on it.
-  After a `ConnectionError`, the statement may still run or the connection may be lost, so `release` closes the connection, unless its client refused the statement without breaking the exchange of messages and still reads the status, as postgres.js 4 does.
+  After a `ConnectionError`, the statement may still run or the connection may be lost, so `release` closes the connection, unless its client refused the statement without breaking the exchange of messages and still reads the status, as [postgres.js 4](drivers/postgres-js.md) does.
   The caller does not tell `release` how the statements on the connection ended, since the driver sees each of them ([decision](../decisions/drivers/release-by-driver.md)).
   It replaces an idle connection whose backend exited, such as after a restart of the server, for the next statement once the client has read that the connection closed.
   Closing a driver rejects a new statement or script on the pool and a new connection from its call with `ConnectionError`, waits for the statements already sent and for the transactions on its reserved connections to end, including those still waiting for a connection, and then closes the connections.
@@ -117,118 +118,8 @@ A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `Con
 - It synchronizes the tests of notifications on the handlers rather than on time, with no deadline of its own, so that a driver that retries later than the default timeout of the subscription recorder passes within the timeout of the test runner.
   It does not find the listening backend, which a custom driver may run other statements on, so `packages/db/tests/listen.test.ts` checks the built-in drivers after a terminated backend and through a proxy that rejects connections or never answers, and the [package test](testing.md#package-test) checks that a subscription holds the process and that closing it lets the process exit, under Node.js and Bun.
 
-## postgres.js
+## Built-in drivers
 
-`kern-db/postgres-js` requires postgres.js 4 and leaves to it the release contract and waiting for the outstanding work when closing:
-
-- It classifies errors by `severity`, which postgres.js gives in English, rather than `severity_local`, and by `constraint_name`.
-- It sets `unsent` of a statement on the pool by the code of its error, since postgres.js opens the connections of its pool by itself: of the codes that postgres.js 4 gives only before it sends a statement, of a failure to open a connection, of a timeout of the queue of the pool, of an ended client, and of a statement that it refuses to build.
-  `CONNECTION_CLOSED` and `CONNECTION_DESTROYED` are not among them, since postgres.js gives them both to a statement that waits for a connection and to one that it sent, nor is a SQLSTATE of the server, also of a failed start, such as `3D000`: a sent statement gets its own `FATAL` error, which a function can raise with any code.
-- It leaves the release to postgres.js, which returns a released connection to the pool once its statements complete and only when `ReadyForQuery` reports it idle, and closes one left in a transaction.
-  postgres.js has closed a lost connection, and settles every other failed statement, such as one that it refuses to send, at the `ReadyForQuery` that follows it, so the status it reads is current.
-- It leaves a statement on the pool that leaves a transaction open to postgres.js, which rejects it with `UNSAFE_TRANSACTION`, a `ConnectionError`, and rolls the transaction back, with the statements sent on the connection after it.
-  postgres.js runs the pool of a client with `max: 1` as one session and lets such a statement through, so the transaction stays open for the next statements on the pool; the driver cannot tell, since postgres.js gives no status of a connection of its pool.
-- Closing it rejects a new statement, script, or connection by itself and calls `sql.end()` at once: `sql.end()` ends the pool only after a few microtasks, and the pool queues and runs a statement sent before then.
-  `sql.end()` waits for the reserved connections to be released and for the statements already sent to the pool, and gives the pending `sql.reserve()` calls a connection first.
-- It reuses the client's `columns` metadata, whose `name` and `type` fields already match `DriverColumn`; consumers must treat it as readonly, and additional client fields are outside the driver contract.
-- It sends every text parameter, including `null`, with OID 705 (`unknown`), whose default serializer of postgres.js keeps the text, instead of serializing it by the type PostgreSQL describes, and reads the bytes of text-format results through `.raw()` instead of parsing them.
-- It converts each raw row to text as it arrives through `.forEach()` so that the driver retains only the text rows ([decision](../decisions/drivers/postgres-js-row-conversion.md)).
-- Its `getNativeParameters` option returns, for a statement, values that it sends instead of the text parameters, as postgres.js takes them from its own queries: postgres.js serializes each with the serializers of the client by the type that PostgreSQL resolves for its parameter on the connection that runs the statement ([decision](../decisions/drivers/native-parameters.md)).
-  A value that postgres.js fails to serialize gives an error without a SQLSTATE, which the driver classifies as `ConnectionError`.
-  When it returns `undefined`, the driver sends the text parameters.
-  The driver chooses the parameter conversion once at creation.
-- It sends a statement with the extended protocol also without parameters, `simple: false` of `unsafe`, since postgres.js would send it with the simple protocol, which runs several statements of one text, such as of `$query`; the extended protocol rejects them before running any.
-- It executes a script with `.simple()` of `unsafe` without parameters, and reads its results through `.raw()`, so that the parsers of the client never run on them.
-- It throws a `TypeError` at creation for a client with `transform.column.from` or `transform.row.from`, such as of `postgres.camel`: postgres.js applies them also to the results of `.raw()`, which would rename the result columns that kern-db reads values by, or replace the rows.
-  It accepts a client with `transform.value.from`, which postgres.js skips for `.raw()`.
-- It listens on a client of its own, which it creates for each session with the imported `postgres` from `sql.options`, as postgres.js creates the client of its own `sql.listen`, rather than through `sql.listen` ([decision](../decisions/drivers/listening-connections.md)):
-  - postgres.js takes options that it parsed as they are, by their `shared` field, so the client connects with the hosts, credentials, TLS, and parameters of `sql`;
-  - it neither fetches types nor takes the types of `sql`, which postgres.js would fail to resolve by name without fetching them;
-  - it keeps the parameters that the server reports apart from `sql.parameters`, which describe the sessions of the pool, such as a `TimeZone` that a statement set, and calls no `onparameter` of `sql`;
-  - it has one connection, so that its `LISTEN` and `UNLISTEN` run on the connection that receives the notifications, and neither `idle_timeout` nor `max_lifetime`, which would end it while it listens;
-  - it creates no client of logical replication (`no_subscribe`);
-  - its sockets hold the process also when `sql` has `unref_sockets`;
-  - it ends with `end({ timeout: 0 })`, which aborts a connection attempt except a TLS handshake, which ends at `connect_timeout` of `sql`, or with no time limit when it is disabled;
-  - postgres.js reports a lost connection without its cause, and retries a failed connection of the codes `CONNECTION_CLOSED` and `53300` within `connect_timeout` before the `LISTEN` fails.
-- Its `listen` throws `ListenNotSupportedError` for a client of another copy of postgres.js than the one it imports, which it tells by `sql.PostgresError`: another version may read the options otherwise, such as the authentication of `require_auth`.
-
-`postgresJsConnection` creates the connection of an [external transaction](transactions.md#external-transactions) over the postgres.js client of that transaction: the client that `sql.begin` or `sql.savepoint` passes to its callback, or a reserved connection after its `BEGIN`.
-
-- It runs statements and scripts on that client as the driver without `getNativeParameters` runs them on a reserved connection, with the same text parameters, results, and errors, so a library that keeps its transactions in postgres.js shares them by passing the client of its current transaction.
-- While a savepoint of `sql.savepoint` runs, a connection must be created over the client of that savepoint, the innermost scope that is running: postgres.js also runs the statements of the client of an enclosing scope there, but remembers a failed statement on the client that sent it, so a failure that the savepoint rolled back would still roll back the enclosing scope.
-- It throws a `TypeError` for a client that has neither `savepoint` of the client of a transaction nor `release` of a reserved connection, such as the client of the pool, whose statements would run outside the transaction.
-- The client of a transaction gives no options, so its transforms of column names and rows go unchecked: the client must have none.
-- postgres.js remembers a statement that failed on the client of `sql.begin` or `sql.savepoint` and, when the callback of that scope resolves without having rolled the scope back with `rollback` of its client, rolls the scope back and rejects with the error of the statement, also when a savepoint of SQL text, such as of a nested level of the database, rolled the statement back.
-  So an external transaction on such a client commits only when none of its statements failed; a reserved connection has no such rule.
-
-## node-postgres
-
-`kern-db/node-postgres` requires `pg` 8 and takes its `Pool`.
-It imports only types from `pg`, which `@types/pg`, an optional peer dependency, gives consumers.
-`pg` gives the severity of an error only in the language of the server, so with translated messages, the driver classifies errors by their SQLSTATE, with the [limitation](#errors) of `toDriverError`.
-
-It rejects a client that cannot give values as text with `ConnectionError` whenever it gets one from the pool:
-
-- a client of `pg.native`, which ignores `types` of a query, so it parses values;
-- a client with `binary`, from the options of the pool or `pg.defaults`: it requests binary results of the statements of the extended protocol, which a query cannot turn off, and `pg` reads them as UTF-8 strings, which corrupts them.
-
-`pg` leaves the release and closing contracts to its users, so the driver keeps them:
-
-- It runs a statement or a script on the pool on a client of its own rather than through `pool.query`, which closes the connection of any failed statement, such as a violated constraint.
-  It keeps the connection of a statement rejected with `QueryError`, and closes it after `ConnectionError`: after `query_timeout`, the statement still runs on the connection.
-- `pg` returns a client to the pool whatever its transaction, so the driver reads `getTransactionStatus()` of the client after a statement or script on the pool and on `release` of a reserved connection, and closes a connection that is not idle, rejecting a statement or script on the pool that left it in a transaction.
-- `pg` rejects a statement at its `ErrorResponse`, before the `ReadyForQuery` that updates the status, so after a statement that PostgreSQL rejected, the driver waits for the status with an empty query, which runs no statement, also in a failed transaction, rather than close the connection, which would make the next statement reconnect.
-  On the pool, only a script needs it: a statement of the extended protocol that PostgreSQL rejects ends the implicit transaction it ran in, while a script may have started a transaction block that its failed statement aborted.
-- It runs the statements and scripts of a reserved connection one at a time by itself: `pg` queues the queries of a client, but deprecates calling `client.query` while a query runs and removes it in `pg` 9.
-- It listens to `error` of the pool, and of each client from the `acquire` event of the pool to its `release` event: a connection that breaks emits `error`, also without a running query, and an `EventEmitter` throws an `error` event without a listener, which terminates the process.
-  The pool emits these events while its own listener of the client is in place, so a client has no moment without a listener, also while the pool verifies it and when the messages that open a connection and report its failure come in one read.
-  The pool has already removed an idle connection that breaks, and the next query on a held client rejects, so the listeners do nothing.
-- Closing it rejects a new statement or connection at once and calls `pool.end()` once every statement on the pool and reserved connection has returned, including those waiting for a connection: `pool.end()` never serves the `pool.connect()` calls waiting for one.
-- It gets a client before it sends a statement on the pool, so every failure to get one, including of a client that it rejects, sets `unsent` to `true`.
-
-It listens on a client that the pool does not manage ([decision](../decisions/drivers/listening-connections.md#a-client-of-the-pool-of-node-postgres)):
-
-- It creates the client as the pool creates its clients, with `pool.Client`, the `Client` option or `pg.Client`, and `pool.options`, so that it connects with the credentials, TLS, `stream`, and `connectionTimeoutMillis` of the pool.
-- It runs the `onConnect` hook of the pool on the client before its `LISTEN`, and fails the attempt when the hook leaves the client in a transaction, whose `LISTEN` would take effect only at its commit.
-  It rejects a client that the driver rejects for statements, of `pg.native` or with `binary`, with `ConnectionError` at each attempt.
-- Its `listen` throws `ListenNotSupportedError` for a pool with `verify`, which `pg` calls with a client of the pool.
-- The pool emits none of its events, such as `connect`, for the listening client.
-- It reports a lost connection only once the client is ready: before then, the failure rejects its first statement with its own error.
-- It closes the client by destroying its socket: `end()` waits for the server to close the connection, and for the statements of a client with `pipeline`, and while connecting leaves `connect()` pending.
-
-It sends statements and reads results as follows:
-
-- It sends a statement with the extended protocol also without parameters, `queryMode: "extended"`, since `pg` would send it with the simple protocol, which runs several statements of one text, such as of `$query`; the extended protocol rejects them before running any.
-- It sends parameters as strings and `null`, which `pg` binds as text without declared types.
-- It reads rows as arrays with `types` of a query whose parser keeps every value as text, whatever parsers the client has.
-- It maps each result field's `name` and `dataTypeID` to the `name` and `type` of a `DriverColumn`.
-- It executes a script as a query without `values`, which `pg` sends with the simple protocol, with the same `types`, so that the parsers of the client never run on its ignored results.
-- It gives only the first word of a command tag as `command`, such as `CREATE` of `CREATE TABLE`, as `pg` parses it.
-
-## Bun SQL
-
-`bunSqlDriver` takes a Bun SQL PostgreSQL pool on Bun 1.4.4 or newer, whose results expose PostgreSQL result column names and type OIDs even when there are no rows.
-It requires `prepare: false` for [text results](../decisions/drivers/bun-sql-results.md).
-It requires original result column names because Bun applies its column transform to raw result metadata.
-It sends text parameters with `unsafe` and wraps a parameterless `unsafe` fragment in a tagged query to use the extended protocol even without parameters.
-Scripts use the simple protocol.
-
-The driver reserves a connection even for a single pooled operation so that it can detect a transaction left open.
-Bun can allow a pooled script to leave an explicit transaction open, and `release()` discards such a connection without telling its caller.
-A single statement that starts a block from idle is identified by its server command tag.
-For a successful script with a `BEGIN` or `START TRANSACTION` tag, the driver probes the reserved connection with a savepoint, since `COMMIT AND CHAIN` has the same tag as `COMMIT`.
-SQLSTATE `25P01` means the script ended outside a block and can appear in the server log for a successful script.
-When the probe succeeds, the driver closes the connection and rejects the script.
-Bun checks the server's transaction status on release, including after a rejected statement.
-
-The driver classifies server errors by Bun's `severity` and `errno`, which carries the PostgreSQL SQLSTATE.
-If returning a pooled connection fails after a successful operation, the driver reports a `ConnectionError`.
-If the operation also failed, its original error takes precedence.
-The driver serializes operations of a reservation so that it can reject queued statements after a connection failure.
-It closes a broken connection and counts pending reservations so that closing the pool drains them.
-
-Its `listen` registers each subscription with `sql.listen`, the only access of Bun SQL to notifications, which listens on a connection of its own and reconnects by itself:
-
-- Bun retries the `LISTEN` of a lost connection on its own schedule and gives no failure of these attempts to the application, so of the failures to connect and `LISTEN`, `onError` gets only those of a first `LISTEN`.
-- `sql.listen` resolves before it gives `unlisten`, so a closed subscription releases a pending first `LISTEN` only when it completes or the driver closes, whose `sql.close()` ends a pending connection attempt.
-- Bun may run `onListening` of a subscription that joins while it listens to the channel again.
+- [postgres.js](drivers/postgres-js.md): how `kern-db/postgres-js` keeps the contract over postgres.js 4, and how `postgresJsConnection` runs an external transaction on a postgres.js client; open it before changing either.
+- [node-postgres](drivers/node-postgres.md): how `kern-db/node-postgres` keeps the contract over `pg` 8, which leaves releasing and closing connections to its users; open it before changing that driver.
+- [Bun SQL](drivers/bun-sql.md): how `kern-db/bun-sql` keeps the contract over a Bun SQL pool, which can leave the transaction of a script open and listens by itself; open it before changing that driver.

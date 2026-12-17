@@ -1,0 +1,141 @@
+# Expressions
+
+- **Expression** (`expression/`): public wrapper over an expression node and its type, with operators, `and`/`or`/`not`, [`sql`/`param` fragments](sql-fragments.md), and functions such as `coalesce` and `caseWhen`.
+  Every expression has `isNull` and `isNotNull`.
+  The operators of its type replace either method of the same name in types and at runtime alike.
+  SQL `=` is a capability of a type given only by the operators of `equalityOperators`, which `orderingOperators` include; these operators are marked, so that another operator named `eq` does not give it, and an array type has them only when its element type has the capability.
+  Two types are compared with `=` as they are, as the keys of a relation, when both have the capability and they are one SQL type by their cast types, whatever their type parameters and the representation of their values, or both belong to an explicit family of one B-tree operator family: `smallint`, `integer`, and `bigint`, or `text` and `varchar`.
+  Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
+  An object condition matches a column by calling the `eq` operator of its type, whichever operator it is, and accepts the values of its single operand; it matches `null` with `IS NULL` without calling operators, except for a type of `transformWithNull` ([values of `NULL`](../types.md#values-of-null)).
+  It is typed by the values it returns and the values it accepts in comparisons, which differ for types such as `timestamptz`, which also accepts a `Date`.
+  An operator defined as a function receives expressions of the type that `withOperators` was called on, even on a type derived from it, so its arguments keep that encoding and its `self` has the operators its definition was typed with.
+  A generic operator from `defineGenericOperator`, such as `lt` of `orderingOperators`, receives the expression with its own type; its method is typed by an `OperatorSignature` interface that reads the value types of the expression and the operators of its type from `this`, because TypeScript cannot instantiate a generic function type.
+  `ApplySignature` names the method with the concrete types of the expression so a consumer can emit the declaration of a bound operator.
+  Its `Self` constraint checks which types can receive it through `withOperators`, independently of its method signature on derived types; the implementation accepts any expression because `transform` can change the value representation.
+  A SQL expression has no intrinsic JavaScript type.
+  The type that decodes the SQL value determines its JavaScript representation.
+  A raw expression, such as a fragment of `sql`, has `isNull`, `isNotNull`, and the operators of `equalityOperators`, and compares plain values that an untyped parameter can encode ([decision](../../decisions/expressions/raw-sql-operands.md)).
+  Only a raw expression can bypass the JavaScript value check of a SQL operand.
+  Operations that infer nullability treat a raw expression as possibly `NULL` by default.
+  Calling its method `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
+
+## Expression objects
+
+- Library code builds expressions from nodes and calls no expression method except `eq` for an object condition, so a custom operator changes only its own calls and the object conditions of its type.
+- Types, columns, and expressions are told apart at runtime by a brand or a class, never by their shape or `typeof`, so `sql`, `param`, and `declareTable` reject a column where a type is expected.
+- The internals of an expression live under symbol keys, so operators of any name cannot replace them; the operators of a type are methods of an expression prototype created once per type.
+  `withOperators` rejects an operator named `then`, which would make expressions thenable.
+
+## Boolean logic
+
+- Boolean logic is an expression tree; the compiler parenthesizes by tree structure, not by call order.
+- The AST preserves an explicit `not` around `isNull` or `isNotNull`, since both tests are false for a row value with a mix of `NULL` and non-null fields.
+- `and`/`or`/`not` simplify constants only with identities valid in three-valued logic.
+  An empty `IN` list is `FALSE`, an empty `and` is `TRUE`, and an empty `or` is `FALSE`.
+- `TRUE` and `FALSE` (`expression/constants.ts`) are Boolean expressions of the constant nodes, so every position of a condition or an expression takes them, and `or` drops `FALSE` and `and` drops `TRUE`, as the neutral branch of a condition built in code.
+  - A condition takes no plain Boolean value, since TypeScript types the negation of an expression, such as `!form.published`, as `false`, so that types would accept it and the condition would silently lose its branch.
+  - Creating them reads the Boolean type, so they have a module of their own, which no module of the import cycle of expressions imports.
+- A condition of a type of `transformWithNull` must store Boolean values, whatever its `decode` returns, also in a query of one value.
+- Built-in Boolean expressions carry the Boolean runtime type for encoding and decoding.
+  Their nullability is tracked only in TypeScript: results include `null` when the value of the expression an operator is called on or of an operand can be `NULL`, such as of a nullable column, of a query of `get` without its row, or among the values of a query of `in`.
+  `isNull`, `isNotNull`, and `in` with an empty list never include it, and `and`/`or` include it when any operand does, such as a query of a condition whose value can be `NULL` ([queries](../queries/filters.md#queries-in-expressions)).
+  Comparison methods assume that non-null operands give a non-null result, which row constructor comparisons and user-defined PostgreSQL operators can violate.
+  The shared runtime type does not describe whether an expression can evaluate to `NULL`; result decoding reads `NULL` independently of it.
+
+## Functions of expressions
+
+- `coalesce`, `greatest`, and `least` (`expression/functions.ts`) are functions of their operands rather than operators of a type, since each type has them and their first operand may be a query, which has no operators.
+- The first operand gives the result its type, which decodes its values and gives it its operators; it requires an expression with a type or a query of one value, whose projection has the type, in types and at runtime.
+  The type encodes the plain values among the following operands.
+  They take no cast, since PostgreSQL types a parameter by the other operands, and a first operand always types them.
+- A following operand is what an operand of an operator is ([queries](../queries/filters.md#queries-in-expressions)): a value that the type encodes, or an expression or a query of one value of the values of the first operand.
+  - It rejects `undefined` and a plain value that its type passes as `NULL`, as the method `coalesce` of a query does, since a function skips `NULL` and a parameter has no `undefined`.
+    A query rejects them when it is built; types reject `undefined`, and `null` when the type has no `encodeNull` of its [conversions](../types.md#values-of-null).
+- For typed operands, TypeScript checks their JavaScript values, as for the operands of operators.
+  PostgreSQL resolves the common type of the operands ([PostgreSQL](https://www.postgresql.org/docs/current/typeconv-union-case.html)) and rejects operands without one, such as `text` and `uuid`.
+  - No runtime check compares the cast types of the operands, as it would reject operands whose common type the first operand reads, such as a count, a `bigint` decoded as a number, beside an `integer`, which is the common case of aggregates beside columns.
+  - The type of the first operand reads the value in the common type, so it fails to decode with `ResultDecodeError` where the formats differ, such as a `timestamp` before a `timestamptz`, so the wider type must come first.
+  - For the same reason, an `integer` before a count reads a value outside the safe integer range of numbers without the error of a count.
+- The result is `NULL` only when every operand can be, as PostgreSQL gives for each of them, which types follow.
+  An array of following operands may be empty, so it does not make a nullable first operand a value other than `NULL`.
+  The following operands are `const`, since TypeScript otherwise widens a literal of a union of literals, such as of an enum, which fails the constraint and leaves the constraint itself, whose operands can be `NULL`; a plain array, which the mutable values of an array type do not take as `const`, keeps `null` in the same way, unlike the expression of `param`.
+- Unlike the method `coalesce` of a query, which keeps a missing row missing, a query among the operands of `coalesce` is `NULL` without its row, as in any expression, so the function replaces a missing row too.
+- `coalesce`, `greatest`, `least`, `positionIn` and `caseWhen` mark their raw nodes `scalar` so [list validation](../queries/sorting.md), `none` and [page lowering](../sql/nested-rows.md) check only their operands for possible aggregates.
+- `positionIn` is `array_position` of a list of plain values and of its first operand, which gives the type of the values, as it does for the other functions ([decision](../../decisions/expressions/position-in-a-list.md)).
+  - The list is one parameter, whatever its length, cast to an array of the cast type of the values.
+    The array type only encodes it, so it also takes a type with a read expression, which the array types of users reject.
+  - It takes `null` where the type of the values does, and a value passed as `NULL`, since `array_position` finds `NULL` in an array, unlike `=`.
+  - The type of the values must have SQL `=`, in types and at runtime, and must not be an array, at runtime alone: PostgreSQL has no arrays of arrays, and types do not tell an array from JSON decoded to one.
+  - The position is an `integer` that may be `NULL`, whatever the list and the nullability of the value.
+- `assumeNotNull` returns its argument, an expression with a type, and tells TypeScript to trust the caller that its SQL value is never `NULL` ([decision](../../decisions/expressions/assumed-nullability.md)).
+  - Its result keeps the operators of the type and the values that they take, and a value of [conversions](../types.md#values-of-null) keeps what they decode values other than `NULL` to.
+  - It does not carry the group mark of an aggregate, as no other function of one does.
+- `caseWhen` is a searched SQL `CASE` expression of its branches in order, of a type given as its first argument rather than read from an operand, since its values are often plain values, which have no SQL type.
+  - The type decodes the result and gives it its operators.
+    It casts each plain value to the cast type, as `param` with a type does, since PostgreSQL resolves `CASE` of parameters alone as `text`, whose `max` compares strings, so that `50` is above `100`.
+    An expression or a query keeps its SQL type, and types check its values, so the [common type](#functions-of-expressions) of the values applies as it does for the other functions.
+  - The value of a branch and the fallback also take a plain value passed as `NULL`, such as `null`, which has an effect here, unlike among the operands of `coalesce`.
+  - The result type includes the value of `NULL` of the type, `null` or what its `decodeNull` returns, without a fallback or when a branch value or the fallback can be `NULL`; a nullable type alone does not add it.
+    The fallback is an overload of its own rather than an optional parameter, so that types reject a fallback that may be `undefined`, which would omit `ELSE`.
+    Its values are `const`, as the following operands of the other functions are, for the same reason.
+  - A condition is a predicate or a query of one Boolean value, at runtime too; an object of column values has no table here, and a plain Boolean value is a matter of the code that builds the branches.
+  - Without branches, which PostgreSQL rejects in `CASE`, it is the fallback, or `NULL` of its type, so that a list built in code may be empty, as those of `and` and `or` may.
+  - Simple `CASE x WHEN ...` is not offered: `x.eq(...)` in each condition writes it.
+  - A call is a raw node, as `createList` makes those of the other functions.
+
+## Aggregate functions
+
+- `count`, `countDistinct`, `min`, `max`, `sum`, `avg`, `every`, `some`, and `stringAgg` (`expression/aggregates.ts`) are [functions of expressions](#functions-of-expressions) whose call is an `aggregate` node, of the definitions that the aggregate methods read from `query/aggregate.ts`; [queries](../queries/aggregates.md#aggregate-functions) tell what a query that holds one does.
+- Counts accept any expression or a scalar query because they have their own result type.
+  Other aggregates require an argument with a type that decodes the result.
+  `count` takes a call without an argument as `count(*)` and rejects an argument of `undefined`, which would count the rows silently.
+  `stringAgg` requires a delimiter after it, as the method does.
+- Each takes options as its last argument: `filter`, and for `stringAgg` also `orderBy`.
+  - `filter` is a Boolean expression or a query of one Boolean value, the condition of the rows that the function takes, compiled as `FILTER (WHERE ...)` after the call; an object of column values, which `where` resolves against its table, has no table there, so types and the runtime reject it.
+  - `orderBy` takes `OrderTerms`, as the callback of `orderBy` of a query returns them, compiled as `ORDER BY` in the call; without it, `stringAgg` joins the values in an order that PostgreSQL chooses, and the other functions take no order, since their values do not depend on it.
+  - At runtime, `count` takes a plain object as its options and any other value as its argument, and each function rejects options other than a plain object and a key other than its options, so that an object of column values passed instead of an argument, such as `count({ status: "approved" })`, rejects rather than counts every row.
+  - The aggregate methods take no options: `where` chooses the rows of a method, and `stringAgg` of a query joins them in the order of the query.
+- The values follow the aggregate methods: `count` and `countDistinct` give a number, and the others the value of the argument or `null`, also without rows that `filter` takes.
+  The type of the expression is the one of the method, so it decodes the value and gives it its operators; `sum` of `smallint` and `integer` values rejects a sum outside the safe integer range of numbers, and `avg` of a type of the cast type `bigint`, and `sum` of `smallint` and `integer` values of a type with a read expression, reject when they are called.
+  Types do not check that PostgreSQL has the aggregate for the type of the argument, as for the methods.
+- An overload without a filter marks an aggregate with its argument value, which a [query of groups](../queries/aggregates.md#groups) reads to decide the nullability of the aggregate.
+
+## Text functions
+
+- `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length` of `textOperators` are operators rather than [functions](#functions-of-expressions), since their first operand is text and only text types have them.
+- The result of `lower`, `upper`, `trim`, `left`, `right`, and `substr` is an expression of `text`, and of `length` of `integer`, whatever the type they are called on, since PostgreSQL returns these types for `varchar`, `char`, and `citext` too, and a decoder of `transform` expects values that it encoded rather than results of a function.
+  It is `NULL` when the expression or another operand can be.
+- A count or a position of `left`, `right`, and `substr` is a number or an expression or a query of one number.
+  A plain number is encoded as `integer` without a cast, since the signature of the function types its parameter, and PostgreSQL rejects a fraction; an expression or a query keeps its SQL type.
+  Types check its values rather than its SQL type, as for the operands of arithmetic, so PostgreSQL rejects an expression of `doublePrecision` or `bigint`, such as `count()`.
+  Omitting the count of `substr`, or passing `undefined`, calls `substr` of two arguments, which takes the rest of the text.
+- `trim` removes only spaces, as `btrim` of one argument does, rather than all whitespace.
+- `length` counts what PostgreSQL stores: the characters of the text encoded by the type, without the trailing spaces of `char`.
+- `type/text.ts` and `type/number.ts` create `text` and `integer` on first use, as `type/boolean.ts` creates `boolean`, since text operators and these types depend on each other.
+
+## Arithmetic operators
+
+- `add`, `sub`, `mul`, and `div` of `arithmeticOperators` (`expression/operators/arithmetic.ts`) are the SQL `+`, `-`, `*`, and `/` of an expression with an operand, and `exactArithmeticOperators` add `mod`, the SQL `%`.
+  - The built-in integer types and `numeric` have `exactArithmeticOperators`, and `real` and `doublePrecision` `arithmeticOperators`, since PostgreSQL has no `%` of floating-point types.
+  - They are generic operators of a binary node, of any SQL operator of a value, which the compiler parenthesizes by the precedence of its operator in PostgreSQL rather than as a raw node, which a page after an offset would take for a fragment of a user.
+  - They can be added only to types of numbers, bigints, or strings, which types check without telling a string of a decimal number from text.
+- The result has the type of the expression the operator is called on, as the first operand of a [function](#functions-of-expressions) gives it, so it decodes the result, gives it its operators, and encodes a plain operand, which takes no cast, as a compared value; it is not read from the types of both operands ([decision](../../decisions/expressions/arithmetic-result-type.md)).
+  - An operand is what an operand of `lt` is: a value that the type accepts, or an expression or a query of one value of the values of the expression.
+    Types check the values of an operand rather than its SQL type, as for the operands of functions, so they take `doublePrecision` beside `integer`, whose values are both numbers, and reject `bigint` beside `integer`, which requires `sql`.
+  - PostgreSQL computes the result in the common type of the operands, so dividing integers truncates the quotient, and the type of the expression reads the value in that type, as the first operand of a function does.
+  - Its values widen the literals of the values of the expression to `number`, `bigint`, or `string`, since a result is not one of the literals that `of` narrowed them to; a value of `transform` of another kind stays as it is, and so does `undefined` that its decoder returns.
+  - It is `NULL` when the expression or the operand can be.
+- An increment of a column is `add` in the callback of `update`, without a method of a mutation of its own ([decision](../../decisions/mutations/increment-as-an-operator.md)).
+
+## Vector distances
+
+- `vector` (`type/builtins/vector.ts` of both packages) is the type of pgvector, a built-in type although PostgreSQL has it only with the extension `vector`, whose values are arrays of numbers in the text representation `[1,2.5,1e-05]`, which is JSON.
+  - It decodes with `JSON.parse`, which is faster than splitting the text, and rejects JSON other than an array, which would be another kind of value, without checking its elements, and encodes with `join`, so that PostgreSQL rejects a `NaN` or an infinite element with the error of pgvector rather than reads the `null` that JSON writes for it.
+  - Its type of the ORM has `equalityOperators`, since pgvector has `=` for it, and `vectorOperators`, without `orderingOperators`, whose order of vectors has no use.
+- `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance` of `vectorOperators` (`expression/operators/vector.ts`) are the SQL `<->`, `<#>`, `<=>`, and `<+>` of pgvector of an expression with an operand, as a binary node, which the compiler parenthesizes as any operator other than arithmetic.
+  - They compile to the operators rather than to the functions of pgvector, such as `l2_distance`, since only an operator in `ORDER BY` can use an index of pgvector.
+  - `negativeInnerProduct` is the value of `<#>` as it is, the inner product with its sign changed, under a name that tells the sign ([decision](../../decisions/expressions/negative-inner-product.md)).
+- An operand is what an operand of `lt` is, encoded by the type of the expression without a cast, which PostgreSQL resolves to the type of the expression, so that the operators apply to any vector type of pgvector, such as `halfvec` that users define.
+  Types do not restrict the types that take them, since the type of the expression encodes the operand whatever its values.
+- The result is an expression of `doublePrecision`, which pgvector returns for every distance, so it has the operators of numbers, such as `lt` of a distance within which a query keeps the rows.
+  It is `NULL` when the expression or the operand can be.

@@ -10,12 +10,12 @@
 
 ## Rows to change
 
-- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, filters, selected fields, [`groupBy`](queries.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries.md#queries-of-a-singleton-table), or `all`.
+- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, filters, selected fields, [`groupBy`](queries/aggregates.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries/filters.md#queries-of-a-singleton-table), or `all`.
   `insert` changes rows `one` and `insertMany` rows `many`.
   `insertMany` rejects a singleton table, which holds one row, in types by `SingletonInsertMany` and at runtime.
 - `update` and `delete` change the rows that the filters of the query choose, in the rows mode of the query, such as `one` of `find` or `optional` after `optional`.
   They reject a query of a relation, a query with selected fields, which a mutation selects after it, and a query with an order, a limit, an offset, `distinct`, or `distinctOn`: PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters.
-  They also reject a query with a [row lock](queries.md#row-locks), since they lock the rows they change themselves, and a query of [`groupBy`](queries.md#groups), since a group is no row to change.
+  They also reject a query with a [row lock](queries/locks.md), since they lock the rows they change themselves, and a query of [`groupBy`](queries/aggregates.md#groups), since a group is no row to change.
   `find` and `findBy` add no limit, since the values of a key match at most one row, so a mutation of their query changes its row, and tells it from a query of `take`; a value that depends on the row, such as ``find(sql`id`)``, may match several, which the mutation changes before it rejects them.
 - `update` and `delete` require an effective restriction or `all`: they reject a query whose filters combine into `TRUE`, such as of `where({})` or of `whereDefined` without values, unless `all` allows it.
   A query of a singleton table needs neither, since the table holds one row at most, so that `update` and `delete` of its entry change its row in the rows mode `optional` of the entry.
@@ -31,7 +31,7 @@
   A column whose type accepts any object, such as `jsonb` without a shape, takes any expression.
 - A key of `undefined` is omitted, as a key that an object lacks, so that an optional property of TypeScript, which may hold `undefined` without `exactOptionalPropertyTypes`, omits its column.
 - Mutations read the keys and values of their objects when they are called, and reject a key that is not a column.
-- A value may be a query of one value, such as of `get`, of an aggregate, or of `exists`, which is a scalar subquery or `EXISTS` in `VALUES` or `SET`, as an operand of an expression is ([queries](queries.md#queries-in-expressions)); other queries are rejected at runtime.
+- A value may be a query of one value, such as of `get`, of an aggregate, or of `exists`, which is a scalar subquery or `EXISTS` in `VALUES` or `SET`, as an operand of an expression is ([queries](queries/filters.md#queries-in-expressions)); other queries are rejected at runtime.
   - Types accept any query whose object matches the values of the column, as it does for `jsonb` without a shape, whatever the rules below.
   - For a nullable column, types take a query of one value by its value in an expression or `NULL`, or, for a value with [conversions](types.md#values-of-null), by what they decode its stored values other than `NULL` to.
   - For a column that is not nullable, types take a query of one value in rows `one`, such as of `get`, whose value is never `NULL`, rather than by its value in an expression, which is `NULL` without the row: the query requires its row, and PostgreSQL rejects the `NULL` that the column would get without it ([decision](../decisions/mutations/queries-that-require-their-row.md)).
@@ -51,12 +51,12 @@
 - `update` takes the values of its columns or a callback that receives the columns and the relations of the changed rows and returns them.
   - Values without a column to set change no row: PostgreSQL rejects `SET` without assignments, so the update compiles to `SELECT` of its returned fields from the rows of its filters, whose command tag gives their number, and the rows checks of the mutation apply to them, such as `NotFoundError` of a query of `find` without its row.
     - The select takes no row lock of its own, since it changes no row, so it does not hold the rows until the transaction ends, as an update does ([decision](../decisions/mutations/update-without-values.md)).
-      A lock in a query of its filters or of its returned fields requires a transaction, as of a select statement ([row locks](queries.md#row-locks)).
+      A lock in a query of its filters or of its returned fields requires a transaction, as of a select statement ([row locks](queries/locks.md)).
     - It reads the rows under the row security policies of `SELECT`, so it may give a row that a policy of `UPDATE` would hide from the update.
   - `update` of `onConflict` rejects values without a column to set, since `DO UPDATE SET` requires one; `doNothing` skips the rows instead.
   - A query of a relation among the values of the callback is correlated with the changed row.
-    It reads the snapshot of the statement, apart from a row that its [row lock](queries.md#row-locks) waited for, so a relation of the table of the update reads the rows as they were before it, under an alias of its own.
-  - The queries among the values of the callback add their relations to the state of the mutation, as the nested queries of a selection do, so types reject them where the `Db` lacks them; an expression, such as of `expr` or `coalesce`, does not carry them, and only lowering rejects them, at any depth of the statement ([queries of a Db](queries.md#queries-of-a-db)).
+    It reads the snapshot of the statement, apart from a row that its [row lock](queries/locks.md) waited for, so a relation of the table of the update reads the rows as they were before it, under an alias of its own.
+  - The queries among the values of the callback add their relations to the state of the mutation, as the nested queries of a selection do, so types reject them where the `Db` lacks them; an expression, such as of `expr` or `coalesce`, does not carry them, and only lowering rejects them, at any depth of the statement ([queries of a Db](queries/execution.md#queries-of-a-db)).
     The values of a callback annotated with `UpdateValues` may hold a query of any relation, as a `Selection` may, so types reject them on a `Db` of known relations.
   - `update` has an overload that infers the type of a callback for the relations of its values, and then one of a value of `UpdateSet`, which takes an object or a callback, so that a call that matches no overload reports the error of its own form and a value of `UpdateSet` applies, whose relations stay out of the state ([decision](../decisions/mutations/update-overloads.md)).
     The overload infers the callback rather than its values, so that the constraint of the callback types its body by the columns of the table.
@@ -72,7 +72,7 @@
 
 - `onConflict` takes the columns of exactly one key of the table, primary or unique, in any order, checked as the object of `findBy` is: by `KeyCheck` in types, and by `findKey` at runtime, which gives the key in its own order for the target of `ON CONFLICT`.
   Without columns, the conflict is on any key for `doNothing`, and on the row of a singleton table for `merge` and `update`.
-- It applies only to an insert of `insert` or `insertMany` without returned fields, a conversion, or a conflict, such as right after them or after a [`comment`](queries.md#comments) of the insert, in types and at runtime, as `ON CONFLICT` precedes `RETURNING`.
+- It applies only to an insert of `insert` or `insertMany` without returned fields, a conversion, or a conflict, such as right after them or after a [`comment`](queries/execution.md#comments) of the insert, in types and at runtime, as `ON CONFLICT` precedes `RETURNING`.
   - The state of an insert has the part `insert` outside of `MutationQueryState`, so that every change of the state by `ChangeMutationState` drops it and other mutations do not carry it; types reject `onConflict` without it, such as after `select` of an insert, as on an update or a delete.
 - It returns a `ConflictTarget`, whose methods choose the action and return the mutation ([decision](../decisions/mutations/conflict-actions.md)): `doNothing` gives the insert of `ON CONFLICT ... DO NOTHING`, which skips each row that conflicts on the key.
   - A row that conflicts only on another key rejects, as without `onConflict`.
@@ -92,7 +92,7 @@
 
 - `upsert` of a query of `find` or `findBy` inserts the record of the values of the key with its values and, on a conflict on that key, sets the columns of its values of the existing record: it is the insert of the record with `onConflict` of the key and `merge` without columns, as `INSERT ... ON CONFLICT (key) DO UPDATE SET column = EXCLUDED.column`, one statement, so that concurrent upserts of a missing record do not reject with a unique violation.
   An update of other values than the inserted ones, such as an increment of a counter, is an insert with `onConflict` and `update`.
-- It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries.md#comments), by that key ([finding by a key](queries.md#finding-by-a-key)), and to a [query of a singleton table](queries.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
+- It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries/execution.md#comments), by that key ([finding by a key](queries/filters.md#finding-by-a-key)), and to a [query of a singleton table](queries/filters.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
   - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, the row locks, and `use`.
   - At runtime, it rejects a query whose node keeps no values of the key, such as with `where` before or after `find`, `optional`, a relation, selected fields, an order, or a row lock, also on a singleton table, such as after `take` or `where`.
 - Its values are those of an insert without the columns of the key, `UpsertValues`, a mapped type of its own ([decision](../decisions/mutations/upsert-types.md)).
@@ -109,7 +109,7 @@
   - A mutation of one row rejects several rows, as a query of one row rejects them, such as of a database that lacks a key of its table or of `find` with an expression of a column, such as ``find(sql`id`)``.
   - Its state has `number` as the value of rows `one`, the rows mode of the changed rows as `changed`, and `returning: false`, so that `QueryResult` and the `then` of a query type its result.
 - `select`, `get`, and `pluck` after a mutation return the fields of the changed rows instead, as `RETURNING`, in the rows mode of the changed rows: records of `select`, which adds fields as `select` of a query does, or values of `get` and `pluck`, which replace the fields.
-  - Their callbacks receive the columns and the relations of the changed rows, and those of `get` and `pluck` return a value as those of a query do ([nested queries and relations](queries.md#nested-queries-and-relations)).
+  - Their callbacks receive the columns and the relations of the changed rows, and those of `get` and `pluck` return a value as those of a query do ([nested queries and relations](queries/selection.md#nested-queries-and-relations)).
   - `get` applies only to a mutation of one row, and makes rows `nullable` `optional`, as for a query; `pluck` keeps the rows of a mutation of many rows.
   - `select` rejects a mutation of `get` or `pluck`, in types and at runtime, as for a query of values.
   - PostgreSQL rejects `RETURNING` without fields, so a mutation of `select` without fields resolves to as many records without fields as the command tag reports.
@@ -118,11 +118,11 @@
 - The fields of `RETURNING` may nest the rows of queries, such as of the relations of the changed rows, which lowering packs as scalar subqueries of `RETURNING`, as in a select list, so the mutation and the reads of its nested rows are one statement, atomic without a transaction or a savepoint of their own.
   - The nested queries read the snapshot of the statement ([PostgreSQL](https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-MODIFYING)): the database before the mutation, apart from the columns of the changed row, which are its values after an insert or an update.
     So a nested query of the table of the mutation, such as of the form of a changed field after an update of forms, reads its records before the change.
-    A nested query with a [row lock](queries.md#row-locks) reads a row that it waited for as it is after the wait.
+    A nested query with a [row lock](queries/locks.md) reads a row that it waited for as it is after the wait.
 - A mutation checks its rows and decodes its result after the statement, so its rejection there, such as with `NotFoundError` of a nested `find`, with several rows of a mutation of one row, or with a value that fails to decode, comes after the change and does not undo it.
-  Undoing the change with the error requires a transaction around the mutation; awaiting a mutation adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries.md#statement-recovery) ends before decoding.
+  Undoing the change with the error requires a transaction around the mutation; awaiting a mutation adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries/execution.md#statement-recovery) ends before decoding.
 - A selection rejects a mutation as a field, in types and at runtime: PostgreSQL takes a data-modifying statement only in `WITH`.
-- `map` and `transform` [convert the result in code](queries.md#converting-results) after these checks, and return a mutation, which stays no field of a selection and no operand of an expression.
+- `map` and `transform` [convert the result in code](queries/results.md#converting-results) after these checks, and return a mutation, which stays no field of a selection and no operand of an expression.
   - `map` converts what the mutation returns, so it applies only to a mutation of a selection: types require `returning: true`, and it rejects at runtime a mutation that resolves to the number of the rows, whose `0` would read as a row to convert.
   - `transform` converts what the mutation resolves to, also the number of the rows, and `0` of a mutation of rows `optional` or `nullable` without its row.
   - `select`, `get`, and `pluck` reject a mutation that they convert, in types and at runtime, since their callbacks read what it returns; types tell it by the `value` part of the state, `"mapped"` of `map` and `"transformed"` of `transform`, which `map` also rejects.
@@ -130,7 +130,7 @@
 
 ## Helpers
 
-- `use` takes a callback or a helper of [`defineHelper`](queries.md#helpers), so that one helper that selects fields and maps them serves a query of a table and a mutation alike; the callback returns the mutation it receives or one derived from it, in types and at runtime, as `use` of a query does.
+- `use` takes a callback or a helper of [`defineHelper`](queries/helpers.md), so that one helper that selects fields and maps them serves a query of a table and a mutation alike; the callback returns the mutation it receives or one derived from it, in types and at runtime, as `use` of a query does.
   - The callback of a helper receives the mutation at runtime, typed as a query of a table, and may call only `select` and `map`, with the columns and the relations of the changed rows.
   - Types reject a helper with a branch that filters, takes one row or returns values, since the effect of a helper on a mutation describes only the fields of records and their conversion.
     Returning values requires `pluck` or `get` on the mutation itself.
@@ -138,7 +138,7 @@
     These operations fail at runtime because a mutation lacks the corresponding methods and `reverseOrderBy` requires a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.
   - The effect does not tell a selection of no fields from no selection, so types keep the number of the rows, whereas that selection returns empty records; a selection that `use` adds to a mutation of the number of its rows must therefore have at least one field, also in a callback, which `use` does not tell from a helper, and `use` rejects it before the mutation runs.
-  - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries.md#helpers), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.
+  - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries/helpers.md), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.
   - A mutation applies a helper only with `use`, not as a function of a query: an overload of `Helper` for a mutation would make `use` of a query infer from its last overload only, whereas `use` of a mutation infers the parameters of `Helper` by its alias.
   - A callback of `use` comes first among the overloads, since TypeScript keeps the type that the first overload gives to the parameter of a callback.
 

@@ -1,0 +1,38 @@
+# Verification
+
+- `verifyMigrations(target, history, options)` (`src/verification/`) checks a history in a temporary schema of the database of its target, whose schema it ignores, in a transaction that always rolls back, nested in the enclosing transaction of a `Database` or a `Db`, such as a test transaction; on a `Driver`, it runs in a transaction of its own.
+  - The temporary schema is `kern_verify_` with 12 random hexadecimal digits, so that verifications in parallel test processes do not wait for each other on the unique index of `pg_namespace`.
+  - Its search path is the temporary schema, the schemas of the history, and `pg_temp`, as [`migrate`](applying.md) gives a target.
+  - In the transaction, every step runs its `up` and `down`, so the [changes outside a transaction](../migrations.md#changes-outside-a-transaction) go unchecked.
+  - It runs at the isolation level of the enclosing transaction, or at the default of the database in a transaction of its own, since no other process changes its temporary schema.
+    At `REPEATABLE READ` or `SERIALIZABLE`, [`createExtension`](helpers/extensions.md) of a migration fails when another transaction creates the extension and commits while the verification waits for the lock of extensions.
+- Before any statement, it rejects a history without migrations and without a baseline, which more likely comes from a pattern that matches no file than from a project without migrations, loads the migration tests, rejecting a file of tests that matches no migration, and loads every migration that it verifies.
+- It verifies a [baseline](../migrations.md#histories) as any migration, on the empty schema: it applies it, rolls it back to the empty structure, and applies it again; then it verifies the migrations after the last replaced key.
+  - It skips the replaced migrations that the history keeps without loading them, and does not run their migration tests, whose files it loads and checks as those of the other migrations: they were verified before the baseline replaced them and do not change, and a history cannot tell whether the first of them starts from an empty schema.
+  - A baseline has no migration tests, whose files are named by the key of their migration.
+- It verifies the migrations in the order of the history, each on the schema that the migrations before it leave:
+  1. It applies the migration and describes the structure of the schema.
+  2. In a nested level that rolls back, it rolls the migration back and requires the structure that the migration found; runs each migration test of the migration in a nested level of its own that rolls back; and applies the migration again.
+  - The structure after the second `up` goes unchecked: from the structure that the first `up` found, `up` builds the same one unless it depends on something else, such as data, so the verification describes the schema twice for each migration rather than three times.
+  - Applying, rolling back, and applying again misses a `down` that leaves a change that `up` makes again without an error, such as `SET NOT NULL`, `SET DEFAULT`, or `CREATE INDEX IF NOT EXISTS`; comparing the structure catches it.
+- It rejects at the first failure.
+  `up` and `down` of a migration reject with their `MigrationError`; a structure that differs lists the lines before the migration that the rollback lost, with `-`, and those that it left, with `+`; a second `up` that fails names the migration and keeps its error in `cause`.
+- The structure (`src/verification/structure.ts`) is lines of text of the objects of the schema that `pg_catalog` gives: tables, columns, constraints, indexes, views, sequences, types, functions, triggers, rules, policies, statistics, and collations, with the owners other than the role that runs the verification, which owns the objects of the migrations, and the privileges that differ from the defaults.
+  - The verification reads the role before the migrations run, since a migration may set another role, which would hide a change of owner to it.
+  - The lines of columns do not tell their order, since PostgreSQL adds a column only at the end, so that a column that a rollback adds back matches.
+  - It leaves out the objects of extensions, which `createExtension` keeps on rollback, including a composite type, whose type rather than relation belongs to the extension, and the objects that another object creates with itself, such as the array type of a type and the constructors of a range type.
+  - It sorts the items of ACLs and the options of tables, whose order follows the order of their changes, so that a rollback that restores them matches.
+  - It compares an ACL with the default ACL of its object, since a grant and its revoke leave an explicit ACL of the default items, and keeps an ACL that grants nothing apart from the default one.
+  - Definitions name the schemas that the search path lacks, so two descriptions compare only under one search path.
+- A migration test checks how a migration changes existing data: `defineMigrationTest(name, { setup, assertUp, assertDown })` runs `setup` on the schema before the migration, then `up`, `assertUp`, `down`, `assertDown`, and `up` again.
+  A test with `assertUpError`, instead of `assertUp` and `assertDown`, requires `up` to fail, and its callback receives the `MigrationError` of `up`.
+  - `up` of such a test runs in a nested level, so that `assertUpError` queries the data after the failure.
+  - A test is a plain value, like a migration, and its file is a fixed artifact that must not import the tables of the application.
+  - Its callbacks take the database of the migration, so that their SQL names tables without a schema.
+  - `defineMigrationTest`, and loading a file of tests, reject an unknown property, such as a misspelled `assertDown`, which would never run, `assertUpError` together with `assertUp` or `assertDown`, and a test without callbacks.
+  - An error of a test names the test, its file, and the stage that failed, such as `assertUp`, and keeps the original error in `cause`.
+- The migration tests of a migration are the default exports, a test or a non-empty array of tests, of the files `<key>.migration-test.<extension>` and `<key>.<name>.migration-test.<extension>` beside it, with the extensions of migration modules.
+  - `tests` of `verifyMigrations` is their directory, whose other files it skips, or their modules or loaders by path, as `import.meta.glob` returns them, whose paths must name files of migration tests.
+  - The tests of a migration run in the order of the names of their files, and of the tests in a file.
+  - It imports the files of a directory by their `file:` URLs with the loader of the runtime, such as of Node.js or Bun; under Vitest, the loaders of `import.meta.glob` let Vite transform the files as it transforms test files, such as with the aliases of its configuration.
+  - The suffix `.migration-test` keeps the default patterns of `bun test` and Vitest from running such a file as a test file; `node --test` without patterns runs it as a file without tests.

@@ -1,6 +1,6 @@
 # Helper effects of their calls
 
-Helper effects that record the calls of their callbacks rather than only the rows mode they end with, so that types check what the runtime checks and the limitations that [contributing/architecture/queries.md](../contributing/architecture/queries.md#helpers) states for helpers go away:
+Helper effects that record the calls of their callbacks rather than only the rows mode they end with, so that types check what the runtime checks and the limitations that [contributing/architecture/queries.md](../contributing/architecture/queries/helpers.md) states for helpers go away:
 
 - a query of one row rejects a helper that calls `limit` or `offset`;
 - the effect applies the calls that change the rows in their order, also in a helper that it applies, so that a helper whose last such call is `required` makes a query of one row `one` in types, as it does at runtime;

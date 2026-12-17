@@ -12,17 +12,17 @@ The package uses the public select and transformed query types, with the origina
 
 ## List queries
 
-- Both functions require [ordered rows](queries.md#sorting-and-pagination) and a deterministic order supplied by the caller.
+- Both functions require [ordered rows](queries/sorting.md) and a deterministic order supplied by the caller.
   A row lock would also lock the extra row.
 - The configured limit is required and a requested limit applies only with a configured maximum, which caps either limit.
   Page numbers and sizes must be positive safe integers and the effective size must allow one more row.
-- A cursor page or a numbered page without totals is a [query of transform](queries.md#converting-results), bound or unbound like the input, with the finalizer applied on each execution, including a nested one.
+- A cursor page or a numbered page without totals is a [query of transform](queries/results.md#converting-results), bound or unbound like the input, with the finalizer applied on each execution, including a nested one.
   It fetches up to one more row than the limit, including its mappings and nested selections.
   A new request must use the same list and order ([decision](../decisions/queries/pages-of-a-list.md)).
 
 ## Cursor pages
 
-- A token is unpadded base64url of UTF-8 JSON `[1, reverse, values]` with the format version, a Boolean and [sort values](queries.md#text-of-sort-columns) by column key.
+- A token is unpadded base64url of UTF-8 JSON `[1, reverse, values]` with the format version, a Boolean and [sort values](queries/sorting.md#text-of-sort-columns) by column key.
   Only `undefined` requests the beginning.
   Invalid encoding, structure, version or values of the wrong shape throw `TypeError`, and PostgreSQL validates the contents of the text parameters.
   The token authenticates nothing and reveals all sort values.
@@ -37,7 +37,7 @@ The package uses the public select and transformed query types, with the origina
   The previous number is one less than the effective page above one, also for a page past the end.
   The next number is one more when there is an extra row or the page precedes the final one.
 - Totals require a bound query and return a promise.
-  The selection must preserve the number of rows or groups because [`count`](queries.md#aggregate-functions) can skip set-returning functions in the selection.
+  The selection must preserve the number of rows or groups because [`count`](queries/aggregates.md#aggregate-functions) can skip set-returning functions in the selection.
   The count of the unrestricted list and the items run together through `$select` unless `clampPage` requires the count first.
   Clamping requires totals, caps the page at the final page and omits the second statement for an empty list.
   An empty list has one page.

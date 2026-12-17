@@ -58,7 +58,7 @@
 
 - `externalTransaction` of a `Database` runs its callback in an external transaction: a level over a transaction that code outside the database started on a connection and ends itself, such as a transaction of another library that the application keeps, so that the statements of the callback commit or roll back with it ([decision](../decisions/transactions/external-transactions.md)).
 - The level takes the connection as an `ExternalConnection`, `execute` and `executeScript` of a `Connection` by the [contract of a driver](drivers.md): text parameters without declared types, text values, statements one at a time in the order of calls, and `QueryError` and `ConnectionError`.
-  `postgresJsConnection` of `kern-db/postgres-js` creates one over the [client of a transaction of postgres.js](drivers.md#postgresjs), and `runInOrchidTransaction` of `@kern-orm/orchid-interop` runs a callback in an external transaction over the current transaction of [Orchid ORM](orchid-interop.md#external-transactions-of-a-native-instance), whose connection it keeps to itself.
+  `postgresJsConnection` of `kern-db/postgres-js` creates one over the [client of a transaction of postgres.js](drivers/postgres-js.md), and `runInOrchidTransaction` of `@kern-orm/orchid-interop` runs a callback in an external transaction over the current transaction of [Orchid ORM](orchid-interop.md#external-transactions-of-a-native-instance), whose connection it keeps to itself.
   A query executor of another library, which serializes parameters and parses values by their types, is not such a connection.
 - The level sends no `BEGIN`, `COMMIT`, or `ROLLBACK` and never releases the connection.
   When its callback settles, it stops accepting statements, by the rules of [levels](#levels): a statement of late code rejects, and a nested level that is still running rolls back to its savepoint, unless its own end has started, such as its `RELEASE`, which the level then awaits.
@@ -155,14 +155,14 @@
   - They reject without a statement outside a session, and in a transaction, which would keep a snapshot between the attempts, and where `lock` waits.
   - The waiters form no queue, so one of them can miss the lock while others take it.
   - Once their signal aborts, they make no more attempts and reject with its reason, at once during a pause; an attempt that runs when the signal aborts is awaited, and if it takes the lock, they resolve, since the session holds the lock until it ends.
-- The [migrator](migrations.md#applying-and-rolling-back) locks its target with `lock` in a transaction block, and with `pollLock` in a session of its own outside one.
-- A query that locks rows rejects under the same condition, as its [row locks](queries.md#row-locks) describe.
+- The [migrator](migrations/applying.md) locks its target with `lock` in a transaction block, and with `pollLock` in a session of its own outside one.
+- A query that locks rows rejects under the same condition, as its [row locks](queries/locks.md) describe.
 
 ## Settings
 
 - Settings of a level, such as its search path and its lock timeout, are statements on its connection, `set_config(..., true)` of all of them in one statement after its `BEGIN` or `SAVEPOINT`, completed before its callback starts.
 - `transaction` of a `Database` and `$transaction` of a `Db` take the settings in options after the callback, as `testTransaction` takes its options:
-  - `searchPath`, the search path as a list of schemas, which they quote, such as the target schema and the schema of extensions of [migrations](migrations.md#applying-and-rolling-back);
+  - `searchPath`, the search path as a list of schemas, which they quote, such as the target schema and the schema of extensions of [migrations](migrations/applying.md);
   - `lockTimeout`, `lock_timeout` as an integer number of milliseconds from `0`, which disables the timeout, to `2147483647`, the largest that PostgreSQL accepts, since PostgreSQL would reject or round another number.
 - An invalid `lockTimeout` rejects the call before it sends a statement or acquires a connection, also of a session.
 - A level of code under test runs as a savepoint of a test level, so its settings follow the rules of a nested level, and it gets them as in production.

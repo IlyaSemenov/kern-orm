@@ -1,6 +1,6 @@
 # Index bounds of nullable sort keys
 
-[`after`](../contributing/architecture/queries.md#rows-after-the-values-of-sort-keys) after `NULL` of a rank of `NULL` compares the rank without the column in two cases, which an index of the rank, the column, and the sort keys after it bounds only up to the rank, so PostgreSQL passes over the rows of `NULL` before the values.
+[`after`](../contributing/architecture/queries/sorting.md#rows-after-the-values-of-sort-keys) after `NULL` of a rank of `NULL` compares the rank without the column in two cases, which an index of the rank, the column, and the sort keys after it bounds only up to the rank, so PostgreSQL passes over the rows of `NULL` before the values.
 `before` does the same in these cases with the opposite directions and places of `NULL`.
 
 - `NULL` of a rank that comes first, such as of `row.score.isNotNull()` in ascending order, `(score IS NOT NULL, id) > (FALSE, $1)`: about 16 times as long as the rows of the rank that comes last in the [benchmark](../benchmarks/suites/keyset-filter.ts), for 5000 rows of `NULL` up to and including the values.

@@ -6,7 +6,7 @@ Fully typed relational query builder for PostgreSQL with ambient transactions an
 
 Before changing the public API, package behavior, supported runtimes, or user documentation, read the pages of the user documentation in [docs/](docs/) that the change affects.
 
-Before changing a module, read [contributing/architecture.md](contributing/architecture.md) and the files that its map lists for the module, and keep them in sync with the code, as the [architecture conventions](contributing/conventions/documentation/architecture.md) describe.
+Before changing a module, read [contributing/architecture.md](contributing/architecture.md), the topics that its map lists for the module, and the parts of those topics that it lists for the files you change, and keep them in sync with the code, as the [architecture conventions](contributing/conventions/documentation/architecture.md) describe.
 
 Before starting a task, find the documents that cover it in the [project documentation](CONTRIBUTING.md#documentation) and read them.
 

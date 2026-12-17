@@ -41,7 +41,7 @@ const feed = await db
 
 ## SQL
 
-The union selects the tag, the columns of the union as projections, and the other fields of each branch as a [packed row](../contributing/architecture/sql.md#nested-rows), which the result plan of the branch decodes:
+The union selects the tag, the columns of the union as projections, and the other fields of each branch as a [packed row](../contributing/architecture/sql/nested-rows.md), which the result plan of the branch decodes:
 
 ```sql
 SELECT kind, id, created_at, data
@@ -74,7 +74,7 @@ LIMIT 50
 - A field that every branch selects with types of the same PostgreSQL type but different values in TypeScript, such as a `timestamptz` read as a `Date` in one branch and as a string in another: a column of the union whose values each branch decodes by its own type, which the tag of the row tells, or a field of the branches that is no column, since `after` and `before` must encode a value of one type.
   A field of different PostgreSQL types, such as `integer` and `bigint`, which `UNION` resolves to one, is no column of the union.
   A column of the union is nullable when it is nullable in one branch.
-- Which fields can be columns of the union: an expression, but not nested rows, a [fixed field](../contributing/architecture/queries.md#selection), or a field of a query that [`map` or `transform` converts](../contributing/architecture/queries.md#converting-results), whose values only code has.
+- Which fields can be columns of the union: an expression, but not nested rows, a [fixed field](../contributing/architecture/queries/selection.md), or a field of a query that [`map` or `transform` converts](../contributing/architecture/queries/results.md#converting-results), whose values only code has.
 - Which branches the union takes: a query of records `many`, also with `map`; whether a branch can have an order, a limit, an offset, `distinct`, or a row lock, which the copied order and limit of the union would have to keep by a derived source of the branch.
 - Whether the query of a union is a class apart from `SelectQuery`, as `RecordQuery` and `TransformedQuery` are, with only `where`, `orderBy`, `after`, `before`, `limit`, `offset`, `take`, and the methods of the result mode, or a `SelectQuery` of a source that is no table, which [unions and common table expressions](unions-and-common-table-expressions.md) need too.
 - Whether a union needs `map`, `transform`, the aggregate methods, and `exists`, such as `count()` of the records of the feed, which the consumer does not need.

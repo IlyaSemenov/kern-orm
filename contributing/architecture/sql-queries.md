@@ -20,7 +20,7 @@
     `$query` and the template of `$queryOn` have the type `DbSqlQueryTemplate`, and `$query` is a property, as `query` of a `Database` is.
 - `$execute` and `$compile` of a `Db` reject a query of SQL text before they read a node, since it has none.
 - The ORM recognizes a query of SQL text by its class, since the class has no method of the operands of the ORM: it cannot be nested in a selection, used as an operand of an expression, such as an insert or update value or a condition, or interpolated into `sql`.
-- The templates of `$query` and `$queryOn` interpolate values as `sql` does, as [types](types.md#parameters-and-sql-fragments) describe, and the templates of `query` and `queryOn` as `sql` of the [database layer](types.md#sql-fragments-of-the-database-layer); each runs as one statement with parameters.
+- The templates of `$query` and `$queryOn` interpolate values as `sql` does, as [types](types/sql-fragments.md) describe, and the templates of `query` and `queryOn` as `sql` of the [database layer](types/sql-fragments.md#sql-fragments-of-the-database-layer); each runs as one statement with parameters.
   - Each binds the parameter of a `param` with a type once wherever the statement repeats it, and another value at each place, which PostgreSQL types by that place, so a template that all of them take gives the same statement through `$query` as through `query` and `queryOn`.
 
 ## Results
@@ -28,8 +28,8 @@
 - A query resolves to the number of the rows of the command tag of its statement, as a mutation without `RETURNING` does; `select` returns records instead, and `get` and `pluck` values, decoded by the types they take, also of the ORM.
   - `take`, `optional`, and `nullable` change the rows mode as for a query of a table, before or after a selection; before a selection, they check the number of the rows as for a mutation of one row.
   - `take` adds no limit, since kern-db does not change the text of a statement, so a query of one row rejects several rows.
-  - Types cannot check what the statement returns: the type of a field declares the values of its column, including whether it is nullable, as `sql(type)` does, and decoding keeps `NULL` as `null`, or as the value that the type [decodes `NULL` to](types.md), whether or not the type is nullable.
-    A field of a type with a [read expression](types.md) decodes the result of the expression, so the statement must select the field by it.
+  - Types cannot check what the statement returns: the type of a field declares the values of its column, including whether it is nullable, as `sql(type)` does, and decoding keeps `NULL` as `null`, or as the value that the type [decodes `NULL` to](types.md#values-of-null), whether or not the type is nullable.
+    A field of a type with a [read expression](types/database-layer.md) decodes the result of the expression, so the statement must select the field by it.
 - The database layer decodes the result by a flat plan (`decodeFlatResult` of `result.ts`), which has no nested rows, fixed fields, or conversions; its only nested records are those of the [columns of records](#columns-of-records), read from result columns of their own.
 - Records are read by matching the name of each field to `name` of each result column, rather than by position: the statement chooses the order of its columns, and two columns of one type in another order would decode silently.
   The name of a field of a type is its key, and the fields of the [columns of a record](#columns-of-records) have the names that their fragment gives its result columns.
@@ -41,7 +41,7 @@
 
 ## Comments
 
-- `comment` of a query of SQL text starts the text of its statement with the label, as `comment` of a query of the ORM does, under the contract of [comments](queries.md#comments): `createComment` and `addComment` of `sql/comment.ts` check and write the label for both.
+- `comment` of a query of SQL text starts the text of its statement with the label, as `comment` of a query of the ORM does, under the contract of [comments](queries/execution.md#comments): `createComment` and `addComment` of `sql/comment.ts` check and write the label for both.
 - It applies in every state of the query and keeps the state; `select`, `get`, `pluck`, `take`, `optional`, and `nullable` keep the label, a later `comment` replaces it, and `null` removes it.
 - The query writes the comment before the text that its source compiles, each time it executes or `toSQL` compiles it, so the source of a builder, such as of `$query`, compiles without it.
 - The statement with a comment is a spread of the statement of the source, so a field that a builder adds to its statement, such as one that it reads in `getNativeParameters` of the postgres.js driver, must be an own enumerable property to stay in it.
@@ -49,10 +49,10 @@
 ## Columns of records
 
 - **Columns of a record** (`sql/columns.ts`): a `SqlColumns`, the list of the result columns of a record that a statement selects, such as of a row of a table, with the fields that read the record from them.
-  - It is a [SQL fragment](types.md#sql-fragments-of-the-database-layer) without parameters, so every template interpolates it, also of a script, and `text` gives its SQL for a statement built as text.
+  - It is a [SQL fragment](types/sql-fragments.md#sql-fragments-of-the-database-layer) without parameters, so every template interpolates it, also of a script, and `text` gives its SQL for a statement built as text.
   - The fragment selects each column under the name of a result column of its own, the key of the column after the prefix of the columns, such as `"j"."run_at" AS "job__runAt"`, so that the record has the keys of its columns whatever their names in SQL, and the result columns of several records of one statement must have different names, such as by prefixes of their own, which a selection checks ([decision](../decisions/sql-queries/result-columns-of-records.md)).
     The prefix is the alias that qualifies the columns unless they take another, since the sources of a statement already differ by their aliases; columns without both name a result column by its key alone.
-  - The fragment selects a column of a type with a [read expression](types.md) by the expression, such as `extract(epoch from "j"."run_at") AS "j__runAt"`, whose result the type decodes.
+  - The fragment selects a column of a type with a [read expression](types/database-layer.md) by the expression, such as `extract(epoch from "j"."run_at") AS "j__runAt"`, whose result the type decodes.
     The result column of a column of the key is `NULL` exactly when the column is, by the contract of the expression, so it tells a missing row as the column would.
   - A statement must select the columns by the fragment or its text; a list written by hand must give the same names to its result columns, and select the same expressions.
   - `createSqlColumns` of the [builder API](sql.md) creates it from the columns of a source of a query builder, with the alias that qualifies them and the prefix, typed by the record of the columns that it takes; it rejects a column twice, a key that a record cannot have, a name of a result column that may take more than the 63 bytes that PostgreSQL keeps in a server encoding, counted as the [identifiers of the compiler](sql.md#statements) are, and a name that is not well-formed, which a driver changes when it encodes the statement.
@@ -76,7 +76,7 @@
     The presence of a record is told by the `NULL` of its result columns before they are decoded, so a field of a type that decodes `NULL` to a value reads as that value in a record that has its row.
     A record of an index signature of `string` has no known keys for types to tell apart: they take any key in `by`, or none when the values of the index signature are known to include `null`.
   - A row with only some of these columns `NULL` rejects with `ResultDecodeError` of the path of the group.
-- `columnsOf` of the ORM (`query/columns-of.ts`) creates the columns of a table or view, of a query of a table without clauses, such as `db.form`, of its declaration, or of a [table of `aliasOf`](types.md#parameters-and-sql-fragments), whose alias qualifies them and is their prefix unless the options give another, by the physical names and the types of its columns: all of them for `"*"`, or those of a list of keys in their order.
+- `columnsOf` of the ORM (`query/columns-of.ts`) creates the columns of a table or view, of a query of a table without clauses, such as `db.form`, of its declaration, or of a [table of `aliasOf`](types/sql-fragments.md), whose alias qualifies them and is their prefix unless the options give another, by the physical names and the types of its columns: all of them for `"*"`, or those of a list of keys in their order.
   - It takes no alias of its own, so that one value of a statement, the table of `aliasOf`, gives both its conditions and its select list the alias ([decision](../decisions/sql-queries/aliases-of-tables.md)).
   - The columns to select are required, so that a call chooses them explicitly, as a query returns only explicitly selected fields.
   - The record requires a column of a list only when the list guarantees its key, as that of `createSqlColumns`.
@@ -92,7 +92,7 @@
 
 - `$script` of a `Db` and `script` of a `Database` execute a script of several statements at once, through the driver, without a query object or a result: PostgreSQL takes several statements only without parameters.
 - A template of `$script` compiles as the statement of `$query` and rejects a value that becomes a parameter, also in a query or a `sql` fragment that it interpolates, before it runs; it names the tables and sequences of the `Db` as `$query` does.
-- A template of `script` of a `Database` takes only the fragments of the [database layer](types.md#sql-fragments-of-the-database-layer), such as a name of `identifier`, and no value, expression, query, or table of the ORM, and renders as the tag of `sqlText` does.
+- A template of `script` of a `Database` takes only the fragments of the [database layer](types/sql-fragments.md#sql-fragments-of-the-database-layer), such as a name of `identifier`, and no value, expression, query, or table of the ORM, and renders as the tag of `sqlText` does.
   Unlike `sqlText`, it takes no fragment in place of the template, since a script is its text or a template.
   It rejects a parameter at any depth of its fragments, a value that its types reject, a fragment in place of the template, and arguments after its text by rejecting its promise, before the driver gets the script.
 - PostgreSQL runs a script outside a transaction in one implicit transaction, and a script in a transaction in that transaction.

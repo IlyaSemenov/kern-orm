@@ -75,6 +75,7 @@
 
 - Start a topic as one file `<topic>.md`.
 - When a part of the topic is convenient to study and change on its own, move it to `<topic>/<part>.md`, and keep in the original file the overall model, the shared rules, and links to its direct parts.
+  Put the links to the parts in the last section of the original file, after the shared content that the parts build on, and name the section after what the parts are, such as Built-in drivers.
   Apply this at any depth.
 - Move out even a short instruction when only a separate task needs it.
 - Let independent topics share a directory without an overview of their own, and list them in the nearest common overview, as the catalog lists `contributing/conventions/`.

@@ -1,7 +1,7 @@
 # Serializing statement recovery
 
 Adding `recover` to one of two helpers called with `await Promise.all([saveForm(), saveDraft()])` in a transaction should let the other helper continue to run independently.
-Today, [statement recovery](../contributing/architecture/queries.md#statement-recovery) uses a nested transaction, so a sibling query that starts during recovery rejects even if the two helpers write to unrelated tables.
+Today, [statement recovery](../contributing/architecture/queries/execution.md#statement-recovery) uses a nested transaction, so a sibling query that starts during recovery rejects even if the two helpers write to unrelated tables.
 Letting that query run immediately would allow a rollback of the form insert to undo the draft.
 The existing `catch` keeps its [Promise semantics](../contributing/decisions/queries/statement-recovery.md#a-savepoint-in-catch).
 

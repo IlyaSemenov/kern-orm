@@ -9,7 +9,7 @@ db.field.where(
 )
 ```
 
-Calling `exists` before `use` or in each branch avoids it, and so does a helper of `defineHelper`, whose branches that differ only by a filter give one query ([architecture](../contributing/architecture/queries.md#helpers)).
+Calling `exists` before `use` or in each branch avoids it, and so does a helper of `defineHelper`, whose branches that differ only by a filter give one query ([architecture](../contributing/architecture/queries/helpers.md)).
 
 - A conditional type of the result of `use` that filters the state of the guaranteed branch gives one query here, also when each branch selects the same fields.
   But TypeScript defers it in a function generic over the state, where methods that change the state, such as `query.use(query => query.orderBy("id")).take()`, then fail; find a form that keeps such functions.

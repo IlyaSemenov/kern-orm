@@ -1,6 +1,6 @@
 # `transform` and `map` beyond their current limits
 
-[`transform` and `map`](../contributing/architecture/queries.md#converting-results) leave out what no use has needed yet:
+[`transform` and `map`](../contributing/architecture/queries/results.md#converting-results) leave out what no use has needed yet:
 
 - A query of `$select` and a query of SQL text have no such methods, such as to define one unbound `$select` that gives a converted value; a bound one can convert its result after `await`.
 - The callback of `orderBy` after `map` has no selected fields, and could read those that `map` receives, which the state would need to keep.

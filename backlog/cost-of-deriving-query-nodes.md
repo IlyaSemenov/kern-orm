@@ -8,7 +8,7 @@ Change it only if a CPU profile of the runtime benchmarks `building` and `prepar
 - A node of a parent and its changes, flattened before lowering, would replace the copy with a small record, but needs a cache of the flattened node and a bound on the depth of chains, and changes what the `node` of a query holds, which lowering reads field by field.
 - A node that inherits from the node it derives from by its prototype does not fit: assigning a field inherited from a frozen node throws, deep chains slow down every read of lowering, and spread and `Object.keys` miss the inherited fields.
 - A mutable builder does not fit: queries derived from a shared base must stay independent.
-- Keep the reset of `foundKey` in every select query derived from a query of [`find` and `findBy`](../contributing/architecture/queries.md#finding-by-a-key): it rejects `upsert` at runtime after a method that changes the query.
+- Keep the reset of `foundKey` in every select query derived from a query of [`find` and `findBy`](../contributing/architecture/queries/filters.md#finding-by-a-key): it rejects `upsert` at runtime after a method that changes the query.
 - Profile first the work around the derivation that grows with the query, such as building filters and projections, lowering, and compiling.
 
 Unchecked leads, to verify before relying on them:
