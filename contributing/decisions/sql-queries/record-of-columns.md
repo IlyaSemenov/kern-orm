@@ -1,6 +1,6 @@
 # `RecordOf` of the columns of a record
 
-`RecordOf` of `kern-db` names the record that the [columns of a record](../../architecture/sql-queries.md#columns-of-records) read from one row, as `select` of a query of SQL text decodes it for their field, `null` included for the columns of `nullable`.
+`RecordOf` of `kern-db` names the record that the columns of a record read from one row, as `select` of a query of SQL text decodes it for their field, `null` included for the columns of `nullable`.
 `kern-orm` re-exports it, so that one type serves the columns of `columnsOf` and of `createSqlColumns`.
 
 ```ts

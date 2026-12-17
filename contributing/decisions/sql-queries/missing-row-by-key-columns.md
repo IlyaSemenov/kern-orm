@@ -1,6 +1,6 @@
 # A missing row told by the key columns
 
-`nullable` of the [columns of a record](../../architecture/sql-queries.md#columns-of-records) makes the record `null` without its row, such as of a table joined with `LEFT JOIN`.
+`nullable` of the columns of a record makes the record `null` without its row, such as of a table joined with `LEFT JOIN`.
 Decoding tells a missing row by the result columns of the key of the record, such as its primary key, being all `NULL`, so the columns must include their key, or `nullable` takes the columns to read in `by`.
 
 ```ts

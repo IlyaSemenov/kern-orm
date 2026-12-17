@@ -1,6 +1,6 @@
 # `queryOn` of an executor of statements
 
-`queryOn` of `kern-db` takes an object that executes statements, a `StatementExecutor`, and returns the template that starts a [query of SQL text](../../architecture/sql-queries.md) on it, as `query` of a `Database` starts it on the database.
+`queryOn` of `kern-db` takes an object that executes statements, a `StatementExecutor`, and returns the template that starts a query of SQL text on it, as `query` of a `Database` starts it on the database.
 So a library runs its statements as templates with typed results on what it has: a driver, a dedicated connection, a `Database`, or a wrapper of `execute`, such as one that records the time of each statement.
 
 ```ts

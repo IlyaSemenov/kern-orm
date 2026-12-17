@@ -1,6 +1,6 @@
 # Result columns of a record named by its fragment
 
-The [columns of a record](../../architecture/sql-queries.md#columns-of-records) are a fragment that selects each column under the name of a result column of its own, the key of the column after the prefix of the columns, which is their alias by default, and `select` reads the record from the result columns of these names.
+The columns of a record are a fragment that selects each column under the name of a result column of its own, the key of the column after the prefix of the columns, which is their alias by default, and `select` reads the record from the result columns of these names.
 
 ```ts
 const job = columnsOf(db.job, "*", { alias: "j" })
@@ -27,7 +27,7 @@ The alternatives:
 
 - Reading the record from the result columns of the physical names of its columns, such as `run_at`, needs no fragment in the statement, which may return `j.*`, and a statement written without kern-orm decodes as it is.
   But the columns of two tables of one statement that share a name, such as `id`, cannot be told apart in the result of a join, so the statement would have to rename them by hand.
-- Reading the record by the positions of its columns in the result needs no names, but a statement that returns them in another order, or between other columns, decodes values of one type as those of another silently, which [reading by names](../../architecture/sql-queries.md#results) rules out for every field.
+- Reading the record by the positions of its columns in the result needs no names, but a statement that returns them in another order, or between other columns, decodes values of one type as those of another silently, which reading by names rules out for every field.
 - Naming the result columns by the key of the field of `select`, such as `claimed__id` for `claimed: job`, would need no prefix.
   But the fragment would have no SQL of its own for `text`, and one fragment could not be read under different keys, such as `job` and `claimed` of two selections of one statement.
 - A prefix only from its option, rather than the alias by default, names the result columns of a table with an alias by their keys alone, which a statement around it reads more easily, such as of a `WITH` query.
