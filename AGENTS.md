@@ -6,25 +6,9 @@ Fully typed relational query builder for PostgreSQL with ambient transactions an
 
 Before changing the public API, package behavior, supported runtimes, or user documentation, read the pages of the user documentation in [docs/](docs/) that the change affects.
 
-Before changing a module, read [contributing/architecture.md](contributing/architecture.md) and the files that its map lists for the module, and keep them in sync with the code.
-Keep [contributing/architecture/](contributing/architecture.md) to the code as it is: record a contract, and a limitation of the current implementation, in the file of its topic, and track the question of whether and how to remove a limitation in [backlog/](backlog.md); list a new file in the map.
-In contributing/architecture/, state what users must do as a requirement of the contract, such as "must be split" or "requires a key", rather than as a description of what users do, such as "users split".
+Before changing a module, read [contributing/architecture.md](contributing/architecture.md) and the files that its map lists for the module, and keep them in sync with the code, as the [architecture conventions](contributing/conventions/documentation/architecture.md) describe.
 
-Record a decision in [contributing/decisions/](contributing/decisions.md) when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it measures, so that it would be proposed again, including a choice of implementation, such as how a function recognizes its argument; keep a choice without such an alternative in contributing/architecture/ as its contract with a reason of one clause.
-Whenever you learn how another ORM, query builder, or migrator handles a scenario of kern-orm, such as from its issues, documentation, or sources, or while researching a design, record it in [contributing/comparison/](contributing/comparison.md).
-Track work not done yet in [backlog/](backlog.md).
-Follow the rules of writing [decisions](contributing/conventions/documentation/decisions.md), [comparison records](contributing/conventions/documentation/comparison.md), and [backlog items](contributing/conventions/documentation/backlog.md).
-
-Read the relevant guide of the [project documentation](CONTRIBUTING.md#documentation) before starting:
-
-- [testing.md](contributing/conventions/testing.md) before writing, changing, or running tests;
-- [benchmarks.md](contributing/development/benchmarks.md) before writing, changing, or running benchmarks;
-- [user-documentation.md](contributing/conventions/documentation/user-documentation.md) before changing `docs/` or a README;
-- [workspaces.md](contributing/conventions/workspaces.md) before adding a workspace package or a subpath export, or changing the dependencies of a package;
-- [supported-versions.md](contributing/conventions/supported-versions.md) before changing the supported versions of PostgreSQL, the client libraries, Node.js, Bun, or TypeScript.
-
-Extend this guide only with stable, non-obvious conventions, architecture, contracts, workflows, and gotchas that most changes need; put those of one topic in the guide or the index of that topic.
-Do not catalog files or restate information evident from their names and locations.
+Before starting a task, find the documents that cover it in the [project documentation](CONTRIBUTING.md#documentation) and read them.
 
 ## Scope
 
@@ -78,9 +62,14 @@ Do not catalog files or restate information evident from their names and locatio
 
 ## Documentation
 
-- Update the affected site pages together with a change to the public API or behavior.
+- Update the affected site pages together with a change to the public API or behavior, as the [user documentation conventions](contributing/conventions/documentation/user-documentation.md) describe.
 - Write public documentation and JSDoc text for package users who do not know the implementation.
-- When a change makes an existing statement false, fix that statement rather than add an explanation next to it.
+- When a change makes a statement in a document false or produces knowledge that would change what its reader decides, update the document that owns it, as the [documentation conventions](contributing/conventions/documentation.md) describe.
+  Fix a false statement rather than add an explanation next to it.
+- Mention a rejected alternative only as a one-clause reason or in a [decision](contributing/conventions/documentation.md#decisions).
+- Before changing a design that a decision records, read the decision and update it in the same change.
+- Whenever you learn how another ORM, query builder, or migrator handles a scenario of kern-orm, such as from its issues, documentation, or sources, or while researching a design, record it in [contributing/comparison/](contributing/comparison.md) as the [comparison conventions](contributing/conventions/documentation/comparison.md) describe.
+- Record deferred work as a [backlog item](contributing/conventions/documentation/backlog.md); when the [backlog](backlog.md) has an item for the task, update the item in the same change.
 - Add JSDoc to every exported declaration and to internal helpers whose contract, inputs, output, or failure behavior is not obvious.
 - Add inline comments beside every non-obvious invariant, algorithmic choice, safety constraint, and intentionally limited behavior.
 - Update nearby JSDoc and inline comments whenever the documented code changes, and remove comments that no longer apply.
@@ -96,12 +85,13 @@ Do not catalog files or restate information evident from their names and locatio
 
 ## Tests
 
+- Before writing, changing, or running tests, read the [testing conventions](contributing/conventions/testing.md).
 - Tests that need PostgreSQL run only when `DATABASE_URL` is set, as [Setup](CONTRIBUTING.md#setup) describes.
 
 ## Checks
 
 - Run the `types` and `types:ts6` scripts when public types or TypeScript configuration change.
-- When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table declarations and type definitions, run the `bench:types` script of `benchmarks`, report the change of every count in percent, and write the new counts with `-u` in the same change.
+- When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table declarations and type definitions, run the `bench:types` script of `benchmarks`, as [benchmarks](contributing/development/benchmarks.md#type-check-cost) describes, report the change of every count in percent, and write the new counts with `-u` in the same change.
   Warn when the growth is substantial, such as when existing queries become more expensive to type-check.
 - Run the `test` and `test:node` scripts when behavior changes.
 - Run the `test:package` script when package exports, declarations, build configuration, `engines`, or module-level code change, or when transactions or test helpers change; it builds the packages first.
