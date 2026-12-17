@@ -91,6 +91,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [`literal` as an expression of `kern-orm`](literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the table check](sequences-in-the-table-check.md): `findTableMismatches` of the sequences of a schema.
 - [Releases of a dependent for a new minor version](releases-of-a-dependent-for-a-new-minor-version.md): a minor rather than a patch of a dependent whose range a new minor version leaves.
+- [Scenarios to compare](scenarios-to-compare.md): how other projects handle scenarios that the comparison does not cover yet, such as errors of drivers and connections returned to the pool in a transaction.
 
 ### Composite keys in `reorder`
 

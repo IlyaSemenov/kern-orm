@@ -67,16 +67,6 @@ When changing the version of a project, recheck against it the records and cells
   - [Verification and tests of migrations](migrations/verification.md)
   - [Scope of the migrator](migrations/scope.md)
 
-## Scenarios to compare
-
-Scenarios worth comparing that the topics do not cover yet:
-
-- Errors of drivers classified as a statement that PostgreSQL rejected or a lost connection, across clients.
-- A connection returned to the pool in a transaction, such as after a failed `COMMIT` or a `BEGIN` sent outside a transaction.
-- A transaction whose connection fails: whether it may have been committed, and whether it commits after its callback caught the error.
-- The isolation level of a nested transaction, which PostgreSQL sets only for a whole transaction.
-- Statements that PostgreSQL rejects in a transaction block, such as `CREATE INDEX CONCURRENTLY`, on one connection with its search path.
-
 ## Writing a record
 
 - Record a scenario in the file of its topic, or of its subtopic for a topic that is a directory, such as `migrations/`, under a heading of the scenario.
@@ -91,4 +81,4 @@ Scenarios worth comparing that the topics do not cover yet:
 - Also record a scenario that another project fails while kern-orm covers it in a comment of the test that checks the scenario, such as `// Orchid ORM let a user OR bypass the relation condition: <issue URL>`.
 - Keep a capability that another project has and kern-orm lacks, such as `narrowAllTypes` of Orchid ORM, in the item of [backlog/](../backlog/README.md) that would add it, and move it here when the item is deleted.
 - Update the matrices of [docs/orm/comparison.md](../docs/orm/comparison.md) and [docs/migrations/comparison.md](../docs/migrations/comparison.md), whose rows `docs/.vitepress/comparison/orm.ts` and `docs/.vitepress/comparison/migrations.ts` define, when a record that a row links changes, as [user documentation](../development/user-documentation.md#site) describes.
-- Add a scenario worth comparing that the topics do not cover yet to [Scenarios to compare](#scenarios-to-compare).
+- Track a scenario worth comparing that the topics do not cover yet in the [backlog](../backlog/README.md).
