@@ -5,6 +5,7 @@ It relies on implementation details of Orchid that the versions it was tested wi
 It imports Kern only through public `kern-db` entry points and keeps its version-specific transport, codecs, and Orchid state bridge outside the database and ORM packages.
 Its entry point exports only `createOrchidInterop`, `runInOrchidTransaction`, and their types; the driver, the executor, and `createOrchidDb` are internal.
 It imports Orchid only through the entry points of `orchid-orm`, and derives the types of Orchid's transaction state, which `orchid-orm` does not export, from its `Adapter` in `orchid-types.ts`, so that pqb comes in the version that the installed Orchid ORM requires.
+Remaining hooks, settings, codec refresh, and application acceptance work is tracked in [the interop backlog](../backlog/orchid-transaction-interop.md).
 
 ## Setup and ownership
 
@@ -89,7 +90,3 @@ The tests of the executor beside its module compare it with the native execution
 Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, late work, transaction control in SQL text, and unsupported features.
 The tests of `runInOrchidTransaction` beside its module check its errors with fake adapters, and what a real commit of native Orchid keeps, read from another connection; `tests/external-transaction.test.ts` applies a history of `kern-migrations`, a development dependency, in Orchid's `testTransaction`, with the database of the call and with a database of the test, with a nested test level, a failing migration, and the rollback of the outer level.
 The package test installs the packed adapter with the tested versions of its dependencies, emits consumer declarations, and executes shared transactions, and an external transaction of a native instance, under Bun and Node.js.
-
-## Open questions
-
-Remaining hooks, settings, codec refresh, and application acceptance work is tracked in [the interop backlog](../backlog/orchid-transaction-interop.md).

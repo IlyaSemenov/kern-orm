@@ -6,7 +6,7 @@ Until 1.0, a new minor version of a package may break its contract, so a publish
 
 - A package that does not work without the other requires it in `dependencies`, such as `kern-orm` requires `kern-db`.
 - A companion package, which works with the objects that the application creates with the other package, such as the migrator with its database, requires it in `peerDependencies`, and in `devDependencies` as `workspace:*`, which links the workspace package.
-- A new minor version that leaves the range of a dependent makes changesets release the dependent with a patch and its new range; a dependent that changes for the new version needs a changeset of its own.
+- A new minor version that leaves the range of a dependent makes changesets release the dependent with a patch and its new range, so an application that also imports the new version gets two copies until it updates the dependent ([backlog](../backlog/releases-of-a-dependent-for-a-new-minor-version.md)); a dependent that changes for the new version needs a changeset of its own.
 - A dependent that needs a newer version within its range raises the minimum of its range by hand, with a changeset of its own.
 - A change does not keep published versions of other packages working: a published version that a change breaks gets no fix and no deprecated alias.
 - A range may widen once a pair of versions is tested together and the contract settles.
@@ -19,7 +19,3 @@ Only the errors of drivers and transactions and `isDatabase` recognize the value
 An extension that calls standalone functions on the application's queries, such as [pagination](pagination.md#compatibility), must resolve the same copy of `kern-orm` as the application.
 
 Each companion package lists what it relies on, such as [drivers](drivers.md#compatibility) and [migrations](migrations.md#compatibility).
-
-## Open questions
-
-- Releases of a dependent for a new minor version: changesets releases a dependent whose range the new version leaves with a patch, such as `kern-orm` for a new minor version of `kern-db`; decide whether it is a minor instead, since an application that also imports `kern-db` gets two copies until it updates.

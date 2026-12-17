@@ -66,7 +66,7 @@
   Statements that the owner runs on the connection meanwhile run in the transaction as PostgreSQL orders them, also inside a savepoint of a nested level of the database, which undoes them when it rolls back.
 - A physical connection must run one external transaction at a time, also through several `ExternalConnection` objects over it: the coordinator finds an enclosing level only in the async context, and the levels nested in two external transactions that run at once take savepoints of the same names, so that one rolls back or releases the savepoint of the other.
 - The levels nested in it are savepoints, with their [settings](#settings) and [isolation](#isolation) check, which reads the isolation level of the transaction from the connection.
-- It counts as a transaction of `transaction` for `isInTransaction`, `ensureTransaction`, and the [locks](#locks), since the database cannot tell a transaction of the tests of its owner.
+- It counts as a transaction of `transaction` for `isInTransaction`, `ensureTransaction`, and the [locks](#locks), since the database cannot tell a transaction of the tests of its owner, so code under test that takes a lock or joins a transaction in a test transaction of its owner does not start a transaction of its own where it does in production ([backlog](../backlog/external-transactions-in-tests-of-their-owner.md)).
 - `externalTransaction` rejects with the error of its callback and changes nothing by itself: its owner decides whether the transaction commits.
   - It rejects when a nested level was still running when its callback resolved, after it rolled that level back or awaited its end that had started.
   - It rejects when a nested level failed to end, by the rule of [levels](#levels); the owner must then roll the transaction back, since the statement may not have reached PostgreSQL.
@@ -76,6 +76,7 @@
   - on a database created with `test: true`, whose statements all run in transactions that roll back, while the owner of an external transaction may commit it;
   - once the database is closing;
   - for a connection without `execute` and `executeScript`, such as a client of PostgreSQL, and for a driver, which `isDriver` recognizes and whose statements run on its pool, with `TypeError`.
+- A `Db` has no `$externalTransaction`, so code that has only a `Db` runs an external transaction through `$database`, and a `Db` over a function that returns its database does not check that database in the callback, as it does in that of `$transaction` ([backlog](../backlog/external-transactions-of-a-db.md)).
 - The coordinator does not wait for an external transaction when the database closes.
   A driver whose client also holds the transaction, such as `postgresJsDriver(sql)` beside `sql.begin` of the same `sql`, waits for the connection of the transaction as for a reserved one, so the owner must not await `close` of the database inside that transaction.
 - `runInExternalTransaction` of `kern-db` serves an application without a database of its own: it creates a database for the call over a driver of `database.ts` without a pool, runs the callback in `externalTransaction` of that database, passes the database to the callback, and closes it when the call settles ([decision](../decisions/transactions/external-transactions.md#a-database-of-the-transaction-alone)).
@@ -97,7 +98,7 @@
 - A statement of a finished session fails and never runs on the pool.
 - `session` rejects without calling its callback:
   - inside a transaction, an external transaction, a test transaction, or the seed of a test fixture, where its statements would run in a transaction block;
-  - inside another session;
+  - inside another session, so code that starts a session cannot run in another one ([backlog](../backlog/sessions-inside-a-session.md));
   - on a database created with `test: true`, whose statements all run in test transactions.
 - `isInTransactionBlock` of a `Database` and `$isInTransactionBlock` of a `Db` tell whether a statement of the current context runs in a transaction block of PostgreSQL: in a transaction, an external transaction, a test transaction, or the seed of a test fixture, and not in a session outside its transactions.
   Unlike `isInTransaction`, it counts the levels of the test helpers, since PostgreSQL rejects such a statement in any transaction block; code that has one checks it to choose what to run.
@@ -136,6 +137,7 @@
 - Otherwise closing never rejects, so that it can run in the handling of an error and in a disposal, and a repeated closing returns the first one.
   A failure to end a transaction of the session rejects that transaction, and a failure to release the locks, to restore the settings, or to release the connection goes where it goes at the end of a [session](#sessions).
 - A lock that the session holds answers a later `tryLock` without a statement, by the rules of its [locks](#locks), so code that relies on the lock while its connection may be lost must run a statement in the session to learn of the loss.
+- A `Db` has `$session` but no `$openSession`, so code that has only a `Db` opens a session through `$database`, and a `Db` over a function that returns its database does not check that database in the callbacks of `run`, as it does in those of `$session` ([backlog](../backlog/open-sessions-of-a-db.md)).
 - An open session must be closed before its database: the closing of the database waits for it, as for a running session, rather than ending it, which would release its locks while the work that they guard still runs.
 
 ## Locks
@@ -181,10 +183,3 @@
 - Closing a database closes its test fixtures, including those still opening, and its [open test transactions](testing.md#open-test-transactions) on connections of their own, and then closes the driver; closing it inside a transaction or a session rejects, since the driver would wait for that transaction or session forever, and inside an [external transaction](#external-transactions) too, whichever client holds its connection.
   An open test transaction whose opening the closing overtakes rolls back, releases its connection, and rejects.
   From the first closing, statements, transactions, sessions, and fixtures started outside a transaction and a session reject, so nothing opens after the fixtures close; the levels already running still end, also an [open session](#open-sessions), which runs its callbacks until it is closed, and a repeated closing returns the first one.
-
-## Open questions
-
-- External transactions of the tests of their owner: an external transaction counts as a transaction of `transaction`, so code under test that takes a lock or joins a transaction in a test transaction of its owner does not start a transaction of its own where it does in production; decide whether `externalTransaction` takes whether its transaction counts.
-- `$externalTransaction` of a `Db`: a `Db` has none, so code that has only a `Db` runs an external transaction through `$database`, and a `Db` over a function that returns its database does not check that database in the callback, as it does in that of `$transaction`.
-- Sessions inside a session: `session` rejects there, so code that starts a session cannot run in another one; decide whether it joins the enclosing session, with settings of its own that it restores.
-- `$openSession` of a `Db`: a `Db` has `$session` but no `$openSession`, so code that has only a `Db` opens a session through `$database`, and a `Db` over a function that returns its database does not check that database in the callbacks of `run`, as it does in those of `$session`; decide whether a `Db` gets `$openSession` with that check.

@@ -35,8 +35,10 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Integer keys of advisory locks](integer-keys-of-advisory-locks.md): beside the string keys of `$lock` and `$tryLock`.
 - [Lock timeout of one statement](lock-timeout-of-one-statement.md): limit each lock wait of a parameterized statement from its first table lock, with one round trip on the pool where the driver supports it.
 - [Migrating every tenant](migrating-every-tenant.md): a migration command for every schema of a target.
+- [Types in the PostgreSQL schema of a `Db`](types-in-the-postgresql-schema-of-a-db.md): a cast to a type, such as an enum in the schema of each tenant, that follows the PostgreSQL schema of a `Db` rather than `search_path`.
 - [Generated columns](generated-columns.md): columns that inserts and updates must not set.
 - [Read-only tables](read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
+- [Long names in declarations](long-names-in-declarations.md): whether `declareTable` rejects a name of more than 63 bytes, which PostgreSQL truncates.
 - [Bulk inserts beyond the parameter limit](bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Errors for invalid pagination parameters](pagination-input-errors.md): distinguishing bad cursors, page numbers and requested limits from programming errors.
 - [Standalone null tests as sort keys](standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
@@ -56,6 +58,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Joins](joins.md): queries with joined tables.
 - [Values before an update](values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.
 - [Statement timeout of test transactions](statement-timeout-of-test-transactions.md): opt-in `statement_timeout` and `lock_timeout` of each test level.
+- [External transactions in the tests of their owner](external-transactions-in-tests-of-their-owner.md): whether `externalTransaction` takes whether its transaction counts as a transaction of `transaction`.
 - [Cost of deriving query nodes](cost-of-deriving-query-nodes.md): profiling the copy and the freeze of a node by each method of a query.
 - [Helper effects of their calls](helper-effects-of-their-calls.md): effects that record calls, so that types check what the runtime checks.
 - [Relations of conditions in types](relations-of-conditions-in-types.md): whether types check the relations that a condition reads.
@@ -65,6 +68,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Scalar fragments of kern-orm in pages after an offset](scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking the other fragments known to be scalar.
 - [SQL fragments of users in pages after an offset](sql-fragments-of-users-in-pages-after-an-offset.md): whether a fragment of a user keeps a page on its table.
 - [Column keys of string enums](column-keys-of-string-enums.md): a key typed as a member of a string enum told as the column of its value.
+- [Members of `Object.prototype` as keys of optional fields](prototype-members-as-keys-of-optional-fields.md): an optional field of a dynamically selected column reads an inherited member, such as `toString`, that its type does not include.
 - [Unions of queries of `find` and `findBy` by different keys](unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.
 - [Conditional filters of required relations in `use`](conditional-filters-of-required-relations-in-use.md): branches that differ only by a filter give one query, as they do in a helper.
 - [Schema views](schema-views.md): restricted views of schemas for shared business logic.
@@ -86,6 +90,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Literals and SQL text in other projects](literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the table check](sequences-in-the-table-check.md): `findTableMismatches` of the sequences of a schema.
+- [Releases of a dependent for a new minor version](releases-of-a-dependent-for-a-new-minor-version.md): a minor rather than a patch of a dependent whose range a new minor version leaves.
 
 ### Composite keys in `reorder`
 
@@ -119,6 +124,11 @@ Ideas that wait for an application that needs them, or that are not planned.
 - [Read replicas](read-replicas.md): reads sent to replicas, and writes to the primary.
 - [Backfill of added columns](backfill-of-added-columns.md): filling the rows of a new column from other columns by an `UPDATE`, which `initialDefault` cannot do.
 - [`assumeNotNull` of queries](assume-not-null-of-queries.md): an assertion that the value of a query is never `NULL`, without `expr`.
+- [`reorder` of queries of a schema](reorder-of-queries-of-a-schema.md): the `Db` as an option, for code without a `Db`.
+- [Table variants](table-variants.md): a query of a table that runs against a variant, such as one with a different physical name.
+- [`$externalTransaction` of a `Db`](external-transactions-of-a-db.md): an external transaction of a `Db` that checks the database of a function in its callback.
+- [Sessions inside a session](sessions-inside-a-session.md): a session that joins the enclosing one, with settings of its own that it restores.
+- [`$openSession` of a `Db`](open-sessions-of-a-db.md): an open session of a `Db` that checks the database of a function in the callbacks of `run`.
 
 ## Keeping the backlog
 

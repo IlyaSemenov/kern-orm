@@ -17,6 +17,7 @@ The package also relies on `expr()` of a query of one value with `add` and `sub`
 
 - The query is bound to a `Db` and of many records, and bounds the records of the move as the query of `update` must: by filters, or every record after `all()`, and without an order, a limit, an offset, selected fields, or a row lock.
   `reorder` builds `update({})` of the query without running it before its first statement, so that the methods of the ORM reject any other query.
+  It takes only a query of a `Db`, which runs its statements, so code without a `Db` cannot call it ([backlog](../backlog/reorder-of-queries-of-a-schema.md)).
 - The updates of `reorder` must keep the records in the query, so its filters must stay true when the sort column, group columns, or columns of `defaultOnUpdate` change: the value of the moved record is read from the shifted records by a subquery of the query, which would miss them.
 - The target list is the query narrowed by the optional [`group`](../decisions/reorder/target-group.md).
   Its non-empty object gives concrete inputs of columns with `equalityOperators.eq`, each physical column once, excluding the sort column and primary key.
@@ -64,7 +65,3 @@ The shift leaves out the moved record, whose value it sets afterwards, so that i
 - The subqueries of both updates lock the records that they choose, so that a record that another transaction changed meanwhile, and that the update waits for, is checked against the filters of the query again on the columns of its new version, and the updates change no record that left the query by them.
   A filter of other tables that reads them without a lock, such as of `exists`, sees them as of the start of each statement in `READ COMMITTED`, so a record, also one that the first lock holds, may leave the query through a change of them that the updates do not see.
 - In `REPEATABLE READ` and `SERIALIZABLE`, a move that waited for another one that changed the list may reject with a serialization failure, after which the whole transaction must be retried.
-
-## Open questions
-
-- Queries of a schema: `reorder` takes only a query of a `Db`, which runs its statements; code without a `Db` would need the `Db` as an option.

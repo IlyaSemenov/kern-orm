@@ -62,7 +62,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   A fixed argument that names a single column guarantees its field.
   Keys chosen from a union, an index signature, or an array of unknown length are optional in the result and in references to selected fields unless another selection or argument guarantees them ([decision](../decisions/queries/dynamic-column-keys.md)).
   A key must be typed as string literals, `string`, or a template: a key typed as a member of a string enum is not told as the column of its value, so that it loses or mistypes the field beside a key or a selected field of that value ([decision](../decisions/queries/string-literal-column-keys.md)).
-  A record is a plain object, so reading an optional field whose key names a member of `Object.prototype`, such as `toString`, gives the inherited member when the query does not select it, which its type does not include ([open question](#open-questions)).
+  A record is a plain object, so reading an optional field whose key names a member of `Object.prototype`, such as `toString`, gives the inherited member when the query does not select it, which its type does not include ([backlog](../backlog/prototype-members-as-keys-of-optional-fields.md)).
 - A selected field other than a fixed field is a projection: an expression, the key of the field, and the type of the expression, which decodes its values; the projections are the result fields of the compiled query.
   A projection of nested rows has the result plan of their query instead of a type.
   An expression without a type, such as a raw fragment of `sql`, cannot be selected, since a TypeScript type does not determine how to decode its values; it is rejected at runtime by its missing type and in types by the mark of `TypedExpression`, which selection requires, `Expression` includes, and `AnyExpression`, such as an operand of a generic operator, lacks.
@@ -644,8 +644,3 @@ Queries come in two kinds that share the query methods and differ only by execut
   A state constrained to `value: false` accepts helpers that select fields or values, map records, or end with `nullable`.
   A helper that reads relations requires a schema context with those relations.
   The constraint of `value` is `false` or the error that names what the helper cannot do, so that the error of a query of values names it; for a missing relation, TypeScript names the relation itself.
-
-## Open questions
-
-- An optional field of a dynamically selected column whose key names a member of `Object.prototype`, such as `toString`, reads the inherited member when the query does not select it, whereas its type is the value of the column or `undefined`.
-  Records without a prototype would change every record that queries return, such as for `toStrictEqual`, string conversion, and the speed of objects in V8, and adding the type of the inherited member to such fields needs another check of every key; neither is done.

@@ -24,6 +24,7 @@
   - A key of one column is marked on its column, and a key of several columns is listed in the options of `declareTable`, so that each key has one place.
     `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
+  - PostgreSQL truncates a table or column name of more than 63 bytes, with a notice on every statement, so two names that share their first 63 bytes name one table or column; `declareTable` does not reject such a name ([backlog](../backlog/long-names-in-declarations.md)).
   - Keys state what the database guarantees, by a constraint, a unique index, or the query of a view; kern-orm creates no constraints from them.
   - A table declared with `singleton: true` in the options of `declareTable` holds at most one row, which a unique index of `(true)` must guarantee, which [the table check](#table-check) verifies, and queries of the table start as queries of that row ([queries](queries.md#queries-of-a-singleton-table)).
     - It is an option rather than a key without columns, such as `unique: [[]]`, which would read as a key that matches every row ([decision](../decisions/schemas/singleton-tables.md)).
@@ -62,6 +63,8 @@
   A part must be a schema or an object of tables and sequences by their keys: `defineSchema` rejects a declaration as a part, such as `defineSchema(form)`, and a key of any value other than a table, a view, or a sequence, also of code without types.
   A key has one table or one sequence, and a table has one key in a schema, whereas a sequence may have several, since it has no relations: composition rejects a key of two different objects and a table under two keys, and includes an object that several parts include under the same key once.
   Relations are declared per schema, not per table, so schemas sharing a table have different relations; the relations of a table in a schema are those declared under its key.
+  - A query is tied to a table by object identity, so it cannot run against a table variant such as one with a different physical name ([backlog](../backlog/table-variants.md)).
+    This covers tables shared between schemas that differ only in PostgreSQL schema and relations.
   - The type of an object part without sequences gives its tables as the part itself, rather than splitting its keys by the kind of their objects ([decision](../decisions/schemas/sequences-in-object-parts.md)).
 - **Sequence** (`schema/sequence.ts`): immutable descriptor of the name of a PostgreSQL sequence, with no PostgreSQL schema, which `declareSequence` creates and a schema includes beside its tables, in `$sequences`.
   A schema and a `Db` give a reference of each sequence under its key, created once, unbound for a schema and bound to the `Db` for a `Db`, as the queries of their tables are.
@@ -87,6 +90,8 @@
   `bindSchema` creates it from a `Database` of the database layer, which knows no schemas, so that code without schemas, such as the migrator, takes the same database.
   The PostgreSQL schema is resolved when a `Db` compiles a query, and a compiled statement never changes afterwards.
   `$schemaName` resolves it when read, calling the function of `schemaName` as compiling a query does, and is `undefined` for a `Db` bound without one.
+  An unqualified type name in a cast resolves through `search_path` rather than the PostgreSQL schema of a `Db`, so `param` with such a type, such as an enum in the schema of each tenant, fails outside `search_path`.
+  A type can name a fixed schema, but cannot follow the PostgreSQL schema of a `Db` ([backlog](../backlog/types-in-the-postgresql-schema-of-a-db.md)).
   `$database` is the database that a `Db` is bound to, typed as the `Database` of the layer, so that code given the `Db` of an application, such as a migrator or a script that closes the database, needs nothing else and nothing of the ORM.
   - `bindSchema` also takes a function that returns the database, such as of dependency injection, so that a module-level `Db` runs on the database of the current context, as `schemaName` resolves its schema.
     The `Db` calls it in the async context of the caller for each statement that it runs on the database, including a query of `$query` when it executes, but not one of `$queryOn`, at the start of `$transaction`, `$ensureTransaction`, `$session`, `$lock`, `$tryLock`, and `$pollLock`, and when `$isInTransaction()`, `$isInTransactionBlock()`, or `$database` is read; never when a database is created, a schema is bound, or a query is built or compiled.
@@ -133,11 +138,3 @@ Column keys must not start with `$` either, which keeps such names free for memb
   Every other mismatch has `affectsReads: true`, also a doubtful one.
 
 - A message names a column by its key, followed by its physical name when it differs, and a key by its column keys.
-
-## Open questions
-
-- Table identity: a query is tied to a table by object identity, so it cannot run against a table variant such as one with a different physical name.
-  This covers tables shared between schemas that differ only in PostgreSQL schema and relations; variants would need a separate table binding concept.
-- Type schemas: an unqualified type name in a cast resolves through `search_path` rather than the PostgreSQL schema of a `Db`, so `param` with such a type, such as an enum in the schema of each tenant, fails outside `search_path`.
-  A type can name a fixed schema, but cannot follow the PostgreSQL schema of a `Db`.
-- Long names: PostgreSQL truncates a table or column name of more than 63 bytes, with a notice on every statement, so two names that share their first 63 bytes name one table or column; whether `declareTable` rejects such a name, whose length in bytes depends on the server encoding.

@@ -7,7 +7,7 @@ Fully typed relational query builder for PostgreSQL with ambient transactions an
 Before changing the public API, package behavior, supported runtimes, or user documentation, read the pages of the user documentation in [docs/](docs/) that the change affects.
 
 Before changing a module, read [architecture/README.md](architecture/README.md) and the files that its map lists for the module, and keep them in sync with the code.
-Keep [architecture/](architecture/README.md) to the code as it is: record a contract in the file of its topic and unresolved design of the code in its Open questions; list a new file in the map.
+Keep [architecture/](architecture/README.md) to the code as it is: record a contract, and a limitation of the current implementation, in the file of its topic, and track the question of whether and how to remove a limitation in [backlog/](backlog/README.md); list a new file in the map.
 In architecture/, state what users must do as a requirement of the contract, such as "must be split" or "requires a key", rather than as a description of what users do, such as "users split".
 
 Record a decision in [decisions/](decisions/README.md) when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it measures, so that it would be proposed again, including a choice of implementation, such as how a function recognizes its argument; keep a choice without such an alternative in architecture/ as its contract with a reason of one clause.
