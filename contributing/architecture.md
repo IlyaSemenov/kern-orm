@@ -36,25 +36,43 @@ Module paths are relative to the `src/` directory of their package: `packages/db
   It holds the `Database` of transactions, sessions, and advisory locks, the driver contract, its errors, and the drivers, the test helpers, the contract of types, the built-in types, its SQL fragments with their renderer, its queries of SQL text, the rows modes of results with the errors of a result that breaks its contract and the decoding of flat results, and the text representations of the values that it reads and writes itself, such as of arrays and Booleans.
   It imports no other package of the repository, also for types; only its tests and the test helpers of its modules import the [test harness](architecture/testing.md).
   The other workspaces import it only through its entry points; `packages/db/tests/boundaries.test.ts` checks both ([decision](decisions/packages/database-package.md)).
-  `kern-db` exports its `Database` with `runInExternalTransaction`, which runs a callback with a database of an [external transaction](architecture/transactions.md#external-transactions) alone, the driver contract and its errors, the contract of types, its SQL fragments, `queryOn`, which starts a query of SQL text on any executor of statements, the types of its queries of SQL text and of the columns of records that they select, and the errors of their results; `kern-db/types` exports the built-in types with the types that their declarations name, and importing it loads only the modules of types and the generic helpers of `utils/`, without the transaction coordinator; `kern-db/postgres-js`, `kern-db/node-postgres`, and `kern-db/bun-sql` export the drivers, and `kern-db/postgres-js` also `postgresJsConnection`, which creates the `ExternalConnection` of an [external transaction](architecture/transactions.md#external-transactions) over the client of a transaction of postgres.js; `kern-db/testing` exports the test helpers and the driver contract; `kern-db/builder` exports what a query builder on top of it compiles and decodes with, as [SQL generation](architecture/sql.md) describes.
+  - `kern-db`: the `Database` and `runInExternalTransaction` ([transactions](architecture/transactions.md)), the driver contract and its errors ([drivers](architecture/drivers.md)), the contract of types and the SQL fragments ([types and expressions](architecture/types.md)), and `queryOn` and the types and errors of queries of SQL text ([queries of SQL text](architecture/sql-queries.md)).
+  - `kern-db/types`: the built-in types ([types and expressions](architecture/types.md)).
+  - `kern-db/postgres-js`, `kern-db/node-postgres`, and `kern-db/bun-sql`: the drivers, and `postgresJsConnection` of `kern-db/postgres-js` ([drivers](architecture/drivers.md)).
+  - `kern-db/testing`: the test helpers and the driver contract ([testing](architecture/testing.md)).
+  - `kern-db/builder`: what a query builder on top of it compiles and decodes with ([SQL generation](architecture/sql.md)).
 - The ORM, the package `kern-orm` (`packages/orm/`), builds on it through its entry points, as any query builder can.
-  It has no `Database` of its own: the root of `kern-orm` exports `createDatabase` of the layer, `bindSchema` of `execution/db.ts` binds a schema to a `Database` of the layer, and `$query` of a `Db` and the template that its `$queryOn` returns start a query of SQL text of the layer whose statement the `Db` compiles.
-  `kern-orm/db`, `kern-orm/db/types`, `kern-orm/db/builder`, `kern-orm/db/postgres-js`, `kern-orm/db/node-postgres`, `kern-orm/db/bun-sql`, and `kern-orm/testing` re-export the entry points of `kern-db`, so that an application of the ORM, or a package built on it, does not require `kern-db` itself.
-  Its build imports `kern-db` rather than bundling it, so that the values of the layer, such as types, are those of the one `kern-db` of the application.
+  - It has no `Database` of its own: its root re-exports `createDatabase` of the layer, a `Db` binds a schema to a `Database` of the layer ([tables, schemas, and Db](architecture/schemas.md)), and `$query` and `$queryOn` of a `Db` start queries of SQL text of the layer ([queries of SQL text](architecture/sql-queries.md)).
+  - `kern-orm/db`, `kern-orm/db/types`, `kern-orm/db/builder`, `kern-orm/db/postgres-js`, `kern-orm/db/node-postgres`, `kern-orm/db/bun-sql`, and `kern-orm/testing` re-export the entry points of `kern-db`, so that an application of the ORM, or a package built on it, does not require `kern-db` itself.
+  - Its build imports `kern-db` rather than bundling it, so that the values of the layer, such as types, are those of the one `kern-db` of the application.
 - The migrator, the package `kern-migrations` (`packages/migrations/`), uses `kern-db` and nothing of `kern-orm`, and takes a `Db` by its members, as [migrations](architecture/migrations.md) describe.
 - Extensions of the ORM, such as [`@kern-orm/pagination`](architecture/pagination.md) and `@kern-orm/reorder` (`packages/reorder/`), are packages of the scope `@kern-orm` that use `kern-orm` only through its public API and require it as a peer dependency, as [reorder](architecture/reorder.md) describes ([decision](decisions/packages/extension-packages.md)).
 
 ## Map
 
-- [Types and expressions](architecture/types.md): `type/`, `expression/`, `query/alias-of.ts`, `query/rows-of.ts`, `query/column-name-of.ts`, and `query/aliased-source.ts` of `kern-orm`, and `type/`, `sql/`, `index.ts`, and `types.ts` of `kern-db`.
-- [Tables, schemas, and Db](architecture/schemas.md): `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
-- [Queries](architecture/queries.md): `query/` and `execution/db.ts`, and `selected-columns.ts` and `sql/comment.ts` of `kern-db`.
-- [Mutations](architecture/mutations.md): `query/mutation.ts` and `query/values.ts`.
-- [Queries of SQL text](architecture/sql-queries.md): `sql/query.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts` of `kern-db`, and `$query`, `$queryOn`, and the scripts of `execution/db.ts` and `query/columns-of.ts` of `kern-orm`.
-- [SQL generation](architecture/sql.md): `ast/`, `lowering/`, `compiler/`, and `result/` of `kern-orm`, and `result.ts`, `identifier.ts`, and `builder.ts` of `kern-db`.
-- [Transactions](architecture/transactions.md): `database.ts` and `transaction/` of `kern-db`.
-- [Testing](architecture/testing.md): `test-helpers.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/` of `kern-db`, the test harness in `testing/` of the repository, and the package test in `packages/orm/tests/package/`.
-- [Drivers](architecture/drivers.md): `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `listener/`, and `drivers/` of `kern-db`.
+- [Types and expressions](architecture/types.md)
+  - `kern-orm`: `type/`, `expression/`, `query/alias-of.ts`, `query/rows-of.ts`, `query/column-name-of.ts`, and `query/aliased-source.ts`.
+  - `kern-db`: `type/`, `sql/`, `index.ts`, and `types.ts`.
+- [Tables, schemas, and Db](architecture/schemas.md)
+  - `kern-orm`: `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
+- [Queries](architecture/queries.md)
+  - `kern-orm`: `query/` and `execution/db.ts`.
+  - `kern-db`: `selected-columns.ts` and `sql/comment.ts`.
+- [Mutations](architecture/mutations.md)
+  - `kern-orm`: `query/mutation.ts` and `query/values.ts`.
+- [Queries of SQL text](architecture/sql-queries.md)
+  - `kern-db`: `sql/query.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts`.
+  - `kern-orm`: `$query`, `$queryOn`, and the scripts of `execution/db.ts`, and `query/columns-of.ts`.
+- [SQL generation](architecture/sql.md)
+  - `kern-orm`: `ast/`, `lowering/`, `compiler/`, and `result/`.
+  - `kern-db`: `result.ts`, `identifier.ts`, and `builder.ts`.
+- [Transactions](architecture/transactions.md)
+  - `kern-db`: `database.ts` and `transaction/`.
+- [Testing](architecture/testing.md)
+  - `kern-db`: `test-helpers.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/`.
+  - The repository: the test harness in `testing/`, and the package test in `packages/orm/tests/package/`.
+- [Drivers](architecture/drivers.md)
+  - `kern-db`: `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `listener/`, and `drivers/`.
 - [Migrations](architecture/migrations.md): `packages/migrations/`.
 - [Orchid interoperability](architecture/orchid-interop.md): the `packages/orchid-interop/` adapter.
 - [Pagination](architecture/pagination.md): the `packages/pagination/` extension.
