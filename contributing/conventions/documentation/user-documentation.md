@@ -41,11 +41,6 @@ How to write the user documentation of kern-orm, the VitePress site in `docs/`, 
   - From the cell of the Kern library of a feature that it lacks, link the item of backlog/ that would add it, or explain a feature that it leaves out by design, such as databases other than PostgreSQL, linking what to do instead when the site documents it.
   - Keep claims of performance out of the matrices until benchmarks that the site publishes measure them.
 
-## Publishing
-
-- Each run of `.github/workflows/docs.yml` on `main` publishes the site from `main`, so run `gh workflow run docs.yml` to repair or redeploy it.
-- Test a change of the workflow with `gh workflow run docs.yml --ref <branch>`, which builds the site of that branch without deploying it.
-
 ## Content
 
 - Write user documentation as a guide to using the API in plain terms: what to call and what it does, not how it is typed or implemented.

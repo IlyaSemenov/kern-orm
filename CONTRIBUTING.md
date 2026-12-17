@@ -48,11 +48,12 @@ The [benchmarks](contributing/development/benchmarks.md) have scripts of their o
     - [Decisions](contributing/conventions/documentation/decisions.md): how to write a decision.
     - [Comparison with other projects](contributing/conventions/documentation/comparison.md): how to write a record of another project.
     - [Backlog](contributing/conventions/documentation/backlog.md): how to keep the items of the backlog.
-    - [User documentation](contributing/conventions/documentation/user-documentation.md): how to write the READMEs and the pages and examples of the site in `docs/`, and how the site is published.
+    - [User documentation](contributing/conventions/documentation/user-documentation.md): how to write the READMEs and the pages and examples of the site in `docs/`.
   - [Testing](contributing/conventions/testing.md): where to place tests, how to write them, and what they need to run.
   - [Workspaces](contributing/conventions/workspaces.md): how to add workspace packages and subpath exports, and how to declare the dependencies of packages.
   - [Supported versions](contributing/conventions/supported-versions.md): how to change the supported versions of PostgreSQL, the client libraries, Node.js, Bun, and TypeScript.
 - Development:
   - [Benchmarks](contributing/development/benchmarks.md): how to write and run the benchmarks of SQL, of the time of the JavaScript, and of the type-check cost.
+  - [Publishing the site](contributing/development/publishing-the-site.md): how to redeploy the documentation site and test a change of its workflow.
 - [Backlog](backlog.md): work not done yet, ideas, and research.
 - [Changesets](.changeset/README.md): how to describe a user-visible change for its release.
