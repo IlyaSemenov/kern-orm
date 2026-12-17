@@ -11,6 +11,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 - [Empty changes and `none()`](backlog/empty-changes-and-none.md): `upsert` without values and `insertMany` without records that change nothing, and queries known to be empty without a statement.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
+- [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
 - [Moving from rake-db](backlog/moving-from-rake-db.md): recording the first migration as applied on a schema that rake-db built, after a check of its applied versions.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
