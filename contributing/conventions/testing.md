@@ -1,31 +1,33 @@
 # Testing
 
-How to place and write the tests of kern-orm.
+## Placing tests
 
-## Placement
-
-- Keep focused module tests beside their source: `foo.test.ts` and `foo.type-test.ts` test `foo.ts`, also where they run the SQL of the module in PostgreSQL.
+- Keep focused module tests beside their source: `foo.test.ts` and `foo.type-test.ts` test `foo.ts`.
 - Test each behavior at the lowest level that can check it: a helper directly, a module that combines helpers by its own unit tests.
 - Keep a test of how several modules work together beside the module that combines them, or beside the modules it covers until such a module exists.
 - Keep a test helper that builds or reads internals beside them in `src/<module>/testing.ts`, such as `src/ast/testing.ts`, so that nothing outside `src/` imports from `src/`.
-- Keep in `packages/*/tests/` the tests of behavior that no module owns, such as of a type across queries, relations, and transactions, and package-boundary tests, importing packages by name: they see only the public API.
-  A need for PostgreSQL or a fixture of its own does not move a test there.
+- Keep in `packages/*/tests/` the tests of behavior that no module owns, such as a scenario across several entry points of the package, and package-boundary tests, importing packages by name: they see only the public API.
+  The test configuration resolves the names to `src/`, and only the package test checks the build.
+  A need for an external service or a fixture of its own does not move a test there.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
 - Use `examples/` as acceptance tests of the public API in realistic multi-schema setups.
-- Name runtime tests `*.test.ts`, compile-only type tests `*.type-test.ts`, and tests of the packed packages `*.package-test.ts`.
-  Give a new kind of test that needs a run of its own, such as browser tests with a separate runner, a suffix of its own, so that the `test` and `test:node` scripts do not pick it up.
+- Give each kind of test a file suffix that tells which script runs it:
+  - `*.test.ts`: runtime tests, which the `test` and `test:node` scripts run.
+  - `*.type-test.ts`: compile-only type tests, which only the `types` and `types:ts6` scripts check.
+  - `*.package-test.ts`: the package test, which the `test:package` script runs after the build.
+- Give a new kind of test that needs a run of its own, such as browser tests with a separate runner, a suffix of its own, so that the `test` and `test:node` scripts do not pick it up.
 
-## Structure
+## Writing tests
 
+- Keep tests deterministic so a failure repeats on every run.
+  Generate random inputs from an explicit seed and print the seed in failure messages so the failing input can be replayed.
 - Order the tests of a file and of each `describe` block as the chapters of a description of the contract: the main case first, then its variations, errors, and edge cases.
   Add a new test at its place in this order rather than at the end of its file or block.
 - Add a `describe` block where the file gives a reason for it: several APIs or behaviors in one file, or a fixture that belongs to some cases but not all.
   Name such a block after what it covers and keep its fixtures inside it.
 - Distinguish several same-kind values by role rather than by order.
   When values differ only by order, number them with digits instead of ordinal words.
-- Keep tests deterministic so a failure repeats on every run.
-  Generate random inputs from an explicit seed and print the seed in failure messages so the failing input can be replayed.
 - Structure type tests with `describe` and `test` from `bun:test`, like runtime tests; `bun test` does not run them, and typecheck checks their bodies.
 - Put a call that no overload accepts on one line under `@ts-expect-error`: TypeScript 6 reports it at the call, and TypeScript 7 at the argument.
 
