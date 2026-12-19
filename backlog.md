@@ -2,6 +2,7 @@
 
 Work not done yet, ideas, and research, one file per item, in buckets by importance.
 Within Next and Later, items run roughly from the most important; the order is a loose hint, not a plan.
+Items of one piece of work that build on each other form a subsection of the bucket of their first item.
 
 ## Next
 
@@ -102,7 +103,7 @@ Within Next and Later, items run roughly from the most important; the order is a
 
 ## Without a use case
 
-Ideas that wait for an application that needs them, or that are not planned.
+Ideas that wait for an application that needs them, or that are not planned; add a new one at the end.
 
 - [Several records of a relation `one`](backlog/several-records-of-a-relation-one.md): an error that names the field.
 - [Union of queries of several tables](backlog/union-of-queries-of-several-tables.md): one query typed from `cond ? db.foo : db.bar`.
