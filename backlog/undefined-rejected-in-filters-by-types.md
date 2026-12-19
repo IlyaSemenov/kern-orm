@@ -10,4 +10,5 @@ db.form.where(filter) // filter: { id?: string }
 
 - It needs a type parameter of the filter, which loses the columns of the conditions of `or` and `and` ([decision](../contributing/decisions/expressions/where-filter-type.md)), so find a form that checks only a plain object, such as an overload.
 - Objects in `and`, `or`, and `not` have no table to check against until `where`, so a check of a plain object leaves them out.
+- It rejects code that type-checks today, even when the value is never `undefined` at runtime.
 - `where` is called on most queries; measure the cost with `bench:types`.

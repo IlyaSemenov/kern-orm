@@ -1,15 +1,29 @@
 # Backlog
 
 Work to do, ideas, and questions to research, one file per item, in buckets by importance.
-Within Next and Later, items run roughly from the most important; the order is a loose hint, not a plan.
+Within Release 1.0, Next, and Later, items run roughly from the most important; the order is a loose hint, not a plan.
 Items of one piece of work that build on each other form a subsection of the bucket of their first item.
+
+## Release 1.0
+
+Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
+It also holds the work of the release itself, which comes last.
+
+- [Contract of exported types](backlog/contract-of-exported-types.md): which exported types, such as the parts of the query state, users may write, and which may change in a minor version.
+- [`map` only of records](backlog/map-only-of-records.md): whether `map` rejects a query of one value, which `transform` converts.
+- [Index in the callback of `map`](backlog/index-in-the-callback-of-map.md): the arguments of `Array.map`, which a callback with a second parameter, such as `parseInt`, then receives.
+- [`undefined` rejected in filters by types](backlog/undefined-rejected-in-filters-by-types.md): an error for a value of `where` that can be `undefined`, also without `exactOptionalPropertyTypes`, which rejects code that type-checks today, even when the value is never `undefined` at runtime.
+- [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
+- [Statements skipped for a known result](backlog/statements-skipped-for-a-known-result.md): whether a filter of `FALSE`, such as of `in([])`, skips the statement, which drops the statement triggers that an update with values or a delete fires today.
+- [Long names in declarations](backlog/long-names-in-declarations.md): whether `declareTable` rejects a name of more than 63 bytes, which PostgreSQL truncates.
+- [Releasing 1.0](backlog/releasing-1-0.md): the compatibility policy of 1.x, a review of the public contract, and the last 0.x versions run in applications.
 
 ## Next
 
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Through and many-to-many relations](backlog/through-and-many-to-many-relations.md): relations through other relations and through a join table.
-- [Empty changes and `none()`](backlog/empty-changes-and-none.md): `upsert` without values and `insertMany` without records that change nothing, and queries known to be empty without a statement.
+- [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
 - [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
@@ -40,7 +54,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Types in the PostgreSQL schema of a `Db`](backlog/types-in-the-postgresql-schema-of-a-db.md): a cast to a type, such as an enum in the schema of each tenant, that follows the PostgreSQL schema of a `Db` rather than `search_path`.
 - [Generated columns](backlog/generated-columns.md): columns that inserts and updates must not set.
 - [Read-only tables](backlog/read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
-- [Long names in declarations](backlog/long-names-in-declarations.md): whether `declareTable` rejects a name of more than 63 bytes, which PostgreSQL truncates.
 - [Bulk inserts beyond the parameter limit](backlog/bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Errors for invalid pagination parameters](backlog/pagination-input-errors.md): distinguishing bad cursors, page numbers and requested limits from programming errors.
 - [Standalone null tests as sort keys](backlog/standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
@@ -51,8 +64,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Index bounds of nullable sort keys](backlog/index-bounds-of-nullable-sort-keys.md): a condition of `after` that an index bounds by every column after `NULL` of a rank of `NULL` that comes first, or last after other sort keys.
 - [Relations in `matches`](backlog/relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](backlog/helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
-- [Index in the callback of `map`](backlog/index-in-the-callback-of-map.md): the arguments of `Array.map`.
-- [`map` only of records](backlog/map-only-of-records.md): rejecting a query of one value.
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
@@ -79,7 +90,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Migration helpers of enums](backlog/migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](backlog/recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Changes outside a transaction in verification](backlog/changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.
-- [`undefined` rejected in filters by types](backlog/undefined-rejected-in-filters-by-types.md): an error for a value of `where` that can be `undefined`, also without `exactOptionalPropertyTypes`.
 - [Narrowing returned and accepted values apart](backlog/narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.
 - [Branded types of columns](backlog/branded-types-of-columns.md): an opt-in `brand()` that rejects a mixed-up identifier.
 - [Singleton tables whose row always exists](backlog/singleton-tables-whose-row-always-exists.md): an option of the table whose queries start in rows `one`.
