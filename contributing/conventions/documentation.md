@@ -19,16 +19,16 @@
 ### User documentation
 
 - [Write user documentation](documentation/user-documentation.md) when users of the packages need to know what they can do and how.
-- Keep what only contributors need out of the site and the package READMEs: npm publishes each README with its package.
+- Keep information intended only for contributors out of user documentation.
 
 ### Architecture
 
-- [Describe the architecture](documentation/architecture.md) in `contributing/architecture.md` and its topics in `contributing/architecture/` when a reader needs to understand how a package or a part of it works and what to preserve when changing it.
+- [Describe the architecture](documentation/architecture.md) in `contributing/architecture.md` when a reader needs to understand how a package or a part of it works and what to preserve when changing it.
 
 ### Decisions
 
 - Explain the reason for a design or a rule in one clause next to its description.
-- [Record a decision](documentation/decisions.md) in `contributing/decisions/` when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it is and would be proposed again.
+- [Record a decision](documentation/decisions.md) when an alternative has a real advantage that the chosen design gives up, such as in DX, speed, or size, or looks better than it is and would be proposed again.
   This includes implementation choices, such as how a function recognizes its argument.
 
 ### Comparison with other projects
@@ -56,19 +56,19 @@
 ### Agent instructions
 
 - Put instructions for agents in `AGENTS.md`, and in the file of a specific agent, such as `CLAUDE.md`, only a reference to it and the rules specific to that agent.
-- Extend `AGENTS.md` only with stable, non-obvious conventions, architecture, contracts, workflows, and gotchas that most changes need; put those of one topic in the document of that topic.
+- Keep in `AGENTS.md` only rules that most changes need, and move the rules of one topic to its document.
 - Link a document from `AGENTS.md` where a concrete instruction needs it, rather than listing documents.
 - Do not catalog files or restate information evident from their names and locations.
 
 ### Other kinds of knowledge
 
-- When the project accumulates a recurring kind of knowledge that none of the kinds above fits, with its own readers and writing rules, give it an overview `contributing/<kind>.md` and put its writing rules in `contributing/conventions/documentation/<kind>.md`, as comparison with other projects has them.
+- When the project accumulates a recurring kind of knowledge that none of the kinds above fits, with its own readers and writing rules, such as research into how other libraries handle a scenario, give it an overview `contributing/<kind>.md`, put its writing rules in `contributing/conventions/documentation/<kind>.md`, and add a section before this one that tells when to record knowledge of that kind and links its writing rules.
 
 ## Navigation
 
 - Add a new document to the nearest overview, and a new topic in `contributing/` to the [documentation catalog](../../CONTRIBUTING.md#documentation).
 - Keep every document for contributors reachable by links from the catalog; user documentation has its own navigation.
-- Update every link to a document when moving or removing it, including links from the site, from code comments, and from scripts that check links.
+- Update every link to a document when moving or removing it, including links from user documentation, code comments, and scripts that check links.
 - Describe a link so that the reader sees when to open the document.
 
 ### Topics and their parts
@@ -84,7 +84,8 @@
 
 - Put a link where the reader makes the decision that depends on it.
 - Give a command, path, or value beside the link when the reader applies it in the described task, and keep the conditions and explanations in the owning document.
-- Refer to code by its path in backticks, from the repository root or from a common prefix that the document states, such as the `src/` directory of a package, and to a place in a file by the name of its function or other symbol.
+- Write code paths in backticks, relative to the repository root unless the document specifies another base directory, such as a package's `src/`.
+  To point to a specific place in a file, name the function or other symbol.
 - Keep the assets of `<name>.md` in the directory `<name>/` beside it, and the assets shared by several documents in a directory of their own.
 
 ## Format
