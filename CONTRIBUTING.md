@@ -55,5 +55,5 @@ The [benchmarks](contributing/development/benchmarks.md) have scripts of their o
 - Development:
   - [Benchmarks](contributing/development/benchmarks.md): how to write and run the benchmarks of SQL, of the time of the JavaScript, and of the type-check cost.
   - [Publishing the site](contributing/development/publishing-the-site.md): how to redeploy the documentation site and test a change of its workflow.
-- [Backlog](backlog.md): work not done yet, ideas, and research.
+- [Backlog](backlog.md): work to do, ideas, and questions to research.
 - [Changesets](.changeset/README.md): how to describe a user-visible change for its release.

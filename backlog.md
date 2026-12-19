@@ -1,6 +1,6 @@
 # Backlog
 
-Work not done yet, ideas, and research, one file per item, in buckets by importance.
+Work to do, ideas, and questions to research, one file per item, in buckets by importance.
 Within Next and Later, items run roughly from the most important; the order is a loose hint, not a plan.
 Items of one piece of work that build on each other form a subsection of the bucket of their first item.
 
