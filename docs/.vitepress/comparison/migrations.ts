@@ -2082,7 +2082,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "unsupported",
-              plan: backlog("checking-applied-migrations.md#changed-migrations"),
+              plan: backlog("changed-applied-migrations.md"),
             },
             drizzle: {
               status: "unsupported",
@@ -2121,7 +2121,7 @@ export const migrationsMatrix = defineMatrix({
               status: "unsupported",
               note: "Check the tables of the database against the tables of your `Db` with `findTableMismatches`.",
               href: "/orm/testing#tables-that-match-the-database",
-              plan: backlog("checking-applied-migrations.md#drift-of-the-database"),
+              plan: backlog("checking-a-database-for-drift.md"),
             },
             drizzle: {
               status: "unsupported",
@@ -2532,7 +2532,10 @@ export const migrationsMatrix = defineMatrix({
           description:
             "Record migrations as applied without running them on a schema that already has their changes, such as one that another tool has built.",
           cells: {
-            kern: { status: "unsupported", plan: backlog("moving-from-rake-db.md") },
+            kern: {
+              status: "unsupported",
+              plan: backlog("adopting-a-schema-of-another-migrator.md"),
+            },
             drizzle: {
               status: "limited",
               note: "`drizzle-kit pull --init` writes a migration of the database and records it as applied, only on a database without applied migrations.",

@@ -27,9 +27,14 @@ It also holds the work of the release itself, which comes last.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
 - [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
-- [Moving from rake-db](backlog/moving-from-rake-db.md): recording the first migration as applied on a schema that rake-db built, after a check of its applied versions.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
+
+### Adopting a schema of another migrator
+
+- [Adopting a schema of another migrator](backlog/adopting-a-schema-of-another-migrator.md): a first migration that builds the schema on a new database, and on one that another migrator, SQL scripts, and manual changes built only checks its structure, and writing that migration from a dump.
+- [Checking a database for drift](backlog/checking-a-database-for-drift.md): a command that reports the objects of a database that its applied migrations did not build or built otherwise, such as an index added by hand.
+- [Moving from rake-db](backlog/moving-from-rake-db.md): recognizing a schema of rake-db in the first migration, and checking its applied versions.
 
 ## Later
 
@@ -124,7 +129,7 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [Columns of declared rows in results](backlog/columns-of-declared-rows-in-results.md): `columnsOf` of rows of `rowsOf`, for the record of each row that a statement returns from a common table expression.
 - [Migration helpers of other objects](backlog/migration-helpers-of-other-objects.md): reversible helpers for schemas, materialized views, domains, composite types, roles, privileges, and row-level security, and the renames and constraint triggers that the trigger helpers lack.
 - [Dry runs of migrations](backlog/dry-runs-of-migrations.md): printing the SQL of the pending migrations without running it.
-- [Checking applied migrations](backlog/checking-applied-migrations.md): detecting applied migrations that have changed and a database whose structure has drifted from its migrations.
+- [Changed applied migrations](backlog/changed-applied-migrations.md): detecting an applied migration that has changed since it was applied.
 - [Conditions of relations](backlog/conditions-of-relations.md): a condition declared once on a relation, which every query through it applies, such as for the published posts of a user.
 - [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Hooks of mutations](backlog/hooks-of-mutations.md): code of a table that runs before or after each insert, update, or delete.

@@ -10,7 +10,7 @@ Writing the [baseline](../contributing/architecture/migrations.md#histories) of 
 - Decide whether the command writes the keys into a module that the project passes as `replaces`, as `new` writes the list module, or prints them for the options of `defineMigrations`.
 - Decide what the command does for a history that has a baseline, whose module it must not overwrite.
 - Decide whether anything writes the SQL of the baseline from a schema that the replaced migrations built.
-  The migrator leaves generating migrations to the application ([decision](../contributing/decisions/migrations/migrator-scope.md)), and `pg_dump --schema-only` names the schema of every object, while migrations rely on the search path.
+  The same question arises in [writing the first migration](adopting-a-schema-of-another-migrator.md#writing-the-first-migration) of an adopted schema from its dump.
 
 Other projects:
 
