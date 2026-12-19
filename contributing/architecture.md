@@ -48,6 +48,8 @@ Module paths are relative to the `src/` directory of their package: `packages/db
 - The migrator, the package `kern-migrations` (`packages/migrations/`), uses `kern-db` and nothing of `kern-orm`, and takes a `Db` by its members, as [migrations](architecture/migrations.md) describe.
 - Extensions of the ORM, such as [`@kern-orm/pagination`](architecture/pagination.md) and `@kern-orm/reorder` (`packages/reorder/`), are packages of the scope `@kern-orm` that use `kern-orm` only through its public API and require it as a peer dependency, as [reorder](architecture/reorder.md) describes ([decision](decisions/packages/extension-packages.md)).
 
+A workspace imports another one only by its name, never a module of it by a relative path, which the build of a package would bundle; `packages/db/tests/boundaries.test.ts` checks this too.
+
 ## Map
 
 - [Types and expressions](architecture/types.md)

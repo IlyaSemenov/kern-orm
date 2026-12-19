@@ -14,25 +14,24 @@ Before starting a task, find the documents that cover it in the [project documen
 
 - Keep publishable packages in `packages/`, private usage examples in `examples/`, benchmarks in `benchmarks/`, and the test harness that the tests of several packages share in `testing/`.
 - Keep production code in `packages/*/src/`, and place tests as [contributing/conventions/testing.md](contributing/conventions/testing.md) describes.
-- Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.
 - Keep each package entry point, `src/index.ts` for `.` and `src/<subpath>.ts` for each subpath export, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, limited to explicit public exports.
-- Keep `index.ts` only as the root entry point: a directory inside `src/` has none, each module is imported by its own path, and only package entry points re-export.
 - Export from each entry point the types that the inferred types of its values reference, also from an entry point of values such as `kern-orm/types`, so that a consumer module that imports only that entry point can emit its declarations: TypeScript names a type only through a module that the program loads and that the consumer resolves.
   The package test emits the declarations of a module of each entry point of values in a program of its own, and of a consumer that cannot resolve `kern-db`.
-- Keep `kern-db` independent of the other packages of the repository: no file of `packages/db` imports another package of the repository, also for types, except that its tests and the test helpers of its modules import the test harness; no workspace imports a module of another workspace by a relative path; and the other workspaces import `kern-db` only through its entry points; `packages/db/tests/boundaries.test.ts` checks all three.
 - Treat `package.json` exports and supported runtimes as public contracts.
+- Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.
 
 ## Design
 
 - With every change, look for refactorings that reduce the complexity of the code it touches, such as duplicated logic or a concept spread over several modules.
   Make those that ease the change, and propose the others in the final report, listed apart from its fixes.
-  Do not reshape existing code for a feature of the backlog before its work starts.
-  When a change introduces a concept that a feature of the backlog will extend, such as a node kind or an operator set, name and shape it for that feature too.
-- Give a domain rule or contract a function of its own at its first use, such as the keys a record can have, operator precedence, or result decoding, so that the next use finds it; give it a module of its own only when several modules use it.
-  Do not extract code that only looks alike.
 - Before adding a helper, search for an existing one that does the same.
+- Give a domain rule or contract a function of its own at its first use, such as how a cache key is built or which values an option accepts, so that the next use finds it; move such a function to a module of its own when several modules use it.
+  Do not extract code that only looks alike.
+- Split a module when it holds several distinct concepts that read better apart.
 - Check a call or a value that types reject against an interface whose only property is named after the reason, such as `NotAKey`, rather than against `never`, so that the error tells the reason.
-  Give the property the details that users need to fix the call, such as the keys of the table, or `never` when there are none.
+  Give the property the details that users need to fix the call, such as the accepted keys, or `never` when there are none.
+- Do not reshape existing code for an item of the backlog before its work starts.
+  When a change introduces a concept that an item of the backlog will extend, such as an option set or an event type, name and shape it for that item too.
 - Reserve query methods for common operations such as filtering and sorting.
   Prefer [standalone functions](contributing/decisions/queries/methods-and-functions.md) that compose through `use` for specialized query transformations, even when they need access to query internals.
 - Before 1.0, change or remove a public API without a compatibility path in code, such as a deprecated alias, a runtime check of a removed option, or a type that rejects its former use, such as `alias?: never`.
@@ -42,6 +41,11 @@ Before starting a task, find the documents that cover it in the [project documen
 ## Refactoring
 
 - When moving or splitting code, move its tests to follow it.
+
+## Tests
+
+- Before writing, changing, or running tests, read the [testing conventions](contributing/conventions/testing.md).
+- Tests that need PostgreSQL run only when `DATABASE_URL` is set, as [Setup](CONTRIBUTING.md#setup) describes.
 
 ## Performance
 
@@ -63,7 +67,6 @@ Before starting a task, find the documents that cover it in the [project documen
 ## Documentation
 
 - Update the affected site pages together with a change to the public API or behavior, as the [user documentation conventions](contributing/conventions/documentation/user-documentation.md) describe.
-- Write public documentation and JSDoc text for package users who do not know the implementation.
 - When a change makes a statement in a document false or produces knowledge that would change what its reader decides, update the document that owns it, as the [documentation conventions](contributing/conventions/documentation.md) describe.
   Fix a false statement rather than add an explanation next to it.
 - Mention a rejected alternative only as a one-clause reason or in a [decision](contributing/conventions/documentation.md#decisions).
@@ -73,6 +76,7 @@ Before starting a task, find the documents that cover it in the [project documen
 - Add JSDoc to every exported declaration and to internal helpers whose contract, inputs, output, or failure behavior is not obvious.
 - Add inline comments beside every non-obvious invariant, algorithmic choice, safety constraint, and intentionally limited behavior.
 - Update nearby JSDoc and inline comments whenever the documented code changes, and remove comments that no longer apply.
+- Write public documentation and JSDoc text for package users who do not know the implementation.
 - Do not narrate self-evident syntax or restate what a name already communicates.
 - Describe a default only when readers need it to make a decision or avoid surprising behavior.
 - Use One Sentence Per Line for connected prose, including JSDoc and code comments: do not wrap a sentence across lines.
@@ -82,11 +86,7 @@ Before starting a task, find the documents that cover it in the [project documen
 ## Changesets
 
 - Add changesets as [.changeset/README.md](.changeset/README.md) describes.
-
-## Tests
-
-- Before writing, changing, or running tests, read the [testing conventions](contributing/conventions/testing.md).
-- Tests that need PostgreSQL run only when `DATABASE_URL` is set, as [Setup](CONTRIBUTING.md#setup) describes.
+- Do not start a commit subject with `Release `: the test workflow skips such commits as release commits.
 
 ## Checks
 
@@ -94,5 +94,5 @@ Before starting a task, find the documents that cover it in the [project documen
 - When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table declarations and type definitions, run the `bench:types` script of `benchmarks`, as [benchmarks](contributing/development/benchmarks.md#type-check-cost) describes, report the change of every count in percent, and write the new counts with `-u` in the same change.
   Warn when the growth is substantial, such as when existing queries become more expensive to type-check.
 - Run the `test` and `test:node` scripts when behavior changes.
-- Run the `test:package` script when package exports, declarations, build configuration, `engines`, or module-level code change, or when transactions or test helpers change; it builds the packages first.
+- Run the `test:package` script when package exports, declarations, the build configuration, or supported versions change, or when module-level code, transactions, or test helpers change; it builds the packages first.
 - Run the `docs:build` script when site pages, the VitePress configuration, or links in the READMEs, `AGENTS.md`, or the project documentation, such as `contributing/architecture/`, change.
