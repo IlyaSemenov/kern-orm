@@ -7,7 +7,7 @@
 - Keep a test of how several modules work together beside the module that combines them, or beside the modules it covers until such a module exists.
 - Keep a test helper that builds or reads internals beside them in `src/<module>/testing.ts`, such as `src/ast/testing.ts`, so that nothing outside `src/` imports from `src/`.
 - Keep in `packages/*/tests/` the tests of behavior that no module owns, such as a scenario across several entry points of the package, and package-boundary tests, importing packages by name: they see only the public API.
-  The test configuration resolves the names to `src/`, and only the package test checks the build.
+  The test configuration resolves the names to `src/`, and only the package test checks the build; [a decision](../decisions/testing/package-tests-on-sources.md) weighs the alternatives.
   A need for an external service or a fixture of its own does not move a test there.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
