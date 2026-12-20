@@ -16,14 +16,32 @@
   - The structure after the second `up` goes unchecked: from the structure that the first `up` found, `up` builds the same one unless it depends on something else, such as data, so the verification describes the schema twice for each migration rather than three times.
   - Applying, rolling back, and applying again misses a `down` that leaves a change that `up` makes again without an error, such as `SET NOT NULL`, `SET DEFAULT`, or `CREATE INDEX IF NOT EXISTS`; comparing the structure catches it.
 - It rejects at the first failure.
-  `up` and `down` of a migration reject with their `MigrationError`; a structure that differs lists the lines before the migration that the rollback lost, with `-`, and those that it left, with `+`; a second `up` that fails names the migration and keeps its error in `cause`.
-- The structure (`src/verification/structure.ts`) is lines of text of the objects of the schema that `pg_catalog` gives: tables, columns, constraints, indexes, views, sequences, types, functions, triggers, rules, policies, statistics, and collations, with the owners other than the role that runs the verification, which owns the objects of the migrations, and the privileges that differ from the defaults.
+  `up` and `down` of a migration reject with their `MigrationError`; a structure that differs lists the definitions of the objects before the migration that the rollback lost, with `-`, and of those that it left, with `+`; a second `up` that fails names the migration and keeps its error in `cause`.
+- The structure (`src/verification/structure.ts`) is the objects of the schema that `pg_catalog` gives, each with its kind, name, table, and definition as text: tables, columns, constraints, indexes, views, sequences, types, functions, triggers, rules, policies, statistics, and collations, with the owners other than the role that runs the verification, which owns the objects of the migrations, and the privileges that differ from the defaults.
+  - Privileges write that role as `OWNER`, so that the privileges of objects of different owners compare.
+  - The definition of an index that is not valid ends with `INVALID`.
+  - The definition of a collation tells its recorded version, which `ALTER COLLATION ... REFRESH VERSION` changes and a rollback must restore.
   - The verification reads the role before the migrations run, since a migration may set another role, which would hide a change of owner to it.
-  - The lines of columns do not tell their order, since PostgreSQL adds a column only at the end, so that a column that a rollback adds back matches.
+  - The structure does not tell the order of columns, since PostgreSQL adds a column only at the end, so that a column that a rollback adds back matches.
   - It leaves out the objects of extensions, which `createExtension` keeps on rollback, including a composite type, whose type rather than relation belongs to the extension, and the objects that another object creates with itself, such as the array type of a type and the constructors of a range type.
   - It sorts the items of ACLs and the options of tables, whose order follows the order of their changes, so that a rollback that restores them matches.
   - It compares an ACL with the default ACL of its object, since a grant and its revoke leave an explicit ACL of the default items, and keeps an ACL that grants nothing apart from the default one.
   - Definitions name the schemas that the search path lacks, so two descriptions compare only under one search path.
+- `describeStructure(target, options)` gives the structure of the target schema for comparing databases, such as production with a database that the migrations built, with `checkStructure` of `src/verification/structure-check.ts`.
+  - It adds what the verification leaves out: the schema itself, with its owner and privileges, and the names of the columns of each table, view, and composite type in their order.
+  - It leaves out the versions of collations, which follow the library of the server, such as ICU.
+  - For the owner of the schema itself and the roles of its ACL, it counts `pg_database_owner` as the owner when the specified role owns the database, since PostgreSQL 15 and later create schema `public` owned by `pg_database_owner`.
+    An object of `pg_database_owner`, such as a `SECURITY DEFINER` function, keeps its owner, since that role has other privileges than the owner of the database.
+    The rollback check keeps changes of ownership to `pg_database_owner`, since it compares two states of the same database.
+  - It describes the schema under the search path `pg_catalog, pg_temp`, so that definitions name the described schema too, and two databases compare whatever the search paths of their connections and whether their roles may use the schema, which PostgreSQL leaves out of the search path otherwise.
+  - It gives the settings that change how definitions print, such as `TimeZone`, `DateStyle`, and `quote_all_identifiers`, fixed values for the description, and restores the previous values before its savepoint is released, which would keep them until the transaction ends.
+  - The structure carries the name of the schema and the major version of the server: `checkStructure` rejects structures of different schemas, since definitions name the schemas of indexes, triggers, rules, functions, and statistics whatever the search path, and of different major versions, which format definitions differently.
+  - `checkStructure` throws `StructureMismatchError` with the differences that `acceptDifference` does not accept, and rejects a result of `acceptDifference` that is not a boolean, such as a promise, which would accept every difference ([decision](../../decisions/migrations/accepting-differences-by-a-function.md)).
+- `diffStructures` of `src/verification/structure-check.ts` compares two structures for `checkStructure` and for the rollback check.
+  - It pairs the objects of one kind, table, and name, and gives a pair whose definitions differ as one `changed` difference.
+    Functions and aggregates pair also by the types of their arguments, and collations by their encoding.
+  - A table, a view, or a type that only one structure has is one difference, without the objects that belong to it, so that accepting it takes one condition.
+  - It compares the order of only the columns that both structures have, so that a column of one of them is no difference of the order too.
 - A migration test checks how a migration changes existing data: `defineMigrationTest(name, { setup, assertUp, assertDown })` runs `setup` on the schema before the migration, then `up`, `assertUp`, `down`, `assertDown`, and `up` again.
   A test with `assertUpError`, instead of `assertUp` and `assertDown`, requires `up` to fail, and its callback receives the `MigrationError` of `up`.
   - `up` of such a test runs in a nested level, so that `assertUpError` queries the data after the failure.

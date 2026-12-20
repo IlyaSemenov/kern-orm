@@ -218,6 +218,7 @@ export default defineConfig({
             { text: "Applying Migrations", link: "/migrations/applying" },
             { text: "Command Line", link: "/migrations/cli" },
             { text: "Testing Migrations", link: "/migrations/testing" },
+            { text: "Checking the Database Structure", link: "/migrations/structure" },
           ],
         },
         {

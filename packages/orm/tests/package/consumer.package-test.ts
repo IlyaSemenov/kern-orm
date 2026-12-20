@@ -889,7 +889,7 @@ describe.each(["node", "bun"])("%s", runtime => {
         expect(JSON.parse(run([runtime, "migrations-testing.ts"], dbConsumer))).toEqual({
           calls: ["assertUp", "assertDown"],
           failure:
-            "Rolling back migration 0001_create_form does not restore the structure of the schema (- before the migration, + after its rollback):\n  + column survey.id integer\n  + table survey",
+            "Rolling back migration 0001_create_form does not restore the structure of the schema (- before the migration, + after its rollback):\n  + table survey",
         })
       },
     )

@@ -511,24 +511,18 @@ describePostgres("function helpers in PostgreSQL", ({ database, testTransaction 
   })
 
   it("recreateFunction keeps a grant, a grant option, and a revoke from PUBLIC across a change of parameters, and its rollback restores them", async () => {
-    const { owner, result } = await testTransaction(async () => {
-      const { rows } = await database.execute({ text: "SELECT current_user", parameters: [] })
-      return {
-        owner: rows[0]![0] as string,
-        result: await applyStep(
-          database,
-          combineSteps(...recreateFunction(add, addOfThree)),
-          `CREATE ROLE ${readerRole}; CREATE ROLE ${granterRole}; ${createAdd};
-          REVOKE EXECUTE ON FUNCTION add(integer, integer) FROM PUBLIC;
-          GRANT EXECUTE ON FUNCTION add(integer, integer) TO ${readerRole};
-          GRANT EXECUTE ON FUNCTION add(integer, integer) TO ${granterRole} WITH GRANT OPTION`,
-        ),
-      }
-    })
-    // The description sorts the items of an ACL by their bytes, so the item of the owner takes the place of its name among the roles.
-    const acl = [`${owner}=X/${owner}`, `${granterRole}=X*/${owner}`, `${readerRole}=X/${owner}`]
-      .sort()
-      .join(",")
+    const result = await testTransaction(() =>
+      applyStep(
+        database,
+        combineSteps(...recreateFunction(add, addOfThree)),
+        `CREATE ROLE ${readerRole}; CREATE ROLE ${granterRole}; ${createAdd};
+        REVOKE EXECUTE ON FUNCTION add(integer, integer) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION add(integer, integer) TO ${readerRole};
+        GRANT EXECUTE ON FUNCTION add(integer, integer) TO ${granterRole} WITH GRANT OPTION`,
+      ),
+    )
+    // The description writes the owner as OWNER and sorts the items of an ACL by their bytes.
+    const acl = `OWNER=X/OWNER,${granterRole}=X*/OWNER,${readerRole}=X/OWNER`
 
     expect(result.up).toEqual([
       expect.stringContaining("add(a integer, b integer, c integer DEFAULT 0)"),

@@ -1,9 +1,12 @@
 import { expect, it } from "bun:test"
 
-import * as t from "kern-db/types"
+import { getRejection } from "@kern-orm/test-harness/errors"
 
 import { describePostgres } from "../../testing/postgres"
 import { describeHelperSchema, helperSchema, inHelperSchema } from "../helpers/testing"
+
+import type { DatabaseStructure } from "./structure"
+import { describeStructure } from "./structure"
 
 describePostgres("describeSchema", ({ database, testTransaction }) => {
   /** Runs `script` in schema `migrations_helpers` and describes the schema. */
@@ -15,7 +18,7 @@ describePostgres("describeSchema", ({ database, testTransaction }) => {
       }),
     )
 
-  it("describes each object of the schema on a line, in the order of bytes", async () => {
+  it("describes each object of the schema with its definition, in the order of bytes", async () => {
     const lines = await describeScript(`
       CREATE TYPE status AS ENUM ('draft', 'published');
       CREATE DOMAIN positive AS integer NOT NULL DEFAULT 1 CONSTRAINT positive_check CHECK (VALUE > 0);
@@ -94,16 +97,28 @@ describePostgres("describeSchema", ({ database, testTransaction }) => {
     ])
   })
 
-  it("describes a collation by its properties", async () => {
+  it("describes a collation by its properties, with its recorded version, which a rollback must restore", async () => {
     const lines = await describeScript(
-      "CREATE COLLATION ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+      "CREATE COLLATION ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false, version = '1.0')",
     )
 
     expect(lines).toEqual([
       expect.stringMatching(
-        /^collation ci \{.*"colllocale": "und-u-ks-level2".*"collprovider": "i", "collisdeterministic": false\}$/,
+        /^collation ci \{.*"colllocale": "und-u-ks-level2".*"collversion": "1.0".*"collprovider": "i", "collisdeterministic": false\}$/,
       ),
     ])
+  })
+
+  it("marks an index that is not valid, such as of a partitioned table before an index of each partition attaches to it", async () => {
+    const lines = await describeScript(`
+      CREATE TABLE event (at date) PARTITION BY RANGE (at);
+      CREATE TABLE event_2026 PARTITION OF event FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+      CREATE INDEX event_at_idx ON ONLY event (at);
+    `)
+
+    expect(lines).toContain(
+      "index CREATE INDEX event_at_idx ON ONLY migrations_helpers.event USING btree (at) INVALID",
+    )
   })
 
   it("describes a table created again with its columns in another order as before", async () => {
@@ -168,43 +183,333 @@ describePostgres("describeSchema", ({ database, testTransaction }) => {
     ])
   })
 
-  it("shows the privileges that differ from the default ones, such as an ACL that grants nothing, whatever the order of grants and revokes", async () => {
-    const result = await testTransaction(() =>
+  it("shows the privileges that differ from the default ones, such as an ACL that grants nothing, whatever the order of grants and revokes, naming the owner OWNER", async () => {
+    const lines = await describeScript(`
+      CREATE TABLE form (id integer, slug text);
+      CREATE TABLE tag (id integer);
+      CREATE FUNCTION form_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM form';
+      CREATE FUNCTION tag_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM tag';
+      CREATE FUNCTION answer() RETURNS integer LANGUAGE sql AS 'SELECT 42';
+      GRANT SELECT ON form TO PUBLIC;
+      GRANT UPDATE (slug) ON form TO PUBLIC;
+      REVOKE EXECUTE ON FUNCTION form_count() FROM PUBLIC;
+      GRANT SELECT ON tag TO PUBLIC;
+      REVOKE SELECT ON tag FROM PUBLIC;
+      REVOKE EXECUTE ON FUNCTION tag_count() FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION tag_count() TO PUBLIC;
+      GRANT UPDATE (id) ON tag TO PUBLIC;
+      REVOKE UPDATE (id) ON tag FROM PUBLIC;
+      REVOKE ALL ON FUNCTION answer() FROM PUBLIC, CURRENT_USER;
+    `)
+
+    expect(lines).toEqual([
+      "column form.id integer",
+      "column form.slug text GRANT {=w/OWNER}",
+      "column tag.id integer",
+      "function CREATE OR REPLACE FUNCTION migrations_helpers.answer()\n RETURNS integer\n LANGUAGE sql\nAS $function$SELECT 42$function$ GRANT {}",
+      "function CREATE OR REPLACE FUNCTION migrations_helpers.form_count()\n RETURNS bigint\n LANGUAGE sql\nAS $function$SELECT count(*) FROM form$function$ GRANT {OWNER=X/OWNER}",
+      "function CREATE OR REPLACE FUNCTION migrations_helpers.tag_count()\n RETURNS bigint\n LANGUAGE sql\nAS $function$SELECT count(*) FROM tag$function$",
+      "table form GRANT {=r/OWNER,OWNER=arwdDxtm/OWNER}",
+      "table tag",
+    ])
+  })
+})
+
+describePostgres("describeStructure", ({ database, testTransaction }) => {
+  const ownerRole = "migrations_structure_owner"
+  const readerRole = "migrations_structure_reader"
+
+  /** Runs `script` in schema `migrations_helpers` and describes its structure with `options`. */
+  const describeScript = (script: string, options: { owner?: string } = {}) =>
+    testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(script)
+        return await describeStructure(database, { schemaName: helperSchema, ...options })
+      }),
+    )
+
+  /** Lists the definitions of the objects of a structure. */
+  const listDefinitions = (structure: DatabaseStructure) =>
+    structure.objects.map(object => object.definition)
+
+  /** Reads one value of text, such as of `current_user`. */
+  const readValue = async (text: string) =>
+    (await database.execute({ text, parameters: [] })).rows[0]![0]!
+
+  it("describes the schema and its objects, with the columns of each relation in order and the major version of PostgreSQL", async () => {
+    const { structure, versionNumber } = await testTransaction(() =>
       inHelperSchema(database, async () => {
         await database.script(`
-          CREATE TABLE form (id integer, slug text);
-          CREATE TABLE tag (id integer);
-          CREATE FUNCTION form_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM form';
-          CREATE FUNCTION tag_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM tag';
-          CREATE FUNCTION answer() RETURNS integer LANGUAGE sql AS 'SELECT 42';
-          GRANT SELECT ON form TO PUBLIC;
-          GRANT UPDATE (slug) ON form TO PUBLIC;
-          REVOKE EXECUTE ON FUNCTION form_count() FROM PUBLIC;
-          GRANT SELECT ON tag TO PUBLIC;
-          REVOKE SELECT ON tag FROM PUBLIC;
-          REVOKE EXECUTE ON FUNCTION tag_count() FROM PUBLIC;
-          GRANT EXECUTE ON FUNCTION tag_count() TO PUBLIC;
-          GRANT UPDATE (id) ON tag TO PUBLIC;
-          REVOKE UPDATE (id) ON tag FROM PUBLIC;
-          REVOKE ALL ON FUNCTION answer() FROM PUBLIC, CURRENT_USER;
+          CREATE TABLE form (slug text, id integer NOT NULL);
+          CREATE VIEW form_slug AS SELECT slug FROM form;
         `)
         return {
-          user: await database.query`SELECT current_user::text`.get(t.text),
-          lines: await describeHelperSchema(database),
+          structure: await describeStructure(database, { schemaName: helperSchema }),
+          versionNumber: await readValue("SELECT current_setting('server_version_num')"),
         }
       }),
     )
 
-    const { user } = result
-    expect(result.lines).toEqual([
-      "column form.id integer",
-      `column form.slug text GRANT {=w/${user}}`,
-      "column tag.id integer",
-      "function CREATE OR REPLACE FUNCTION migrations_helpers.answer()\n RETURNS integer\n LANGUAGE sql\nAS $function$SELECT 42$function$ GRANT {}",
-      `function CREATE OR REPLACE FUNCTION migrations_helpers.form_count()\n RETURNS bigint\n LANGUAGE sql\nAS $function$SELECT count(*) FROM form$function$ GRANT {${user}=X/${user}}`,
-      "function CREATE OR REPLACE FUNCTION migrations_helpers.tag_count()\n RETURNS bigint\n LANGUAGE sql\nAS $function$SELECT count(*) FROM tag$function$",
-      `table form GRANT {=r/${user},${user}=arwdDxtm/${user}}`,
-      "table tag",
+    expect(structure).toEqual({
+      schemaName: helperSchema,
+      serverVersion: Math.floor(Number(versionNumber) / 10000),
+      objects: [
+        {
+          object: "column",
+          name: "id",
+          table: "form",
+          definition: "column form.id integer NOT NULL",
+        },
+        {
+          object: "column",
+          name: "slug",
+          table: "form",
+          definition: "column form.slug text",
+        },
+        {
+          object: "column",
+          name: "slug",
+          table: "form_slug",
+          definition: "column form_slug.slug text",
+        },
+        { object: "schema", name: helperSchema, definition: `schema ${helperSchema}` },
+        {
+          object: "table",
+          name: "form",
+          table: "form",
+          columns: ["slug", "id"],
+          definition: "table form",
+        },
+        {
+          object: "view",
+          name: "form_slug",
+          table: "form_slug",
+          columns: ["slug"],
+          definition: "view form_slug SELECT slug\n   FROM migrations_helpers.form;",
+        },
+      ],
+    })
+  })
+
+  it("tells the kind and the name of each object, and its table or its variant", async () => {
+    const structure = await describeScript(`
+      CREATE TYPE point2 AS (x integer);
+      CREATE DOMAIN positive AS integer CONSTRAINT positive_check CHECK (VALUE > 0);
+      CREATE TABLE form (id serial PRIMARY KEY, slug text);
+      CREATE STATISTICS form_stats ON id, slug FROM form;
+      CREATE FUNCTION touch() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$;
+      CREATE TRIGGER form_touch BEFORE UPDATE ON form FOR EACH ROW EXECUTE FUNCTION touch();
+      CREATE POLICY form_all ON form;
+      CREATE RULE form_log AS ON DELETE TO form DO NOTHING;
+      CREATE AGGREGATE total_sum(integer) (SFUNC = int4pl, STYPE = integer);
+      CREATE COLLATION nordic (locale = 'C');
+      CREATE SEQUENCE ticket_seq;
+      CREATE MATERIALIZED VIEW form_slug AS SELECT slug FROM form;
+    `)
+    const encoding = await testTransaction(() =>
+      readValue("SELECT pg_char_to_encoding(getdatabaseencoding())::text"),
+    )
+
+    expect(
+      structure.objects
+        .filter(({ object }) => object !== "column" && object !== "schema")
+        .map(object => [object.object, object.name, object.table ?? object.variant]),
+    ).toEqual([
+      ["aggregate", "total_sum", "integer"],
+      ["attribute", "x", "point2"],
+      ["collation", "nordic", encoding],
+      ["constraint", "form_pkey", "form"],
+      ["constraint", "positive_check", "positive"],
+      ["function", "touch", ""],
+      ["index", "form_pkey", "form"],
+      ["materialized view", "form_slug", "form_slug"],
+      ["policy", "form_all", "form"],
+      ["rule", "form_log", "form"],
+      ["sequence", "form_id_seq", "form"],
+      ["sequence", "ticket_seq", undefined],
+      ["statistics", "form_stats", "form"],
+      ["table", "form", "form"],
+      ["trigger", "form_touch", "form"],
+      ["type", "point2", "point2"],
+      ["type", "positive", "positive"],
     ])
+  })
+
+  it("reads Db.$schemaName once unless overridden and uses current_schema() for a Database", async () => {
+    const { ofDb, ofOverride, reads, ofDatabase } = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        let reads = 0
+        const db = {
+          $database: database,
+          get $schemaName() {
+            reads += 1
+            return "public"
+          },
+        }
+        const ofDb = await describeStructure(db)
+        const ofOverride = await describeStructure(db, { schemaName: helperSchema })
+        return { ofDb, ofOverride, reads, ofDatabase: await describeStructure(database) }
+      }),
+    )
+
+    expect(ofDb.schemaName).toBe("public")
+    expect(ofOverride.schemaName).toBe(helperSchema)
+    expect(reads).toBe(1)
+    expect(ofDatabase.schemaName).toBe(helperSchema)
+  })
+
+  it("describes a schema and objects of another owner as those of the role that describes them", async () => {
+    const script = `
+      CREATE TABLE form (id integer);
+      GRANT SELECT ON form TO PUBLIC;
+      REVOKE CREATE ON SCHEMA ${helperSchema} FROM CURRENT_USER;
+    `
+    const own = await describeScript(script)
+    const other = await describeScript(
+      `${script}
+      CREATE ROLE ${ownerRole};
+      GRANT ${ownerRole} TO CURRENT_USER;
+      ALTER TABLE form OWNER TO ${ownerRole};
+      ALTER SCHEMA ${helperSchema} OWNER TO ${ownerRole};`,
+      { owner: ownerRole },
+    )
+
+    expect(listDefinitions(own)).toEqual([
+      "column form.id integer",
+      "schema migrations_helpers GRANT {OWNER=U/OWNER}",
+      "table form GRANT {=r/OWNER,OWNER=arwdDxtm/OWNER}",
+    ])
+    expect(other).toEqual(own)
+  })
+
+  it("returns the same description for a role without USAGE on the schema, naming the schema in definitions", async () => {
+    const { own, reader } = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE ROLE ${readerRole};
+          GRANT ${readerRole} TO CURRENT_USER;
+          CREATE TYPE status AS ENUM ('draft');
+          CREATE TABLE form (id serial, status status);
+        `)
+        const owner = await readValue("SELECT current_user")
+        const own = await describeStructure(database, { schemaName: helperSchema })
+        await database.script(`SET LOCAL ROLE ${readerRole}`)
+        return {
+          own,
+          reader: await describeStructure(database, { schemaName: helperSchema, owner }),
+        }
+      }),
+    )
+
+    expect(listDefinitions(own)).toContain(
+      "column form.id integer NOT NULL DEFAULT nextval('migrations_helpers.form_id_seq'::regclass)",
+    )
+    expect(listDefinitions(own)).toContain("column form.status migrations_helpers.status")
+    expect(reader).toEqual(own)
+  })
+
+  it("normalizes session settings while describing definitions and restores them afterwards", async () => {
+    const { before, after, settings } = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE TABLE event (at timestamptz DEFAULT '2026-01-01 00:00:00+00', span interval DEFAULT '1 day', code text);
+          CREATE VIEW numbered_event AS SELECT code FROM event WHERE code ~ $$\\d$$;
+        `)
+        const before = await describeStructure(database, { schemaName: helperSchema })
+        await database.script(`
+          SET LOCAL TimeZone = 'Asia/Tokyo';
+          SET LOCAL DateStyle = 'SQL, DMY';
+          SET LOCAL IntervalStyle = 'iso_8601';
+          SET LOCAL quote_all_identifiers = on;
+          SET LOCAL standard_conforming_strings = off;
+        `)
+        return {
+          before,
+          after: await describeStructure(database, { schemaName: helperSchema }),
+          settings: await readValue(
+            "SELECT current_setting('TimeZone') || ', ' || current_setting('standard_conforming_strings')",
+          ),
+        }
+      }),
+    )
+
+    expect(listDefinitions(before)).toContain(
+      "column event.at timestamp with time zone DEFAULT '2026-01-01 00:00:00+00'::timestamp with time zone",
+    )
+    expect(listDefinitions(before)).toContainEqual(
+      expect.stringMatching(/^view numbered_event .*'\\d'::text/s),
+    )
+    expect(after).toEqual(before)
+    expect(settings).toBe("Asia/Tokyo, off")
+  })
+
+  it("leaves out the version of a collation, which follows the library of the server", async () => {
+    const structure = await describeScript(
+      "CREATE COLLATION ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false, version = '1.0')",
+    )
+
+    expect(listDefinitions(structure)).toContainEqual(expect.stringMatching(/^collation ci \{/))
+    expect(listDefinitions(structure).join("\n")).not.toContain("collversion")
+  })
+
+  it("normalizes pg_database_owner only for the schema when the expected owner owns the database", async () => {
+    const lines = await testTransaction(() =>
+      inHelperSchema(database, async () => {
+        await database.script(`
+          CREATE FUNCTION answer() RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 42';
+          ALTER FUNCTION answer() OWNER TO pg_database_owner;
+          GRANT USAGE ON SCHEMA ${helperSchema} TO PUBLIC;
+          ALTER SCHEMA ${helperSchema} OWNER TO pg_database_owner;
+        `)
+        const owner = await readValue(
+          "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()",
+        )
+        return listDefinitions(
+          await describeStructure(database, { schemaName: helperSchema, owner }),
+        )
+      }),
+    )
+
+    expect(lines).toEqual([
+      "function CREATE OR REPLACE FUNCTION migrations_helpers.answer()\n RETURNS integer\n LANGUAGE sql\n SECURITY DEFINER\nAS $function$SELECT 42$function$ OWNER pg_database_owner",
+      "schema migrations_helpers GRANT {=U/OWNER,OWNER=UC/OWNER}",
+    ])
+  })
+
+  it("preserves pg_database_owner when the expected owner does not own the database", async () => {
+    const structure = await describeScript(
+      `
+      CREATE ROLE ${ownerRole};
+      GRANT USAGE ON SCHEMA ${helperSchema} TO PUBLIC;
+      ALTER SCHEMA ${helperSchema} OWNER TO pg_database_owner;
+      `,
+      { owner: ownerRole },
+    )
+
+    expect(listDefinitions(structure)).toEqual([
+      "schema migrations_helpers OWNER pg_database_owner GRANT {=U/pg_database_owner,pg_database_owner=UC/pg_database_owner}",
+    ])
+  })
+
+  it("rejects a schema that does not exist", async () => {
+    await testTransaction(async () => {
+      expect(
+        await getRejection(describeStructure(database, { schemaName: "migrations_missing" })),
+      ).toEqual(new Error("Cannot describe schema migrations_missing: it does not exist"))
+    })
+  })
+
+  it("rejects an owner that is not a role", async () => {
+    await testTransaction(async () => {
+      expect(
+        await getRejection(
+          describeStructure(database, { schemaName: "public", owner: "migrations_missing" }),
+        ),
+      ).toEqual(
+        new Error(
+          "Cannot describe schema public with owner migrations_missing: the role does not exist",
+        ),
+      )
+    })
   })
 })

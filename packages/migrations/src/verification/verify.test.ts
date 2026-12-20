@@ -369,11 +369,6 @@ describePostgres("verifyMigrations", ({ database, driver, testTransaction, recor
 
       expect((error as Error).message.split("\n")).toEqual([
         "Rolling back the baseline does not restore the structure of the schema (- before the migration, + after its rollback):",
-        "  + column tag.id integer NOT NULL",
-        "  + constraint tag.tag_pkey PRIMARY KEY (id)",
-        expect.stringMatching(
-          /^ {2}\+ index CREATE UNIQUE INDEX tag_pkey ON kern_verify_\w+\.tag USING btree \(id\)$/,
-        ),
         "  + table tag",
       ])
     })

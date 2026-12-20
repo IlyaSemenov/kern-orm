@@ -2118,9 +2118,9 @@ export const migrationsMatrix = defineMatrix({
             "Check that a database has the structure that its applied migrations build, such as after a change by hand.",
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Check the tables of the database against the tables of your `Db` with `findTableMismatches`.",
-              href: "/orm/testing#tables-that-match-the-database",
+              status: "limited",
+              note: "Apply the migrations to another database, then compare the schemas with `describeStructure` and `checkStructure`; no command does it.",
+              href: "/migrations/structure",
               plan: backlog("checking-a-database-for-drift.md"),
             },
             drizzle: {

@@ -28,7 +28,8 @@ Other projects:
   - Both run in the temporary schema, the baseline after a nested level of the replaced migrations rolls back, since two descriptions compare only under one search path.
   - It verifies the migrations after the last replaced key once, on the schema of the baseline.
 - Decide whether it also rolls back the last replaced migration on the schema of the baseline, which `rollback` does on a target that the baseline built while the history keeps the modules.
-- The comparison tells the order of the columns of a table and of the attributes of a composite type, which `INSERT` without a list of columns and `SELECT *` depend on, while the comparison after a rollback keeps leaving it out.
+- The comparison includes the order of the columns of a table and of the attributes of a composite type, which `INSERT` without a list of columns and `SELECT *` depend on, as [`describeStructure`](../docs/migrations/structure.md) does.
+  The comparison after a rollback leaves the order out.
 - Decide whether it compares the extensions that each path creates, whose objects the structure leaves out.
 - The structure describes no rows, such as the reference data that a replaced migration inserts, and no state of a sequence.
   Decide how a project checks them, such as by a migration test of the baseline whose assertion runs after the replaced migrations and after the baseline, so that one assertion checks both, and how the file of such a test is named, since a baseline has no key.

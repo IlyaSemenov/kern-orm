@@ -83,5 +83,6 @@ Without the ORM, pass your database instead: `await migrate(database, migrations
 - [Applying Migrations](./applying): applying, tenants, rolling back, and status.
 - [Command Line](./cli): applying, rolling back, and creating migrations from your terminal.
 - [Testing Migrations](./testing): checking that migrations apply and roll back, and how they change data.
+- [Checking the Database Structure](./structure): comparing a database, such as production, with the structure that the migrations build.
 - [Custom Migration Helpers](./custom-helpers): steps of your own that migrations reuse.
 - [Migrations in a Package](./package-migrations): migrations that a package ships to the applications that use it.

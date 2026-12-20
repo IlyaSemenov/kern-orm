@@ -12,7 +12,9 @@ import type { MigrationTarget } from "../target"
 import { checkMigrationTarget, createMigrationSearchPath, getTargetDatabase } from "../target"
 
 import type { MigrationTest, MigrationTestCallback } from "./migration-test"
+import type { StructureObject } from "./structure"
 import { describeSchema } from "./structure"
+import { diffStructures, formatStructureDifferences } from "./structure-check"
 import type { MigrationTestFile, MigrationTestFiles } from "./test-files"
 import { loadMigrationTests } from "./test-files"
 
@@ -102,15 +104,19 @@ async function verifyMigration(
   database: Database,
   schema: VerifiedSchema,
   migration: VerifiedMigration,
-  before: readonly string[],
-): Promise<string[]> {
+  before: readonly StructureObject[],
+): Promise<StructureObject[]> {
   const { key, steps } = migration
   const migrationDatabase = toMigrationDatabase(database)
   await runMigrationSteps(migrationDatabase, key, steps, "up")
   const after = await describeSchema(database, schema.name, schema.ownerName)
   await runRolledBack(database, async () => {
     await runMigrationSteps(migrationDatabase, key, steps, "down")
-    checkStructure(key, before, await describeSchema(database, schema.name, schema.ownerName))
+    checkRollbackStructure(
+      key,
+      before,
+      await describeSchema(database, schema.name, schema.ownerName),
+    )
     for (const file of migration.testFiles) {
       for (const test of file.tests) {
         await runRolledBack(database, () => runMigrationTest(database, migration, file, test))
@@ -128,34 +134,19 @@ async function verifyMigration(
   return after
 }
 
-/** Rejects a structure after the rollback of migration `key`, or of the baseline without `key`, that differs from the structure before the migration, listing the lines that differ. */
-function checkStructure(
+/** Rejects a structure after the rollback of migration `key`, or of the baseline without `key`, that differs from the structure before the migration, listing the objects that differ. */
+function checkRollbackStructure(
   key: string | undefined,
-  before: readonly string[],
-  after: readonly string[],
+  before: readonly StructureObject[],
+  after: readonly StructureObject[],
 ): void {
-  const beforeLines = new Set(before)
-  const afterLines = new Set(after)
-  const missing = before.filter(line => !afterLines.has(line))
-  const left = after.filter(line => !beforeLines.has(line))
-  if (missing.length === 0 && left.length === 0) {
+  const differences = diffStructures(before, after)
+  if (differences.length === 0) {
     return
   }
-  const lines = [
-    `Rolling back ${nameMigration(key)} does not restore the structure of the schema (- before the migration, + after its rollback):`,
-  ]
-  for (const line of missing) {
-    lines.push(formatDiffLine("-", line))
-  }
-  for (const line of left) {
-    lines.push(formatDiffLine("+", line))
-  }
-  throw new Error(lines.join("\n"))
-}
-
-/** Formats a line of a structure in a diff, indenting the continuation lines of a definition, such as of a function. */
-function formatDiffLine(sign: string, line: string): string {
-  return `  ${sign} ${line.replaceAll("\n", "\n    ")}`
+  throw new Error(
+    `Rolling back ${nameMigration(key)} does not restore the structure of the schema (- before the migration, + after its rollback):\n${formatStructureDifferences(differences)}`,
+  )
 }
 
 /**

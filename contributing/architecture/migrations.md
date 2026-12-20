@@ -10,8 +10,8 @@
 - The migrator runs its transactions, sessions, scripts, and statements through the target database.
   It renders its own SQL text with `sqlText` and builds the statements that record and remove keys in the table of versions with `queryOn` from its own copy of `kern-db`, since the target may belong to a copy that rejects those fragments.
   It also uses `execute` to create the schema and table of versions and to read catalog rows and applied keys as text, which it can decode even when the target database rejects types from its copy of `kern-db/types`.
-- The main entry point has no `node:*` imports, so that it bundles into an application: the migration format, histories, running, and helpers.
-  The entry point `kern-migrations/cli` holds the [command line](migrations/command-line.md), and `kern-migrations/testing` the [verification](migrations/verification.md), which import `node:*` modules.
+- The main entry point has no `node:*` imports, so that it bundles into an application: the migration format, histories, running, helpers, and the [comparison of the structures of databases](migrations/verification.md), which runs against production.
+  The entry point `kern-migrations/cli` holds the [command line](migrations/command-line.md), and `kern-migrations/testing` the [verification of a history](migrations/verification.md), which import `node:*` modules.
 
 ## Compatibility
 
@@ -76,9 +76,9 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
   A call creates a database over the driver and never closes it, since closing a database closes its driver, which belongs to the application; its statements run outside the transactions of any database of the application.
   The database belongs to the copy of `kern-db` of the migrator, so a migration of such a target that uses types or SQL fragments in its queries requires the application to share that copy: a database rejects those of another copy.
 - `getTargetDatabase`, public for packages that run statements of their own on a target, returns the database of a `Db`, a `Database` itself, or a new database over a `Driver` on each call, which its caller must not close.
-- `migrate`, `rollback`, `redo`, `getMigrationStatus`, and `verifyMigrations` check their target before their other arguments, and reject a value that is not a target, such as a client of PostgreSQL, with `TypeError`.
+- `migrate`, `rollback`, `redo`, `getMigrationStatus`, `verifyMigrations`, and `describeStructure` check their target before their other arguments, and reject a value that is not a target, such as a client of PostgreSQL, with `TypeError`.
   The command line parses its arguments first and checks the target only for the commands that use the database.
-- After the target, before any statement, `migrate`, `rollback`, `redo`, and `getMigrationStatus` reject with `TypeError` a `schemaName` that is not a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it.
+- After the target, before any statement, `migrate`, `rollback`, `redo`, `getMigrationStatus`, and `describeStructure` reject with `TypeError` a `schemaName` that is not a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it.
   `migrate`, `rollback`, and `redo` reject the same way a `count` that is not a positive integer, except `"all"` for `rollback`.
 - `isMigrationTarget` recognizes a target using `isDatabase` and `isDriver` of `kern-db`, and a `Db` by a `$database` that `isDatabase` accepts and the presence of `$schemaName`, which it does not read.
   A call takes a target that `isDatabase` or `isDriver` accepts for a database or a driver before it looks for a `Db`, since the contracts of a database and a driver do not reserve the members of a `Db`.
@@ -90,4 +90,4 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - [Applying and rolling back](migrations/applying.md): how `migrate`, `rollback`, `redo`, and `getMigrationStatus` read and record the table of versions, lock a target, run in a transaction block or a session, and apply or undo a baseline.
 - [Helpers](migrations/helpers.md): the rules that the built-in helpers and the helpers of a project follow, and the helpers of each kind of database object.
 - [Command line](migrations/command-line.md): the commands of `runMigrationCli` and the modules that `new` writes.
-- [Verification](migrations/verification.md): how `verifyMigrations` checks a history in a temporary schema, the structure that it compares, and migration tests.
+- [Verification](migrations/verification.md): how `verifyMigrations` checks a history in a temporary schema, the structure that it compares, `describeStructure` and `checkStructure`, which compare databases, and migration tests.

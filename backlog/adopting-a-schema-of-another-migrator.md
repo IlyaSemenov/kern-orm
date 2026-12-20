@@ -18,10 +18,10 @@ On an installation that the previous migrator built, the same migration recogniz
 
 Preliminary decisions:
 
-- A helper of the first migration takes its steps and a check that recognizes a schema of the previous migrator, such as `adoptOrCreate({ when, ignoreTables, create })`:
+- A helper of the first migration takes its steps and a check that recognizes a schema of the previous migrator, such as `adoptOrCreate({ when, acceptDifference, create })`:
   - When the check does not recognize the target, the migration runs its steps, as any migration.
   - When it does and the target has the structure that the steps build, the migration changes nothing, and `migrate` records its key and applies the later migrations.
-  - When it does and the structures differ, the migration fails with the lines of the difference, and the target stays unchanged.
+  - When it does and the structures differ, the migration fails with the differences that `acceptDifference` does not accept, and the target stays unchanged.
 - The check belongs to the project, such as that the table of versions of the previous migrator exists; the migrator knows nothing of the previous one.
 - An adopted target is in the same state as one that the first migration built, so `rollback` and `redo` treat both alike, and `down` drops the tables that the previous migrator built.
 - The first migration keeps the table of versions of the previous migrator: an earlier release of the application, deployed again, would take its absence for an empty database.
@@ -31,7 +31,6 @@ Open questions:
 
 - Decide the names of the helper and of its options, and whether it is a step or an option of the migration.
 - Decide how an operator checks an installation before the release, so that a difference does not fail its deployment, such as by a command that only reads.
-- Decide whether the helper takes known differences, such as those of one installation that a later migration removes.
 - Decide what the helper does in a migration that runs outside a transaction, whose steps the comparison cannot roll back.
 - Decide how a migration test covers the adoption, since `verifyMigrations` runs the migration on an empty schema, where the check recognizes nothing.
 
@@ -44,7 +43,7 @@ Preliminary decisions:
 - The migration runs its steps in a temporary schema of the target database, as `verifyMigrations` does, compares the description of that schema with the description of the target schema, and rolls the temporary schema back.
   - The migration itself is the expected structure, so nothing saved beside it can go stale.
   - One server describes both schemas, so the comparison does not depend on the version of PostgreSQL, whose major versions may format definitions differently, such as of views.
-- The comparison includes the order of columns, owners, and privileges, and leaves out the tables of `ignoreTables`, such as `south_migrationhistory`, and the table of versions of `kern-migrations`.
+- The comparison includes the order of columns, owners, and privileges, and leaves out the table of versions of `kern-migrations`; `acceptDifference` accepts the tables of the previous migrator, such as `south_migrationhistory`.
 
 Open questions:
 

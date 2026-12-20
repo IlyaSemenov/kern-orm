@@ -71,3 +71,19 @@ export { defineMigration } from "./migration"
 export type { SqlInput } from "./sql"
 export type { MigrationTarget, MigrationTargetDb, MigrationTargetOptions } from "./target"
 export { getTargetDatabase, isMigrationTarget } from "./target"
+export type {
+  DatabaseStructure,
+  DescribeStructureOptions,
+  StructureObject,
+  StructureObjectKind,
+} from "./verification/structure"
+export { describeStructure } from "./verification/structure"
+export type {
+  AcceptDifference,
+  ChangedObject,
+  CheckStructureOptions,
+  MissingObject,
+  StructureDifference,
+  UnexpectedObject,
+} from "./verification/structure-check"
+export { checkStructure, StructureMismatchError } from "./verification/structure-check"

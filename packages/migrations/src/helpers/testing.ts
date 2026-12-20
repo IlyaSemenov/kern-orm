@@ -82,8 +82,9 @@ export async function applyStep(
   })
 }
 
-/** Describes the structure of schema `migrations_helpers`, naming the owners other than the role of the database. */
+/** Gives the definitions of the objects of schema `migrations_helpers`, naming the owners other than the role of the database. */
 export async function describeHelperSchema(database: Database): Promise<string[]> {
   const { rows } = await database.execute({ text: "SELECT current_user", parameters: [] })
-  return await describeSchema(database, helperSchema, rows[0]![0]!)
+  const objects = await describeSchema(database, helperSchema, rows[0]![0]!)
+  return objects.map(object => object.definition)
 }

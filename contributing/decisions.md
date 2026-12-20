@@ -205,6 +205,7 @@ The SQL that loads nested queries and relations.
 - [Rolling back a baseline](decisions/migrations/rollback-of-a-baseline.md): a call that undoes every migration runs its `down`, rather than a baseline that is never undone or the own `down` of the first replaced migration.
 - [An error of a baseline without a key](decisions/migrations/error-of-a-baseline.md): `key` of its `MigrationError` is `undefined`, rather than the last replaced key.
 - [Each replaced key on a line of the command line](decisions/migrations/replaced-keys-on-the-command-line.md): rather than one line for the baseline.
+- [Accepting differences of structures by a function](decisions/migrations/accepting-differences-by-a-function.md): rather than a list of ignored tables, a list of known differences, attributes such as whether a column is nullable, or built-in leniency.
 
 ## Testing
 
