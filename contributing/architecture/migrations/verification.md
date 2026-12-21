@@ -37,7 +37,7 @@
   - It gives the settings that change how definitions print, such as `TimeZone`, `DateStyle`, and `quote_all_identifiers`, fixed values for the description, and restores the previous values before its savepoint is released, which would keep them until the transaction ends.
   - The structure carries the name of the schema and the major version of the server: `checkStructure` rejects structures of different schemas, since definitions name the schemas of indexes, triggers, rules, functions, and statistics whatever the search path, and of different major versions, which format definitions differently.
   - `checkStructure` throws `StructureMismatchError` with the differences that `acceptDifference` does not accept, and rejects a result of `acceptDifference` that is not a boolean, such as a promise, which would accept every difference ([decision](../../decisions/migrations/accepting-differences-by-a-function.md)).
-- `diffStructures` of `src/verification/structure-check.ts` compares two structures for `checkStructure` and for the rollback check.
+- `diffStructures` of `src/verification/structure-check.ts` compares two structures for `checkStructure`, for the rollback check, and for [adopting a schema](adopting.md).
   - It pairs the objects of one kind, table, and name, and gives a pair whose definitions differ as one `changed` difference.
     Functions and aggregates pair also by the types of their arguments, and collations by their encoding.
   - A table, a view, or a type that only one structure has is one difference, without the objects that belong to it, so that accepting it takes one condition.

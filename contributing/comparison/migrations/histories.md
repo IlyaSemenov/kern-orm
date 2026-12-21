@@ -85,6 +85,19 @@ A call that undoes every migration of a target undoes the replaced migrations to
 - rake-db, lacks: nothing replaces the migrations of a history ([orchid-orm#659](https://github.com/romeerez/orchid-orm/issues/659)), so no rollback undoes them together.
 - node-pg-migrate, lacks: rolling back takes the files of the applied migrations, and rejects when they are deleted ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L316-L380)).
 
+## Adopting a schema of another migrator
+
+When `migrate` first applies the migration of `adoptOrCreate`, it runs the steps on a target for which the condition of the project gives `false`, such as a new one.
+On another target, it runs an optional change of the project, such as one that drops the tables of the previous migrator, checks by default that the schema has the structure that the steps build in a temporary schema, and records the migration as applied.
+
+- Django, differs: `migrate --fake-initial` records an initial migration without running it when the tables of the models of its `CreateModel` operations exist, and for its `AddField` operations the column or, for a many-to-many field, the intermediary table; it compares names only, and skips the models that the database does not migrate, such as unmanaged ones ([source](https://github.com/django/django/blob/6.0.10/django/db/migrations/executor.py#L310-L413), [docs](https://github.com/django/django/blob/6.0.10/docs/ref/django-admin.txt#L805-L814)).
+- Drizzle ORM, differs: `drizzle-kit pull --init` writes a migration of the database and records it as applied without running it, only on a database without applied migrations ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/schema.ts#L995-L1028), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L211-L219)).
+- Prisma ORM, differs: its baselining workflow writes the SQL of the first migration from the models with `migrate diff --from-empty --to-schema` and records it as applied with `migrate resolve --applied`, without comparing the database with that migration ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/baselining.mdx#L56-L69)).
+- rake-db, differs: `pull` writes a migration of the database and records it as applied ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/generate/pull.ts#L27-L34)).
+- node-pg-migrate, differs: `fake` records migrations without running them ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L116-L119)).
+- Alembic, differs: `stamp` records a revision in the table of versions without running migrations ([source](https://github.com/sqlalchemy/alembic/blob/rel_1_20_1/alembic/command.py#L729-L793)).
+- Kysely, lacks: its `Migrator` records a migration after running its `up` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L754-L765)).
+
 ## Histories of one schema
 
 Each history records its migrations in a table of versions of its own, which `tableName` names, and the lock of a target belongs to that table, so that histories of one schema, such as of the application and of a package, migrate at once.

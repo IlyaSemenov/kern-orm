@@ -31,7 +31,7 @@ describe("defineMigrations", () => {
   })
 
   test("rejects a step with a misspelled down", () => {
-    // @ts-expect-error -- a step has up, down, and outsideTransaction
+    // @ts-expect-error -- a step rejects unknown properties
     defineMigrations({ "0001_create_form": { up: "SELECT 1", donw: "SELECT 2" } })
   })
 })

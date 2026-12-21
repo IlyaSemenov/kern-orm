@@ -1,7 +1,6 @@
 // Verification of a history: each migration applies, rolls back to the structure before it, and applies again in a temporary schema, and its migration tests check how it changes data.
 
-import type { Database, TransactionOptions } from "kern-db"
-import { identifier, sqlText } from "kern-db"
+import type { Database } from "kern-db"
 
 import { getErrorMessage, MigrationError, nameMigration } from "../error"
 import type { MigrationHistory } from "../history"
@@ -9,12 +8,14 @@ import { listKeysAfterBaseline } from "../history"
 import type { MigrationDatabase, MigrationStep } from "../migration"
 import { runMigrationSteps, toMigrationDatabase } from "../migration"
 import type { MigrationTarget } from "../target"
-import { checkMigrationTarget, createMigrationSearchPath, getTargetDatabase } from "../target"
+import { checkMigrationTarget, getTargetDatabase } from "../target"
 
 import type { MigrationTest, MigrationTestCallback } from "./migration-test"
 import type { StructureObject } from "./structure"
 import { describeSchema } from "./structure"
 import { diffStructures, formatStructureDifferences } from "./structure-check"
+import type { TemporarySchema } from "./temporary-schema"
+import { runInTemporarySchema, runRolledBack } from "./temporary-schema"
 import type { MigrationTestFile, MigrationTestFiles } from "./test-files"
 import { loadMigrationTests } from "./test-files"
 
@@ -30,13 +31,6 @@ interface MigrationTestCallbacks {
   readonly assertUp?: MigrationTestCallback
   readonly assertDown?: MigrationTestCallback
   readonly assertUpError?: (error: MigrationError, database: MigrationDatabase) => unknown
-}
-
-/** Temporary schema of a verification. */
-interface VerifiedSchema {
-  readonly name: string
-  /** Role that runs the verification, read before the migrations, which may set another role; its objects are described without their owner. */
-  readonly ownerName: string
 }
 
 /** Migration of a history, or its baseline, with its steps and the files of its migration tests. */
@@ -78,21 +72,12 @@ export async function verifyMigrations(
     migrations.push({ key, steps: await history.load(key), testFiles: testFiles?.get(key) ?? [] })
   }
   const database = getTargetDatabase(target)
-  const schemaName = createSchemaName()
-  await runRolledBack(
-    database,
-    async () => {
-      const schema = { name: schemaName, ownerName: await getCurrentUser(database) }
-      // The target may belong to a different copy of `kern-db`, so pass it the script as text.
-      await database.script(sqlText`CREATE SCHEMA ${identifier(schemaName)}`)
-      let before = await describeSchema(database, schema.name, schema.ownerName)
-      for (const migration of migrations) {
-        before = await verifyMigration(database, schema, migration, before)
-      }
-    },
-    // The search path of the migrations, as `migrate` gives it to a target in the temporary schema.
-    { searchPath: createMigrationSearchPath(schemaName, history.searchPath) },
-  )
+  await runInTemporarySchema(database, history.searchPath, async schema => {
+    let before = await describeSchema(database, schema.name, schema.ownerName)
+    for (const migration of migrations) {
+      before = await verifyMigration(database, schema, migration, before)
+    }
+  })
 }
 
 /**
@@ -102,7 +87,7 @@ export async function verifyMigrations(
  */
 async function verifyMigration(
   database: Database,
-  schema: VerifiedSchema,
+  schema: TemporarySchema,
   migration: VerifiedMigration,
   before: readonly StructureObject[],
 ): Promise<StructureObject[]> {
@@ -194,36 +179,4 @@ async function runMigrationTest(
   await runStage("down", () => runMigrationSteps(migrationDatabase, key, steps, "down"))
   await runStage("assertDown", () => assertDown?.(migrationDatabase))
   await runStage("up again", () => runMigrationSteps(migrationDatabase, key, steps, "up"))
-}
-
-/** Value that a callback of `runRolledBack` throws to roll back its transaction after it succeeds. */
-const rollbackSignal = Symbol("rollback")
-
-/** Runs `callback` in a transaction, nested in the enclosing one, if any, and rolls it back after the callback succeeds too. */
-async function runRolledBack(
-  database: Database,
-  callback: () => Promise<void>,
-  options?: TransactionOptions,
-): Promise<void> {
-  try {
-    await database.transaction(async () => {
-      await callback()
-      throw rollbackSignal
-    }, options)
-  } catch (error) {
-    if (error !== rollbackSignal) {
-      throw error
-    }
-  }
-}
-
-/** Reads the role that runs the statements of the database, `current_user`. */
-async function getCurrentUser(database: Database): Promise<string> {
-  const { rows } = await database.execute({ text: "SELECT current_user", parameters: [] })
-  return rows[0]![0]!
-}
-
-/** Creates a name of a temporary schema with a random suffix, so that verifications in parallel processes do not wait for each other's schema. */
-function createSchemaName(): string {
-  return `kern_verify_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
 }

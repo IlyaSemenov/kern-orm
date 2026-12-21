@@ -79,6 +79,7 @@ Without the ORM, pass your database instead: `await migrate(database, migrations
 - [Writing Migrations](./writing): steps of SQL and code, and listing the migrations.
 - [Migrations Outside a Transaction](./outside-transaction): changes that PostgreSQL rejects in a transaction, such as building an index concurrently.
 - [Squashing Migrations](./squashing): replacing the first migrations of a long history with a baseline.
+- [Moving from Another Migrator](./adopting): taking over a database that another migrator built.
 - [Schema Helpers](./helpers/): steps of typical changes of tables, columns, constraints, indexes, sequences, enum types, views, functions, triggers, and extensions.
 - [Applying Migrations](./applying): applying, tenants, rolling back, and status.
 - [Command Line](./cli): applying, rolling back, and creating migrations from your terminal.

@@ -2,6 +2,7 @@ import type { Database } from "kern-db"
 
 import type { MigrationDirection } from "./error"
 import { getErrorMessage, MigrationError, nameMigration } from "./error"
+import type { AcceptDifference } from "./verification/structure-check"
 
 /**
  * Database of a migration: its queries, scripts, and statements run in the transaction of the migration, or each in a transaction of its own for a change outside a transaction, and their unqualified names resolve in the target schema.
@@ -30,6 +31,43 @@ export interface MigrationStep {
     readonly up?: MigrationChange
     readonly down?: MigrationChange
   }
+  /**
+   * When and how `migrate` adopts an existing schema instead of running `up`, as `adoptOrCreate` gives it.
+   *
+   * A step with it must be the only step of its migration and has no `outsideTransaction`.
+   */
+  readonly adopt?: SchemaAdoption
+}
+
+/** When and how a first migration adopts an existing schema, such as one that another migrator built, instead of building it. */
+export interface SchemaAdoption {
+  /**
+   * Query of one boolean, such as `SELECT to_regclass('knex_migrations') IS NOT NULL`, or a function: `true` adopts the existing schema, and `false` runs the migration.
+   *
+   * `migrate` asks only about a schema that lacks the table of versions of the history, so not after a rollback.
+   * Its search path leaves out the later schemas of `searchPath` of the history, so that a table of another schema does not count.
+   * A function may throw to reject a schema, such as one that lacks the last migrations of the previous migrator.
+   */
+  readonly when: string | ((database: MigrationDatabase) => Promise<boolean>)
+  /**
+   * Change that runs on an adopted schema instead of the migration, such as one that drops the tables of the previous migrator or fixes a known difference.
+   *
+   * It runs before the structure check and rolls back when the check fails.
+   */
+  readonly up?: MigrationChange
+  /**
+   * Whether to check that the adopted schema has the structure that the migration builds; `true` by default.
+   *
+   * With `false`, `migrate` records the migration as applied to a schema of any structure, so a difference may break a later migration or a query.
+   * `verifyMigrations` still runs the migration in a temporary schema.
+   */
+  readonly checkStructure?: boolean
+  /**
+   * Decides about each difference between the schema and the structure that the migration builds whether to accept it, such as a view that some installations have for reports; by default, `migrate` fails on any difference.
+   *
+   * The schema keeps an accepted difference, so later migrations must apply with it: an extra view keeps a column that it reads from being dropped.
+   */
+  readonly acceptDifference?: AcceptDifference
 }
 
 /** Migration: a step, or steps that apply in their order and roll back in reverse order. */
@@ -147,8 +185,9 @@ export function toMigrationSteps(
 }
 
 // A step has only these properties, so that a misspelled `down` rejects instead of doing nothing on rollback.
-const stepKeys = new Set(["up", "down", "outsideTransaction"])
+const stepKeys = new Set(["up", "down", "outsideTransaction", "adopt"])
 const outsideTransactionKeys = new Set(["up", "down"])
+const adoptKeys = new Set(["when", "up", "checkStructure", "acceptDifference"])
 
 /** Returns what makes `value` not a step, such as `has unknown property donw`, or `undefined` for a step. */
 export function findStepProblem(value: unknown): string | undefined {
@@ -159,24 +198,62 @@ export function findStepProblem(value: unknown): string | undefined {
   if (unknownKey !== undefined) {
     return `has unknown property ${unknownKey}`
   }
-  const { up, down, outsideTransaction } = value
+  const { up, down, outsideTransaction, adopt } = value
   if (!isChange(up)) {
     return "requires up as a non-blank SQL script or a function"
   }
   if (down !== undefined && !isChange(down)) {
     return "requires down as a non-blank SQL script or a function, or no down"
   }
+  if (adopt !== undefined) {
+    // `migrate` would run the changes outside a transaction without checking the schema.
+    return outsideTransaction === undefined
+      ? findAdoptProblem(adopt)
+      : "cannot have both adopt and outsideTransaction"
+  }
   return outsideTransaction === undefined
     ? undefined
     : findOutsideTransactionProblem(outsideTransaction, down !== undefined)
+}
+
+/** Returns what makes `value` not the `adopt` of a step, such as `requires adopt.when as a non-blank SQL query or a function`, or `undefined` when it is one. */
+function findAdoptProblem(value: unknown): string | undefined {
+  if (!isNonArrayObject(value)) {
+    return "requires adopt as an object with when"
+  }
+  const unknownKey = Object.keys(value).find(name => !adoptKeys.has(name))
+  if (unknownKey !== undefined) {
+    return `has unknown property adopt.${unknownKey}`
+  }
+  const { when, up, checkStructure, acceptDifference } = value
+  if (!isChange(when)) {
+    return "requires adopt.when as a non-blank SQL query or a function"
+  }
+  if (up !== undefined && !isChange(up)) {
+    return "requires adopt.up as a non-blank SQL script or a function, or no adopt.up"
+  }
+  if (checkStructure !== undefined && typeof checkStructure !== "boolean") {
+    return "requires adopt.checkStructure as a boolean, or no adopt.checkStructure"
+  }
+  if (checkStructure === false && acceptDifference !== undefined) {
+    return "cannot have adopt.acceptDifference when adopt.checkStructure is false"
+  }
+  if (acceptDifference !== undefined && typeof acceptDifference !== "function") {
+    return "requires adopt.acceptDifference as a function, or no adopt.acceptDifference"
+  }
+  return undefined
 }
 
 /**
  * Returns what keeps `step` from sharing its migration with other steps, or `undefined` for a step that can.
  *
  * A step with `outsideTransaction` must be the only step of its migration: a migration records no progress of its steps, so the changes of such a step, which no transaction rolls back, would stay after a later step fails.
+ * So must a step with `adopt`, whose check covers the whole schema.
  */
 export function findSharedStepProblem(step: MigrationStep): string | undefined {
+  if (step.adopt !== undefined) {
+    return "adopts an existing schema, so it must be the only step of its migration"
+  }
   return step.outsideTransaction === undefined
     ? undefined
     : "has outsideTransaction, so it must be the only step of its migration"

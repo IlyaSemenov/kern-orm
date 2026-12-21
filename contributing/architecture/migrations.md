@@ -23,9 +23,11 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - A migration is a step or a non-empty array of steps, plain values without runtime identity, which `defineMigration` only types.
   It is the default export of a module, or a value that a [history](#histories) takes directly.
   A module that does not export a migration rejects when it loads, rather than being recorded as applied.
-- A step has `up`, an optional `down`, and optional [changes outside a transaction](#changes-outside-a-transaction), each change a SQL script or a function of the database of the migration, and no other properties, so that a misspelled `down` rejects before the migration runs instead of doing nothing on rollback.
+- A step has `up` and an optional `down`, each a SQL script or a function of the database of the migration.
+  It may also have either [changes outside a transaction](#changes-outside-a-transaction) or `adopt`, which [adopts an existing schema](migrations/adopting.md).
+  An unknown property rejects before the migration runs, so a misspelled `down` cannot silently skip the rollback.
   Blank SQL text rejects too, so that a migration left blank is never recorded as applied.
-  - Applying runs `up` of the steps in their order, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
+  - Applying runs `up` of the steps in their order, unless it adopts the schema instead, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
   - A step without `down` does nothing on rollback, such as a change of data that cannot be undone.
 - The database of a migration is `Pick<Database, "query" | "script" | "execute">` of the target: its statements run in the transaction of the migration, or, for a change outside a transaction, each in a transaction of its own on the connection of the session, and its unqualified names resolve in the target schema through the search path.
   It lacks the other members of `Database`, such as `close`, which a migration must not use.
@@ -88,6 +90,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 ## Migrator components
 
 - [Applying and rolling back](migrations/applying.md): how `migrate`, `rollback`, `redo`, and `getMigrationStatus` read and record the table of versions, lock a target, run in a transaction block or a session, and apply or undo a baseline.
+- [Adopting a schema of another migrator](migrations/adopting.md): how `migrate` checks a schema that another migrator built against the steps of `adoptOrCreate`.
 - [Helpers](migrations/helpers.md): the rules that the built-in helpers and the helpers of a project follow, and the helpers of each kind of database object.
 - [Command line](migrations/command-line.md): the commands of `runMigrationCli` and the modules that `new` writes.
 - [Verification](migrations/verification.md): how `verifyMigrations` checks a history in a temporary schema, the structure that it compares, `describeStructure` and `checkStructure`, which compare databases, and migration tests.

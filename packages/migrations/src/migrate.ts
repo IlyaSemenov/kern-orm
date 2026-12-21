@@ -1,6 +1,7 @@
 import type { TransactionOptions } from "kern-db"
 import { sqlText } from "kern-db"
 
+import { adoptSchema } from "./adoption"
 import type { MigrationDirection } from "./error"
 import type { MigrationHistory } from "./history"
 import { countReplacedModules, getMigrationNumber, listHistoryKeys } from "./history"
@@ -453,7 +454,7 @@ async function runInTransaction(
     return
   }
   await createVersionsTable(target, versions)
-  await runMigrations(target, runs)
+  await runMigrations(target, versions, runs)
 }
 
 /**
@@ -503,17 +504,34 @@ async function runInSession(
       if (first) {
         await createVersionsTable(target, versions)
       }
-      await runMigrations(target, batch)
+      await runMigrations(target, versions, batch)
     }, sessionTransactionOptions)
     start = end
   }
 }
 
-/** Runs `runs` in order in a transaction with the changes of `up` and `down` of their steps, recording the keys of each run after it runs, so that a baseline records the keys that it replaces in the transaction that runs it. */
-async function runMigrations(target: ResolvedTarget, runs: readonly MigrationRun[]): Promise<void> {
+/**
+ * Runs `runs` in order in a transaction with the changes of `up` and `down` of their steps, recording the keys of each run after it runs, so that a baseline records the keys that it replaces in the transaction that runs it.
+ *
+ * A migration that adopts an existing schema records its key without running its steps on the target.
+ * `versions` are those of the target before the call.
+ */
+async function runMigrations(
+  target: ResolvedTarget,
+  versions: TargetVersions,
+  runs: readonly MigrationRun[],
+): Promise<void> {
   const database = toMigrationDatabase(target.database)
   for (const run of runs) {
-    await runMigrationSteps(database, run.key, run.steps, run.direction)
+    // Loading a migration requires a step with `adopt` to be its only step.
+    const { adopt } = run.steps[0]!
+    const isAdopted =
+      run.direction === "up" &&
+      adopt !== undefined &&
+      (await adoptSchema(target, versions, run.key, run.steps, adopt))
+    if (!isAdopted) {
+      await runMigrationSteps(database, run.key, run.steps, run.direction)
+    }
     await recordRun(target, run)
   }
 }

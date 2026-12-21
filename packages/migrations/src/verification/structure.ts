@@ -381,6 +381,7 @@ export type StructureObjectKind =
   | "collation"
   | "column"
   | "constraint"
+  | "extension"
   | "foreign table"
   | "function"
   | "index"

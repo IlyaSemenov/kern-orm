@@ -4,10 +4,10 @@
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there and must be the only step of its migration.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
   - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../../decisions/migrations/sql-scripts.md)), which the root of `kern-migrations` re-exports with `sql`, `joinSql`, and `unsafeSql`;
-  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down`;
+  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down` and a step with `adopt`;
   - `combineSteps`, which makes one step that runs the `up` of the steps in order and the `down` of those that have one in reverse order.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.
-    It rejects a step with changes outside a transaction, which must be the only step of its migration.
+    It rejects a step with changes outside a transaction or with [`adopt`](adopting.md), which must be the only step of its migration.
   - `invertStep` and `combineSteps` reject a value that is not a step, as loading a migration does, since the step they return would hide a problem such as a misspelled `down`.
 - The SQL that a helper builds never changes, except to fix SQL that fails or does other than its arguments describe: applied migrations call the same helper on new targets, and a change of its SQL would change what they do there.
   A new behavior requires a new helper or option; the helpers of a project must follow the same rule.

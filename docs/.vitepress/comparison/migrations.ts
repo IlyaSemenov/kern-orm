@@ -2531,10 +2531,12 @@ export const migrationsMatrix = defineMatrix({
           title: "Migrations marked as applied on an existing schema",
           description:
             "Record migrations as applied without running them on a schema that already has their changes, such as one that another tool has built.",
+          research: research("migrations/histories.md#adopting-a-schema-of-another-migrator"),
           cells: {
             kern: {
-              status: "unsupported",
-              plan: backlog("adopting-a-schema-of-another-migrator.md"),
+              status: "supported",
+              note: "`adoptOrCreate` records the first migration as applied and, by default, compares the existing schema with the one that the migration builds.",
+              href: "/migrations/adopting",
             },
             drizzle: {
               status: "limited",
@@ -2544,7 +2546,7 @@ export const migrationsMatrix = defineMatrix({
             kysely: {
               status: "unsupported",
               note: "No call records a migration without running its `up`.",
-              href: `${kysely}/src/migration/migrator.ts#L154-L241`,
+              href: `${kysely}/src/migration/migrator.ts#L754-L765`,
             },
             prisma: {
               status: "supported",

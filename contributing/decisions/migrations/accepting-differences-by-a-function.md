@@ -1,6 +1,6 @@
 # Accepting differences of structures by a function
 
-`checkStructure` takes `acceptDifference`, a function that decides about each difference between two structures:
+`checkStructure` takes `acceptDifference`, and `adoptOrCreate` takes `adopt.acceptDifference`, a function that decides about each difference between two structures:
 
 ```ts
 checkStructure(actual, expected, {

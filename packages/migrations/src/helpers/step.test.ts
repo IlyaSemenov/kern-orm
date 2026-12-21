@@ -54,6 +54,14 @@ describe("invertStep", () => {
     )
   })
 
+  it("rejects a step that adopts a schema, since its down would adopt nothing", () => {
+    const adopt = { when: "SELECT true" }
+
+    expect(() =>
+      invertStep({ up: "CREATE TABLE form ()", down: "DROP TABLE form", adopt }),
+    ).toThrow("Cannot invert a step that adopts an existing schema")
+  })
+
   it("rejects a step with a misspelled down instead of hiding it", () => {
     const step = { up: "CREATE TABLE form ()", donw: "DROP TABLE form" }
 
@@ -144,6 +152,14 @@ describe("combineSteps", () => {
 
     expect(() => combineSteps(step)).toThrow(
       "Step 1 of combineSteps has outsideTransaction, so it must be the only step of its migration",
+    )
+  })
+
+  it("rejects a step that adopts a schema, whose check covers the whole schema", () => {
+    const adopt = { when: "SELECT true" }
+
+    expect(() => combineSteps({ up: "CREATE TABLE form ()", adopt })).toThrow(
+      "Step 1 of combineSteps adopts an existing schema, so it must be the only step of its migration",
     )
   })
 

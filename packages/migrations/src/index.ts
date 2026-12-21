@@ -3,6 +3,8 @@ export { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 export type { MigrationDirection } from "./error"
 export { MigrationError } from "./error"
+export type { AdoptOrCreateOptions } from "./helpers/adopt-or-create"
+export { adoptOrCreate } from "./helpers/adopt-or-create"
 export type { ColumnChange, ColumnState } from "./helpers/column-changes"
 export {
   addColumn,
@@ -66,7 +68,13 @@ export type {
 export { defineMigrations } from "./history"
 export type { MigrateOptions, MigrationStatus, RedoOptions, RollbackOptions } from "./migrate"
 export { getMigrationStatus, migrate, redo, rollback } from "./migrate"
-export type { Migration, MigrationChange, MigrationDatabase, MigrationStep } from "./migration"
+export type {
+  Migration,
+  MigrationChange,
+  MigrationDatabase,
+  MigrationStep,
+  SchemaAdoption,
+} from "./migration"
 export { defineMigration } from "./migration"
 export type { SqlInput } from "./sql"
 export type { MigrationTarget, MigrationTargetDb, MigrationTargetOptions } from "./target"

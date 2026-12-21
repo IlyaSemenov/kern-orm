@@ -4,7 +4,7 @@ import { findSharedStepProblem, findStepProblem, runChange } from "../migration"
 /**
  * Inverts a step: its `down` becomes `up`, and its `up` becomes `down`, also of its changes outside a transaction, such as to build a helper that drops what another helper creates.
  *
- * It throws for a step without `down`, which gives nothing to apply, and for a value that is not a step, such as one with a misspelled `down`, which the inverted step would hide.
+ * It throws for a step without `down`, which gives nothing to apply, for a step of `adoptOrCreate`, and for a value that is not a step, such as one with a misspelled `down`, which the inverted step would hide.
  */
 export function invertStep(step: MigrationStep): MigrationStep {
   const problem = findStepProblem(step)
@@ -13,6 +13,9 @@ export function invertStep(step: MigrationStep): MigrationStep {
   }
   if (step.down === undefined) {
     throw new Error("Cannot invert a step without down")
+  }
+  if (step.adopt !== undefined) {
+    throw new Error("Cannot invert a step that adopts an existing schema")
   }
   const { outsideTransaction } = step
   if (outsideTransaction === undefined) {
@@ -32,7 +35,7 @@ export function invertStep(step: MigrationStep): MigrationStep {
  *
  * A direction whose changes are all SQL scripts is one script of them; otherwise, it is a function that runs them in order.
  * The step has no `down` when no step has one.
- * It throws for a value that is not a step, such as one with a misspelled `down`, which the combined step would hide, and for a step with changes outside a transaction, which runs alone in its migration.
+ * It throws for a value that is not a step, such as one with a misspelled `down`, which the combined step would hide, and for a step with changes outside a transaction or of `adoptOrCreate`, which runs alone in its migration.
  */
 export function combineSteps(...steps: readonly MigrationStep[]): MigrationStep {
   if (steps.length === 0) {

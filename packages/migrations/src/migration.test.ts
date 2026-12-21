@@ -93,6 +93,45 @@ describe("toMigrationSteps", () => {
       "has outsideTransaction.down without down, which rolls the step back in a transaction",
       { up: "SELECT 1", outsideTransaction: { down: "SELECT 2" } },
     ],
+    ["requires adopt as an object with when", { up: "SELECT 1", adopt: "SELECT true" }],
+    [
+      "requires adopt.when as a non-blank SQL query or a function",
+      { up: "SELECT 1", adopt: { when: true } },
+    ],
+    [
+      "requires adopt.up as a non-blank SQL script or a function, or no adopt.up",
+      { up: "SELECT 1", adopt: { when: "SELECT true", up: " " } },
+    ],
+    [
+      "requires adopt.checkStructure as a boolean, or no adopt.checkStructure",
+      { up: "SELECT 1", adopt: { when: "SELECT true", checkStructure: "false" } },
+    ],
+    [
+      "cannot have adopt.acceptDifference when adopt.checkStructure is false",
+      {
+        up: "SELECT 1",
+        adopt: { when: "SELECT true", checkStructure: false, acceptDifference: () => true },
+      },
+    ],
+    [
+      "requires adopt.acceptDifference as a function, or no adopt.acceptDifference",
+      { up: "SELECT 1", adopt: { when: "SELECT true", acceptDifference: true } },
+    ],
+    [
+      "has unknown property adopt.acceptDiffernce",
+      {
+        up: "SELECT 1",
+        adopt: { when: "SELECT true", acceptDiffernce: () => true },
+      },
+    ],
+    [
+      "cannot have both adopt and outsideTransaction",
+      {
+        up: "SELECT 1",
+        adopt: { when: "SELECT true" },
+        outsideTransaction: { up: "SELECT 2" },
+      },
+    ],
   ])("rejects a step that %s", (problem, step) => {
     expect(() => toMigrationSteps("0001_form", [step], requirement)).toThrow(
       `Step 1 of migration 0001_form ${problem}`,
@@ -121,6 +160,18 @@ describe("toMigrationSteps", () => {
       key: "0002_index_form",
       step: 2,
     })
+  })
+
+  it("rejects a step with adopt beside other steps", () => {
+    expect(() =>
+      toMigrationSteps(
+        "0001_form",
+        [{ up: "SELECT 1", adopt: { when: "SELECT true" } }, { up: "SELECT 2" }],
+        requirement,
+      ),
+    ).toThrow(
+      "Step 1 of migration 0001_form adopts an existing schema, so it must be the only step of its migration",
+    )
   })
 
   it("rejects blank SQL text of up and down, such as of the template of a new migration", () => {

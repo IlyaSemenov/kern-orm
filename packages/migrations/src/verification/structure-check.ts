@@ -93,7 +93,7 @@ export function checkStructure(
 }
 
 /** Tells whether `acceptDifference` accepts `difference`, throwing `TypeError` for a result that is not a boolean, such as a promise, which would accept every difference. */
-function isAcceptedDifference(
+export function isAcceptedDifference(
   difference: StructureDifference,
   acceptDifference: AcceptDifference | undefined,
 ): boolean {
