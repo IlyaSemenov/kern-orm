@@ -209,16 +209,17 @@ adopt: {
   require: `
     SELECT EXISTS (
       SELECT FROM drizzle.__drizzle_migrations
-      WHERE name = '20250314120000_add_form_slug'
+      WHERE created_at = 1741953600000
     )
   `,
   up: "DROP TABLE drizzle.__drizzle_migrations",
 },
 ```
 
-Before Drizzle 1.0, the table has no `name`: compare `created_at` with `when` of the last migration in `meta/_journal.json`.
+`created_at` is `when` of the last migration in `meta/_journal.json`.
+Since Drizzle 1.0, compare `name` with the name of its folder instead, such as `20250314120000_add_form_slug`.
 
-The name of a foreign key includes the table and the columns that it references, such as `field_form_id_form_id_fkey`, or `field_form_id_form_id_fk` before Drizzle 1.0.
+The name of a foreign key includes the table and the columns that it references, such as `field_form_id_form_id_fk`, or `field_form_id_form_id_fkey` since Drizzle 1.0.
 
 ### Flyway
 
