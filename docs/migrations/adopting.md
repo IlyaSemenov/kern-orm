@@ -348,7 +348,7 @@ South is the migrator of projects on Django before 1.7.
 adopt: {
   when: "SELECT to_regclass('south_migrationhistory') IS NOT NULL",
   require: `
-    SELECT count(*) = 2 FROM south_migrationhistory
+    SELECT count(DISTINCT app_name) = 2 FROM south_migrationhistory
     WHERE (app_name, migration) IN (
       ('accounts', '0001_initial'),
       ('forms', '0002_add_form_slug')
