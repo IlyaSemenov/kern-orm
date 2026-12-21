@@ -1,5 +1,11 @@
 # kern-migrations
 
+## 0.20.0
+
+### Minor Changes
+
+- 3942d91: Add `adopt.require` to `adoptOrCreate`, so that a query or a function can reject an existing schema, such as when the previous migrator has not applied its last migration.
+
 ## 0.19.0
 
 ### Minor Changes
