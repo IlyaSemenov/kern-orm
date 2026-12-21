@@ -30,6 +30,7 @@ When changing the version of a project, recheck against it the records and cells
 - [Postgres.js](https://github.com/porsager/postgres) 4.1.0.
 - [node-postgres](https://github.com/brianc/node-postgres) 8.23.1.
 - [Django](https://github.com/django/django) 6.0.10.
+- [South](https://github.com/andrewgodwin/south) 1.0.2, the migrator of Django before 1.7.
 - [node-pg-migrate](https://github.com/salsita/node-pg-migrate) 9.0.0.
 - [Rails](https://github.com/rails/rails) 8.1.4.1, with its migrations of Active Record.
 - [Hibernate ORM](https://github.com/hibernate/hibernate-orm) 7.4.

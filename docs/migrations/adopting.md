@@ -339,6 +339,32 @@ adopt: {
 
 `addIndex` names an index by its table and columns, without a suffix, such as `form_name`.
 
+### South
+
+South is the migrator of projects on Django before 1.7.
+
+```ts
+adopt: {
+  when: "SELECT to_regclass('south_migrationhistory') IS NOT NULL",
+  require: `
+    SELECT count(*) = 2 FROM south_migrationhistory
+    WHERE (app_name, migration) IN (
+      ('accounts', '0001_initial'),
+      ('forms', '0002_add_form_slug')
+    )
+  `,
+  up: "DROP TABLE south_migrationhistory",
+},
+```
+
+In `require`, list the last migration of each of your apps, and compare the count with the number of apps.
+
+Indexes have names such as `form_name`, and foreign keys have a hash, such as `form_id_refs_id_a12a4514`.
+An indexed or unique `CharField` or `TextField` also has an index such as `form_name_like`.
+
+Only the commands of South read `south_migrationhistory`, so you can drop it even if Django keeps running on the database without them.
+Handle the tables of Django apps as for [Django](#django).
+
 ### TypeORM
 
 ```ts
