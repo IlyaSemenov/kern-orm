@@ -11,7 +11,6 @@ import { migrations } from "./migrations.ts"
 await runMigrationCli(db, migrations, {
   directory: new URL("./migrations/", import.meta.url),
 })
-await db.$database.close()
 ```
 
 Add it to the scripts of `package.json`, such as `"db": "node src/migrations-cli.ts"`, and run its commands:
@@ -29,7 +28,9 @@ npm run db new add_form_slug
 - `status` lists the applied and the pending migrations.
 - `new <name>` creates the module of the next migration.
 
-When a command fails, `runMigrationCli` prints the error and sets the exit code of the process to 1 instead of rejecting, so the script closes the database after it in any case.
+When a command fails, `runMigrationCli` prints the error and sets the exit code of the process to 1 instead of rejecting.
+
+To prevent the script from hanging after a command, set the option of your client that [lets scripts exit](../database/drivers#let-scripts-exit).
 
 With a [PostgreSQL schema per tenant](../orm/multiple-schemas), pass the schema of the tenant with `--schema`, since the command line has no current tenant:
 

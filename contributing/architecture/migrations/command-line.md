@@ -3,8 +3,8 @@
 - `runMigrationCli(target, history, options)` runs the command of the arguments of the process, or of `args`, on a target: `migrate [count]`, `rollback [count | all]`, `redo [count]`, `status`, and `new <name>`, named as the functions they call.
 - It is a function that a script of the project calls, so that the project runs it with its own runtime and module resolution, such as path aliases, rather than a binary that loads the configuration of the project.
   A project adds commands of its own by handling its arguments before the call and passing the rest in `args`.
-- It does not close the database or the driver of the target: the script that created them owns them.
-  It never rejects: it prints an error to stderr and sets `process.exitCode` to 1, so that the script closes them after it.
+- It does not close the database or the driver of the target: they belong to the code that created them.
+  It never rejects: it prints an error to stderr and sets `process.exitCode` to 1 instead.
   - A usage error prints its message with a hint to `--help`; arguments without a command print the usage to stderr.
   - An error of a command prints whole with `console.error`, with its stack, `cause`, and the fields of a PostgreSQL error, such as `detail`.
 - `migrate`, `rollback`, and `redo` print a line for each key that the call resolves to, also for each key of a baseline, and `status` a line for each key of the status: the keys of `applied` and `pending` of [`getMigrationStatus`](applying.md) in the order of their numbers, and then those of `unknown` ([decision](../../decisions/migrations/replaced-keys-on-the-command-line.md)).

@@ -38,8 +38,8 @@ export interface CliOutput {
 /**
  * Runs the command of the arguments of the process on `target` with the migrations of `history`, such as `migrate` or `rollback 2`, and prints its result.
  *
- * It never rejects: it prints an error to stderr and sets `process.exitCode` to 1, so that the script closes its database or driver after it.
- * It does not close the database or the driver of `target`, which belong to the script.
+ * It never rejects: it prints an error to stderr and sets `process.exitCode` to 1 instead.
+ * It does not close the database or the driver of `target`, which belong to the code that created them.
  */
 export async function runMigrationCli(
   target: MigrationTarget,

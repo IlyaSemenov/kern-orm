@@ -157,6 +157,27 @@ export const directDatabase = createDatabase({ driver: directDriver })
 
 Through transaction pooling, the statements of a session may run on different connections, and its search path, lock timeout, and advisory locks may stay on a connection that other code then gets.
 
+## Let scripts exit
+
+To prevent scripts that import your database from hanging when they finish, set this option where you create the client:
+
+::: code-group
+
+```ts [postgres.js]
+postgres(process.env.DATABASE_URL!, { unref_sockets: true })
+```
+
+```ts [node-postgres]
+new Pool({ connectionString: process.env.DATABASE_URL, allowExitOnIdle: true })
+```
+
+:::
+
+By default, idle connections keep the process running.
+With the option, only queries in progress and [subscriptions](#notifications) do.
+
+Bun SQL needs no option.
+
 ## Notifications
 
 To wake code when another connection commits a change, such as a worker that waits for jobs, subscribe to a PostgreSQL channel with `listen` of the driver:

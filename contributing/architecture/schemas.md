@@ -92,7 +92,7 @@
   `$schemaName` resolves it when read, calling the function of `schemaName` as compiling a query does, and is `undefined` for a `Db` bound without one.
   An unqualified type name in a cast resolves through `search_path` rather than the PostgreSQL schema of a `Db`, so `param` with such a type, such as an enum in the schema of each tenant, fails outside `search_path`.
   A type can name a fixed schema, but cannot follow the PostgreSQL schema of a `Db` ([backlog](../../backlog/types-in-the-postgresql-schema-of-a-db.md)).
-  `$database` is the database that a `Db` is bound to, typed as the `Database` of the layer, so that code given the `Db` of an application, such as a migrator or a script that closes the database, needs nothing else and nothing of the ORM.
+  `$database` is the database that a `Db` is bound to, typed as the `Database` of the layer, so that code given the `Db` of an application, such as a migrator, needs nothing else and nothing of the ORM.
   - `bindSchema` also takes a function that returns the database, such as of dependency injection, so that a module-level `Db` runs on the database of the current context, as `schemaName` resolves its schema.
     The `Db` calls it in the async context of the caller for each statement that it runs on the database, including a query of `$query` when it executes, but not one of `$queryOn`, at the start of `$transaction`, `$ensureTransaction`, `$session`, `$lock`, `$tryLock`, and `$pollLock`, and when `$isInTransaction()`, `$isInTransactionBlock()`, or `$database` is read; never when a database is created, a schema is bound, or a query is built or compiled.
     The methods that return a promise reject, rather than throw, when the function throws.

@@ -43,3 +43,4 @@
   Reserve `forms` and `page` for the results.
 - Use `prev` and `next` in identifiers for navigation, such as `prevId` and `nextId`.
 - Name the `Db` `db`, the schema `schema`, and other such values by their kind, such as `database`, unless the page uses several of one kind; then name each by its role, such as `tenantDb` and `saasDb`.
+- Close a database only in an example that creates it, with `await using` where it fits: the options that [let scripts exit](../../../docs/database/drivers.md#let-scripts-exit) belong to the module that creates the client.

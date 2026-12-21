@@ -79,6 +79,7 @@ export const db = bindSchema(schema, database)
 ```
 
 Close the database with `database.close()` when the application stops; it waits for the running transactions on its connections to end.
+For scripts that import `db`, see [Let scripts exit](../database/drivers#let-scripts-exit).
 
 If you connect through a pooler such as PgBouncer, see [Connection poolers](../database/drivers#connection-poolers).
 
@@ -97,7 +98,7 @@ const forms = await db.form.where({ published: true }).select("id", "name")
 
 ## Other ways to connect
 
-In a script, declare the database with `await using` to close it at the end of the scope:
+In a script that creates its own database, declare it with `await using` to close it at the end of the scope:
 
 ```ts
 await using database = createDatabase({

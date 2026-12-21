@@ -20,11 +20,7 @@ Where code has no `Db`, such as code shared by several Dbs, start them from the 
 
 Table keys cannot start with `$`, which schemas and `Db` reserve for their own members.
 
-In code that has only `db`, such as a script, reach its database with `$database`:
-
-```ts
-await db.$database.close()
-```
+In code that has only `db`, reach its database with `$database`, such as to [keep a session open](./sessions#sessions-that-stay-open) or to [run queries in a transaction of another library](./interop#transactions-of-another-library).
 
 To reuse tables in several schemas, such as tenant schemas and a shared application schema, include one schema in another; see [Multiple Schemas](./multiple-schemas).
 

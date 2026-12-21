@@ -49,6 +49,7 @@ export const database = createDatabase({
 ```
 
 Close the database with `database.close()` when the application stops; it waits for the running transactions on its connections to end.
+For scripts that import the database, see [Let scripts exit](./drivers#let-scripts-exit).
 
 If you connect through a pooler such as PgBouncer, see [Connection poolers](./drivers#connection-poolers).
 
