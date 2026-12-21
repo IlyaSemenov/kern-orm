@@ -46,9 +46,15 @@ export interface SchemaAdoption {
    *
    * `migrate` asks only about a schema that lacks the table of versions of the history, so not after a rollback.
    * Its search path leaves out the later schemas of `searchPath` of the history, so that a table of another schema does not count.
-   * A function may throw to reject a schema, such as one that lacks the last migrations of the previous migrator.
    */
   readonly when: string | ((database: MigrationDatabase) => Promise<boolean>)
+  /**
+   * Query of one boolean, such as `SELECT EXISTS (SELECT FROM knex_migrations WHERE name = '20250314_add_form_slug.js')`, or a function, which tells whether a schema that `when` chose is ready to adopt: with `false`, `migrate` fails and changes nothing.
+   *
+   * It runs before `up`, with the search path of `when`, also when `checkStructure` is `false`.
+   * A function may throw instead, to give an error of its own.
+   */
+  readonly require?: string | ((database: MigrationDatabase) => Promise<boolean>)
   /**
    * Change that runs on an adopted schema instead of the migration, such as one that drops the tables of the previous migrator or fixes a known difference.
    *
@@ -187,7 +193,7 @@ export function toMigrationSteps(
 // A step has only these properties, so that a misspelled `down` rejects instead of doing nothing on rollback.
 const stepKeys = new Set(["up", "down", "outsideTransaction", "adopt"])
 const outsideTransactionKeys = new Set(["up", "down"])
-const adoptKeys = new Set(["when", "up", "checkStructure", "acceptDifference"])
+const adoptKeys = new Set(["when", "require", "up", "checkStructure", "acceptDifference"])
 
 /** Returns what makes `value` not a step, such as `has unknown property donw`, or `undefined` for a step. */
 export function findStepProblem(value: unknown): string | undefined {
@@ -228,6 +234,9 @@ function findAdoptProblem(value: unknown): string | undefined {
   const { when, up, checkStructure, acceptDifference } = value
   if (!isChange(when)) {
     return "requires adopt.when as a non-blank SQL query or a function"
+  }
+  if (value.require !== undefined && !isChange(value.require)) {
+    return "requires adopt.require as a non-blank SQL query or a function, or no adopt.require"
   }
   if (up !== undefined && !isChange(up)) {
     return "requires adopt.up as a non-blank SQL script or a function, or no adopt.up"

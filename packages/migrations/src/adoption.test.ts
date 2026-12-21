@@ -26,7 +26,9 @@ const addFormSlug = {
 }
 
 const when = "SELECT to_regclass('knex_migrations') IS NOT NULL"
+const requireLast = "SELECT EXISTS (SELECT FROM knex_migrations WHERE name = 'last')"
 const dropKnex = "DROP TABLE knex_migrations"
+const insertLastMigration = "INSERT INTO knex_migrations (name) VALUES ('last')"
 
 /** History of a migration that adopts a schema of Knex, dropping its table, and of a later migration. */
 function createHistory(options: { migration?: Migration; adopt?: Partial<SchemaAdoption> } = {}) {
@@ -55,13 +57,15 @@ function createKeepingHistory(options: Partial<SchemaAdoption> = {}) {
 }
 
 /** History of a migration that adopts a schema of Knex without the structure check. */
-function createUncheckedHistory(options: { up?: string; searchPath?: string[] } = {}) {
-  const { up, searchPath } = options
+function createUncheckedHistory(
+  options: Pick<SchemaAdoption, "require" | "up"> & { searchPath?: string[] } = {},
+) {
+  const { searchPath, ...adopt } = options
   return defineMigrations(
     {
       "0001_create_schema": adoptOrCreate({
         migration: createForm,
-        adopt: { when, checkStructure: false, ...(up === undefined ? {} : { up }) },
+        adopt: { when, checkStructure: false, ...adopt },
       }),
     },
     searchPath === undefined ? {} : { searchPath },
@@ -212,10 +216,79 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
     expect(keys).toEqual(["0001_create_schema", "0002_add_form_slug"])
   })
 
-  it("checks the previous migrator's history with a when callback", async () => {
+  it("chooses between adopting and creating with a when callback", async () => {
+    const migrateWith = (exists: boolean) =>
+      testTransaction(async () => {
+        if (exists) {
+          await createKnexSchema(createForm.up)
+        }
+        const history = createHistory({
+          adopt: {
+            when: async database =>
+              await database.query`SELECT to_regclass('knex_migrations') IS NOT NULL`.get(
+                t.boolean,
+              ),
+          },
+        })
+        return await migrate(database, history, target)
+      })
+
+    const keys = ["0001_create_schema", "0002_add_form_slug"]
+    expect(await migrateWith(true)).toEqual(keys)
+    expect(await migrateWith(false)).toEqual(keys)
+  })
+
+  it("adopts a schema that satisfies adopt.require, which reads the tables that adopt.up drops", async () => {
+    const result = await testTransaction(async () => {
+      await createKnexSchema(`${createForm.up}; ${insertLastMigration}`)
+      return {
+        keys: await migrate(database, createHistory({ adopt: { require: requireLast } }), target),
+        tables: await listTables(),
+      }
+    })
+
+    expect(result).toEqual({
+      keys: ["0001_create_schema", "0002_add_form_slug"],
+      tables: ["form", "kern_migration"],
+    })
+  })
+
+  it("rejects a schema that does not satisfy adopt.require, also with checkStructure disabled, and changes nothing", async () => {
+    for (const options of [{}, { checkStructure: false }]) {
+      const { error, tables } = await migrateDifferent(
+        createForm.up,
+        createHistory({ adopt: { require: requireLast, ...options } }),
+      )
+
+      expect(error).toBeInstanceOf(MigrationError)
+      expect(error).toMatchObject({
+        message: `Migration 0001_create_schema cannot adopt schema ${schemaName}: adopt.require returned false: check that the previous migrator applied its last migration`,
+        key: "0001_create_schema",
+        step: 1,
+        direction: "up",
+      })
+      expect(tables).toEqual(["form", "knex_migrations"])
+    }
+  })
+
+  it("rejects a schema when only a later schema of the search path satisfies adopt.require", async () => {
+    const shared = "migrations_adopted_shared"
+    const { error, tables } = await migrateDifferent(
+      `CREATE SCHEMA ${shared}; CREATE TABLE ${shared}.last_migration ()`,
+      createUncheckedHistory({
+        require: "SELECT to_regclass('last_migration') IS NOT NULL",
+        searchPath: [shared],
+      }),
+    )
+
+    expect(error.message).toContain("adopt.require returned false")
+    expect(tables).toEqual(["knex_migrations"])
+  })
+
+  it("includes the error message of a require callback in the migration error", async () => {
     const history = createHistory({
       adopt: {
-        when: async database => {
+        require: async database => {
           const names = await database.query`SELECT name FROM knex_migrations`.pluck(t.text)
           if (!names.includes("last")) {
             throw new Error("Apply the migrations of Knex first")
@@ -227,20 +300,22 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
 
     const { error, tables } = await migrateDifferent(createForm.up, history)
     const keys = await testTransaction(async () => {
-      await createKnexSchema(`${createForm.up}; INSERT INTO knex_migrations (name) VALUES ('last')`)
+      await createKnexSchema(`${createForm.up}; ${insertLastMigration}`)
       return await migrate(database, history, target)
-    })
-
-    const created = await testTransaction(async () => {
-      await migrate(database, createHistory({ adopt: { when: async () => false } }), target)
-      return await listTables()
     })
 
     expect(error.message).toBe(
       `Migration 0001_create_schema cannot adopt schema ${schemaName}: Apply the migrations of Knex first`,
     )
-    expect(created).toEqual(["form", "kern_migration"])
     expect(tables).toEqual(["form", "knex_migrations"])
+    expect(keys).toEqual(["0001_create_schema", "0002_add_form_slug"])
+  })
+
+  it("creates the schema on a new target without checking adopt.require", async () => {
+    const keys = await testTransaction(() =>
+      migrate(database, createHistory({ adopt: { require: requireLast } }), target),
+    )
+
     expect(keys).toEqual(["0001_create_schema", "0002_add_form_slug"])
   })
 
@@ -455,26 +530,32 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
     )
   })
 
-  it("rejects a result of when that is not one boolean", async () => {
-    for (const query of [
-      "SELECT count(*) FROM knex_migrations",
-      "SELECT 't'::text",
-      "SELECT NULL::boolean",
-      "SELECT true WHERE false",
-      "SELECT true, true",
-      "SELECT true FROM generate_series(1, 2)",
-    ]) {
+  it("rejects a result of when and require that is not one boolean", async () => {
+    for (const name of ["when", "require"] as const) {
+      for (const query of [
+        "SELECT count(*) FROM knex_migrations",
+        "SELECT 't'::text",
+        "SELECT NULL::boolean",
+        "SELECT true WHERE false",
+        "SELECT true, true",
+        "SELECT true FROM generate_series(1, 2)",
+      ]) {
+        const { error } = await migrateDifferent(
+          createForm.up,
+          createHistory({ adopt: { [name]: query } }),
+        )
+        expect(error.cause).toEqual(
+          new TypeError(`The query of adopt.${name} must return one boolean`),
+        )
+      }
       const { error } = await migrateDifferent(
         createForm.up,
-        createHistory({ adopt: { when: query } }),
+        createHistory({ adopt: { [name]: (async () => "knex_migrations") as never } }),
       )
-      expect(error.cause).toEqual(new TypeError("The query of adopt.when must return one boolean"))
+      expect(error.cause).toEqual(
+        new TypeError(`The function of adopt.${name} must return a boolean`),
+      )
     }
-    const { error } = await migrateDifferent(
-      createForm.up,
-      createHistory({ adopt: { when: (async () => "knex_migrations") as never } }),
-    )
-    expect(error.cause).toEqual(new TypeError("The function of adopt.when must return a boolean"))
   })
 
   it("compares the table of versions of another history of the schema, unlike its own", async () => {

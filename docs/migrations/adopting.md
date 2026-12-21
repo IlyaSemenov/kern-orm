@@ -71,33 +71,23 @@ adopt: {
 ## Check the last migration
 
 The structure check does not notice a skipped migration of the previous migrator that changed only rows.
-To reject a database without the last migration, look for it in a `when` function:
+To reject a database without the last migration, look for it in `require`:
 
 ```ts
-import * as t from "kern-orm/db/types"
-
-// ...
 adopt: {
-  when: async database => {
-    const exists = await database.query`
-      SELECT to_regclass('knex_migrations') IS NOT NULL
-    `.get(t.boolean)
-    if (!exists) {
-      return false
-    }
-    const upToDate = await database.query`
-      SELECT EXISTS (SELECT FROM knex_migrations WHERE name = '20250314_add_form_slug.js')
-    `.get(t.boolean)
-    if (!upToDate) {
-      throw new Error("Apply all migrations of the previous migrator first")
-    }
-    return true
-  },
+  when: "SELECT to_regclass('knex_migrations') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM knex_migrations WHERE name = '20250314_add_form_slug.js')",
   up: "DROP TABLE knex_migrations, knex_migrations_lock",
 },
 ```
 
-Without the ORM, import the types from `kern-db/types`.
+`migrate` checks `require` after `when` returns `true` and before it runs `up`.
+When `require` returns `false`, `migrate` fails and leaves the database unchanged.
+
+If the previous migrator can skip a migration or apply it out of order, check every migration that a database may lack.
+
+Like `when`, `require` can also be a function, which may throw an error with your own message.
+In both, name any schema other than the one that you migrate, such as `shared.knex_migrations`, even when `searchPath` lists it.
 
 ## Fix or accept differences
 
@@ -172,26 +162,36 @@ Where your schema has other names, write them in `migration`: pass `name` to `cr
 To see the names, run `pg_dump --schema-only`.
 
 The sections below assume the default settings of each migrator.
+In `require`, write your own [last migration](#check-the-last-migration).
 
 ### Alembic
 
 ```ts
 adopt: {
   when: "SELECT to_regclass('alembic_version') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM alembic_version WHERE version_num = 'ae1027a6acf5')",
   up: "DROP TABLE alembic_version",
 },
 ```
 
-`alembic_version` has only the current revisions, in `version_num`: compare them with the heads of your history to [check the last migration](#check-the-last-migration).
+`alembic_version` has only the current revisions: if your history has several heads, check each of them in `require`.
 
 ### Django
 
 ```ts
 adopt: {
   when: "SELECT to_regclass('django_migrations') IS NOT NULL",
+  require: `
+    SELECT EXISTS (
+      SELECT FROM django_migrations
+      WHERE app = 'forms' AND name = '0002_add_form_slug'
+    )
+  `,
   up: "DROP TABLE django_migrations",
 },
 ```
+
+Each Django app has migrations of its own: check the last one of each of your apps in `require`.
 
 Django adds a hash to the names of foreign keys and indexes, such as `form_field_form_id_a12a4514`, and can create another index, with the suffix `_like`, for a unique or indexed `CharField` or `TextField`.
 
@@ -206,9 +206,17 @@ Set `managed = False` in your models, so that Django does not create migrations 
 ```ts
 adopt: {
   when: "SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL",
+  require: `
+    SELECT EXISTS (
+      SELECT FROM drizzle.__drizzle_migrations
+      WHERE name = '20250314120000_add_form_slug'
+    )
+  `,
   up: "DROP TABLE drizzle.__drizzle_migrations",
 },
 ```
+
+Before Drizzle 1.0, the table has no `name`: compare `created_at` with `when` of the last migration in `meta/_journal.json`.
 
 The name of a foreign key includes the table and the columns that it references, such as `field_form_id_form_id_fkey`, or `field_form_id_form_id_fk` before Drizzle 1.0.
 
@@ -217,9 +225,14 @@ The name of a foreign key includes the table and the columns that it references,
 ```ts
 adopt: {
   when: "SELECT to_regclass('flyway_schema_history') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM flyway_schema_history WHERE version = '42' AND success)",
   up: "DROP TABLE flyway_schema_history",
 },
 ```
+
+If you undo migrations, check that the row of the version with the highest `installed_rank` is a successful migration rather than an undo: an undo keeps the row of the migration and adds one with the type `UNDO_SQL`.
+
+If repeatable migrations load reference data, check that their latest changes are applied too.
 
 Add the objects of repeatable migrations, such as views and functions, to `migration`, and change them in new migrations from then on.
 
@@ -228,17 +241,17 @@ Add the objects of repeatable migrations, such as views and functions, to `migra
 ```ts
 adopt: {
   when: "SELECT to_regclass('schema_migrations') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM schema_migrations WHERE version = 42 AND NOT dirty)",
   up: "DROP TABLE schema_migrations",
 },
 ```
-
-After a failed migration, `schema_migrations` has `true` in `dirty`: fix such a database before you move it.
 
 ### Knex
 
 ```ts
 adopt: {
   when: "SELECT to_regclass('knex_migrations') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM knex_migrations WHERE name = '20250314_add_form_slug.js')",
   up: "DROP TABLE knex_migrations, knex_migrations_lock",
 },
 ```
@@ -250,6 +263,7 @@ Names end with the kind of the object: `form_name_index`, `form_name_unique`, an
 ```ts
 adopt: {
   when: "SELECT to_regclass('kysely_migration') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM kysely_migration WHERE name = '20250314_add_form_slug')",
   up: "DROP TABLE kysely_migration, kysely_migration_lock",
 },
 ```
@@ -259,6 +273,7 @@ adopt: {
 ```ts
 adopt: {
   when: "SELECT to_regclass('pgmigrations') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM pgmigrations WHERE name = '1741910400000_add-form-slug')",
   up: "DROP TABLE pgmigrations",
 },
 ```
@@ -270,6 +285,12 @@ Indexes have names such as `form_name_index`, or `form_name_unique_index` for a 
 ```ts
 adopt: {
   when: "SELECT to_regclass('_prisma_migrations') IS NOT NULL",
+  require: `
+    SELECT EXISTS (
+      SELECT FROM _prisma_migrations
+      WHERE migration_name = '20250314120000_add_form_slug' AND finished_at IS NOT NULL
+    )
+  `,
   up: "DROP TABLE _prisma_migrations",
 },
 ```
@@ -281,6 +302,7 @@ For `@unique`, Prisma creates a unique index with the name of a constraint, such
 ```ts
 adopt: {
   when: "SELECT to_regclass('ar_internal_metadata') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM schema_migrations WHERE version = '20250314120000')",
   up: "DROP TABLE schema_migrations, ar_internal_metadata",
 },
 ```
@@ -293,6 +315,7 @@ Indexes have names such as `index_forms_on_name`, and foreign keys have a hash, 
 ```ts
 adopt: {
   when: `SELECT to_regclass('"schemaMigrations"') IS NOT NULL`,
+  require: `SELECT EXISTS (SELECT FROM "schemaMigrations" WHERE version = '0042')`,
   up: `DROP TABLE "schemaMigrations"`,
 },
 ```
@@ -309,6 +332,7 @@ To move the queries of Orchid ORM as well, see [Orchid ORM Interop](../orm/orchi
 ```ts
 adopt: {
   when: `SELECT to_regclass('"SequelizeMeta"') IS NOT NULL`,
+  require: `SELECT EXISTS (SELECT FROM "SequelizeMeta" WHERE name = '20250314120000-add-form-slug.js')`,
   up: `DROP TABLE "SequelizeMeta"`,
 },
 ```
@@ -320,6 +344,7 @@ adopt: {
 ```ts
 adopt: {
   when: "SELECT to_regclass('migrations') IS NOT NULL",
+  require: "SELECT EXISTS (SELECT FROM migrations WHERE name = 'AddFormSlug1741910400000')",
   up: "DROP TABLE migrations",
 },
 ```

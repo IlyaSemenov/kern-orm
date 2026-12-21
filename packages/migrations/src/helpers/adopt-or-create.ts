@@ -14,7 +14,9 @@ export interface AdoptOrCreateOptions {
 /**
  * Builds the step of a first migration that takes over existing schemas, such as those that another migrator built: `migrate` runs `migration` on a new database, and adopts the existing schema when `adopt.when` returns `true`.
  *
- * To adopt a schema, `migrate` runs `adopt.up`, if any, checks that the schema has the structure that `migration` builds, unless `adopt.checkStructure` is `false`, and records the migration as applied; it fails with the differences that `adopt.acceptDifference` does not accept, if any.
+ * To adopt a schema, `migrate` evaluates `adopt.require`, runs `adopt.up`, checks that the schema has the structure that `migration` builds, and records the migration as applied.
+ * Without `adopt.require` or `adopt.up`, it skips that part, and with `adopt.checkStructure: false`, it skips the check of the structure.
+ * It fails when `adopt.require` returns `false`, or when the structure has differences that `adopt.acceptDifference` does not accept, which the error lists.
  *
  * For the check, it runs `migration` in a temporary schema of that database and rolls it back, so the SQL of `migration` must not name the target schema, and the role must be allowed to create schemas in the database.
  * When the target schema has an extension, `migration` must create each table or sequence of the application before it refers to it, since a name that the temporary schema lacks reaches the target schema.

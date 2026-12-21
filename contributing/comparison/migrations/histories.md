@@ -88,7 +88,8 @@ A call that undoes every migration of a target undoes the replaced migrations to
 ## Adopting a schema of another migrator
 
 When `migrate` first applies the migration of `adoptOrCreate`, it runs the steps on a target for which the condition of the project gives `false`, such as a new one.
-On another target, it runs an optional change of the project, such as one that drops the tables of the previous migrator, checks by default that the schema has the structure that the steps build in a temporary schema, and records the migration as applied.
+On another target, it can require a condition of the project, such as that the previous migrator applied its last migration, and rejects a schema that does not meet it.
+Then it runs an optional change of the project, such as one that drops the tables of the previous migrator, checks by default that the schema has the structure that the steps build in a temporary schema, and records the migration as applied.
 
 - Django, differs: `migrate --fake-initial` records an initial migration without running it when the tables of the models of its `CreateModel` operations exist, and for its `AddField` operations the column or, for a many-to-many field, the intermediary table; it compares names only, and skips the models that the database does not migrate, such as unmanaged ones ([source](https://github.com/django/django/blob/6.0.10/django/db/migrations/executor.py#L310-L413), [docs](https://github.com/django/django/blob/6.0.10/docs/ref/django-admin.txt#L805-L814)).
   Django includes a hash of the table and column names in foreign key and index names ([source](https://github.com/django/django/blob/6.0.10/django/db/backends/base/schema.py#L1494-L1525)), and can create another index, with the suffix `_like`, for a unique or indexed text column ([source](https://github.com/django/django/blob/6.0.10/django/db/backends/postgresql/schema.py#L83-L119)), so the first migration must name them to match it.

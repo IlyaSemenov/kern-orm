@@ -99,6 +99,10 @@ describe("toMigrationSteps", () => {
       { up: "SELECT 1", adopt: { when: true } },
     ],
     [
+      "requires adopt.require as a non-blank SQL query or a function, or no adopt.require",
+      { up: "SELECT 1", adopt: { when: "SELECT true", require: " " } },
+    ],
+    [
       "requires adopt.up as a non-blank SQL script or a function, or no adopt.up",
       { up: "SELECT 1", adopt: { when: "SELECT true", up: " " } },
     ],

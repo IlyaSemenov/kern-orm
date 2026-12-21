@@ -3,7 +3,7 @@
 import type { Database } from "kern-db"
 
 import { getErrorMessage, MigrationError, nameMigration } from "./error"
-import type { MigrationDatabase, MigrationStep, SchemaAdoption } from "./migration"
+import type { MigrationStep, SchemaAdoption } from "./migration"
 import { runChange, toMigrationDatabase } from "./migration"
 import type { ResolvedTarget, TargetVersions } from "./target"
 import { createMigrationSearchPath } from "./target"
@@ -18,10 +18,13 @@ import {
 import { runInTemporarySchema } from "./verification/temporary-schema"
 
 /**
- * Adopts the target schema when `adopt.when` returns `true`: runs `adopt.up`, if any, and, unless `adopt.checkStructure` is `false`, checks that the schema has the structure that `steps` of migration `key` build, so that the migration only needs recording.
+ * Adopts the target schema when `adopt.when` returns `true`, so that migration `key` only needs recording.
+ *
+ * It evaluates `adopt.require`, runs `adopt.up`, and, unless `adopt.checkStructure` is `false`, checks that the schema has the structure that `steps` of the migration build.
  *
  * It returns `false`, so that the migration runs its steps, when `adopt.when` does, and for a target that had the table of versions before the call, as `versions` tell, such as after a rollback of every migration.
- * It rejects with a `MigrationError` for differences that `acceptDifference` does not accept, listing them, and when `adopt.when`, `adopt.up`, or the check itself fails.
+ * It rejects with a `MigrationError` when `adopt.require` returns `false`, and for differences that `acceptDifference` does not accept, listing them.
+ * An error of `adopt.when`, `adopt.require`, `adopt.up`, or the check itself is a `MigrationError` too.
  */
 export async function adoptSchema(
   target: ResolvedTarget,
@@ -36,8 +39,17 @@ export async function adoptSchema(
   }
   const database = toMigrationDatabase(target.database)
   try {
-    if (!(await shouldAdopt(target, adopt.when))) {
+    if (!(await evaluateCondition(target, "when", adopt.when))) {
       return false
+    }
+    // Before `up`, which may drop the tables that `require` reads.
+    if (
+      adopt.require !== undefined &&
+      !(await evaluateCondition(target, "require", adopt.require))
+    ) {
+      throw new Error(
+        "adopt.require returned false: check that the previous migrator applied its last migration",
+      )
     }
     if (adopt.up !== undefined) {
       await runChange(database, adopt.up)
@@ -64,40 +76,39 @@ class StepError extends Error {}
 const booleanType = 16
 
 /**
- * Tells whether `when` chooses to adopt the schema, throwing `TypeError` for a result that is not a boolean.
+ * Returns the boolean that `condition`, which is `adopt.when` or `adopt.require` as `name` tells, gives for the target, throwing `TypeError` for another result.
  *
  * Its search path leaves out the later schemas of the history: a table of a previous migrator there, such as in `public`, may belong to another tenant.
  */
-async function shouldAdopt(target: ResolvedTarget, when: SchemaAdoption["when"]): Promise<boolean> {
+async function evaluateCondition(
+  target: ResolvedTarget,
+  name: "when" | "require",
+  condition: SchemaAdoption["when"],
+): Promise<boolean> {
   return await target.database.transaction(
-    () => evaluateCondition(toMigrationDatabase(target.database), when),
+    async () => {
+      const database = toMigrationDatabase(target.database)
+      if (typeof condition === "string") {
+        const { columns, rows } = await database.execute({ text: condition, parameters: [] })
+        const value = rows[0]?.[0]
+        if (
+          columns.length !== 1 ||
+          columns[0]!.type !== booleanType ||
+          rows.length !== 1 ||
+          typeof value !== "string"
+        ) {
+          throw new TypeError(`The query of adopt.${name} must return one boolean`)
+        }
+        return value === "t"
+      }
+      const result: unknown = await condition(database)
+      if (typeof result !== "boolean") {
+        throw new TypeError(`The function of adopt.${name} must return a boolean`)
+      }
+      return result
+    },
     { searchPath: createMigrationSearchPath(target.schemaName, []) },
   )
-}
-
-/** Returns the boolean that `when` gives, throwing `TypeError` for another result. */
-async function evaluateCondition(
-  database: MigrationDatabase,
-  when: SchemaAdoption["when"],
-): Promise<boolean> {
-  if (typeof when === "string") {
-    const { columns, rows } = await database.execute({ text: when, parameters: [] })
-    const value = rows[0]?.[0]
-    if (
-      columns.length !== 1 ||
-      columns[0]!.type !== booleanType ||
-      rows.length !== 1 ||
-      typeof value !== "string"
-    ) {
-      throw new TypeError("The query of adopt.when must return one boolean")
-    }
-    return value === "t"
-  }
-  const result: unknown = await when(database)
-  if (typeof result !== "boolean") {
-    throw new TypeError("The function of adopt.when must return a boolean")
-  }
-  return result
 }
 
 /**
