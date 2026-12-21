@@ -1,5 +1,12 @@
 # kern-migrations
 
+## 0.19.0
+
+### Minor Changes
+
+- 06fe7e9: Add `adoptOrCreate`, which builds the schema on new databases and adopts the schema that another migrator built on existing ones.
+- 2a505ba: Add `describeStructure` and `checkStructure`, which compare the structure of a database, such as production, with the structure that the migrations build on another database.
+
 ## 0.18.1
 
 ### Patch Changes
