@@ -3,6 +3,7 @@
 To move an application from Orchid ORM to kern-orm one function at a time, connect both with `@kern-orm/orchid-interop`.
 The existing Orchid queries and the new kern-orm queries then run on one connection pool, in the same transactions.
 To run code of kern-orm, such as migrations, in the transactions of an Orchid instance that you keep as it is, call [`runInOrchidTransaction`](#run-kern-orm-code-in-transactions-of-orchid) instead.
+To replace the migrations of Orchid ORM, see [Moving from rake-db](../migrations/adopting#rake-db).
 
 ::: warning Experimental
 The adapter supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4, and not every feature of Orchid ORM.

@@ -410,7 +410,7 @@ export const migrationsMatrix = defineMatrix({
             },
             rakeDb: {
               status: "supported",
-              note: "Recurrent migrations: the commands `up` and `redo` apply the files again; in code, call `runRecurrentMigrations`.",
+              note: "Recurrent migrations: the commands `up`, `redo`, and `recurrent` apply the files again; `migrate` called from code does not.",
               href: `${orchid}/docs/src/guide/migration-commands.md#L299-L310`,
             },
             nodePgMigrate: {

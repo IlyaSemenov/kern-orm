@@ -34,7 +34,6 @@ It also holds the work of the release itself, which comes last.
 
 - [Adopting a schema of another migrator](backlog/adopting-a-schema-of-another-migrator.md): writing the first migration of `adoptOrCreate` from a dump, and the cases that its check does not cover.
 - [Checking a database for drift](backlog/checking-a-database-for-drift.md): a command that reports the objects of a database that its applied migrations did not build or built otherwise, such as an index added by hand.
-- [Moving from rake-db](backlog/moving-from-rake-db.md): whether to check the applied versions of rake-db, and a guide to the cutover.
 
 ## Later
 
