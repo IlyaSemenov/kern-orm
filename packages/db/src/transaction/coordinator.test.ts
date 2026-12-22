@@ -1608,9 +1608,7 @@ describe("external transactions", () => {
     const connection = await driver.acquire()
     await expect(
       testCoordinator.externalTransaction(connection, () => Promise.resolve()),
-    ).rejects.toThrow(
-      "Cannot run an external transaction: the database was created with test: true",
-    )
+    ).rejects.toThrow("Cannot run an external transaction on a database created with test: true")
     await connection.release()
 
     const closed = await createExternal()

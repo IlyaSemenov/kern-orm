@@ -5,6 +5,7 @@
   It does not expose its coordinator, so that its type does not depend on the private members of a class of one copy of the module: `getCoordinator` finds the coordinator by the object of the database for the test helpers and the driver contract, and finds none for another object, such as a copy of a database.
   `isDatabase` recognizes a database of `createDatabase` of any copy of kern-db by a brand of `Symbol.for`, which `createDatabase` sets as a property that is not enumerable, so it rejects a copy of a database ([decision](../decisions/drivers/recognizing-drivers-and-databases.md)).
 - **Transaction coordinator** (`transaction/coordinator.ts`): the only place that decides which connection executes a statement or a script of `$script`, which it routes alike.
+  In a test that commits, the database passes its operations to the coordinator of a [copy of the database](testing.md#copies-of-the-database).
 - **Transaction level** (`transaction/level.ts`): a transaction, a savepoint nested in it, or an [external transaction](#external-transactions), how it starts, runs its callback, and ends, and how its cleanup errors combine; its [settings](#settings) are in `transaction/settings.ts`.
 - **Session** (`transaction/session.ts`): a level that runs statements on a reserved connection outside a transaction, how it starts, the [open sessions](#open-sessions) that the callbacks of `run` share, and how its connection returns to the pool without its [settings](#sessions) and [advisory locks](#locks).
 - **Advisory locks** (`transaction/advisory-lock.ts`): the statements of [locks](#locks) of string keys, and the locks that a session holds until it ends.
@@ -75,7 +76,7 @@
   - It does not wrap a `ConnectionError` in `TransactionConnectionError`, whose phases describe a transaction that the database ends.
 - `externalTransaction` rejects without calling its callback:
   - inside a transaction, also an external one, or a session of the database, which has a connection of its own;
-  - on a database created with `test: true`, whose statements all run in transactions that roll back, while the owner of an external transaction may commit it;
+  - on a database created with `test: true`, whose statements run in transactions that roll back, while the owner of an external transaction may commit it, or in a [copy of the database](testing.md#copies-of-the-database), to which the connection may not belong;
   - once the database is closing;
   - for a connection without `execute` and `executeScript`, such as a client of PostgreSQL, and for a driver, which `isDriver` recognizes and whose statements run on its pool, with `TypeError`.
 - A `Db` has no `$externalTransaction`, so code that has only a `Db` runs an external transaction through `$database`, and a `Db` over a function that returns its database does not check that database in the callback, as it does in that of `$transaction` ([backlog](../../backlog/external-transactions-of-a-db.md)).
@@ -101,7 +102,7 @@
 - `session` rejects without calling its callback:
   - inside a transaction, an external transaction, a test transaction, or the seed of a test fixture, where its statements would run in a transaction block;
   - inside another session, so code that starts a session cannot run in another one ([backlog](../../backlog/sessions-inside-a-session.md));
-  - on a database created with `test: true`, whose statements all run in test transactions.
+  - on a database created with `test: true` outside the [tests that commit](testing.md#copies-of-the-database), since its statements run in test transactions.
 - `isInTransactionBlock` of a `Database` and `$isInTransactionBlock` of a `Db` tell whether a statement of the current context runs in a transaction block of PostgreSQL: in a transaction, an external transaction, a test transaction, or the seed of a test fixture, and not in a session outside its transactions.
   Unlike `isInTransaction`, it counts the levels of the test helpers, since PostgreSQL rejects such a statement in any transaction block; code that has one checks it to choose what to run.
 - A session takes the search path and the lock timeout of its statements as `transaction` does.

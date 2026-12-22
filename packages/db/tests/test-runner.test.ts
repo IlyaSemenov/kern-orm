@@ -28,6 +28,7 @@ function runBunTest(args: string[]) {
     statements: RecordedStatement[]
     releases?: RecordedRelease[]
     lateResults?: string[]
+    copies?: string[][]
   }
   return { ...result, failed, unhandledError: stderr.includes("Unhandled error") }
 }
@@ -118,6 +119,28 @@ describe("wrapped test function", () => {
     ])
     expect(lateResults).toEqual([
       expect.stringContaining("Cannot execute a query: its transaction is already finished"),
+    ])
+  })
+})
+
+describe("tests that commit", () => {
+  it("runs every test of the modifiers in a copy of its own, and drops the copy of a timed-out test at once", () => {
+    const { statements, copies, lateResults, failed, unhandledError } = runBunTest(["./commits.ts"])
+
+    expect(failed).toEqual(["times out"])
+    expect(unhandledError).toBe(false)
+    expect(copies).toEqual([
+      ["migrate"],
+      ["BEGIN", "timed out", "COMMIT"],
+      ["next"],
+      ["row 1"],
+      ["row 2"],
+    ])
+    expect(lateResults).toEqual([expect.stringContaining("closed")])
+    // onTestFinished drops the copy of the timed-out test before the next test creates its own.
+    expect(statements.map(({ text }) => text.split(" ", 1)[0])).toEqual([
+      ...["CREATE", "CREATE", "DROP", "CREATE", "DROP", "CREATE", "DROP", "CREATE", "DROP"],
+      "DROP",
     ])
   })
 })

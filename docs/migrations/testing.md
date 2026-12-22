@@ -18,11 +18,11 @@ test("migrations", { timeout: 60_000 }, () =>
 
 `verifyMigrations` applies the migrations one by one to an empty schema of its own.
 It rolls back each migration, checks that the structure of the schema is the same as before the migration, such as that no index or `NOT NULL` of the migration is left, and applies the migration again.
-It runs `up` and `down` of a step with [`outsideTransaction`](./outside-transaction), so test the changes outside a transaction on a database of your own.
+It runs `up` and `down` of a step with [`outsideTransaction`](./outside-transaction), so test the changes outside a transaction on a [database of their own](../database/testing#tests-that-commit).
 `tests` is the directory of your [migration tests](#check-how-a-migration-changes-data).
 
 It rolls back all its changes.
-Call it in a [test transaction](../database/testing), as any query of a database created with `test: true`.
+Call it in a [test transaction](../database/testing).
 Give the test a longer timeout: verifying a long history takes seconds.
 
 With Vitest, pass the migration tests that `import.meta.glob` finds:

@@ -5,6 +5,7 @@
   They run through the transaction coordinator of the database, which they find by the object of the database, so they require the database that `createDatabase` created rather than a copy of it ([transactions](transactions.md)).
   The coordinator keeps its [test fixtures](#test-fixtures) in a fixture stack (`transaction/test-levels/fixture-stack.ts`), and opens its [open test transactions](#open-test-transactions) in `transaction/test-levels/open-test-transaction.ts`.
   The modules of the levels of the test helpers, which only a database created for tests uses, such as their abort signals and their turns, are in `transaction/test-levels/`.
+- **Tests that commit** (`database-copies.ts`, through `createTestHelpers`): `wrapTestWithCommits` runs each test in a [copy of the database](#copies-of-the-database), which `temporary-database.ts` creates and drops.
 - **Lock waits** (`lock-wait.ts`, exported from `kern-db/testing`): `waitForLock` and `waitForLockedStatement` poll an observer, any target with `execute`, until a backend waits for a lock, and reject after a timeout.
   They read the locks with `pg_blocking_pids`, which reads the current lock state even inside a transaction, and `waitForLockedStatement` clears the snapshot of `pg_stat_activity` before each check, which a transaction keeps from its first read.
 - **Plans of statements** (`explain.ts`, exported from `kern-db/testing`): `explainStatement` prepares a statement under the `plan_cache_mode` of the generic or the custom plan and executes it once with `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` ([decision](../decisions/testing/plans-of-prepared-statements.md)).
@@ -67,7 +68,8 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
     When its callback rejects, the level ends at once, since the code that awaits it may be what those nested levels wait for.
   - A client may refuse a `SAVEPOINT` without sending it and still send the statement behind it, which then runs in the level itself, so a failed `SAVEPOINT` of a statement leaves the level able only to roll back.
 - A database created for tests rejects every statement and transaction outside a test transaction or the seed of a test fixture instead of running them on the pool.
-  It rejects a [session](transactions.md#sessions) everywhere, since none of its statements can run outside a transaction.
+  It rejects a [session](transactions.md#sessions) there too, since none of its statements can run outside a transaction.
+  Only in a test that commits do they run, in a [copy of the database](#copies-of-the-database).
 - Late code of a timed-out test never runs in the transaction of another test, but it keeps running in its own level until that level ends, is aborted, or, in a fixture, is preempted.
 - A test transaction takes the abort signal of its test, such as `t.signal` of `node:test` or the signal of the test context of Vitest.
   `bun:test` has no signal for each test: `wrapTest` aborts its own signal in `onTestFinished` of the hooks, which `bun:test` runs after each attempt of a test, also once it times out, and resolves the test instead of rejecting once the runner has finished it, since `bun:test` reports a later rejection as an error between tests.
@@ -80,6 +82,30 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
   - An abort after the callback settles does nothing, unless the level still waits for the statements and nested levels that the callback started: the level stops listening to the signal once it has nothing left to wait for, since `node:test` aborts the signal after every test.
 - A statement already sent by a level that ends, whether by an abort, a preemption, or the closing of a fixture, completes before the rollback and delays the next level until then; `statement_timeout` of the connection bounds it.
   kern-db does not cancel it: a [cancel request](https://www.postgresql.org/docs/current/protocol-flow.html#PROTOCOL-FLOW-CANCELING-REQUESTS) interrupts whatever the backend runs when it arrives, such as the rollback or a statement of the next test, and gives no reply on whether it did.
+
+## Copies of the database
+
+- A test of `wrapTestWithCommits` runs in a PostgreSQL database of its own, a copy of a template that `prepare` of the application fills ([decision](../decisions/testing/temporary-databases.md)).
+- A `Database` created with `test: true` passes its operations to the coordinator of the copy of the current async context, so that code under test which imports the database, or a `Db` bound to it, runs in the copy without being told; a `Database` created without `test: true` has no copies and skips the lookup on every statement.
+  The coordinator of a copy is one without `test`, over the driver that `connect` of the application creates, with the handlers of statements and of failed releases of the database.
+  `prepare` runs the same way in the template, so that it applies migrations through the same `Db`.
+- `testTransaction`, `openTestTransaction`, `run` of an open test transaction, and the fixtures reject in a copy, since their levels are of the database itself and would not hold the statements of the test.
+  So does `externalTransaction`, whose connection is not of the copy.
+  The other way around, a copy inside a test transaction works, such as under `aroundEach` of Vitest: the test transaction stays empty.
+- The driver of the database creates and drops the databases on its pool, so it needs a free connection besides that of an open fixture.
+- `getCommitTestDriver` finds the driver by the coordinator of the current copy, so it works in the tests of every wrapper of the database, and throws in `prepare`, whose database the tests do not see.
+- Each call of `wrapTestWithCommits` has a template of its own, which its first test creates, so that test files without such tests do not pay for it, and a failure of `prepare` rejects each test without another attempt.
+  The `after` hook, registered by the call, or closing the database, whichever comes first, ends the preparation and the tests that still run, since they may never settle, and drops the copies and the template.
+  A later test prepares the template again: a module imported by the test files of `bun:test` rather than preloaded registers its `after` hook for the first of them only.
+- Before `prepare` and each test, the driver returned by `connect` must report the name of the database created for it.
+  Client settings can override that name and redirect commits to another database: node-postgres reads the database from `connectionString`, and Bun SQL reads `PGDATABASE`, which can change between tests.
+- The template is created from `template0`, since `template1`, the default of PostgreSQL, may hold objects of the server.
+- A test that passes closes its copy as a database closes, after the statements and transactions that it started, and then drops it.
+  When it fails or its signal aborts, also while its copy closes, the copy is dropped at once by `DROP DATABASE ... WITH (FORCE)`, since its transactions may wait for each other or for the ended test forever; the closing of its driver is not awaited then.
+  A test aborted during `prepare` rejects at once and leaves the preparation to the other tests.
+  A failure to drop the copy suppresses the error of the test in a `SuppressedError`.
+  Closing retries failed drops, and rejects when one fails again, since a test that has ended after a timeout reports nothing.
+  The signal is that of the [test transactions](#test-transactions) of `wrapTest`.
 
 ## Test fixtures
 

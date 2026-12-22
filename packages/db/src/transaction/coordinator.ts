@@ -77,6 +77,10 @@ export class TransactionCoordinator {
   readonly #openTestTransactions: OpenTestTransactions
   /** Rejects statements and transactions outside a test transaction or the seed of a test fixture instead of running them on the pool. */
   readonly test: boolean
+  /** Copies of the database that run the operations of their async contexts instead of this coordinator, only of a database created for tests. */
+  readonly #copies: AsyncLocalStorage<TransactionCoordinator> | undefined
+  /** Callbacks of `beforeClose`. */
+  readonly #beforeClose: (() => Promise<void>)[] = []
 
   constructor(
     driver: Driver,
@@ -85,6 +89,7 @@ export class TransactionCoordinator {
     this.#onStatement = log ? createLoggingHandler(onStatement) : onStatement
     this.driver = this.#onStatement ? observeDriver(driver, this.#onStatement, !test) : driver
     this.test = test
+    this.#copies = test ? new AsyncLocalStorage() : undefined
     this.#onReleaseError = onReleaseError
     this.#fixtures = new TestFixtureStack(this.driver, this.#storage, onReleaseError)
     this.#openTestTransactions = new OpenTestTransactions(
@@ -93,6 +98,33 @@ export class TransactionCoordinator {
       this.#fixtures,
       onReleaseError,
     )
+  }
+
+  /** Creates the coordinator of a copy of the database over a driver of its own, on whose pool statements run and transactions commit, with the handlers of this one. */
+  createCopy(driver: Driver): TransactionCoordinator {
+    return new TransactionCoordinator(driver, {
+      onReleaseError: this.#onReleaseError,
+      onStatement: this.#onStatement,
+    })
+  }
+
+  /** Runs `callback` in an async context in which `getCopy` returns `copy`. */
+  async runInCopy<T>(copy: TransactionCoordinator, callback: () => PromiseLike<T>): Promise<T> {
+    if (!this.#copies) {
+      throw new Error("A copy of the database requires a database created with test: true")
+    }
+    // Awaited in the context, so that a query that the callback returns runs in the copy.
+    return this.#copies.run(copy, async () => await callback())
+  }
+
+  /** Returns the copy of the current async context, which runs the operations of the database there, or `undefined` outside of one. */
+  getCopy(): TransactionCoordinator | undefined {
+    return this.#copies?.getStore()
+  }
+
+  /** Makes closing the database run `callback` while its driver still executes statements, such as to drop databases that the tests created. */
+  beforeClose(callback: () => Promise<void>): void {
+    this.#beforeClose.push(callback)
   }
 
   execute(statement: SqlStatement): Promise<DriverResult> {
@@ -163,7 +195,7 @@ export class TransactionCoordinator {
    * Runs `callback` in an external transaction: a transaction that code outside the database started on `connection` and ends itself, such as a transaction of another library.
    *
    * It sends no `BEGIN`, `COMMIT`, or `ROLLBACK`, and does not release the connection: when `callback` settles, the level only stops accepting statements, and then rolls back a nested transaction that is still running to its savepoint, or awaits its end when that has started, such as its `RELEASE`.
-   * It rejects without calling `callback` for a driver, whose statements run on its pool, inside a transaction, also an external one, or a session of the database, which has a connection of its own, and on a coordinator created for tests, whose statements all run in transactions that roll back.
+   * It rejects without calling `callback` for a driver, whose statements run on its pool, inside a transaction, also an external one, or a session of the database, which has a connection of its own, and on a coordinator created for tests, since its owner may commit it.
    * It rejects with the error of `callback`, and when a nested transaction was still running or failed to end, after which its owner must roll the transaction back.
    * It does not wrap a `ConnectionError`, since its owner decides how the transaction ends.
    */
@@ -196,7 +228,7 @@ export class TransactionCoordinator {
     }
     if (this.test) {
       throw new Error(
-        "Cannot run an external transaction: the database was created with test: true, so its statements run in test transactions, which roll back, and its owner ends an external transaction",
+        "Cannot run an external transaction on a database created with test: true: the owner of the transaction may commit it",
       )
     }
     const level = createExternalLevel(
@@ -375,6 +407,9 @@ export class TransactionCoordinator {
         new Error("testTransaction requires a database created with test: true"),
       )
     }
+    if (this.getCopy()) {
+      return Promise.reject(createCopyError("start a test transaction"))
+    }
     if (signal?.aborted) {
       return Promise.reject(signal.reason)
     }
@@ -403,6 +438,9 @@ export class TransactionCoordinator {
     if (!this.test) {
       throw new Error("openTestTransaction requires a database created with test: true")
     }
+    if (this.getCopy()) {
+      throw createCopyError("open a test transaction")
+    }
     // Late code of a finished level must not open a test transaction that outlives it.
     if (this.#storage.getStore()) {
       throw new Error("Cannot open a test transaction inside a transaction")
@@ -413,7 +451,14 @@ export class TransactionCoordinator {
     if (closedError) {
       throw closedError
     }
-    return this.#openTestTransactions.open(options, getClosedError)
+    const opened = await this.#openTestTransactions.open(options, getClosedError)
+    const { run } = opened
+    // Defined on the same object, since its `isOpen` is a getter.
+    opened.run = callback =>
+      this.getCopy()
+        ? Promise.reject(createCopyError("run a callback in an open test transaction"))
+        : run(callback)
+    return opened
   }
 
   /**
@@ -446,6 +491,9 @@ export class TransactionCoordinator {
   #getFixtureRefusal(): Error | undefined {
     if (!this.test) {
       return new Error("openTestFixture requires a database created with test: true")
+    }
+    if (this.getCopy()) {
+      return createCopyError("open a test fixture")
     }
     // Late code of a finished level must not reach the fixture stack.
     if (this.#storage.getStore()) {
@@ -485,12 +533,13 @@ export class TransactionCoordinator {
     for (const closing of await Promise.allSettled([
       this.#fixtures.close(),
       this.#openTestTransactions.close(),
+      ...this.#beforeClose.map(callback => callback()),
     ])) {
       if (closing.status === "rejected") {
         rejection = suppress(
           closing.reason,
           rejection,
-          "Closing a test fixture or transaction failed",
+          "Closing a test fixture or transaction, or dropping the databases of the tests that commit failed",
         )
       }
     }
@@ -663,6 +712,13 @@ function createLoggingHandler(onStatement: StatementHandler | undefined): Statem
     // The returned promise of an async handler tells its rejection to the caller.
     return onStatement(event)
   }
+}
+
+/** Creates the error of `operation` of the test helpers in a test that commits, whose statements run in a copy of the database, where the level of `operation` would not hold them. */
+function createCopyError(operation: string): Error {
+  return new Error(
+    `Cannot ${operation} in a test that commits: its statements run in a database of its own, where a test transaction would not roll back their changes`,
+  )
 }
 
 /** Error message of an operation outside a test transaction on a coordinator created for tests. */

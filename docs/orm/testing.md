@@ -1,6 +1,6 @@
 # Testing
 
-Run each test in a test transaction, which always rolls back, so that tests leave the data in the database unchanged.
+Run most tests in test transactions, which always roll back, so that the tests leave the data in the database unchanged.
 Test transactions need a database created with `test: true`:
 
 ```ts
@@ -99,7 +99,7 @@ A transaction that waits for a query started outside of it in the same test neve
 A test transaction does not count as a transaction for [`$isInTransaction()` and `$ensureTransaction`](./transactions#joining-the-current-transaction), so that the tested code behaves as in production.
 To test how the code behaves inside a transaction, wrap the call in `$transaction` in the test.
 
-Such a database rejects queries and transactions outside test transactions and the seeds of [fixtures](#fixtures).
+Such a database rejects queries and transactions outside test transactions, the seeds of [fixtures](#fixtures), and [tests that commit](#tests-that-commit).
 Queries of a test that keep running after it times out never run in the transaction of another test.
 
 Rolling back does not reset PostgreSQL sequences, so the IDs a test generates may differ between runs: compare them with the records the test creates, not with literal values.
@@ -276,6 +276,103 @@ Without a fixture, each test transaction runs on a connection of its own, so tes
 
 Closing the database rolls back the fixture and the open test transactions.
 
+## Tests that commit
+
+To check what concurrent transactions do to each other, such as that two requests never take the same last place, or that they do not deadlock, run the test with transactions that really commit, on several connections.
+A test transaction cannot show this: the transactions of the test take turns on its single connection, so they never meet.
+
+`wrapTestWithCommits` runs each test in a new database of its own, a copy of one with your migrations applied, and drops it after the test.
+Take it from `createTestHelpers` beside `wrapTest`, and tell it how to connect to a database by its name, and how to prepare the one to copy:
+
+```ts
+// test/helpers.ts
+export const testWithCommits = wrapTestWithCommits(runnerTest, {
+  connect: name => postgresJsDriver(postgres(process.env.DATABASE_URL!, { database: name })),
+  prepare: () => migrate(db, migrations),
+})
+```
+
+For example, a form accepts a limited number of submissions, and `submitForm` locks the form, so that concurrent submissions at the Read Committed level do not exceed the limit:
+
+```ts
+export async function submitForm(formId: string, name: string) {
+  await db.$transaction(async () => {
+    const maxSubmissions = await db.form.find(formId).get("maxSubmissions").forUpdate()
+    const count = await db.submission.where({ formId }).count()
+    if (count >= maxSubmissions) {
+      throw new Error("The form is full")
+    }
+    await db.submission.insert({ formId, name })
+  })
+}
+```
+
+The test keeps the transaction of one submission open, checks that another submission waits for it, and only then commits:
+
+```ts
+import assert from "node:assert/strict"
+
+import { waitForLockedStatement } from "kern-orm/testing"
+
+import { testWithCommits } from "./helpers"
+
+testWithCommits("gives the last place to one of two concurrent submissions", async () => {
+  const formId = await createForm({ name: "Workshop", maxSubmissions: 1 })
+
+  // The first transaction holds the lock of the form until the test commits it.
+  const submitted = Promise.withResolvers<void>()
+  const commit = Promise.withResolvers<void>()
+  const submission1 = db.$transaction(async () => {
+    await submitForm(formId, "Ann")
+    submitted.resolve()
+    await commit.promise
+  })
+  await Promise.race([submitted.promise, submission1])
+
+  const submission2 = submitForm(formId, "Bob")
+  const results = Promise.allSettled([submission1, submission2])
+  await waitForLockedStatement(db.$database, "FOR UPDATE")
+  commit.resolve()
+
+  assert.deepEqual(await results, [
+    { status: "fulfilled", value: undefined },
+    { status: "rejected", reason: new Error("The form is full") },
+  ])
+})
+```
+
+Without `forUpdate`, the second submission does not wait, takes the same place, and the test fails.
+In a test transaction, the second submission could not even start before the first transaction ends.
+
+Control the order of the transactions as here, rather than only start both with `Promise.all`: one may commit before the other connects, so such a test may pass even without the lock.
+See also [Queries that wait for a lock](#queries-that-wait-for-a-lock).
+
+The test and the tested code use `db` as usual: in the test, its queries, transactions, and [sessions](./sessions) run in the database of the test.
+Code that connects to PostgreSQL on its own does not use it.
+
+Creating a database takes longer than starting a test transaction, so declare with `testWithCommits` only the tests that need it.
+The first of them also waits for `prepare`, so give it a timeout that your migrations fit in.
+
+- Connect to the test database with a role that has `CREATEDB`.
+  Its client needs at least two connections while a [fixture](#fixtures) or a test transaction of `aroundEach` is open, which holds one of them.
+- Let the client of `connect` open a connection for each transaction that a test holds open at once, and one more for its other queries: three in the test above.
+- With node-postgres, put the name into the URL, since a database in its `connectionString` overrides the `database` option:
+
+  ```ts
+  connect: name => {
+    const url = new URL(process.env.DATABASE_URL!)
+    url.pathname = name
+    return nodePostgresDriver(new Pool({ connectionString: url.href }))
+  },
+  ```
+
+- The databases of the tests are new, without the data, extensions, and settings of your test database: create what the tests need in `prepare`.
+- Call `wrapTestWithCommits` once and share its result between the tests: each call prepares a database of its own to copy.
+  With `bun:test`, import the module of the helpers in a [preload](#fixtures), so that one call serves the whole run: otherwise the databases that the test files after the first one prepare are dropped only when the test database closes.
+- With Vitest, wrap its `test` the same way, also beside the test transactions of `aroundEach`.
+  Wrapped tests cannot use the fixtures of `test.extend`.
+- On an existing PostgreSQL server, a test run that ends before its cleanup hooks run, such as one that is killed or that `bun test --bail` stops, leaves databases behind; their names start with `kern_test_`.
+
 ## Queries that wait for a lock
 
 To check that a query waits for a lock that another transaction holds, such as of a row that it updates, read the backend PID of its transaction with `getBackendPid`.
@@ -308,7 +405,7 @@ try {
 }
 ```
 
-Run such tests on a database created without `test: true`, since their transactions run beside each other.
+Run such tests as [tests that commit](#tests-that-commit), since their transactions run beside each other.
 
 When the code under test runs the query on a connection that the test cannot reach, wait for it by a part of its SQL, such as the label of its [comment](./query-comments), with `waitForLockedStatement`, which resolves to its backend PID.
 Both reject when nothing waits within 2 seconds; pass `timeout` to wait longer or shorter.
@@ -399,26 +496,25 @@ assert.deepEqual(
 
 ## Notifications
 
-To check that code notifies a channel, such as of a worker that waits for jobs, subscribe to the channel with `listen` of the driver of your `Db` ([Notifications](../database/drivers#notifications)) and the handlers of `createSubscriptionRecorder`, which record the payloads, the calls of `onListening`, and the errors.
+To check that code notifies a channel, such as of a worker that waits for jobs, subscribe to the channel with `listen` of a driver ([Notifications](../database/drivers#notifications)) and the handlers of `createSubscriptionRecorder`, which record the payloads, the calls of `onListening`, and the errors.
 Wait with `listening` for the subscription to listen before running the code, since a notification committed earlier does not reach it, and then with `payload` for its payload:
 
 ```ts
-import { test } from "node:test"
-
 import { createSubscriptionRecorder } from "kern-orm/testing"
 
-import { driver } from "#db"
+import { getCommitTestDriver, testWithCommits } from "./helpers"
 
-test("notifies the workers of a new job", async () => {
+testWithCommits("notifies the workers of a new job", async () => {
   const recorder = createSubscriptionRecorder()
-  using _subscription = driver.listen("jobs", recorder.handlers)
+  using _subscription = getCommitTestDriver().listen("jobs", recorder.handlers)
   await recorder.listening()
   await enqueueJob({ kind: "report" })
   await recorder.payload("report")
 })
 ```
 
-PostgreSQL delivers a notification when its transaction commits, so a notification of a test transaction, which rolls back, never arrives: run such tests on a database created without `test: true`, with the test function of your runner rather than the one that `wrapTest` wraps.
+PostgreSQL delivers a notification when its transaction commits, so a notification of a test transaction never arrives.
+Run such tests as [tests that commit](#tests-that-commit), and subscribe with the driver that `getCommitTestDriver` of `createTestHelpers` returns: a notification reaches only the subscriptions of its own database.
 `listening`, `payload`, and `until`, which waits for any condition on the recorded calls, reject with the recorded calls when their condition does not hold within 2 seconds; pass `timeout` to wait longer or shorter.
 
 ## Test migrations

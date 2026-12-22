@@ -32,7 +32,7 @@ export interface Database extends AsyncDisposable {
    */
   query: SqlQueryTemplate
   /**
-   * Executes a compiled statement, such as of `$compile` of a `Db`, in the ambient transaction or session, or on the pool outside of one unless the database was created with `test: true`.
+   * Executes a compiled statement, such as of `$compile` of a `Db`, in the ambient transaction or session, or on the pool outside of one unless the database was created with `test: true` and the code runs outside a test that commits.
    *
    * It passes `statement` to the driver as the same object, so that a query builder can pass fields of its own to a driver, such as the values that `getNativeParameters` of the postgres.js driver reads.
    */
@@ -73,13 +73,13 @@ export interface Database extends AsyncDisposable {
    *
    * Statements of every bound schema join the session automatically, each in a transaction of its own, and `transaction` in the callback starts a transaction on the connection of the session.
    * A rejection of `callback` undoes nothing.
-   * It rejects inside a transaction, also a test transaction, inside another session, and on a database created with `test: true`.
+   * It rejects inside a transaction, also a test transaction, inside another session, and on a database created with `test: true` outside the tests that commit.
    */
   session<T>(callback: () => PromiseLike<T>, options?: SessionOptions): Promise<T>
   /**
    * Opens a session that the callbacks of its `run` share until it is closed, such as to hold a lock of `tryLock` on one connection for as long as a process works.
    *
-   * It rejects where `session` rejects: inside a transaction, also a test transaction, inside another session, and on a database created with `test: true`.
+   * It rejects where `session` rejects.
    */
   openSession(options?: SessionOptions): Promise<OpenedSession>
   /**
@@ -197,7 +197,11 @@ export interface PollLockOptions {
 /** Options of `createDatabase`. */
 export interface DatabaseOptions {
   driver: Driver
-  /** Rejects queries and transactions outside the test transactions and the seeds of test fixtures of `kern-db/testing`, so that every statement of the tests runs in a transaction that rolls back. */
+  /**
+   * Rejects queries and transactions outside the test transactions and the seeds of test fixtures of `kern-db/testing`, so that every statement of the tests runs in a transaction that rolls back.
+   *
+   * Only the tests that commit, of `wrapTestWithCommits`, run without such a transaction, each in a temporary database of its own.
+   */
   test?: boolean
   /**
    * Receives a failure to release the connection of a transaction or a session, or to release the advisory locks or restore the settings of a session, such as to log it; the failure does not change the result or error of the transaction or session.
@@ -259,12 +263,14 @@ export function getCoordinator(database: Database): TransactionCoordinator {
 /** Creates a database over a driver. */
 export function createDatabase({ driver, ...options }: DatabaseOptions): Database {
   const coordinator = new TransactionCoordinator(driver, options)
+  // The copy of a test that commits runs the operations of the database there; only a database created for tests has copies, so others skip the lookup on every statement.
+  const getCurrent = options.test ? () => coordinator.getCopy() ?? coordinator : () => coordinator
   const database: Database = {
     // An async function, so that a template that it rejects rejects the promise.
     async script(script: string | TemplateStringsArray, ...fragments: SqlFragment[]) {
       // Fragments after the text would otherwise be dropped without a word.
       if (typeof script === "string" && fragments.length === 0) {
-        return coordinator.executeScript(script)
+        return getCurrent().executeScript(script)
       }
       // A fragment alone is what `sqlText` takes, but a script is its text or a template, so it is not passed to `sqlText`.
       if (!isTemplateStrings(script, fragments.length)) {
@@ -272,24 +278,25 @@ export function createDatabase({ driver, ...options }: DatabaseOptions): Databas
           "database.script() takes SQL text alone as a string or is a template tag",
         )
       }
-      return coordinator.executeScript(renderTemplateText(script, fragments))
+      return getCurrent().executeScript(renderTemplateText(script, fragments))
     },
     // The query calls `execute` of the database when it runs, so that it also runs through an `execute` that the application has replaced, such as to record statements.
     query: queryOn({ execute: statement => database.execute(statement) }),
-    execute: statement => coordinator.execute(statement),
-    transaction: (callback, options) => coordinator.transaction(callback, options),
+    execute: statement => getCurrent().execute(statement),
+    transaction: (callback, options) => getCurrent().transaction(callback, options),
+    // The connection of an external transaction is not of the copy, so a database created for tests rejects it in a copy too.
     externalTransaction: (connection, callback) =>
       coordinator.externalTransaction(connection, callback),
-    ensureTransaction: callback => coordinator.ensureTransaction(callback),
-    isInTransaction: () => coordinator.isInTransaction(),
-    isInTransactionBlock: () => coordinator.isInTransactionBlock(),
-    session: (callback, options) => coordinator.session(callback, options),
-    openSession: options => coordinator.openSession(options),
-    lock: key => coordinator.lock(key),
-    tryLock: key => coordinator.tryLock(key),
-    pollLock: (key, options) => coordinator.pollLock(key, options),
-    close: () => coordinator.close(),
-    [Symbol.asyncDispose]: () => coordinator.close(),
+    ensureTransaction: callback => getCurrent().ensureTransaction(callback),
+    isInTransaction: () => getCurrent().isInTransaction(),
+    isInTransactionBlock: () => getCurrent().isInTransactionBlock(),
+    session: (callback, options) => getCurrent().session(callback, options),
+    openSession: options => getCurrent().openSession(options),
+    lock: key => getCurrent().lock(key),
+    tryLock: key => getCurrent().tryLock(key),
+    pollLock: (key, options) => getCurrent().pollLock(key, options),
+    close: () => getCurrent().close(),
+    [Symbol.asyncDispose]: () => getCurrent().close(),
   }
   // Not enumerable, so that spreading a database does not copy its brand.
   Object.defineProperty(database, databaseBrand, { value: true })

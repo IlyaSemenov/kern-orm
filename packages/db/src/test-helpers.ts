@@ -1,5 +1,8 @@
 import type { Database, IsolationLevel } from "./database"
 import { getCoordinator } from "./database"
+import type { CommitTestOptions } from "./database-copies"
+import { createDatabaseCopies, findCommitTestDriver } from "./database-copies"
+import type { Driver } from "./driver"
 
 /** Test fixture of `useTestFixture`, open while the tests of its `describe` block or test file run. */
 export interface TestFixture<T = unknown> {
@@ -92,7 +95,7 @@ export interface TestFixtureOptions {
   isolation?: IsolationLevel
 }
 
-/** Test transactions and test fixtures of a database created with `test: true`. */
+/** Helpers for test transactions, test fixtures, and tests that commit on a database created with `test: true`. */
 export interface TestHelpers {
   /**
    * Runs `callback` in a transaction that always rolls back.
@@ -121,6 +124,25 @@ export interface TestHelpers {
    * With Vitest, run tests in test transactions with `aroundEach` instead, which also covers their hooks: the wrapper hides the parameters of a test function from the fixtures of `test.extend`.
    */
   wrapTest<T extends (...args: never[]) => unknown>(test: T): T
+  /**
+   * Wraps the `test` function of a test runner so that every test it declares runs in a new database of its own, where its transactions commit and run on connections of their own, such as to test what concurrent transactions do to each other.
+   *
+   * In the test, the statements, transactions, and sessions of the database of the test helpers, also of a `Db` bound to it, run in the new database, which is dropped after the test.
+   * Each new database is a copy of a template, which `prepare` of the options fills before the first test, within its timeout.
+   * The template is dropped after the tests of the `describe` block or test file in which `wrapTestWithCommits` is called, and each call has a template of its own.
+   * The wrapped function keeps the modifiers and options of the original, as that of `wrapTest` does.
+   * With Vitest, wrap its own `test` rather than one extended with `test.extend`: the wrapper hides the parameters of a test function from the fixtures.
+   */
+  wrapTestWithCommits<T extends (...args: never[]) => unknown>(
+    test: T,
+    options: CommitTestOptions,
+  ): T
+  /**
+   * Returns the driver of the database of the current test of `wrapTestWithCommits`, such as to listen for the notifications that the test commits.
+   *
+   * It throws outside such a test.
+   */
+  getCommitTestDriver(): Driver
 }
 
 /** Creates the test helpers of a database created with `test: true`, registering fixtures with the hooks of a test runner. */
@@ -129,38 +151,25 @@ export function createTestHelpers(database: Database, hooks: TestHooks): TestHel
   if (!coordinator.test) {
     throw new Error("createTestHelpers requires a database created with test: true")
   }
-  /**
-   * Runs a test function in a test transaction, which `onTestFinished`, or else the signal of the test context, aborts once the runner finishes the test.
-   *
-   * The arguments of a test of `test.each` are a row of its table rather than a context, so its `signal` belongs to the data of the test.
-   */
-  function runTestInTransaction(callback: (...args: unknown[]) => unknown, parameterized: boolean) {
-    return function (this: unknown, ...args: unknown[]) {
-      const run = async () => callback.apply(this, args)
-      if (!hooks.onTestFinished) {
-        const signal = parameterized ? undefined : readTestSignal(args[0])
-        return coordinator.testTransaction(run, { signal })
-      }
-      const controller = new AbortController()
-      let finished = false
-      hooks.onTestFinished(() => {
-        finished = true
-        // The level stops listening to the signal once the callback settles, so aborting after a test that has ended does nothing.
-        controller.abort(new Error("The test finished before its test transaction ended"))
-      })
-      // A runner reports a rejection that comes after the test has finished, such as after a timeout, as an error between tests.
-      return coordinator
-        .testTransaction(run, { signal: controller.signal })
-        .catch((error: unknown) => {
-          if (!finished) {
-            throw error
-          }
-        })
-    }
-  }
+  const wrapCallback = createCallbackWrapper(hooks, (body, signal) =>
+    coordinator.testTransaction(body, { signal }),
+  )
   return {
     testTransaction: (callback, options) => coordinator.testTransaction(callback, options),
-    wrapTest: test => wrapTestFunction(test, undefined, false, runTestInTransaction),
+    wrapTest: test => wrapTestFunction(test, undefined, false, wrapCallback),
+    wrapTestWithCommits(test, options) {
+      const copies = createDatabaseCopies(coordinator, options)
+      hooks.after(() => copies.close())
+      // The `after` hook of the tests that closes the database may run first.
+      coordinator.beforeClose(() => copies.close())
+      return wrapTestFunction(
+        test,
+        undefined,
+        false,
+        createCallbackWrapper(hooks, (body, signal) => copies.run(body, signal)),
+      )
+    },
+    getCommitTestDriver: () => findCommitTestDriver(coordinator),
     useTestFixture<T>(seed: () => PromiseLike<T>, options?: TestFixtureOptions) {
       let pending: PendingTestFixture<T> | undefined
       let fixture: OpenedTestFixture<T> | undefined
@@ -199,6 +208,37 @@ export function createTestHelpers(database: Database, hooks: TestHooks): TestHel
       }
     },
   }
+}
+
+/**
+ * Returns a function that wraps a test function to run in `runBody`, with a signal that aborts once the runner finishes the test: of `onTestFinished`, or else of the test context.
+ *
+ * The arguments of a test of `test.each` are a row of its table rather than a context, so its `signal` belongs to the data of the test.
+ */
+function createCallbackWrapper(
+  hooks: TestHooks,
+  runBody: (body: () => Promise<unknown>, signal: AbortSignal | undefined) => Promise<unknown>,
+) {
+  return (callback: (...args: unknown[]) => unknown, parameterized: boolean) =>
+    function (this: unknown, ...args: unknown[]) {
+      const run = async () => callback.apply(this, args)
+      if (!hooks.onTestFinished) {
+        return runBody(run, parameterized ? undefined : readTestSignal(args[0]))
+      }
+      const controller = new AbortController()
+      let finished = false
+      hooks.onTestFinished(() => {
+        finished = true
+        // Nothing listens to the signal once `runBody` settles, so aborting after a test that has ended does nothing.
+        controller.abort(new Error("The test finished before its callback ended"))
+      })
+      // A runner reports a rejection that comes after the test has finished, such as after a timeout, as an error between tests.
+      return runBody(run, controller.signal).catch((error: unknown) => {
+        if (!finished) {
+          throw error
+        }
+      })
+    }
 }
 
 /**

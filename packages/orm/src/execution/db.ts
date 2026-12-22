@@ -178,7 +178,7 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
    *
    * Statements of every schema bound to the database join the session automatically, each in a transaction of its own, and `$transaction` in the callback starts a transaction on the connection of the session.
    * A rejection of `callback` undoes nothing.
-   * It rejects inside a transaction, also a test transaction, inside another session, and on a database created with `test: true`.
+   * It rejects inside a transaction, also a test transaction, inside another session, and on a database created with `test: true` outside the tests that commit.
    */
   $session<Result>(callback: () => PromiseLike<Result>, options?: SessionOptions): Promise<Result>
   /**

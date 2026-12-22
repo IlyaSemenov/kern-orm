@@ -1,4 +1,5 @@
-export type { ListenHandlers } from "./driver"
+export type { CommitTestOptions } from "./database-copies"
+export type { Driver, ListenHandlers } from "./driver"
 export type { DriverContractOptions, DriverContractRunner } from "./driver-contract"
 export { describeDriverContract } from "./driver-contract"
 export type { ExplainedPlan, ExplainStatementOptions, PlanNode } from "./explain"

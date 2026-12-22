@@ -100,7 +100,7 @@ A workspace imports another one only by its name, never a module of it by a rela
 - [Transactions](architecture/transactions.md)
   - `kern-db`: `database.ts` and `transaction/`.
 - [Testing](architecture/testing.md)
-  - `kern-db`: `test-helpers.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/`.
+  - `kern-db`: `test-helpers.ts`, `database-copies.ts`, `temporary-database.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/`.
   - The repository: the test harness in `testing/`, and the package test in `packages/orm/tests/package/`.
 - [Drivers](architecture/drivers.md)
   - `kern-db`: `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `statement/`, `listener/`, and `drivers/`.
