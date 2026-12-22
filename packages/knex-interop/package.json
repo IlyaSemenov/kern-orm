@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/knex-interop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Run Knex, Objection.js, and kern-orm queries in the same transactions while moving an application to kern-orm",
   "keywords": [
     "kern-db",
@@ -52,7 +52,7 @@
     "postgres": "catalog:"
   },
   "peerDependencies": {
-    "kern-db": "^0.24.0",
+    "kern-db": "^0.25.0",
     "knex": "^2.5.1 || ^3.0.1",
     "pg": "^8.23.1"
   },

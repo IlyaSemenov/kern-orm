@@ -1,5 +1,15 @@
 # kern-orm
 
+## 0.51.0
+
+### Minor Changes
+
+- 48af6b2: Add `isTransactionControl` to `kern-orm/db/builder` to recognize a statement of SQL text that begins or ends a transaction or works with a savepoint.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.25.0
+
 ## 0.50.0
 
 ### Minor Changes
