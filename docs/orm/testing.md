@@ -155,6 +155,37 @@ Test files that run in parallel processes, as `node:test` and Vitest run them by
 
 While a fixture is open, tests run one at a time: a test transaction that starts while another one still runs, such as one that timed out, rolls the other one back.
 
+## Without a test database
+
+To run the tests on a machine without a configured test database, start an empty PostgreSQL server for the run with `startTemporaryPostgres`:
+
+```ts
+// test/postgres.ts
+import { startTemporaryPostgres } from "kern-orm/testing"
+
+if (!process.env.DATABASE_URL) {
+  const server = await startTemporaryPostgres()
+  process.env.DATABASE_URL = server.getUrl()
+}
+```
+
+The rest of the test code stays the same: the [fixture](#fixtures) of all tests applies the migrations, and [tests that commit](#tests-that-commit) create their databases on this server.
+
+The server stops and its files are deleted when the test run ends, also when it fails or is killed.
+To stop it earlier, call `await server.stop()`.
+
+Run the code before the modules that connect to the database load, once for the whole run:
+
+- With `bun:test`, load the module as the first preload, such as `preload = ["./test/postgres.ts", "./test/setup.ts"]`.
+  An import of it in `test/setup.ts` is not enough: the other modules that `test/setup.ts` imports do not wait for the server.
+  With Bun SQL, also run `delete process.env.PGDATABASE` where the module sets `DATABASE_URL`, since Bun SQL takes this variable over the database of the URL.
+- With `node:test`, move the code into an exported function `globalSetup` of the module, and pass `--test-global-setup=./test/postgres.ts`.
+- With Vitest, move the code into an exported function `setup` of the module, and list the module in `globalSetup` of the Vitest config.
+
+`startTemporaryPostgres` runs the server programs installed on the machine, on Linux and macOS, and not as root.
+PostgreSQL must be built with ICU, as the usual packages are.
+It finds them in `PATH`, by `pg_config`, and where the packages of Debian and Ubuntu install them; pass another directory of `initdb` and `pg_ctl` as `binDir`.
+
 ## Tests that time out
 
 A test rolls back its transaction as soon as the test runner gives up on the test, such as when it times out:

@@ -45,7 +45,7 @@ Before starting a task, find the documents that cover it in the [project documen
 ## Tests
 
 - Before writing, changing, or running tests, read the [testing conventions](contributing/conventions/testing.md).
-- Tests that need PostgreSQL run only when `DATABASE_URL` is set, as [Setup](CONTRIBUTING.md#setup) describes.
+- Tests that use an existing PostgreSQL server run only when `DATABASE_URL` is set, and those of `startTemporaryPostgres` only where the PostgreSQL server programs are installed, as [Setup](CONTRIBUTING.md#setup) describes.
 
 ## Performance
 

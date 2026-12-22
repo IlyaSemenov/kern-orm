@@ -6,6 +6,7 @@
   The coordinator keeps its [test fixtures](#test-fixtures) in a fixture stack (`transaction/test-levels/fixture-stack.ts`), and opens its [open test transactions](#open-test-transactions) in `transaction/test-levels/open-test-transaction.ts`.
   The modules of the levels of the test helpers, which only a database created for tests uses, such as their abort signals and their turns, are in `transaction/test-levels/`.
 - **Tests that commit** (`database-copies.ts`, through `createTestHelpers`): `wrapTestWithCommits` runs each test in a [copy of the database](#copies-of-the-database), which `temporary-database.ts` creates and drops.
+- **Temporary PostgreSQL** (`testing/temporary-postgres.ts`, exported from `kern-db/testing`): `startTemporaryPostgres` starts an [empty server](#temporary-postgresql) for a test run without a configured test database.
 - **Lock waits** (`lock-wait.ts`, exported from `kern-db/testing`): `waitForLock` and `waitForLockedStatement` poll an observer, any target with `execute`, until a backend waits for a lock, and reject after a timeout.
   They read the locks with `pg_blocking_pids`, which reads the current lock state even inside a transaction, and `waitForLockedStatement` clears the snapshot of `pg_stat_activity` before each check, which a transaction keeps from its first read.
 - **Plans of statements** (`explain.ts`, exported from `kern-db/testing`): `explainStatement` prepares a statement under the `plan_cache_mode` of the generic or the custom plan and executes it once with `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` ([decision](../decisions/testing/plans-of-prepared-statements.md)).
@@ -106,6 +107,21 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
   A failure to drop the copy suppresses the error of the test in a `SuppressedError`.
   Closing retries failed drops, and rejects when one fails again, since a test that has ended after a timeout reports nothing.
   The signal is that of the [test transactions](#test-transactions) of `wrapTest`.
+
+## Temporary PostgreSQL
+
+- A detached shell process owns the server from the creation of its directory to the deletion of its files: it runs `initdb`, starts the server, waits for the end of its standard input, and stops the server ([decision](../decisions/testing/stopping-a-temporary-postgres.md)).
+  The test process holds the other end of the pipe, which the operating system closes however the process ends, so the steps also end in order when the process is killed during the start.
+  `stop` closes the pipe too, so there is one path of cleanup.
+- The shell process ignores the signals that end a test run, and runs in a session of its own.
+  It must hold no output of the test process, which would keep a reader of that output waiting.
+- The shell process and its pipes do not keep the test process running, and a set of the module holds the child, whose garbage collection would close the pipe.
+- After an attempt to start the server, its files are deleted only once `pg_ctl status` reports that no server runs, since `pg_ctl start` may fail and leave one, and a failed check tells nothing.
+  When repeated stops do not reach that, the files stay and `stop` rejects with their directory.
+- The server accepts connections only through a Unix socket in its data directory, which other users cannot open, so servers started at once share no port, and connections need no password.
+- The server programs get no `PG*` variables, and the URL names the port and the SSL mode besides the usual parts, since clients read what it omits from the variables, such as `PGPORT` and `PGSSLMODE`.
+  Bun SQL still takes `PGDATABASE` over the database of any URL.
+  The URL does not repeat the database as a parameter, since postgres.js would take it over the `database` option that `connect` of `wrapTestWithCommits` passes.
 
 ## Test fixtures
 

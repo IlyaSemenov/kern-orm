@@ -216,6 +216,7 @@ The SQL that loads nested queries and relations.
 - [Plans of a prepared statement in `explainStatement`](decisions/testing/plans-of-prepared-statements.md): a statement prepared under a forced plan cache mode and executed with its parameters as literals, rather than `EXPLAIN (GENERIC_PLAN)`, which rejects `ANALYZE`, or parameters bound to `EXECUTE`, which PostgreSQL rejects.
 - [Explaining a statement in a transaction of a `Database`](decisions/testing/explaining-in-a-transaction-of-a-database.md): a nested transaction inside the transaction of the caller, rather than `BEGIN` and `ROLLBACK` on a connection, which would take any executor of one session.
 - [Tests that commit in copies of the database](decisions/testing/temporary-databases.md): the test helpers create a copy for each test and pass the operations of the database to it, rather than leave the application to create, connect to, and drop each database.
+- [Stopping a temporary PostgreSQL server](decisions/testing/stopping-a-temporary-postgres.md): a process that waits for the end of a pipe of the test process, rather than a hook of the test runner, an exit handler, or a watcher that polls the process.
 
 ## Packages
 

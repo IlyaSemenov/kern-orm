@@ -19,6 +19,11 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, relative } from "node:path"
 
 import { getReleasePlan } from "@changesets/get-release-plan"
+import {
+  canStartPostgres,
+  processEnds,
+  runServerProcess,
+} from "@kern-orm/test-harness/temporary-postgres"
 import { build } from "esbuild"
 import postgres from "postgres"
 import { rolldown } from "rolldown"
@@ -1093,6 +1098,21 @@ describe("test runners", () => {
 
     expect(statements).toEqual([getProcessStatements(stuckStatements, getFileStatements(["test"]))])
   }, 60_000)
+
+  test.skipIf(!canStartPostgres).concurrent.each(processEnds)(
+    "a temporary PostgreSQL server stops and deletes its files when a run under Node.js %s",
+    async (end, outcome) => {
+      const servers = await runServerProcess(
+        ["node", "server.mjs"],
+        join(dbConsumer, "runners/node-temporary-postgres"),
+        end,
+        outcome,
+      )
+
+      expect(servers).toEqual({ directories: [], running: false })
+    },
+    60_000,
+  )
 
   describe.skipIf(!process.env.DATABASE_URL)("in PostgreSQL", () => {
     const getOutcomes = (timedOut: string) =>

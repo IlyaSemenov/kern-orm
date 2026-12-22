@@ -45,11 +45,11 @@
 ## Database
 
 - Test SQL generation and transaction routing without a database through the recording driver of `testing/recording-driver.ts`.
-- Declare tests that need PostgreSQL in `kern-orm` with `describePostgres` of `packages/orm/testing/postgres.ts`, which skips them without `DATABASE_URL` and gives them a database created with `test: true`, and in `kern-db` with that of `testing/postgres.ts`, which gives them a `Database`.
+- Declare tests that use an existing PostgreSQL server in `kern-orm` with `describePostgres` of `packages/orm/testing/postgres.ts`, which skips them without `DATABASE_URL` and gives them a database created with `test: true`, and in `kern-db` with that of `testing/postgres.ts`, which gives them a `Database`.
   In `examples/forms`, declare them with `describePostgres` of `examples/forms/testing/postgres.ts`, which also creates the SaaS and the sample tenants in their PostgreSQL schemas.
   Declare tests that need statements outside a transaction to run on the pool, such as tests of transactions, with `describePooledPostgres` of the same files, which gives them a database without `test: true`.
 - Leave the test database unchanged: create tables and data in `testTransaction` or in the seed of a test fixture of a database created with `test: true`, or, in a database without it, in a transaction that rolls them back or drops them, such as with `ON COMMIT DROP`, and close every fixture the test opens.
-  Do not start a separate PostgreSQL cluster.
+  Do not start a separate PostgreSQL server, except in the tests of `startTemporaryPostgres`, which use the tools of `testing/temporary-postgres.ts`.
 - Create an extension that a test needs, such as `vector` of pgvector, in its test transaction or the seed of its fixture, which roll it back; the server of the tests has pgvector, as the image of the CI service does.
 - Test the contract of a driver with `describeDriverContract` of `kern-db/testing`, which the test of each driver of `kern-db`, such as `packages/db/tests/postgres-js.test.ts`, calls, skipping it when `DATABASE_URL` is not set; keep in that file only the tests of what its client alone does.
   Write the tests of the contract with `node:assert/strict` and only the functions of `DriverContractRunner`: users run them with any supported test runner.

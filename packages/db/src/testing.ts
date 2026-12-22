@@ -8,6 +8,8 @@ export type { LockWaitOptions } from "./lock-wait"
 export { getBackendPid, waitForLock, waitForLockedStatement } from "./lock-wait"
 export type { SubscriptionRecorder, SubscriptionWaitOptions } from "./subscription-recorder"
 export { createSubscriptionRecorder } from "./subscription-recorder"
+export type { TemporaryPostgres, TemporaryPostgresOptions } from "./testing/temporary-postgres"
+export { startTemporaryPostgres } from "./testing/temporary-postgres"
 export type {
   OpenedTestFixture,
   OpenedTestTransaction,
