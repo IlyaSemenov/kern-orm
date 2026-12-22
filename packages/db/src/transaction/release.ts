@@ -1,6 +1,7 @@
 // Returning reserved connections to the driver at the end of a transaction, so that a failed release never changes the result or error of the transaction.
 
 import type { Connection } from "../driver"
+import { callHandler, logError } from "../utils/handler"
 
 /** Receives a failure to return a connection to the driver, see `onReleaseError` of `createDatabase`. */
 export type ReleaseErrorHandler = (error: unknown) => void
@@ -29,34 +30,16 @@ export function reportReleaseError(
   error: unknown,
   onReleaseError: ReleaseErrorHandler | undefined,
 ): void {
+  const logReleaseError = () => logError("releasing a connection failed", error)
   if (!onReleaseError) {
-    logReleaseError(error)
+    logReleaseError()
     return
   }
-  try {
-    // The type of the option accepts an async function, whose rejection would otherwise be unhandled.
-    // `Promise.resolve` adopts any thenable, including a promise of another realm, such as of `node:vm`, which `instanceof Promise` misses.
-    // The handler is not awaited, so a slow one does not delay the transaction.
-    Promise.resolve(onReleaseError(error)).catch((handlerError: unknown) =>
-      logReleaseError(error, { error: handlerError }),
-    )
-  } catch (handlerError) {
-    logReleaseError(error, { error: handlerError })
-  }
-}
-
-/**
- * Writes a failed release to `console.error`, preceded by the error of `onReleaseError` when the handler failed.
- *
- * A console that throws, such as one redirected to a failing logger, leaves nowhere to report to, so its error is ignored.
- */
-function logReleaseError(error: unknown, handlerFailure?: { readonly error: unknown }): void {
-  try {
-    if (handlerFailure) {
-      console.error("kern-db: onReleaseError failed", handlerFailure.error)
-    }
-    console.error("kern-db: releasing a connection failed", error)
-  } catch {
-    // Nothing is left to report to.
-  }
+  callHandler(
+    () => onReleaseError(error),
+    handlerError => {
+      logError("onReleaseError failed", handlerError)
+      logReleaseError()
+    },
+  )
 }

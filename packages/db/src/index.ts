@@ -44,6 +44,11 @@ export type {
   TextValue,
 } from "./driver"
 export { createStatement, isDriver } from "./driver"
+export type {
+  CompletedStatementEvent,
+  FailedStatementEvent,
+  StatementEvent,
+} from "./statement/events"
 export type { DriverErrorFields } from "./driver-error"
 export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "./driver-error"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "./error-condition"

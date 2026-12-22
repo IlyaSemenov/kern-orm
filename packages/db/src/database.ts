@@ -4,6 +4,7 @@ import type { SqlFragment } from "./sql/fragment"
 import { isTemplateStrings, renderTemplateText } from "./sql/fragment"
 import type { SqlQueryTemplate } from "./sql/query"
 import { queryOn } from "./sql/query"
+import type { StatementEvent } from "./statement/events"
 import { TransactionCoordinator } from "./transaction/coordinator"
 
 /**
@@ -204,6 +205,21 @@ export interface DatabaseOptions {
    * Without it, the failure goes to `console.error`.
    */
   onReleaseError?: (error: unknown) => void
+  /**
+   * Writes each statement to the console once it completed or failed, with its duration and parameters, and with the error if it failed, such as to see the queries while debugging: `log: true`.
+   *
+   * The parameters may hold personal data and secrets, so use it in development only; to choose what to log and where, use `onStatement`.
+   */
+  log?: boolean
+  /**
+   * Receives an event of each statement and script that the database passed to its driver, or to the connection of an external transaction, once it completed or failed, such as to pass it to a logger of the application.
+   *
+   * It also receives the statements that the database sends by itself, such as `BEGIN`, whose `kind` is `transaction`; it receives none that the database rejected before passing it on, such as of a finished transaction, and none that the driver sends by itself, such as `LISTEN`.
+   * It runs in the async context of the code that ran the statement, before that code gets the result, and is not awaited.
+   * An error that it throws or rejects with goes to `console.error` and changes neither the result of the statement nor its transaction.
+   * It must not run statements on the same database, which it would receive too.
+   */
+  onStatement?: (event: StatementEvent) => void
 }
 
 /** Marks a database of `createDatabase` of any copy of kern-db, which `isDatabase` of another copy recognizes. */

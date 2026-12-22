@@ -97,6 +97,15 @@ describe("native parameters", () => {
     expect(sent).toEqual([[{ value: "1", type: 705 }]])
   })
 
+  it("returns the values that it sends from getNativeParameters of the driver", () => {
+    const { driver } = createFakeClient({ options })
+    const statement = { text: "SELECT $1", parameters: [], [values]: [[1, 2]] }
+
+    expect(driver.getNativeParameters?.(statement)).toEqual([[1, 2]])
+    expect(driver.getNativeParameters?.(createStatement("SELECT $1", ["1"]))).toBeUndefined()
+    expect(createFakeClient().driver.getNativeParameters).toBeUndefined()
+  })
+
   it("wraps an exception of getNativeParameters in an unsent ConnectionError", async () => {
     const failure = new TypeError("no values")
     const { driver, sent } = createFakeClient({

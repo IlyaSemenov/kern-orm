@@ -284,6 +284,7 @@ const { rows } = await database.execute(statement)
 postgres.js serializes each value with the serializers of the client, by the type that PostgreSQL resolves for its parameter, as for a query of the client itself.
 `database.execute` passes the statement to the driver as it is, so the values run in the current transaction like any other statement.
 A statement for which the option returns `undefined`, such as one of `database.query`, sends its text `parameters`.
+[`onStatement`](./logging) of the database receives the values in `parameters` of its event.
 A connection of `postgresJsConnection` sends the text `parameters` of every statement, so in a [transaction of another library](./interop#transactions-of-another-library), PostgreSQL rejects a statement whose values are only in such a field for its missing parameters.
 `explainStatement` of `kern-db/testing` reads only the text `parameters`, so to explain such a statement, put its values there as their text for PostgreSQL.
 A value that postgres.js fails to serialize rejects with `ConnectionError`, so a transaction rolls back even if its callback catches it.

@@ -100,6 +100,7 @@ Follow these rules in the driver:
 
 `database.execute` passes its statement to the driver as the same object.
 A driver written for your query builder can read fields that the builder adds to the statement, such as values that its client serializes itself; `database.execute` routes the statement to the connection of the current transaction as any other.
+Return these values from `getNativeParameters(statement)` of the driver too, and `undefined` for a statement whose text `parameters` the driver sends, so that [`onStatement`](./logging) receives what was sent.
 The postgres.js driver reads such values with its [`getNativeParameters` option](./query-builders#values-that-postgres-js-serializes).
 
 ## Notifications

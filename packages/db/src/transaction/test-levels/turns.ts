@@ -1,7 +1,7 @@
 // Turns on the connection of a level of the test helpers, which emulates the pool for the code under test: a statement outside a transaction or a nested level holds the connection until it ends.
 
 import type { Connection } from "../../driver"
-import { createStatement } from "../../driver"
+import { TransactionStatement } from "../control"
 import type { TransactionLevel } from "../level"
 import {
   closeStarting,
@@ -134,7 +134,9 @@ export function runStatementInTurn<T>(
     level.child = unit
     const { connection } = unit
     // The statement goes right behind its SAVEPOINT rather than after it completes, so that a statement that the code has called runs before a rollback of the level; when PostgreSQL rejects SAVEPOINT, it also rejects the following statement in the failed transaction.
-    const savepoint = connection.execute(createStatement(`SAVEPOINT ${getSavepointName(unit)}`))
+    const savepoint = connection.execute(
+      new TransactionStatement(`SAVEPOINT ${getSavepointName(unit)}`),
+    )
     unit.state = "open"
     const running = run(connection)
     try {

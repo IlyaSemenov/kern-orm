@@ -115,9 +115,10 @@ export interface PostgresJsDriverOptions {
    * Returns the values of the parameters of a statement that postgres.js serializes itself, or `undefined` to send the text of its `parameters`.
    *
    * postgres.js serializes each value with the serializers of the client, by the type that PostgreSQL resolves for its parameter on the connection that runs the statement, as when the client runs it.
+   * `getNativeParameters` may be called again for a statement that has run, such as for `onStatement` of `createDatabase`, and must then return the same values.
    * A query builder of postgres.js values sets them in a field that it adds to the statement, which `database.execute` passes to the driver as the same object.
    * When postgres.js cannot serialize a value, the statement rejects with `ConnectionError`.
-   * When the function throws, the statement rejects with `ConnectionError` whose `unsent` is `true` and whose `cause` is the thrown error.
+   * When the function throws before the statement is sent, the statement rejects with `ConnectionError` whose `unsent` is `true` and whose `cause` is the thrown error.
    */
   getNativeParameters?: (statement: SqlStatement) => readonly unknown[] | undefined
 }
@@ -262,6 +263,7 @@ export function postgresJsDriver(sql: Sql, options: PostgresJsDriverOptions = {}
       return closing
     },
     listen: listener.listen,
+    getNativeParameters,
   }
 }
 

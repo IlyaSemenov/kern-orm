@@ -28,6 +28,7 @@
 - A cleanup error of a transaction never replaces an earlier error: it suppresses it in a `SuppressedError`.
 - A failed release of the connection of a transaction, a test transaction, or a test fixture never changes the result or error of the call, which is decided before the release: a committed transaction that rejected would be retried.
   `transaction/release.ts` passes the failure to `onReleaseError` of the database, or to `console.error` without one or when the handler throws or rejects.
+- The statements by which the coordinator starts and ends levels, such as `BEGIN` and `SAVEPOINT`, must be instances of `TransactionStatement` of `transaction/control.ts`, by which [events of statements](drivers.md#events-of-statements) tell them from the statements of the application.
 
 ## Connection failures
 

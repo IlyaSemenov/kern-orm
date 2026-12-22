@@ -37,7 +37,6 @@ import { schema } from "./schema"
 export const { database, orchid } = await createOrchidInterop(
   {
     connection: { databaseURL: process.env.DATABASE_URL! },
-    orchid: { log: true },
   },
   { user: UserTable },
 )
@@ -46,10 +45,15 @@ export const db = bindSchema(schema, database)
 
 Import `db` in new and converted code, and `orchid` in the rest.
 
-Pass the connection options of postgres.js, such as `databaseURL` and `max`, in `connection`, and the other options of `orchidORM`, such as `log` and `schema`, in `orchid`.
+Pass the connection options of postgres.js, such as `databaseURL` and `max`, in `connection`, the options of `createDatabase`, such as `log`, in `database`, and the other options of `orchidORM`, such as `schema`, in `orchid`.
 `createOrchidInterop` connects to the database to load its types, so it returns a promise; await it in the module, as above, which requires ES modules.
 
 `database` and `orchid` share one connection pool; close either of them when the application stops.
+
+To see the queries of both ORMs while you debug the application, pass `database: { log: true }`, and leave out `log` of `orchid`, which would log those of Orchid again.
+The [log](./logging) has the parameters of the queries, which may hold personal data and secrets, so use it in development only.
+In `onStatement`, `parameters` of an Orchid query are JavaScript values, such as `1` or a `Date`.
+Those of a kern-orm query are PostgreSQL text, such as `"1"`.
 
 ## Share transactions
 

@@ -2165,8 +2165,33 @@ export const ormMatrix = defineMatrix({
           id: "query-logging",
           title: "Query logging",
           description: "Log the statements of queries with their parameters.",
+          research: research("queries.md#logging-statements"),
           cells: {
-            kern: { status: "unsupported", plan: backlog("query-logging.md") },
+            kern: {
+              status: "supported",
+              note: "`log: true` writes each statement with its parameters and duration, and the error of a failed one; `onStatement` passes them to a handler.",
+              href: "/orm/logging",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`logger` receives each query before it runs, without its duration or error.",
+              href: `${drizzle}/drizzle-orm/src/logger.ts`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`log` receives each query with its duration, and a failed one with its error.",
+              href: `${kysely}/src/util/log.ts`,
+            },
+            prisma: {
+              status: "supported",
+              note: "The `query` event has the statement, its parameters, and its duration.",
+              href: `${prisma}/prisma-client/observability-and-logging/logging`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`log` writes each query with its values, duration, and error, or calls functions before and after it.",
+              href: `${orchid}/docs/src/guide/orm-setup.md#log`,
+            },
           },
         },
         {

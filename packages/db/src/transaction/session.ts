@@ -4,12 +4,12 @@ import { AsyncLocalStorage } from "node:async_hooks"
 
 import type { OpenedSession } from "../database"
 import type { Connection, DriverResult, SqlStatement } from "../driver"
-import { createStatement } from "../driver"
 import { ConnectionError, QueryError } from "../driver-error"
 import { isQueryError } from "../error-condition"
 
 import { createUnlockStatement } from "./advisory-lock"
 import { ConnectionWatch } from "./connection-loss"
+import { TransactionStatement } from "./control"
 import type { TransactionLevel } from "./level"
 import { createUnavailableError, endLevel, resolveCallback } from "./level"
 import type { ReleaseErrorHandler } from "./release"
@@ -17,7 +17,7 @@ import { releaseConnection, reportReleaseError } from "./release"
 import type { LevelSetting } from "./settings"
 import { applySettings } from "./settings"
 
-const beginStatement = /* @__PURE__ */ createStatement("BEGIN")
+const beginStatement = /* @__PURE__ */ new TransactionStatement("BEGIN")
 
 /** Call of `run` of an open session, which the async context of its callback carries, so that the session tells a callback that is running from late code of one that settled. */
 interface SessionRun {

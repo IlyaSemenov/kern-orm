@@ -17,6 +17,7 @@ It rejects the `db` option of Orchid, which Orchid prefers to the adapter and wh
 
 `createOrchidPostgresJsDriver` of `postgres-js.ts` creates the postgres.js driver of kern-db with the `getNativeParameters` option, which reads the JavaScript values of an `OrchidStatement` from its module-private `orchidValues` symbol, so that postgres.js serializes them as when Orchid runs the statement ([decision](../decisions/drivers/native-parameters.md), [values](../decisions/drivers/orchid-values.md)).
 The text statements of Kern run on it as on the driver without the option.
+The driver also supplies these values to the [events of statements](drivers.md#events-of-statements), so `onStatement` in the `database` options receives them without code of the adapter.
 `Database.execute` passes the statement object to the driver unchanged, as [drivers](drivers.md) require.
 
 ## Orchid bridge

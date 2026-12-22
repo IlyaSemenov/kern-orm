@@ -103,7 +103,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - `kern-db`: `test-helpers.ts`, `lock-wait.ts`, `explain.ts`, `subscription-recorder.ts`, and `transaction/test-levels/`.
   - The repository: the test harness in `testing/`, and the package test in `packages/orm/tests/package/`.
 - [Drivers](architecture/drivers.md)
-  - `kern-db`: `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `listener/`, and `drivers/`.
+  - `kern-db`: `driver.ts`, `driver-error.ts`, `error-condition.ts`, `error-condition-codes.ts`, `driver-contract.ts`, `statement/`, `listener/`, and `drivers/`.
   - [postgres.js](architecture/drivers/postgres-js.md): `drivers/postgres-js.ts` of `kern-db`.
   - [node-postgres](architecture/drivers/node-postgres.md): `drivers/node-postgres.ts` of `kern-db`.
   - [Bun SQL](architecture/drivers/bun-sql.md): `drivers/bun-sql.ts` of `kern-db`.

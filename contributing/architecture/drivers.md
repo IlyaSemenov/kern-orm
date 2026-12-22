@@ -68,6 +68,24 @@
   The failed check of a name that is not a single literal, of type `string` or a union of literals, narrows to `never` an error whose `constraint` an enclosing check narrowed to a type within that of the name.
   For example, after a check of `"a"`, a check of a name of type `"a" | "b"` fails when the name is `"b"`, but its false branch is `never`.
 
+## Events of statements
+
+`statement/events.ts` passes an event of each statement and script to `onStatement` of `createDatabase`, by wrapping the driver and its reserved connections, and the connection of an [external transaction](transactions.md#external-transactions), below everything that sends a statement ([decision](../decisions/drivers/statement-events.md)):
+
+- The coordinator must take every connection from its wrapped `driver`, so that no statement misses its event.
+  Without `log` and `onStatement`, the database uses the driver as it is, so a statement makes no allocation and reads no clock for the events.
+- A statement that the driver rejects has an event, also one that it did not send; one that the coordinator rejects has none, and neither does a failure to get a connection for a transaction or a session, which is not a statement, or what a driver or its client sends by itself.
+- The duration covers the call of the driver: the wait for a pooled connection outside a transaction and a session, and for the earlier statements of a reserved connection, but not the wait for a reserved connection, for a turn in a [test transaction](testing.md#test-transactions), or the decoding of rows.
+- The kind `transaction` is that of a `TransactionStatement`, by which the coordinator starts and ends its levels; the statements of settings, advisory locks, and the check of an isolation level are of the kind `query`.
+- The parameters come from the optional `getNativeParameters` of the driver, which a driver that sends other values than the text `parameters` must implement, as the postgres.js driver does with its option of the same name; the connection of an external transaction sends the text ones.
+  When it throws, the event has the text parameters beside the result or error of the statement.
+- The handler runs in the reaction to the promise of the driver, which keeps the async context of the call, and before the caller gets the result.
+  A reserved connection returns the promise of the driver itself, since a later one would let a transaction send `COMMIT` before its `ConnectionWatch` records a failure.
+  Where no `ConnectionWatch` wraps the connection, on the pool, in an external transaction, and in a database created for tests, the wrapper returns a promise of its own, since the events handle the rejection of that of the driver, and a rejection that the caller does not handle must stay unhandled.
+- `callHandler` of `utils/handler.ts` calls the handler without awaiting it, and its error goes to `console.error`, as that of `onReleaseError` does, so it never reaches the statement or its transaction.
+- `log: true` of `createDatabase` is a handler of its own, `logStatement` of `statement/log.ts`, which runs before `onStatement` and ignores its own failures, so that neither stops the other ([decision](../decisions/drivers/statement-events.md#log-in-the-console)).
+  Its format is no contract, and colors depend on the stream that it writes to and on `NO_COLOR`.
+
 ## Notifications
 
 `listen` of a driver subscribes to the notifications of a PostgreSQL channel, such as for a worker that waits for a job, and is required, so that a wrapper of a driver cannot drop it silently: a driver that cannot listen, such as a double of a test, must throw `ListenNotSupportedError` from it, which a consumer that can poll without notifications catches, apart from the `TypeError` of an invalid channel.

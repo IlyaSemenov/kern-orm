@@ -13,6 +13,9 @@ import type {
 import type { Connection, Driver, DriverResult, SqlStatement } from "../driver"
 import { isDriver } from "../driver"
 import { ConnectionError } from "../driver-error"
+import type { StatementHandler } from "../statement/events"
+import { observeDriver, observeExternalConnection } from "../statement/events"
+import { logStatement } from "../statement/log"
 import type {
   OpenedTestFixture,
   OpenedTestTransaction,
@@ -62,9 +65,13 @@ import { runInTurn, runStatementInTurn, TurnQueue } from "./test-levels/turns"
  * This is the only place that decides which connection executes a statement.
  */
 export class TransactionCoordinator {
+  /** Driver of the database, which passes the events of its statements to `#onStatement` when the database has it. */
+  readonly driver: Driver
   readonly #storage = new AsyncLocalStorage<TransactionLevel>()
   readonly #fixtures: TestFixtureStack
   readonly #onReleaseError: ReleaseErrorHandler | undefined
+  /** Handler of the events of statements for the `log` and `onStatement` options, `undefined` without both. */
+  readonly #onStatement: StatementHandler | undefined
   /** Closing of the database, set by the first `close`; from then on, operations outside a transaction reject. */
   #closed: Promise<void> | undefined
   readonly #openTestTransactions: OpenTestTransactions
@@ -72,14 +79,16 @@ export class TransactionCoordinator {
   readonly test: boolean
 
   constructor(
-    readonly driver: Driver,
-    { test = false, onReleaseError }: Omit<DatabaseOptions, "driver"> = {},
+    driver: Driver,
+    { test = false, onReleaseError, log, onStatement }: Omit<DatabaseOptions, "driver"> = {},
   ) {
+    this.#onStatement = log ? createLoggingHandler(onStatement) : onStatement
+    this.driver = this.#onStatement ? observeDriver(driver, this.#onStatement, !test) : driver
     this.test = test
     this.#onReleaseError = onReleaseError
-    this.#fixtures = new TestFixtureStack(driver, this.#storage, onReleaseError)
+    this.#fixtures = new TestFixtureStack(this.driver, this.#storage, onReleaseError)
     this.#openTestTransactions = new OpenTestTransactions(
-      driver,
+      this.driver,
       this.#storage,
       this.#fixtures,
       onReleaseError,
@@ -190,7 +199,10 @@ export class TransactionCoordinator {
         "Cannot run an external transaction: the database was created with test: true, so its statements run in test transactions, which roll back, and its owner ends an external transaction",
       )
     }
-    return runStarted(this.#storage, createExternalLevel(connection), callback, false)
+    const level = createExternalLevel(
+      this.#onStatement ? observeExternalConnection(connection, this.#onStatement) : connection,
+    )
+    return runStarted(this.#storage, level, callback, false)
   }
 
   /**
@@ -639,6 +651,18 @@ function settleTransaction<T>(level: TransactionLevel, outcome: Outcome<T>): T {
       : rejection.error
   }
   return outcome.result as T
+}
+
+/** Creates the handler of `log: true`, which writes each statement to the console before it calls `onStatement`, if any. */
+function createLoggingHandler(onStatement: StatementHandler | undefined): StatementHandler {
+  if (!onStatement) {
+    return logStatement
+  }
+  return event => {
+    logStatement(event)
+    // The returned promise of an async handler tells its rejection to the caller.
+    return onStatement(event)
+  }
 }
 
 /** Error message of an operation outside a test transaction on a coordinator created for tests. */

@@ -127,5 +127,6 @@ See [Database of the current context](./schemas#database-of-the-current-context)
 - [Queries](./queries/): select, filter, and sort records, load their related records, and insert, update, and delete them.
 - [Related Records](./queries/relations): load the related records of each row in the same query.
 - [Transactions](./transactions): run queries in a transaction without passing it around.
+- [Logging](./logging): log each statement with its parameters and duration in development.
 - [Testing](./testing): run each test in a transaction that rolls back.
 - [Errors](./errors): statements that PostgreSQL rejects, lost connections, missing rows, and results that fail to decode.

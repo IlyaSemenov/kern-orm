@@ -174,6 +174,7 @@ export type {
   SqlFragment,
   SqlValue,
 } from "kern-db"
+export type { CompletedStatementEvent, FailedStatementEvent, StatementEvent } from "kern-db"
 export type {
   Connection,
   Driver,

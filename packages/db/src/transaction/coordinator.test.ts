@@ -2566,34 +2566,41 @@ describe("connection failures", () => {
     },
   )
 
-  it("rolls back instead of COMMIT when a statement that the callback did not await fails after the callback resolves", async () => {
-    const lost = new ConnectionError("lost")
-    const { driver, statements } = createRecordingDriver()
-    const unawaited = Promise.withResolvers<DriverResult>()
-    const acquire = driver.acquire.bind(driver)
-    driver.acquire = async () => {
-      const connection = await acquire()
-      return {
-        ...connection,
-        execute: statement =>
-          statement.text === "unawaited" ? unawaited.promise : connection.execute(statement),
+  it.each([
+    { observed: "", options: {} },
+    // The events of statements must not delay the failure until COMMIT is sent.
+    { observed: " with onStatement", options: { onStatement() {} } },
+  ])(
+    "rolls back instead of COMMIT when a statement that the callback did not await fails after the callback resolves$observed",
+    async ({ options }) => {
+      const lost = new ConnectionError("lost")
+      const { driver, statements } = createRecordingDriver()
+      const unawaited = Promise.withResolvers<DriverResult>()
+      const acquire = driver.acquire.bind(driver)
+      driver.acquire = async () => {
+        const connection = await acquire()
+        return {
+          ...connection,
+          execute: statement =>
+            statement.text === "unawaited" ? unawaited.promise : connection.execute(statement),
+        }
       }
-    }
-    const coordinator = new TransactionCoordinator(driver)
+      const coordinator = new TransactionCoordinator(driver, options)
 
-    const rejection = await getRejection(
-      coordinator.transaction(() => {
-        markHandled(coordinator.execute(createStatement("unawaited")))
-        const result = Promise.resolve("done")
-        // Rejecting the statement in a reaction to the result, registered before the transaction awaits it, makes its failure come after the transaction decides to commit and before COMMIT is sent.
-        void result.then(() => unawaited.reject(lost))
-        return result
-      }),
-    )
+      const rejection = await getRejection(
+        coordinator.transaction(() => {
+          markHandled(coordinator.execute(createStatement("unawaited")))
+          const result = Promise.resolve("done")
+          // Rejecting the statement in a reaction to the result, registered before the transaction awaits it, makes its failure come after the transaction decides to commit and before COMMIT is sent.
+          void result.then(() => unawaited.reject(lost))
+          return result
+        }),
+      )
 
-    expect(rejection).toMatchObject({ phase: "transaction", cause: lost })
-    expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "ROLLBACK"])
-  })
+      expect(rejection).toMatchObject({ phase: "transaction", cause: lost })
+      expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "ROLLBACK"])
+    },
+  )
 
   it("rejects with phase commit when COMMIT fails", async () => {
     const lost = new ConnectionError("lost")

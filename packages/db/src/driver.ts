@@ -94,6 +94,14 @@ export interface Driver {
    * @param channel Name of the channel, compared exactly as `pg_notify` takes it: an unquoted name in `NOTIFY` folds to lower case.
    */
   listen(channel: string, handlers: ListenHandlers): ListenSubscription
+  /**
+   * Returns the values that `execute` of the driver and of its connections sends for the parameters of a statement instead of the text of `parameters`, or `undefined` when it sends that text, so that `onStatement` of `createDatabase` receives what was sent.
+   *
+   * It runs after the statement completes, so it must return the same values as when `execute` sent them.
+   *
+   * A driver that always sends the text of `parameters` leaves it out.
+   */
+  getNativeParameters?(statement: SqlStatement): readonly unknown[] | undefined
 }
 
 /** Handlers of a subscription of `listen` of a driver. */

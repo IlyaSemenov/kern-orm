@@ -135,7 +135,6 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [`MERGE` statements](backlog/merge-statements.md): the rows of a source merged into a table.
 - [Validation schemas of tables](backlog/validation-schemas-of-tables.md): schemas of a validation library, such as Zod, for the records of a table.
 - [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
-- [Query logging](backlog/query-logging.md): the statements of queries with their parameters and durations.
 - [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
 - [Generated test data](backlog/generated-test-data.md): records with fake values for tests or seeds.
 - [Other runtimes](backlog/other-runtimes.md): Deno and runtimes of edge functions.

@@ -8,6 +8,7 @@ import { createStatement } from "../driver"
 
 import type { SessionLocks } from "./advisory-lock"
 import { ConnectionWatch } from "./connection-loss"
+import { TransactionStatement } from "./control"
 import type { LevelSetting } from "./settings"
 import { applySettings } from "./settings"
 import { settleUnlessAborted } from "./test-levels/abort"
@@ -91,17 +92,21 @@ export interface Outcome<T> extends Cleanup {
   readonly result?: T
 }
 
-const beginStatement = /* @__PURE__ */ createStatement("BEGIN")
+const beginStatement = /* @__PURE__ */ new TransactionStatement("BEGIN")
 const isolatedBeginStatements: Readonly<Record<IsolationLevel, SqlStatement>> = {
-  "read committed": /* @__PURE__ */ createStatement("BEGIN ISOLATION LEVEL READ COMMITTED"),
-  "repeatable read": /* @__PURE__ */ createStatement("BEGIN ISOLATION LEVEL REPEATABLE READ"),
-  serializable: /* @__PURE__ */ createStatement("BEGIN ISOLATION LEVEL SERIALIZABLE"),
+  "read committed": /* @__PURE__ */ new TransactionStatement(
+    "BEGIN ISOLATION LEVEL READ COMMITTED",
+  ),
+  "repeatable read": /* @__PURE__ */ new TransactionStatement(
+    "BEGIN ISOLATION LEVEL REPEATABLE READ",
+  ),
+  serializable: /* @__PURE__ */ new TransactionStatement("BEGIN ISOLATION LEVEL SERIALIZABLE"),
 }
 const readIsolationStatement = /* @__PURE__ */ createStatement(
   "SELECT current_setting('transaction_isolation')",
 )
-const commitStatement = /* @__PURE__ */ createStatement("COMMIT")
-const rollbackStatement = /* @__PURE__ */ createStatement("ROLLBACK")
+const commitStatement = /* @__PURE__ */ new TransactionStatement("COMMIT")
+const rollbackStatement = /* @__PURE__ */ new TransactionStatement("ROLLBACK")
 
 /**
  * Statement that starts the transaction of a level that is not a savepoint, a transaction of `transaction`, a test transaction, or the first test fixture, at `isolation` if given.
@@ -214,7 +219,7 @@ export async function startNestedLevel(
     level.state = "starting"
   }
   try {
-    await level.connection.execute(createStatement(`SAVEPOINT ${getSavepointName(level)}`))
+    await level.connection.execute(new TransactionStatement(`SAVEPOINT ${getSavepointName(level)}`))
   } catch (error) {
     if (!level.cleanup) {
       closeStarting(level)
@@ -482,11 +487,11 @@ async function endSavepoint(level: TransactionLevel, commit: boolean): Promise<C
   const name = getSavepointName(level)
   try {
     if (!commit) {
-      await level.connection.execute(createStatement(`ROLLBACK TO SAVEPOINT ${name}`))
+      await level.connection.execute(new TransactionStatement(`ROLLBACK TO SAVEPOINT ${name}`))
     } else if (level.restore) {
       await level.connection.execute(level.restore)
     }
-    await level.connection.execute(createStatement(`RELEASE SAVEPOINT ${name}`))
+    await level.connection.execute(new TransactionStatement(`RELEASE SAVEPOINT ${name}`))
     return {}
   } catch (error) {
     return { rejection: { error } }

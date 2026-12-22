@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
 import type { OrchidInterop } from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import type { StatementEvent } from "kern-db"
 import { identifier } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
@@ -42,10 +43,12 @@ const { DATABASE_URL } = process.env
 describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
   let interop: OrchidInterop<typeof tables>
   const logged: string[] = []
+  const events: StatementEvent[] = []
   beforeAll(async () => {
     interop = await createOrchidInterop(
       {
         connection: { databaseURL: DATABASE_URL },
+        database: { onStatement: event => void events.push(event) },
         orchid: { logger: { log: message => void logged.push(message), warn() {}, error() {} } },
       },
       tables,
@@ -88,6 +91,37 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
       expect(await orchid.item.find(1).delete()).toBe(1)
       expect(await db.item.select("id")).toEqual([{ id: 2 }])
       expect(await orchid.item.none()).toEqual([])
+    }))
+
+  test("onStatement of the database receives the queries of both ORMs with their values", () =>
+    withTable(async () => {
+      const db = bindSchema(schema, interop.database)
+      events.length = 0
+
+      await interop.orchid.$transaction(async () => {
+        await interop.orchid.item.insert({ id: 1, name: "Orchid" })
+        await db.item.insert({ id: 2, name: "Kern" })
+      })
+      await expect(
+        (async () => {
+          await interop.orchid.item.insert({ id: 1, name: "Again" })
+        })(),
+      ).rejects.toThrow()
+
+      expect(
+        events.map(({ kind, parameters, count, error }) => ({
+          kind,
+          parameters,
+          count,
+          failed: error !== undefined,
+        })),
+      ).toEqual([
+        { kind: "transaction", parameters: [], count: 0, failed: false },
+        { kind: "query", parameters: [1, "Orchid"], count: 1, failed: false },
+        { kind: "query", parameters: ["2", "Kern"], count: 1, failed: false },
+        { kind: "transaction", parameters: [], count: 0, failed: false },
+        { kind: "query", parameters: [1, "Again"], count: undefined, failed: true },
+      ])
     }))
 
   test("nested writes, relation reads, and automatic hook transactions use Kern", () =>

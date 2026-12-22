@@ -90,5 +90,6 @@ await database.transaction(async () => {
 - [Transactions](./transactions): nest transactions, join the current one, and set the isolation level and the search path.
 - [Locks](./locks): lock rows, take advisory locks, and limit how long a statement waits for a lock.
 - [Sessions](./sessions): run statements outside a transaction on one connection, and keep a session open.
+- [Logging](./logging): log each statement with its parameters and duration in development.
 - [Testing](./testing): run each test in a transaction that rolls back.
 - [Errors](./errors): statements that PostgreSQL rejects, lost connections, missing rows, and results that fail to decode.
