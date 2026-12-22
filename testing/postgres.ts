@@ -1,8 +1,8 @@
 // PostgreSQL of the tests at `DATABASE_URL`, such as from `.env.test.local`, with a `Database` of kern-db; the tests that need it are skipped without it.
 
-import { afterAll, beforeAll, describe } from "bun:test"
+import { afterAll, beforeAll, describe, onTestFinished } from "bun:test"
 
-import type { Database } from "kern-db"
+import type { Database, Driver } from "kern-db"
 import { createDatabase } from "kern-db"
 import { postgresJsDriver } from "kern-db/postgres-js"
 import type { TestHelpers } from "kern-db/testing"
@@ -10,6 +10,11 @@ import { createTestHelpers } from "kern-db/testing"
 import postgres from "postgres"
 
 const { DATABASE_URL } = process.env
+
+/** Connects to database `name` of the test server, as `connect` of `wrapTestWithCommits`. */
+export function connectToDatabase(name: string): Driver {
+  return postgresJsDriver(postgres(DATABASE_URL!, { database: name }))
+}
 
 /** Database of a `describePostgres` block with its test helpers. */
 export interface PostgresTestContext extends TestHelpers {
@@ -24,7 +29,7 @@ export interface PooledPostgresContext {
 }
 
 /**
- * Declares a `describe` block of tests that run in PostgreSQL on a database created without `test: true`, such as tests of what concurrent transactions see, skipped when `DATABASE_URL` is not set.
+ * Declares a `describe` block of tests that run in PostgreSQL on a database created without `test: true`, such as tests of the pool or of connections, skipped when `DATABASE_URL` is not set.
  *
  * A test drops what its transactions commit.
  */
@@ -52,7 +57,7 @@ export function describePostgres(name: string, body: (context: PostgresTestConte
     })
     afterAll(() => database.close())
     body({
-      ...createTestHelpers(database, { before: beforeAll, after: afterAll }),
+      ...createTestHelpers(database, { before: beforeAll, after: afterAll, onTestFinished }),
       database,
     })
   })

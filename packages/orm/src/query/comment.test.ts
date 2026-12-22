@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
@@ -6,7 +6,7 @@ import { createDatabase } from "kern-db"
 import { waitForLockedStatement } from "kern-db/testing"
 
 import {
-  describePooledPostgres,
+  connectToDatabase,
   describePostgres,
   startWaiting,
   whileHolding,
@@ -215,29 +215,18 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
     }))
 })
 
-describePooledPostgres("in the activity of PostgreSQL", ({ database }) => {
-  const db = bindSchema(schema, database, { schemaName: "comment_test" })
+describePostgres("in the activity of PostgreSQL", ({ database, wrapTestWithCommits }) => {
+  const db = bindSchema(schema, database)
+  const testWithCommits = wrapTestWithCommits(it, {
+    connect: connectToDatabase,
+    prepare: () =>
+      database.script(`
+        CREATE TABLE form (id integer PRIMARY KEY, name text NOT NULL);
+        INSERT INTO form VALUES (1, 'Survey');
+      `),
+  })
 
-  // The lock timeout fails a test that a transaction left open rather than hanging the others.
-  beforeEach(() =>
-    database.script(`
-      SET LOCAL client_min_messages = warning;
-      SET LOCAL lock_timeout = '5s';
-      DROP SCHEMA IF EXISTS comment_test CASCADE;
-      CREATE SCHEMA comment_test;
-      CREATE TABLE comment_test.form (id integer PRIMARY KEY, name text NOT NULL);
-      INSERT INTO comment_test.form VALUES (1, 'Survey');
-    `),
-  )
-  afterEach(() =>
-    database.script(`
-      SET LOCAL client_min_messages = warning;
-      SET LOCAL lock_timeout = '5s';
-      DROP SCHEMA comment_test CASCADE;
-    `),
-  )
-
-  it("finds the statement that waits for a lock by its comment", () =>
+  testWithCommits("finds the statement that waits for a lock by its comment", () =>
     whileHolding(
       db,
       () => db.form.find(1).forUpdate(),
@@ -252,5 +241,6 @@ describePooledPostgres("in the activity of PostgreSQL", ({ database }) => {
           await waiting.result
         }
       },
-    ))
+    ),
+  )
 })

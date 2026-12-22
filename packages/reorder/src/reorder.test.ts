@@ -1,7 +1,7 @@
-import { afterAll, describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 
 import { getRejection } from "@kern-orm/test-harness/errors"
-import { describePooledPostgres, describePostgres } from "@kern-orm/test-harness/postgres"
+import { connectToDatabase, describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import {
   bindSchema,
@@ -12,10 +12,8 @@ import {
   sql,
 } from "kern-orm"
 import type { Connection, Database, Driver, SqlStatement } from "kern-orm/db"
-import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import { getBackendPid, waitForLock } from "kern-orm/testing"
 import * as t from "kern-orm/types"
-import postgres from "postgres"
 
 import { NeighborNotFoundError, reorder } from "./reorder"
 
@@ -661,48 +659,42 @@ describePostgres("reorder", ({ database, testTransaction }) => {
     }))
 })
 
-describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
-  const db = bindTasks(database)
-  let hook = async (_statement: SqlStatement, _connection: Connection) => {}
-  const hookedDatabase = createDatabase({
-    driver: hookDriver(
-      postgresJsDriver(postgres(process.env.DATABASE_URL!)),
-      (statement, connection) => hook(statement, connection),
-    ),
-  })
-  afterAll(() => hookedDatabase.close())
-  const hookedDb = bindTasks(hookedDatabase)
+describePostgres(
+  "reorder in concurrent transactions",
+  ({ database, getCommitTestDriver, wrapTestWithCommits }) => {
+    const db = bindTasks(database)
+    const testWithCommits = wrapTestWithCommits(test, {
+      connect: connectToDatabase,
+      prepare: () => database.script(createTables),
+    })
 
-  test.each([
-    { name: "to an index", move: { id: 1, index: 3 }, order: [4, 2, 3, 1] },
-    { name: "after the record moved to the start", move: { id: 2, after: 4 }, order: [4, 2, 1, 3] },
-  ])("waits for the first move before moving a record $name", async ({ move, order }) => {
-    await database.script(createTables)
-    const release = Promise.withResolvers<void>()
-    const moves: Promise<void>[] = []
-    try {
+    testWithCommits.each([
+      { name: "to an index", move: { id: 1, index: 3 }, order: [4, 2, 3, 1] },
+      {
+        name: "after the record moved to the start",
+        move: { id: 2, after: 4 },
+        order: [4, 2, 1, 3],
+      },
+    ])("waits for the first move before moving a record $name", async ({ move, order }) => {
+      const release = Promise.withResolvers<void>()
       await insertTasks(db, 1, [1, 2, 3, 4])
       await insertTasks(db, 2, [5, 6])
       const shard = db.task.where({ columnId: 1 })
       const held = Promise.withResolvers<void>()
-      moves.push(
-        db.$transaction(async () => {
-          await reorder(shard, { id: 4, column: "position", index: 0 })
-          held.resolve()
-          await release.promise
-        }),
-      )
+      const move1 = db.$transaction(async () => {
+        await reorder(shard, { id: 4, column: "position", index: 0 })
+        held.resolve()
+        await release.promise
+      })
       // It rejects the test if the transaction fails before it holds the locks.
-      await Promise.race([held.promise, moves[0]])
+      await Promise.race([held.promise, move1])
       const backend = Promise.withResolvers<number>()
-      moves.push(
-        db.$transaction(async () => {
-          backend.resolve(await getBackendPid(database))
-          await reorder(shard, { column: "position", ...move })
-        }),
-      )
+      const move2 = db.$transaction(async () => {
+        backend.resolve(await getBackendPid(database))
+        await reorder(shard, { column: "position", ...move })
+      })
       // It rejects the test if the transaction fails before it reads its backend.
-      const pid = await Promise.race([backend.promise, moves[1]!.then(() => backend.promise)])
+      const pid = await Promise.race([backend.promise, move2.then(() => backend.promise)])
       // A move among the records of another column does not wait for the locks of the first move, and the timeout rejects it if it does.
       await db.$transaction(
         () => reorder(db.task.where({ columnId: 2 }), { id: 6, column: "position", index: 0 }),
@@ -710,47 +702,38 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
       )
       await waitForLock(database, pid)
       release.resolve()
-      await Promise.all(moves)
+      await Promise.all([move1, move2])
       expect(await readOrder(db, 1)).toEqual([...order])
       expect(await readOrder(db, 2)).toEqual([6, 5])
-    } finally {
-      // The tables can be dropped only once the transactions that lock their rows end.
-      release.resolve()
-      await Promise.allSettled(moves)
-      await database.script("DROP TABLE task, labels, badge, rank, event")
-    }
-  })
+    })
 
-  test.each([
-    {
-      name: "the moved record",
-      id: 4,
-      joinedPosition: 3,
-      update: 2,
-      order: [1, 2, 3],
-    },
-    {
-      name: "a shifted record",
-      id: 3,
-      joinedPosition: 1,
-      update: 1,
-      order: [3, 1, 2],
-    },
-  ])(
-    "preserves the position of $name when it leaves the query during an update",
-    async ({ id, joinedPosition, update, order }) => {
-      await database.script(createTables)
-      const release = Promise.withResolvers<void>()
-      const waiting = Promise.withResolvers<number>()
-      let leaving: Promise<void> | undefined
-      let moving: Promise<void> | undefined
-      try {
+    testWithCommits.each([
+      {
+        name: "the moved record",
+        id: 4,
+        joinedPosition: 3,
+        update: 2,
+        order: [1, 2, 3],
+      },
+      {
+        name: "a shifted record",
+        id: 3,
+        joinedPosition: 1,
+        update: 1,
+        order: [3, 1, 2],
+      },
+    ])(
+      "preserves the position of $name when it leaves the query during an update",
+      async ({ id, joinedPosition, update, order }) => {
+        const release = Promise.withResolvers<void>()
+        const waiting = Promise.withResolvers<number>()
+        let leaving: Promise<void> | undefined
         await insertTasks(db, 1, [1, 2, 3])
         await insertTasks(db, 2, [4])
         let locked = false
         let joined = false
         let updates = 0
-        hook = async (statement, connection) => {
+        const hook = async (statement: SqlStatement, connection: Connection) => {
           // Task 4 joins the column after the lock, before `reorder` reads the order.
           if (locked && !joined) {
             joined = true
@@ -778,7 +761,11 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
             waiting.resolve(await getBackendPid(connection))
           }
         }
-        moving = hookedDb.$transaction(
+        // Only the move uses the hooked driver, so the hook sees none of the other transactions.
+        const hookedDb = bindTasks(
+          createDatabase({ driver: hookDriver(getCommitTestDriver(), hook) }),
+        )
+        const moving = hookedDb.$transaction(
           () => reorder(hookedDb.task.where({ columnId: 1 }), { id, column: "position", index: 0 }),
           { lockTimeout: 2000 },
         )
@@ -795,13 +782,7 @@ describePooledPostgres("reorder in concurrent transactions", ({ database }) => {
           columnId: 2,
           position: joinedPosition,
         })
-      } finally {
-        hook = async () => {}
-        // The tables can be dropped only once the transactions that lock their rows end.
-        release.resolve()
-        await Promise.allSettled([leaving, moving])
-        await database.script("DROP TABLE task, labels, badge, rank, event")
-      }
-    },
-  )
-})
+      },
+    )
+  },
+)

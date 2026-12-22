@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { describe, expect, it } from "bun:test"
 
 import { isQueryError, NotFoundError } from "kern-db"
 import { waitForLock } from "kern-db/testing"
 
-import { describePooledPostgres, startWaiting, whileHolding } from "../../testing/postgres"
+import {
+  connectToDatabase,
+  describePostgres,
+  startWaiting,
+  whileHolding,
+} from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { RequiredRelationError } from "../result/result"
 import { many, one } from "../schema/relation"
@@ -177,34 +182,22 @@ describe("the clause of a nested query", () => {
   })
 })
 
-// Testing conflicts between transactions requires separate connections, which see only committed rows, so these tests commit them in a PostgreSQL schema of their own, which each test drops.
-describePooledPostgres("in PostgreSQL", ({ database }) => {
-  const db = bindSchema(schema, database, { schemaName: "row_lock_test" })
-
-  // The lock timeout fails a test that a transaction left open rather than hanging the others.
-  beforeEach(() =>
-    database.script(`
-      SET LOCAL client_min_messages = warning;
-      SET LOCAL lock_timeout = '5s';
-      DROP SCHEMA IF EXISTS row_lock_test CASCADE;
-      CREATE SCHEMA row_lock_test;
-      CREATE TABLE row_lock_test.form (id integer PRIMARY KEY, published boolean NOT NULL);
-      CREATE TABLE row_lock_test.form_field (
-        id integer PRIMARY KEY,
-        form_id integer NOT NULL REFERENCES row_lock_test.form,
-        position integer NOT NULL
-      );
-      INSERT INTO row_lock_test.form VALUES (1, true), (2, true);
-      INSERT INTO row_lock_test.form_field VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1);
-    `),
-  )
-  afterEach(() =>
-    database.script(`
-      SET LOCAL client_min_messages = warning;
-      SET LOCAL lock_timeout = '5s';
-      DROP SCHEMA row_lock_test CASCADE;
-    `),
-  )
+describePostgres("in PostgreSQL", ({ database, wrapTestWithCommits }) => {
+  const db = bindSchema(schema, database)
+  const testWithCommits = wrapTestWithCommits(it, {
+    connect: connectToDatabase,
+    prepare: () =>
+      database.script(`
+        CREATE TABLE form (id integer PRIMARY KEY, published boolean NOT NULL);
+        CREATE TABLE form_field (
+          id integer PRIMARY KEY,
+          form_id integer NOT NULL REFERENCES form,
+          position integer NOT NULL
+        );
+        INSERT INTO form VALUES (1, true), (2, true);
+        INSERT INTO form_field VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1);
+      `),
+  })
 
   /** Tells whether another transaction holds a lock of the rows of `query` that conflicts with `forUpdate`, without waiting for it. */
   async function isLocked(query: AnySelectQuery): Promise<boolean> {
@@ -220,27 +213,30 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
   }
 
   // Orchid ORM 1.78.37 selects a relation with LEFT JOIN LATERAL, so its forUpdate() of such a query fails with "FOR UPDATE cannot be applied to the nullable side of an outer join", and it must name the table: forUpdate(["idea"]).
-  it("locks only the row of the query, whatever related records it selects", async () => {
-    await whileHolding(
-      db,
-      () =>
-        db.field
-          .find(1)
-          .select(field => ({
-            form: field.form.select("id"),
-            siblings: db.field.where({ formId: field.formId }).count(),
-          }))
-          .forUpdate(),
-      async selected => {
-        expect(selected).toEqual({ form: { id: 1 }, siblings: 2 })
-        expect(await isLocked(db.field.find(1))).toBe(true)
-        expect(await isLocked(db.form.find(1))).toBe(false)
-        expect(await isLocked(db.field.find(2))).toBe(false)
-      },
-    )
-  })
+  testWithCommits(
+    "locks only the row of the query, whatever related records it selects",
+    async () => {
+      await whileHolding(
+        db,
+        () =>
+          db.field
+            .find(1)
+            .select(field => ({
+              form: field.form.select("id"),
+              siblings: db.field.where({ formId: field.formId }).count(),
+            }))
+            .forUpdate(),
+        async selected => {
+          expect(selected).toEqual({ form: { id: 1 }, siblings: 2 })
+          expect(await isLocked(db.field.find(1))).toBe(true)
+          expect(await isLocked(db.form.find(1))).toBe(false)
+          expect(await isLocked(db.field.find(2))).toBe(false)
+        },
+      )
+    },
+  )
 
-  it("locks a related record that the query of its parent does not lock", async () => {
+  testWithCommits("locks a related record that the query of its parent does not lock", async () => {
     await whileHolding(
       db,
       () =>
@@ -255,7 +251,7 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
     )
   })
 
-  it("locks all the rows of a nested query of many rows", async () => {
+  testWithCommits("locks all the rows of a nested query of many rows", async () => {
     await whileHolding(
       db,
       () =>
@@ -271,26 +267,29 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
     )
   })
 
-  it("takes the locks of a nested query of many rows in its order, whichever order a scan reads its rows in", async () => {
-    await whileHolding(
-      db,
-      () => db.field.find(1).forUpdate(),
-      async (_held, commit) => {
-        const { result } = await startWaiting(db, () =>
-          db.form.find(1).select(form => ({
-            fieldIds: form.fields.orderBy({ id: "desc" }).pluck("id").forUpdate(),
-          })),
-        )
+  testWithCommits(
+    "takes the locks of a nested query of many rows in its order, whichever order a scan reads its rows in",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.field.find(1).forUpdate(),
+        async (_held, commit) => {
+          const { result } = await startWaiting(db, () =>
+            db.form.find(1).select(form => ({
+              fieldIds: form.fields.orderBy({ id: "desc" }).pluck("id").forUpdate(),
+            })),
+          )
 
-        // It waits for the last row of its order, having locked the row before it.
-        expect(await isLocked(db.field.find(2))).toBe(true)
-        await commit()
-        expect(await result).toEqual({ fieldIds: [2, 1] })
-      },
-    )
-  })
+          // It waits for the last row of its order, having locked the row before it.
+          expect(await isLocked(db.field.find(2))).toBe(true)
+          await commit()
+          expect(await result).toEqual({ fieldIds: [2, 1] })
+        },
+      )
+    },
+  )
 
-  it("locks the rows of a sorted query and their related records", async () => {
+  testWithCommits("locks the rows of a sorted query and their related records", async () => {
     await whileHolding(
       db,
       () =>
@@ -316,33 +315,39 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
     )
   })
 
-  it("locks a row without selecting a field, and rejects without the row", async () => {
-    await whileHolding(
-      db,
-      () => db.form.find(1).forUpdate(),
-      async selected => {
-        expect(selected).toEqual({})
-        expect(await isLocked(db.form.find(1))).toBe(true)
-      },
-    )
-    await expect(
-      db.$transaction(async () => await db.form.find(3).forUpdate()),
-    ).rejects.toBeInstanceOf(NotFoundError)
-  })
+  testWithCommits(
+    "locks a row without selecting a field, and rejects without the row",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.form.find(1).forUpdate(),
+        async selected => {
+          expect(selected).toEqual({})
+          expect(await isLocked(db.form.find(1))).toBe(true)
+        },
+      )
+      await expect(
+        db.$transaction(async () => await db.form.find(3).forUpdate()),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    },
+  )
 
-  it("locks the rows of a page, of the rows it skips too, as PostgreSQL does", async () => {
-    await whileHolding(
-      db,
-      () => db.form.orderBy("id").limit(1).offset(1).pluck("id").forUpdate(),
-      async ids => {
-        expect(ids).toEqual([2])
-        expect(await isLocked(db.form.find(1))).toBe(true)
-        expect(await isLocked(db.form.find(2))).toBe(true)
-      },
-    )
-  })
+  testWithCommits(
+    "locks the rows of a page, of the rows it skips too, as PostgreSQL does",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.form.orderBy("id").limit(1).offset(1).pluck("id").forUpdate(),
+        async ids => {
+          expect(ids).toEqual([2])
+          expect(await isLocked(db.form.find(1))).toBe(true)
+          expect(await isLocked(db.form.find(2))).toBe(true)
+        },
+      )
+    },
+  )
 
-  it("releases the lock of a nested transaction that rolls back", async () => {
+  testWithCommits("releases the lock of a nested transaction that rolls back", async () => {
     await whileHolding(
       db,
       () =>
@@ -362,177 +367,198 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
     )
   })
 
-  it("locks a related record before the row of its parent, which stays free while it waits", async () => {
-    await whileHolding(
-      db,
-      () => db.form.find(1).forUpdate(),
-      async (_held, commit) => {
-        const { result } = await startWaiting(db, () =>
-          db.field
-            .find(1)
-            .select(field => ({
-              form: field.form.get("id").forUpdate(),
-            }))
-            .forUpdate(),
-        )
+  testWithCommits(
+    "locks a related record before the row of its parent, which stays free while it waits",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.form.find(1).forUpdate(),
+        async (_held, commit) => {
+          const { result } = await startWaiting(db, () =>
+            db.field
+              .find(1)
+              .select(field => ({
+                form: field.form.get("id").forUpdate(),
+              }))
+              .forUpdate(),
+          )
 
-        expect(await isLocked(db.field.find(1))).toBe(false)
-        await commit()
-        expect(await result).toEqual({ form: 1 })
-      },
-    )
-  })
+          expect(await isLocked(db.field.find(1))).toBe(false)
+          await commit()
+          expect(await result).toEqual({ form: 1 })
+        },
+      )
+    },
+  )
 
   // Orchid ORM 1.78.37 selects a relation with LEFT JOIN LATERAL, whose row PostgreSQL 18 does not read again after the wait: its query gives and locks only the related record of the old row.
-  it("reads and locks the related record of the row that another transaction moves while it waits, after locking the row, and keeps the lock of the old record", async () => {
-    await whileHolding(
-      db,
-      () => db.field.find(1).update({ formId: 2 }),
-      async (_held, commitMove) => {
-        const selectField = () =>
-          db.field
-            .find(1)
-            .select("formId")
-            .select(field => ({
-              lockedFormId: field.form.get("id").forUpdate(),
-            }))
-            .forUpdate()
-
-        // It keeps the foreign key of the move, which holds `FOR KEY SHARE` of the new form, from waiting.
-        await whileHolding(
-          db,
-          () => db.form.find(2).forNoKeyUpdate(),
-          async (_form, commitForm) => {
-            const { pid, result } = await startWaiting(db, selectField)
-            expect(await isLocked(db.form.find(1))).toBe(true)
-
-            // The move no longer holds the query, which now waits for the new form with the row locked.
-            await commitMove()
-            await waitForLock(db.$database, pid)
-            expect(await isLocked(db.field.find(1))).toBe(true)
-
-            await commitForm()
-            expect(await result).toEqual({ formId: 2, lockedFormId: 2 })
-          },
-        )
-      },
-    )
-  })
-
-  it("does not find a related record created after its statement started, which it reads again after the wait", async () => {
-    await whileHolding(
-      db,
-      async () => {
-        await db.form.insert({
-          id: 3,
-          published: true,
-        })
-        await db.field.find(1).update({ formId: 3 })
-      },
-      async (_held, commit) => {
-        const { result } = await startWaiting(db, () =>
-          db.field
-            .find(1)
-            .select(field => ({
-              lockedFormId: field.form.get("id").forUpdate(),
-            }))
-            .forUpdate(),
-        )
-        await commit()
-
-        await expect(result).rejects.toBeInstanceOf(RequiredRelationError)
-      },
-    )
-  })
-
-  it("checks a filter of a related record against the row that another transaction commits while it waits", async () => {
-    await whileHolding(
-      db,
-      () => db.form.find(1).update({ published: false }),
-      async (_held, commit) => {
-        const { result } = await startWaiting(db, () =>
-          db.field.find(1).select(field => ({
-            publishedFormId: field.form.where({ published: true }).get("id").forShare(),
-          })),
-        )
-        await commit()
-
-        expect(await result).toEqual({ publishedFormId: undefined })
-      },
-    )
-  })
-
-  it("takes the next free row with skipLocked, and rejects a locked one with noWait", async () => {
-    await whileHolding(
-      db,
-      () => db.field.find(1).forUpdate(),
-      async () => {
-        await db.$transaction(async () => {
-          const next = await db.field
-            .orderBy("id")
-            .take()
-            .select("id")
-            .forUpdate({ skipLocked: true })
-
-          expect(next).toEqual({ id: 2 })
-        })
-
-        // Orchid ORM 1.78.47 compiles noWait() to NO WAIT, which PostgreSQL 18 rejects as a syntax error.
-        await expect(
-          db.$transaction(async () => await db.field.find(1).forUpdate({ noWait: true })),
-        ).rejects.toMatchObject({ code: "55P03" })
-      },
-    )
-  })
-
-  it("locks the related record of a row that skipLocked leaves out, since a nested query runs before the lock of the row", async () => {
-    await whileHolding(
-      db,
-      () => db.field.find(3).forUpdate(),
-      async () => {
-        await whileHolding(
-          db,
-          () =>
+  testWithCommits(
+    "reads and locks the related record of the row that another transaction moves while it waits, after locking the row, and keeps the lock of the old record",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.field.find(1).update({ formId: 2 }),
+        async (_held, commitMove) => {
+          const selectField = () =>
             db.field
-              .orderBy({ formId: "desc" }, "id")
-              .take()
-              .select("id")
+              .find(1)
+              .select("formId")
               .select(field => ({
                 lockedFormId: field.form.get("id").forUpdate(),
               }))
-              .forUpdate({ skipLocked: true }),
-          async next => {
-            expect(next).toEqual({ id: 1, lockedFormId: 1 })
-            expect(await isLocked(db.form.find(1))).toBe(true)
-            // The form of the field that it left out.
-            expect(await isLocked(db.form.find(2))).toBe(true)
-            expect(await isLocked(db.field.find(2))).toBe(false)
-          },
-        )
-      },
-    )
-  })
+              .forUpdate()
 
-  it("takes the next free row in one statement of a mutation, outside a transaction", async () => {
-    await whileHolding(
-      db,
-      () => db.field.find(1).forUpdate(),
-      async () => {
-        const taken = await db.field
-          .where(field =>
-            field.id.in(
-              db.field.orderBy("id").limit(1).pluck("id").forUpdate({ skipLocked: true }),
-            ),
+          // It keeps the foreign key of the move, which holds `FOR KEY SHARE` of the new form, from waiting.
+          await whileHolding(
+            db,
+            () => db.form.find(2).forNoKeyUpdate(),
+            async (_form, commitForm) => {
+              const { pid, result } = await startWaiting(db, selectField)
+              expect(await isLocked(db.form.find(1))).toBe(true)
+
+              // The move no longer holds the query, which now waits for the new form with the row locked.
+              await commitMove()
+              await waitForLock(db.$database, pid)
+              expect(await isLocked(db.field.find(1))).toBe(true)
+
+              await commitForm()
+              expect(await result).toEqual({ formId: 2, lockedFormId: 2 })
+            },
           )
-          .update({ position: 100 })
-          .pluck("id")
+        },
+      )
+    },
+  )
 
-        expect(taken).toEqual([2])
-      },
-    )
-  })
+  testWithCommits(
+    "does not find a related record created after its statement started, which it reads again after the wait",
+    async () => {
+      await whileHolding(
+        db,
+        async () => {
+          await db.form.insert({
+            id: 3,
+            published: true,
+          })
+          await db.field.find(1).update({ formId: 3 })
+        },
+        async (_held, commit) => {
+          const { result } = await startWaiting(db, () =>
+            db.field
+              .find(1)
+              .select(field => ({
+                lockedFormId: field.form.get("id").forUpdate(),
+              }))
+              .forUpdate(),
+          )
+          await commit()
 
-  it("locks the record that a value of an insert or an update reads", async () => {
+          await expect(result).rejects.toBeInstanceOf(RequiredRelationError)
+        },
+      )
+    },
+  )
+
+  testWithCommits(
+    "checks a filter of a related record against the row that another transaction commits while it waits",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.form.find(1).update({ published: false }),
+        async (_held, commit) => {
+          const { result } = await startWaiting(db, () =>
+            db.field.find(1).select(field => ({
+              publishedFormId: field.form.where({ published: true }).get("id").forShare(),
+            })),
+          )
+          await commit()
+
+          expect(await result).toEqual({ publishedFormId: undefined })
+        },
+      )
+    },
+  )
+
+  testWithCommits(
+    "takes the next free row with skipLocked, and rejects a locked one with noWait",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.field.find(1).forUpdate(),
+        async () => {
+          await db.$transaction(async () => {
+            const next = await db.field
+              .orderBy("id")
+              .take()
+              .select("id")
+              .forUpdate({ skipLocked: true })
+
+            expect(next).toEqual({ id: 2 })
+          })
+
+          // Orchid ORM 1.78.47 compiles noWait() to NO WAIT, which PostgreSQL 18 rejects as a syntax error.
+          await expect(
+            db.$transaction(async () => await db.field.find(1).forUpdate({ noWait: true })),
+          ).rejects.toMatchObject({ code: "55P03" })
+        },
+      )
+    },
+  )
+
+  testWithCommits(
+    "locks the related record of a row that skipLocked leaves out, since a nested query runs before the lock of the row",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.field.find(3).forUpdate(),
+        async () => {
+          await whileHolding(
+            db,
+            () =>
+              db.field
+                .orderBy({ formId: "desc" }, "id")
+                .take()
+                .select("id")
+                .select(field => ({
+                  lockedFormId: field.form.get("id").forUpdate(),
+                }))
+                .forUpdate({ skipLocked: true }),
+            async next => {
+              expect(next).toEqual({ id: 1, lockedFormId: 1 })
+              expect(await isLocked(db.form.find(1))).toBe(true)
+              // The form of the field that it left out.
+              expect(await isLocked(db.form.find(2))).toBe(true)
+              expect(await isLocked(db.field.find(2))).toBe(false)
+            },
+          )
+        },
+      )
+    },
+  )
+
+  testWithCommits(
+    "takes the next free row in one statement of a mutation, outside a transaction",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.field.find(1).forUpdate(),
+        async () => {
+          const taken = await db.field
+            .where(field =>
+              field.id.in(
+                db.field.orderBy("id").limit(1).pluck("id").forUpdate({ skipLocked: true }),
+              ),
+            )
+            .update({ position: 100 })
+            .pluck("id")
+
+          expect(taken).toEqual([2])
+        },
+      )
+    },
+  )
+
+  testWithCommits("locks the record that a value of an insert or an update reads", async () => {
     await whileHolding(
       db,
       async () => {
@@ -552,32 +578,35 @@ describePooledPostgres("in PostgreSQL", ({ database }) => {
     )
   })
 
-  it("shows what the lock waited for only to the next statement, since one statement reads one snapshot", async () => {
-    await whileHolding(
-      db,
-      async () => {
-        await db.form.find(1).forUpdate()
-        await db.field.insert({
-          id: 4,
-          formId: 1,
-          position: 9,
-        })
-      },
-      async (_held, commit) => {
-        const { result } = await startWaiting(db, async () => {
-          const inserted = await db.field
-            .insert({
-              id: 5,
-              formId: db.form.find(1).get("id").forUpdate(),
-              position: db.field.where({ formId: 1 }).max("position").coalesce(0),
-            })
-            .get("position")
-          return { inserted, next: await db.field.where({ formId: 1 }).max("position") }
-        })
-        await commit()
+  testWithCommits(
+    "shows what the lock waited for only to the next statement, since one statement reads one snapshot",
+    async () => {
+      await whileHolding(
+        db,
+        async () => {
+          await db.form.find(1).forUpdate()
+          await db.field.insert({
+            id: 4,
+            formId: 1,
+            position: 9,
+          })
+        },
+        async (_held, commit) => {
+          const { result } = await startWaiting(db, async () => {
+            const inserted = await db.field
+              .insert({
+                id: 5,
+                formId: db.form.find(1).get("id").forUpdate(),
+                position: db.field.where({ formId: 1 }).max("position").coalesce(0),
+              })
+              .get("position")
+            return { inserted, next: await db.field.where({ formId: 1 }).max("position") }
+          })
+          await commit()
 
-        expect(await result).toEqual({ inserted: 2, next: 9 })
-      },
-    )
-  })
+          expect(await result).toEqual({ inserted: 2, next: 9 })
+        },
+      )
+    },
+  )
 })
