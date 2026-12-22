@@ -373,6 +373,8 @@ export type {
 export { declareSequence } from "./schema/sequence"
 export type {
   DeclaredRelations,
+  JoinTable,
+  ManyRelationKeys,
   MergeRelations,
   NoRelations,
   OneRelationKeys,
@@ -380,13 +382,13 @@ export type {
   RelationDeclaration,
   RelationDeclarations,
   RelationKey,
-  RelationKeys,
   RelationKind,
   RequiredMember,
   SchemaContext,
   SchemaRelations,
   TableContext,
   TableRelations,
+  ThroughKeys,
   UsableRelation,
   UsedRelation,
 } from "./schema/relation"

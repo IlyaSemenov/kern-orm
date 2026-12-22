@@ -23,6 +23,12 @@ export const tenantSchema = defineSchema(formsSchema, {
 }).$relations({
   form: {
     submissions: many(submission, { from: "id", to: "formId" }),
+    // A user comes once for each submission of the form.
+    respondents: many(user, {
+      from: "id",
+      through: { table: submission, from: "formId", to: "userId" },
+      to: "id",
+    }),
   },
   field: {
     answers: many(answer, { from: "id", to: "fieldId" }),

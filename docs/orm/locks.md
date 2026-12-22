@@ -19,6 +19,7 @@ const fields = await db.field.where({ formId }).orderBy("id").select("id", "posi
 ```
 
 A query locks only its own rows, not the related records that it selects.
+A query of a [relation through a table](./schemas#relations-through-a-table), such as `form.editors`, locks the related records but not the rows of the table, so another transaction can still delete those; to lock them, query the table itself.
 To lock a related record too, even one whose fields the query of its parent does not select, call `forUpdate` on the nested query:
 
 ```ts

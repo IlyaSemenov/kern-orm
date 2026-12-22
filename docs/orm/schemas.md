@@ -64,6 +64,55 @@ A [custom type](./custom-types#operators) needs the operators of `equalityOperat
 
 To share relations between schemas, see [Multiple Schemas](./multiple-schemas#schemas).
 
+### Relations through a table
+
+For a many-to-many relation, such as the users who edit each form, declare the join table like any other table, include it in the schema, and pass it to `many` as `through`:
+
+```ts
+const formEditor = declareTable(
+  "form_editor",
+  {
+    formId: t.uuid,
+    userId: t.uuid,
+  },
+  { primaryKey: ["formId", "userId"] },
+)
+
+export const schema = defineSchema({ form, user, formEditor }).$relations({
+  form: {
+    editors: many(user, {
+      from: "id",
+      through: { table: formEditor, from: "formId", to: "userId" },
+      to: "id",
+    }),
+  },
+  user: {
+    editedForms: many(form, {
+      from: "id",
+      through: { table: formEditor, from: "userId", to: "formId" },
+      to: "id",
+    }),
+  },
+})
+```
+
+Read the keys in order: the `id` of a form equals `formId` of the join table, whose `userId` equals the `id` of a user.
+For a composite key on either side, list its columns in arrays, as for other relations.
+
+The table can also hold records of its own, such as the fields of a form, which link it to their answers:
+
+```ts
+form: {
+  answers: many(answer, {
+    from: "id",
+    through: { table: field, from: "formId", to: "id" },
+    to: "fieldId",
+  }),
+},
+```
+
+Query such a relation as any relation declared with `many`; see [Records related through a table](./queries/relations#records-related-through-a-table).
+
 ## Database of the current context
 
 When your application gets its database from dependency injection, such as to give tests a database of their own, pass a function that returns it instead of the database, such as with [Ripple DI](https://github.com/IlyaSemenov/ripple-di):

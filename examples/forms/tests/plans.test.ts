@@ -149,5 +149,30 @@ describePostgres(
       )
       expect(later.rowsRead["form_answer"]).toBe(pageSize * latestSubmissions * fieldsPerForm)
     })
+
+    it("read the rows of a join table that relate one record by the index of the table, and only them", async () => {
+      const { related, counted } = await testTransaction(async () => {
+        const id = await inTenant("tenant_large", async () => await tenantDb.form.take().get("id"))
+        const form = tenantDb.form.find(id)
+        return {
+          related: await explain(
+            "tenant_large",
+            form.select(form => ({
+              respondents: form.respondents.orderBy("email").select("email"),
+            })),
+          ),
+          counted: await explain(
+            "tenant_large",
+            form.get(form => form.respondents.count()),
+          ),
+        }
+      })
+
+      // PostgreSQL may scan the other tables, which are small, whichever way the join table is read.
+      for (const summary of [related, counted]) {
+        expect(summary.sequentialScans).not.toContain("form_submission")
+        expect(summary.rowsRead["form_submission"]).toBe(submissionsPerForm)
+      }
+    })
   },
 )

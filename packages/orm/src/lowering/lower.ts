@@ -194,7 +194,7 @@ function lowerSelectStatement(
   const statement: UnfrozenSelectNode<TableSourceNode> = {
     kind: "select",
     from: node.from,
-    joins: noJoins,
+    joins: node.joins,
     projections,
     filters,
     groupBy,

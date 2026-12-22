@@ -78,6 +78,60 @@ describe("select", () => {
     >()
   })
 
+  test("gives the records of a relation through a join table as those of a relation many, with the methods of its queries", () => {
+    const tag = declareTable("tag", {
+      id: t.uuid.primaryKey(),
+      name: t.text,
+      weight: t.integer.nullable(),
+    })
+    const formTag = declareTable("form_tag", {
+      formId: t.uuid,
+      tagId: t.uuid,
+    })
+    const tagged = defineSchema({ form, tag, formTag }).$relations({
+      form: {
+        tags: many(tag, {
+          from: "id",
+          through: { table: formTag, from: "formId", to: "tagId" },
+          to: "id",
+        }),
+      },
+      tag: {
+        forms: many(form, {
+          from: "id",
+          through: { table: formTag, from: "tagId", to: "formId" },
+          to: "id",
+        }),
+      },
+    })
+    const query = tagged.form
+      .where({ tags: { name: "Draft" } })
+      .where(form => form.tags.exists())
+      .orderBy(form => form.tags.count())
+      .select(form => ({
+        tags: form.tags
+          .orderBy("name")
+          .limit(2)
+          .select("name", tag => ({
+            forms: tag.forms.pluck("name"),
+          })),
+        first: form.tags.take().optional().get("name"),
+        count: form.tags.count(),
+        weight: form.tags.max("weight"),
+        tagged: form.tags.exists(),
+      }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      {
+        tags: { name: string; forms: string[] }[]
+        first: string | undefined
+        count: number
+        weight: number | null
+        tagged: boolean
+      }[]
+    >()
+  })
+
   test("gives the nullable values of a helper on a table and its relation many", () => {
     const labels = defineHelper(tenantDb.field, query =>
       query

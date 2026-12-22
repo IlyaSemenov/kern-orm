@@ -95,6 +95,34 @@ describePostgres("relations in PostgreSQL", ({ testTransaction, tenantDb, saasDb
     ])
   })
 
+  it("give the users who filled in each form through its submissions", async () => {
+    const query = tenantDb.form.orderBy("name").select("name", form => ({
+      respondents: form.respondents.orderBy("email").pluck("email"),
+      respondentCount: form.respondents.count(),
+    }))
+    const byRespondent = tenantDb.form.where({ respondents: { email: "ada@example.com" } })
+
+    const results = await testTransaction(() =>
+      inTenant("tenant_1", async () => ({
+        forms: await query,
+        filled: await byRespondent.pluck("name"),
+      })),
+    )
+
+    expect(results).toEqual({
+      forms: [
+        { name: "Archive", respondents: [], respondentCount: 0 },
+        { name: "Feedback", respondents: ["grace@example.com"], respondentCount: 1 },
+        {
+          name: "Survey",
+          respondents: ["ada@example.com", "alan@example.com"],
+          respondentCount: 2,
+        },
+      ],
+      filled: ["Survey"],
+    })
+  })
+
   it("give the latest comment on each submission with its author", async () => {
     const comments = await testTransaction(() =>
       inTenant("tenant_1", () => listLatestComments(tenantDb)),

@@ -8,7 +8,7 @@ import type {
   SelectNode,
   TableSourceNode,
 } from "../ast/nodes"
-import { noJoins, noOrder } from "../ast/nodes"
+import { noOrder } from "../ast/nodes"
 import { findValueProjection, isSameValue } from "../ast/projections"
 import { isSelectedAsValue } from "../query/aggregate"
 import type { QueryNode, SqlSelectedNode } from "../query/node"
@@ -179,7 +179,7 @@ export function lowerDistinctRows(
     query: Object.freeze({
       kind: "select",
       from: node.from,
-      joins: noJoins,
+      joins: node.joins,
       projections: sourced,
       filters: lowerFilters(node.filters, context),
       groupBy,

@@ -6,7 +6,7 @@ import { createDatabase, NotFoundError } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
-import { sum } from "../expression/aggregates"
+import { count, sum } from "../expression/aggregates"
 import { and, not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
@@ -499,6 +499,356 @@ describe("relation queries", () => {
 
     expect(await query).toEqual([{ fields: [] }])
     expect(statements).toHaveLength(1)
+  })
+})
+
+describe("relation queries through a join table", () => {
+  const person = declareTable("person", {
+    id: t.integer.primaryKey(),
+    name: t.text,
+  })
+  const team = declareTable("team", {
+    id: t.integer.primaryKey(),
+    name: t.text,
+  })
+  /** A person joins a team once for each role. */
+  const membership = declareTable("membership", {
+    personId: t.integer.columnName("person_id"),
+    teamId: t.integer.columnName("team_id"),
+    role: t.text,
+  })
+  const friendship = declareTable(
+    "friendship",
+    {
+      personId: t.integer.columnName("person_id"),
+      friendId: t.integer.columnName("friend_id"),
+    },
+    { primaryKey: ["personId", "friendId"] },
+  )
+  const badge = declareTable("badge", {
+    id: t.integer.primaryKey(),
+    personId: t.integer.columnName("person_id"),
+  })
+  const teams = defineSchema({ person, team, membership, friendship, badge }).$relations({
+    person: {
+      teams: many(team, {
+        from: "id",
+        through: { table: membership, from: "personId", to: "teamId" },
+        to: "id",
+      }),
+      friends: many(person, {
+        from: "id",
+        through: { table: friendship, from: "personId", to: "friendId" },
+        to: "id",
+      }),
+      badges: many(badge, { from: "id", to: "personId" }),
+    },
+    team: {
+      people: many(person, {
+        from: "id",
+        through: { table: membership, from: "teamId", to: "personId" },
+        to: "id",
+      }),
+      // Through a table of records of its own rather than a join table.
+      badges: many(badge, {
+        from: "id",
+        through: { table: membership, from: "teamId", to: "personId" },
+        to: "personId",
+      }),
+    },
+  })
+
+  it("join the table to the target, correlated with the row of the parent", () => {
+    const query = teams.team.select(team => ({
+      people: team.people.select("name"),
+    }))
+
+    expect(query.toSQL().text).toBe(
+      `SELECT (SELECT coalesce(json_agg(json_build_array("person"."name"::text)), '[]'::json) AS "rows" FROM "person" AS "person" JOIN "membership" AS "membership" ON "membership"."person_id" = "person"."id" WHERE "membership"."team_id" = "team"."id") AS "people" FROM "team" AS "team"`,
+    )
+  })
+
+  it("join the table in EXISTS and in an aggregate", () => {
+    const text = teams.team
+      .where({ people: { name: "Ada" } })
+      .pluck(team => team.people.count())
+      .toSQL().text
+    const joined =
+      'FROM "person" AS "person" JOIN "membership" AS "membership" ON "membership"."person_id" = "person"."id" WHERE "membership"."team_id" = "team"."id"'
+
+    expect(text).toContain(`(SELECT count(*) AS "count" ${joined})`)
+    expect(text.replaceAll("_2", "")).toContain(`EXISTS (SELECT ${joined} AND "person"."name" = `)
+  })
+
+  // Orchid ORM correlated a chained relation by the source of another one: https://github.com/romeerez/orchid-orm/issues/851
+  it("correlate each side of a table related to itself with its own source, at any depth", () => {
+    const text = teams.person
+      .select(person => ({
+        friends: person.friends.select(friend => ({
+          friends: friend.friends.pluck("id"),
+        })),
+      }))
+      .toSQL().text
+
+    expect(text).toContain(
+      'FROM "person" AS "person_2" JOIN "friendship" AS "friendship" ON "friendship"."friend_id" = "person_2"."id" WHERE "friendship"."person_id" = "person"."id"',
+    )
+    expect(text).toContain(
+      'FROM "person" AS "person_3" JOIN "friendship" AS "friendship_2" ON "friendship_2"."friend_id" = "person_3"."id" WHERE "friendship_2"."person_id" = "person_2"."id"',
+    )
+  })
+
+  it("compare the columns of composite keys of both sides in order", () => {
+    const store = declareTable("store", {
+      tenantId: t.integer,
+      id: t.integer,
+    })
+    const product = declareTable("product", {
+      tenantId: t.integer,
+      sku: t.text,
+      size: t.text,
+    })
+    const stock = declareTable("stock", {
+      tenantId: t.integer,
+      storeId: t.integer,
+      productSku: t.text,
+      productSize: t.text,
+    })
+    const stores = defineSchema({ store, product, stock }).$relations({
+      store: {
+        products: many(product, {
+          from: ["tenantId", "id"],
+          through: {
+            table: stock,
+            from: ["tenantId", "storeId"],
+            to: ["tenantId", "productSku", "productSize"],
+          },
+          to: ["tenantId", "sku", "size"],
+        }),
+      },
+    })
+
+    expect(
+      stores.store
+        .select(store => ({
+          products: store.products.pluck("sku"),
+        }))
+        .toSQL().text,
+    ).toContain(
+      'JOIN "stock" AS "stock" ON "stock"."tenantId" = "product"."tenantId" AND "stock"."productSku" = "product"."sku" AND "stock"."productSize" = "product"."size" WHERE "stock"."tenantId" = "store"."tenantId" AND "stock"."storeId" = "store"."id"',
+    )
+  })
+
+  it("lock only the rows of the target", () => {
+    expect(
+      teams.team
+        .select(team => ({
+          people: team.people.select("id").forUpdate(),
+        }))
+        .toSQL().text,
+    ).toContain('WHERE "membership"."team_id" = "team"."id" FOR UPDATE OF "person"')
+  })
+
+  it("reject a mutation, as other relations do", () => {
+    teams.team.select(team => {
+      expect(() => team.people.where({ id: 1 }).delete()).toThrow(
+        "delete applies only to a query of a table, not of a relation",
+      )
+      return {}
+    })
+  })
+
+  describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+    useTestFixture(() =>
+      database.script(`
+        CREATE SCHEMA teams;
+        CREATE TABLE teams.person (id integer PRIMARY KEY, name text);
+        CREATE TABLE teams.team (id integer PRIMARY KEY, name text);
+        CREATE TABLE teams.membership (person_id integer, team_id integer, role text);
+        CREATE TABLE teams.friendship (person_id integer, friend_id integer, PRIMARY KEY (person_id, friend_id));
+        CREATE TABLE teams.badge (id integer PRIMARY KEY, person_id integer);
+        INSERT INTO teams.person VALUES (1, 'Ada'), (2, 'Alan'), (3, 'Grace'), (4, 'Edsger');
+        INSERT INTO teams.team VALUES (1, 'Compilers'), (2, 'Machines'), (3, 'Empty');
+        INSERT INTO teams.membership VALUES (1, 1, 'author'), (3, 1, 'author'), (3, 1, 'reviewer'), (1, 2, 'author'), (2, 2, 'author');
+        INSERT INTO teams.friendship VALUES (1, 2), (1, 3), (2, 1), (3, 4);
+        INSERT INTO teams.badge VALUES (1, 1), (2, 1), (3, 2);
+      `),
+    )
+
+    const db = bindSchema(teams, database, { schemaName: "teams" })
+
+    it("select the related records of each row, an empty array without them", async () => {
+      const query = db.team.orderBy("id").select("id", team => ({
+        people: team.people
+          .where(person => person.name.ne("Grace"))
+          .orderBy("id")
+          .select("name"),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { id: 1, people: [{ name: "Ada" }] },
+        { id: 2, people: [{ name: "Ada" }, { name: "Alan" }] },
+        { id: 3, people: [] },
+      ])
+    })
+
+    it("give a record once for each row of the join table, as count and the other aggregates count it, and once after distinct", async () => {
+      const query = db.team.orderBy("id").select(team => ({
+        ids: team.people.orderBy("id").pluck("id"),
+        count: team.people.count(),
+        sum: team.people.sum("id"),
+        max: team.people.max("name"),
+        distinctIds: team.people.orderBy("id").pluck("id").distinct(),
+        distinctCount: team.people.pluck("id").distinct().count(),
+        first: team.people.distinctOn("id").orderBy("id").select("name"),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        {
+          ids: [1, 3, 3],
+          count: 3,
+          sum: 7,
+          max: "Grace",
+          distinctIds: [1, 3],
+          distinctCount: 2,
+          first: [{ name: "Ada" }, { name: "Grace" }],
+        },
+        {
+          ids: [1, 2],
+          count: 2,
+          sum: 3,
+          max: "Alan",
+          distinctIds: [1, 2],
+          distinctCount: 2,
+          first: [{ name: "Ada" }, { name: "Alan" }],
+        },
+        {
+          ids: [],
+          count: 0,
+          sum: null,
+          max: null,
+          distinctIds: [],
+          distinctCount: 0,
+          first: [],
+        },
+      ])
+    })
+
+    it("sort and paginate the records of each row, with the records nested in them after an offset, and count the rows of a page", async () => {
+      const query = db.team.find(2).select(team => ({
+        last: team.people.orderBy({ id: "desc" }).select("id").take().optional(),
+        limited: team.people.orderBy("id").limit(1).pluck("id"),
+        page: team.people
+          .orderBy("id")
+          .offset(1)
+          .select("id", person => ({
+            teams: person.teams.orderBy("id").pluck("name"),
+          })),
+        pageCount: team.people.orderBy("id").offset(1).count(),
+        groups: team.people
+          .groupBy("name")
+          .orderBy("name")
+          .select("name", () => ({
+            total: count(),
+          })),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        last: { id: 2 },
+        limited: [1],
+        page: [{ id: 2, teams: ["Machines"] }],
+        pageCount: 1,
+        groups: [
+          { name: "Ada", total: 1 },
+          { name: "Alan", total: 1 },
+        ],
+      })
+    })
+
+    it("find one record by its key, also one that several rows of the join table relate", async () => {
+      const query = db.team.orderBy("id").select(team => ({
+        found: team.people.find(3).select("name").optional(),
+        name: team.people.find(3).optional().get("name"),
+        count: team.people.find(3).count(),
+        exists: team.people.find(3).exists(),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { found: { name: "Grace" }, name: "Grace", count: 1, exists: true },
+        { found: undefined, name: undefined, count: 0, exists: false },
+        { found: undefined, name: undefined, count: 0, exists: false },
+      ])
+    })
+
+    it("filter and sort the rows by their related records", async () => {
+      const results = await testTransaction(async () => [
+        await db.team.where({ people: { name: "Alan" } }).pluck("id"),
+        await db.team.where(team => not(team.people.exists())).pluck("id"),
+        await db.person
+          .where({ teams: { people: { name: "Alan" } } })
+          .orderBy("id")
+          .pluck("id"),
+        await db.team.orderBy(team => team.people.count()).pluck("id"),
+        await db.team
+          .where(team => team.id.in(db.person.where({ teams: { id: 2 } }).pluck("id")))
+          .orderBy("id")
+          .pluck("id"),
+      ])
+
+      expect(results).toEqual([[2], [3], [1, 2], [3, 2, 1], [1, 2]])
+    })
+
+    it("relate a table to itself, and nest relations through a table and direct ones", async () => {
+      const query = db.person.orderBy("id").select(person => ({
+        friends: person.friends.orderBy("id").select("name", friend => ({
+          friends: friend.friends.orderBy("id").pluck("name"),
+          badgeCount: friend.badges.count(),
+        })),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        {
+          friends: [
+            { name: "Alan", friends: ["Ada"], badgeCount: 1 },
+            { name: "Grace", friends: ["Edsger"], badgeCount: 0 },
+          ],
+        },
+        { friends: [{ name: "Ada", friends: ["Alan", "Grace"], badgeCount: 2 }] },
+        { friends: [{ name: "Edsger", friends: [], badgeCount: 0 }] },
+        { friends: [] },
+      ])
+    })
+
+    it("compose with a helper of the target table", async () => {
+      const names = defineHelper(db.person, query => query.orderBy("name").pluck("name"))
+      const query = db.team.find(2).select(team => ({
+        people: team.people.use(names),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual({ people: ["Ada", "Alan"] })
+    })
+
+    it("lock the related records", async () => {
+      const query = db.team.find(2).select(team => ({
+        people: team.people.orderBy("id").select("id").forUpdate(),
+      }))
+
+      expect(await testTransaction(() => db.$transaction(async () => await query))).toEqual({
+        people: [{ id: 1 }, { id: 2 }],
+      })
+    })
+
+    it("give every record that each row of the table relates, also several of one row", async () => {
+      const query = db.team.orderBy("id").select(team => ({
+        badges: team.badges.orderBy("id").pluck("id"),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { badges: [1, 2] },
+        { badges: [1, 2, 3] },
+        { badges: [] },
+      ])
+    })
   })
 })
 
@@ -1377,6 +1727,19 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       )
 
       expect(optionCounts).toEqual([2, 1, null])
+    })
+
+    it("gives a value or an aggregate of the records related to a record of a relation one, by nested callbacks of get", async () => {
+      const query = db.option.orderBy("id").select("id", option => ({
+        formName: option.field.get(field => field.form.get("name")),
+        idSum: option.field.get(field => field.form.get(form => form.fields.sum("id"))),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { id: 1, formName: "Survey", idSum: 6 },
+        { id: 2, formName: "Survey", idSum: 6 },
+        { id: 3, formName: "Feedback", idSum: 4 },
+      ])
     })
   })
 

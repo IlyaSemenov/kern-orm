@@ -58,6 +58,13 @@ export const schema = defineSchema({ form, field }).$relations({
   },
 })
 
+/** Relation through a table, declared outside `$relations`; see the file header. */
+export const formsByFieldId = many(form, {
+  from: "id",
+  through: { table: field, from: "id", to: "formId" },
+  to: "id",
+})
+
 /** Table and view declaration functions exported by an application; see the file header. */
 export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
   createTableFactory({ columnName: toSnakeCase })

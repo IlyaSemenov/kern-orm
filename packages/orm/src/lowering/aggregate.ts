@@ -33,6 +33,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   // The projection of `count(*)` is replaced when a fallback is added, while its call stays.
   const counted = aggregate === countProjection.expression
   let from: SourceNode = node.from
+  let { joins } = node
   let filters = noFilters
   let args = aggregate.arguments
   let order = noOrder
@@ -73,7 +74,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
       rows = {
         kind: "select",
         from: node.from,
-        joins: noJoins,
+        joins: node.joins,
         projections,
         filters,
         groupBy,
@@ -91,6 +92,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   if (rows !== undefined) {
     const derived = deriveOrderedSource(rows, field.ordered)
     from = derived.source
+    joins = noJoins
     filters = noFilters
     if (valueKey !== undefined) {
       // The arguments after the first are parameters that do not depend on the row, so they stay in the call.
@@ -127,7 +129,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   return Object.freeze({
     kind: "select",
     from,
-    joins: noJoins,
+    joins,
     projections: [
       value === aggregate
         ? field

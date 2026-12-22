@@ -519,14 +519,19 @@ export const ormMatrix = defineMatrix({
             "Query the related records of related records, such as the answers of a form through its fields, as a relation.",
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Nest the relations in `select`, which gives the related records of each related record.",
-              href: "/orm/queries/relations",
-              plan: backlog("through-and-many-to-many-relations.md"),
+              status: "limited",
+              note: "`many` accepts one intermediate table in `through`, such as the fields that link a form to its answers. For a longer path, nest the relations in `select`.",
+              href: "/orm/schemas#relations-through-a-table",
+              plan: backlog("relations-through-several-tables.md"),
+            },
+            drizzle: {
+              status: "limited",
+              note: "Use `through` on the columns of a relation to specify one intermediate table.",
+              href: `${drizzle}/drizzle-orm/src/relations.ts#L163-L190`,
             },
             orchid: {
               status: "supported",
-              note: "`chain` queries the related records of related records.",
+              note: "`through` of `hasMany` and `hasOne` names two relations, and `chain` queries the related records of related records.",
               href: `${orchid}/docs/src/guide/relation-queries.md#chain`,
             },
           },
@@ -535,12 +540,27 @@ export const ormMatrix = defineMatrix({
           id: "many-to-many-relations",
           title: "Many-to-many relations",
           description: "Relate the records of two tables through a join table.",
+          research: research("schemas.md#many-to-many-relations"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Relate the table to the join table with `many` and the join table to the other table with `one`, and nest both in `select`. Each related record comes inside its row of the join table.",
-              href: "/orm/queries/relations",
-              plan: backlog("through-and-many-to-many-relations.md"),
+              status: "supported",
+              note: "`through` of `many` names the join table and its keys.",
+              href: "/orm/schemas#relations-through-a-table",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`through` of the columns of a relation names those of the join table.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/dialect.ts#L876-L880`,
+            },
+            prisma: {
+              status: "supported",
+              note: "Prisma manages the join table of an implicit relation. A join table that you define is a model between the two, whose records a query nests.",
+              href: `${prisma}/prisma-schema/data-model/relations/many-to-many-relations`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`hasAndBelongsToMany` names the join table and its keys.",
+              href: "https://github.com/romeerez/orchid-orm/blob/orchid-orm@1.78.47/docs/src/guide/relations.md#hasandbelongstomany",
             },
           },
         },

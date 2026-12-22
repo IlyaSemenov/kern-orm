@@ -300,9 +300,9 @@ export type ProjectionNode = ResultField & { readonly expression: ExpressionNode
 /** Projection of a scalar expression, decoded by its type. */
 export type ScalarProjection = ScalarField & { readonly expression: ExpressionNode }
 
-/** Source joined with `LEFT JOIN` to the sources before it; its `ON` condition sees them and the joined source. */
+/** Source joined to the sources before it, with `JOIN` for `"inner"` or `LEFT JOIN` for `"left"`; its `ON` condition sees them and the joined source. */
 export interface JoinNode {
-  readonly type: "left"
+  readonly type: "inner" | "left"
   readonly source: SourceNode
   readonly on: ExpressionNode
 }
@@ -345,7 +345,7 @@ export interface SelectNode<
   readonly distinct?: boolean | undefined
   /** Keys of `DISTINCT ON`, at least one, whose equal values give one row, the first in the order; a key that a projection has is compiled as the position of the projection, as a key of `groupBy` is. */
   readonly distinctOn?: readonly ExpressionNode[] | undefined
-  /** Lock of the rows of the source of the statement, which does not reach the subqueries of its other clauses; it requires a source of rows, as PostgreSQL does. */
+  /** Lock of the rows of the source of the statement, which reaches neither the joined sources nor the subqueries of its other clauses; it requires a source of rows, as PostgreSQL does. */
   readonly lock?: RowLockNode | undefined
   /** Required relation that guarantees the row of the query, such as `field.form`; see `ResultPlan`. */
   readonly guaranteedBy: string | undefined

@@ -41,6 +41,15 @@ export interface RelationDefinition extends Relation {
   readonly key: string
   readonly source: AnyRowSource
   readonly from: readonly string[]
+  /** Table that relates the two tables, or `undefined` for a relation that compares their columns directly. */
+  readonly through: JoinTable | undefined
+  readonly to: readonly string[]
+}
+
+/** Table `T` that relates the records of two tables: its columns `from` equal the columns `from` of the source table, and its columns `to` equal the columns `to` of the target table, in order. */
+export interface JoinTable<T extends AnyRowSource = AnyRowSource> {
+  readonly table: T
+  readonly from: readonly string[]
   readonly to: readonly string[]
 }
 
@@ -74,7 +83,7 @@ export type SchemaRelations = { readonly [key: string]: TableRelations }
 export type TableRelations = { readonly [name: string]: Relation }
 
 /**
- * Declaration of a relation by `many` or `one`, which `$relations` of a schema defines for a table of type `Source` with key `From` of the source table.
+ * Declaration of a relation by `many` or `one`, which `$relations` of a schema defines for a table of type `Source` with key `From` of the source table, through table `Through`, or directly for `never`.
  *
  * `Source` and `From` only type the keys of the source table.
  */
@@ -84,11 +93,13 @@ export interface RelationDeclaration<
   Target extends AnyRowSource,
   From = unknown,
   Required extends boolean = boolean,
+  Through extends AnyRowSource = AnyRowSource,
 > {
   readonly [declarationBrand]: true
   readonly kind: Kind
   readonly target: Target
   readonly from: readonly string[]
+  readonly through: JoinTable<Through> | undefined
   readonly to: readonly string[]
   readonly required: Required
   // Contravariant, so that a declaration of an unknown source, made outside `$relations`, fits any table.
@@ -97,29 +108,51 @@ export interface RelationDeclaration<
   readonly [sourceKey]?: From
 }
 
+// An error names a union by its alias with the type of the whole table, but lists the members of a type that a conditional type infers, so the keys of columns are inferred.
 /** Column key of table `T` whose type has SQL `=`, which a relation can compare. */
 type EqualityKey<T extends AnyRowSource> = {
   [K in keyof T["columns"]]: HasEquality<ColumnOperators<T, K>> extends true ? K : never
 }[keyof T["columns"]] &
-  string
+  string extends infer K extends string
+  ? K
+  : never
 
 /** Key of a relation in table `T`: a column key, or a non-empty list of them for a composite key. */
 export type RelationKey<T extends AnyRowSource> =
-  | EqualityKey<T>
-  | readonly [EqualityKey<T>, ...EqualityKey<T>[]]
+  EqualityKey<T> extends infer K ? K | readonly [K, ...K[]] : never
 
 /** Key of table `T` with as many columns as key `From`. */
 type MatchingKey<T extends AnyRowSource, From> = From extends string
   ? EqualityKey<T>
   : { readonly [I in keyof From]: EqualityKey<T> }
 
-/** Keys of a relation: the columns `from` of the source table equal the columns `to` of the target table, in order. */
-export interface RelationKeys<Target extends AnyRowSource, From> {
+// One type with an optional `through` rather than an overload of `many` for it, since a call that matches no overload reports only the errors of the last one.
+/**
+ * Keys of a relation `many`: the columns `from` of the source table equal the columns `to` of the target table, in order, or, with `through`, the columns of table `Through` that relates the two tables.
+ *
+ * `Through` is `never`, and `ThroughTo` is not used, for a relation without `through`; with a table `Through`, the keys must have `through`.
+ */
+export type ManyRelationKeys<
+  Target extends AnyRowSource,
+  From,
+  Through extends AnyRowSource,
+  ThroughTo,
+> = {
   readonly from: From
-  readonly to: MatchingKey<Target, From>
+  /** Table that relates the two tables, such as a join table of a many-to-many relation; a record of the target comes once for each of its rows that relates it. */
+  readonly through?: ThroughKeys<Through, From, ThroughTo>
+  readonly to: MatchingKey<Target, [Through] extends [never] ? From : ThroughTo>
+  // A member of its own, since a call infers `Through` from the optional one.
+} & ([Through] extends [never] ? unknown : { readonly through: object })
+
+/** Keys of table `Through` that relates two tables: its columns `from` equal the columns `from` of the source table, and its columns `to` equal the columns `to` of the target table, in order. */
+export interface ThroughKeys<Through extends AnyRowSource, From, To> {
+  readonly table: Through
+  readonly from: MatchingKey<Through, From>
+  readonly to: To
 }
 
-/** Keys of a relation `one`, as in `RelationKeys`, and whether the relation is required. */
+/** Keys of a relation `one`: the columns `from` of the source table equal the columns `to` of the target table, in order, and whether the relation is required. */
 export interface OneRelationKeys<From, To> {
   readonly from: From
   readonly to: To
@@ -146,7 +179,14 @@ type IsTrue<T> = T extends true ? true : false
 /** Declarations of `$relations` of a schema of tables `T`: relations by name, for tables by their keys. */
 export type RelationDeclarations<T extends Tables> = {
   readonly [K in keyof T]?: {
-    readonly [name: string]: RelationDeclaration<RelationKind, T[K], T[keyof T]>
+    readonly [name: string]: RelationDeclaration<
+      RelationKind,
+      T[K],
+      T[keyof T],
+      unknown,
+      boolean,
+      T[keyof T]
+    >
   }
 }
 
@@ -170,7 +210,9 @@ export type CheckDeclarations<T extends Tables, D> = {
                 RelationKind,
                 T[TableKey<T, K>],
                 T[keyof T],
-                RelationKey<T[TableKey<T, K>]>
+                RelationKey<T[TableKey<T, K>]>,
+                boolean,
+                T[keyof T]
               >
         }
 }
@@ -216,6 +258,16 @@ interface MissingKey<Keys> {
   readonly "columns to must include a key of the target": Keys
 }
 
+/** Check of the keys `K` of a relation `one` that rejects `through`, which `one` would otherwise accept as any unknown member. */
+type ThroughCheck<K> = "through" extends keyof K
+  ? { readonly through: OnlyManyTakesThrough }
+  : unknown
+
+/** Type that `through` of a relation `one` is checked against, naming the function that takes it. */
+interface OnlyManyTakesThrough {
+  readonly "only many takes through": never
+}
+
 /** Key of table `Target` among tables `T`, as a string like the keys of objects. */
 type KeyOfTable<T extends Tables, Target> = {
   [K in keyof T]: [T[K]] extends [Target]
@@ -253,19 +305,25 @@ export type TableContext<R extends SchemaRelations, K> = K extends keyof R
     : NoRelations
 
 /**
- * Declares a relation of a table to the records of `target` whose columns `to` equal its columns `from`, for `$relations` of a schema.
+ * Declares a relation of a table to any number of records of `target`, for `$relations` of a schema.
  *
+ * Without `through`, the columns `to` of the related records equal the columns `from` of the table.
+ * With `through`, such as `{ table: membership, from: "userId", to: "groupId" }`, the rows of another table relate the records: its columns `from` equal the columns `from` of the table, and its columns `to` equal the columns `to` of `target`.
+ * A query of the relation then has a record of `target` once for each row that relates it.
  * A composite key lists its columns in arrays of the same length.
  */
 export function many<
   Source extends AnyRowSource,
   Target extends AnyRowSource,
   const From extends RelationKey<Source>,
+  Through extends AnyRowSource = never,
+  const ThroughTo extends RelationKey<Through> = never,
 >(
   target: Target,
-  keys: RelationKeys<Target, From>,
-): RelationDeclaration<"many", Source, Target, From, false> {
-  return declareRelation("many", target, keys, false)
+  keys: ManyRelationKeys<Target, From, Through, ThroughTo>,
+  // Without `NoInfer`, the declarations of `$relations` would infer `Through` as any table of the schema for a relation without `through`.
+): RelationDeclaration<"many", Source, Target, From, false, NoInfer<Through>> {
+  return declareRelation("many", target, keys, keys.through, false)
 }
 
 /**
@@ -284,10 +342,20 @@ export function one<
   const Keys extends object = EmptyRecord,
 >(
   target: Target,
-  keys: OneRelationKeys<From, To> & RequiredMember<Keys> & TargetKeyCheck<Target, To>,
+  keys: OneRelationKeys<From, To> &
+    RequiredMember<Keys> &
+    TargetKeyCheck<Target, To> &
+    ThroughCheck<Keys>,
   // Without `NoInfer`, the declarations of `$relations` would infer `Keys` from their own type, whose `required` is `boolean`.
-): RelationDeclaration<"one", Source, Target, From, NoInfer<DeclaredRequiredOf<Keys>>> {
-  return declareRelation("one", target, keys, (keys.required === true) as DeclaredRequiredOf<Keys>)
+): RelationDeclaration<"one", Source, Target, From, NoInfer<DeclaredRequiredOf<Keys>>, never> {
+  return declareRelation(
+    "one",
+    target,
+    keys,
+    // Kept only for `defineRelation` to reject, where the type of the keys hides it.
+    (keys as { readonly through?: undefined }).through,
+    (keys.required === true) as DeclaredRequiredOf<Keys>,
+  )
 }
 
 function declareRelation<
@@ -296,20 +364,36 @@ function declareRelation<
   Target extends AnyRowSource,
   From,
   Required extends boolean,
+  Through extends AnyRowSource,
 >(
   kind: Kind,
   target: Target,
-  keys: { readonly from: unknown; readonly to: unknown },
+  keys: DeclaredKeys,
+  through: (DeclaredKeys & { readonly table: Through }) | undefined,
   required: Required,
-): RelationDeclaration<Kind, Source, Target, From, Required> {
+): RelationDeclaration<Kind, Source, Target, From, Required, Through> {
   return Object.freeze({
     [declarationBrand]: true as const,
     kind,
     target,
     from: toKeyList(keys.from),
+    through:
+      through === undefined
+        ? undefined
+        : Object.freeze({
+            table: through.table,
+            from: toKeyList(through.from),
+            to: toKeyList(through.to),
+          }),
     to: toKeyList(keys.to),
     required,
   })
+}
+
+/** Keys of a declaration as its call gives them, each a column key or a list of them. */
+interface DeclaredKeys {
+  readonly from: unknown
+  readonly to: unknown
 }
 
 function toKeyList(key: unknown): readonly string[] {
@@ -317,7 +401,7 @@ function toKeyList(key: unknown): readonly string[] {
 }
 
 /**
- * Defines relation `name` of table `source`, declared under its key `key` in a schema, checking its target and its keys.
+ * Defines relation `name` of table `source`, declared under its key `key` in a schema, checking its tables and its keys.
  *
  * `findKey` returns the key of a table in the schema, or `undefined` for a table outside it.
  * Each pair of columns of the keys must satisfy `isEqualityCompatible`, the columns `to` of a relation `one` must include a key of the target, and the columns `from` of a required relation must not be nullable by `isNullable` of their types.
@@ -342,33 +426,42 @@ export function defineRelation(
       `${subject}: a relation name must differ from the column keys of table "${source.name}"`,
     )
   }
-  const { kind, target, from, to, required } = declaration
-  const targetKey = findKey(target)
-  if (targetKey === undefined) {
-    throw new Error(`${subject} refers to table "${target.name}", which is not part of the schema`)
+  const { kind, target, from, through, to, required } = declaration
+  /** Returns the key of `table` in the schema, rejecting a table outside it. */
+  const requireKey = (table: AnyRowSource): string => {
+    const tableKey = findKey(table)
+    if (tableKey === undefined) {
+      throw new Error(`${subject} refers to table "${table.name}", which is not part of the schema`)
+    }
+    return tableKey
   }
-  if (from.length === 0 || from.length !== to.length) {
-    throw new Error(`${subject} must list as many columns in "to" as in "from", at least one`)
+  const targetKey = requireKey(target)
+  // Without the table, the relation would give a record that nothing relates.
+  if (kind === "one" && through !== undefined) {
+    throw new Error(`${subject}: only a relation declared with many takes "through"`)
   }
-  for (let index = 0; index < from.length; index++) {
-    const fromColumn = findColumn(source, from[index]!)
-    if (!fromColumn) {
-      throw new Error(`${subject}: unknown column "${from[index]}" of table "${source.name}"`)
-    }
-    // A `NULL` key matches no record, so a record with it has no related record.
-    if (required && fromColumn.type.isNullable) {
-      throw new Error(
-        `${subject} cannot be required: column "${from[index]}" of table "${source.name}" is nullable`,
-      )
-    }
-    const toColumn = findColumn(target, to[index]!)
-    if (!toColumn) {
-      throw new Error(`${subject}: unknown column "${to[index]}" of table "${target.name}"`)
-    }
-    if (!isEqualityCompatible(fromColumn.type, toColumn.type)) {
-      throw new Error(
-        `${subject} cannot compare column "${from[index]}" (${fromColumn.type.sqlType}) with column "${to[index]}" (${toColumn.type.sqlType}) of table "${target.name}" by SQL =`,
-      )
+  const fromSide: KeySide = { table: source, columns: from, label: '"from"' }
+  const toSide: KeySide = { table: target, columns: to, label: '"to"' }
+  if (through === undefined) {
+    checkKeyPairs(subject, fromSide, toSide)
+  } else {
+    const { table } = through
+    requireKey(table)
+    checkKeyPairs(subject, fromSide, {
+      table,
+      columns: through.from,
+      label: '"from" of "through"',
+    })
+    checkKeyPairs(subject, { table, columns: through.to, label: '"to" of "through"' }, toSide)
+  }
+  if (required) {
+    for (const column of from) {
+      // A `NULL` key matches no record, so a record with it has no related record.
+      if (findColumn(source, column)!.type.isNullable) {
+        throw new Error(
+          `${subject} cannot be required: column "${column}" of table "${source.name}" is nullable`,
+        )
+      }
     }
   }
   if (kind === "one" && !containsKey(target, to)) {
@@ -384,9 +477,42 @@ export function defineRelation(
     target,
     targetKey,
     from,
+    through,
     to,
     required,
   })
+}
+
+/** Columns `columns` of `table` that a relation compares with those of another table, which errors name as `label`. */
+interface KeySide {
+  readonly table: AnyRowSource
+  readonly columns: readonly string[]
+  readonly label: string
+}
+
+/** Checks that the columns of `left` and `right` are own columns of their tables, as many on each side, at least one, whose pairs in order satisfy `isEqualityCompatible`; errors start with `subject`. */
+function checkKeyPairs(subject: string, left: KeySide, right: KeySide): void {
+  if (left.columns.length === 0 || left.columns.length !== right.columns.length) {
+    throw new Error(
+      `${subject} must list as many columns in ${right.label} as in ${left.label}, at least one`,
+    )
+  }
+  const requireType = ({ table, columns }: KeySide, index: number) => {
+    const column = findColumn(table, columns[index]!)
+    if (!column) {
+      throw new Error(`${subject}: unknown column "${columns[index]}" of table "${table.name}"`)
+    }
+    return column.type
+  }
+  for (let index = 0; index < left.columns.length; index++) {
+    const leftType = requireType(left, index)
+    const rightType = requireType(right, index)
+    if (!isEqualityCompatible(leftType, rightType)) {
+      throw new Error(
+        `${subject} cannot compare column "${left.columns[index]}" (${leftType.sqlType}) of table "${left.table.name}" with column "${right.columns[index]}" (${rightType.sqlType}) of table "${right.table.name}" by SQL =`,
+      )
+    }
+  }
 }
 
 /** Relation definitions of a schema being composed, by table key and relation name. */

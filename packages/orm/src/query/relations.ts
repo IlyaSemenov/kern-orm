@@ -2,7 +2,7 @@
 
 import { combineNodes } from "../ast/boolean"
 import type { ExpressionNode, TableSourceNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, noJoins } from "../ast/nodes"
 import type { AnyExpression } from "../expression/expression"
 import { toNode } from "../expression/expression"
 import type { RelationDefinition, SchemaRelations } from "../schema/relation"
@@ -57,27 +57,61 @@ type ParentRefs = Readonly<Record<string, AnyExpression>>
 /**
  * Starts the query of the records of relation `definition` of a row, in the context of the target table among `contexts`.
  *
- * The relation filter compares the key columns of the target with the nodes that `readKey` gives for those of the row with SQL `=` directly rather than with the `eq` operators of their types, which a custom type can replace.
+ * The relation filter compares the key columns of the target, or of the table that the relation goes through, with the nodes that `readKey` gives for those of the row.
+ * A relation through a table joins it to the target, so the query has a record once for each row of the table that relates it, and its number of rows agrees with `count`; see `contributing/decisions/schemas/many-to-many-relations.md`.
  */
 function startRelated(
   definition: RelationDefinition,
   contexts: Readonly<Record<string, QueryContext>>,
   readKey: (key: string) => ExpressionNode,
 ): AnySelectQuery {
-  const { target, targetKey, from, to } = definition
+  const { target, targetKey, from, through, to } = definition
   const source: TableSourceNode = Object.freeze({ kind: "table", table: target })
+  let relation: ExpressionNode
+  let joins = noJoins
+  if (through === undefined) {
+    relation = compareKeys(source, to, from, readKey)
+  } else {
+    const joined: TableSourceNode = Object.freeze({ kind: "table", table: through.table })
+    relation = compareKeys(joined, through.from, from, readKey)
+    joins = [
+      Object.freeze({
+        type: "inner",
+        source: joined,
+        on: compareKeys(joined, through.to, to, key => createNode({ kind: "column", source, key })),
+      }),
+    ]
+  }
+  const filters = Object.freeze({ relation })
+  // The target is a table of the schema, so it has a context once all contexts are created.
+  return new SelectQuery(
+    target,
+    createQueryNode(source, definition, filters, joins),
+    contexts[targetKey]!,
+  )
+}
+
+/**
+ * Creates the condition that columns `keys` of `source` equal, in order, the nodes that `readOther` gives for `otherKeys`, the columns of another source.
+ *
+ * It compares them with SQL `=` directly rather than with the `eq` operators of their types, which a custom type can replace.
+ */
+function compareKeys(
+  source: TableSourceNode,
+  keys: readonly string[],
+  otherKeys: readonly string[],
+  readOther: (key: string) => ExpressionNode,
+): ExpressionNode {
   const conditions: ExpressionNode[] = []
-  for (let index = 0; index < from.length; index++) {
+  for (let index = 0; index < keys.length; index++) {
     conditions.push(
       createNode({
         kind: "comparison",
         operator: "=",
-        left: createNode({ kind: "column", source, key: to[index]! }),
-        right: readKey(from[index]!),
+        left: createNode({ kind: "column", source, key: keys[index]! }),
+        right: readOther(otherKeys[index]!),
       }),
     )
   }
-  const filters = Object.freeze({ relation: combineNodes("and", conditions) })
-  // The target is a table of the schema, so it has a context once all contexts are created.
-  return new SelectQuery(target, createQueryNode(source, definition, filters), contexts[targetKey]!)
+  return combineNodes("and", conditions)
 }

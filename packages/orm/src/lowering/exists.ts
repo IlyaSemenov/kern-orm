@@ -1,7 +1,7 @@
 // Lowering of a query of exists to EXISTS of the rows that the query chooses.
 
 import type { ExistsNode } from "../ast/nodes"
-import { createNode, noJoins, noOrder, noProjections } from "../ast/nodes"
+import { createNode, noOrder, noProjections } from "../ast/nodes"
 import type { QueryNode } from "../query/node"
 
 import type { LoweringContext } from "./context"
@@ -20,7 +20,7 @@ export function lowerExists(node: QueryNode, context: LoweringContext): ExistsNo
         ? Object.freeze({
             kind: "select",
             from: node.from,
-            joins: noJoins,
+            joins: node.joins,
             projections: noProjections,
             filters: lowerFilters(node.filters, context),
             groupBy: lowerKeys(node.groupBy, context),

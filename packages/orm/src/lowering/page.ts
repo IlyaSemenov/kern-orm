@@ -98,7 +98,7 @@ export function lowerPage(
     {
       kind: "select",
       from,
-      joins: noJoins,
+      joins: query.joins,
       projections: sourced,
       filters: query.filters,
       groupBy,

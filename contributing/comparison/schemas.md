@@ -70,6 +70,16 @@ The type takes `null` as `NULL`, unless its `encodeNull` gives another value, an
 - Slonik, differs: `sql.json(null)` and `sql.jsonb(null)` bind the text `null` with a cast, a JSON `null` value ([source](https://github.com/gajus/slonik/blob/slonik@49.13.0/packages/sql-tag/src/sqlFragmentFactories/createJsonSqlFragment.ts#L22-L25)).
 - Bun SQL, differs: `sql.json(null)` is a JSON `null` value, and a plain `null` is `NULL` ([docs](https://github.com/oven-sh/bun/blob/bun-v1.4.4/docs/runtime/sql.mdx#L372-L377)).
 
+## Many-to-many relations
+
+A relation `many` with `through` names a join table and the keys of both of its sides, and its query has a related record once for each row of the join table that relates it, so that rows and `count` agree.
+
+- Orchid ORM, differs: `hasAndBelongsToMany` names a join table, which needs no declaration ([docs](https://github.com/romeerez/orchid-orm/blob/orchid-orm@1.78.47/docs/src/guide/relations.md#hasandbelongstomany)), and filters the related table by `EXISTS` of the join table, so a record comes once whatever the number of the rows that relate it ([source](https://github.com/romeerez/orchid-orm/blob/orchid-orm@1.78.47/packages/orm/src/relations/has-and-belongs-to-many/has-and-belongs-to-many.ts#L478-L503)).
+  `through` of `hasMany` names two relations instead of a table, also by `EXISTS` ([source](https://github.com/romeerez/orchid-orm/blob/orchid-orm@1.78.47/packages/orm/src/relations/has-many/has-many.through.ts#L31-L63)).
+- Drizzle ORM, same: `through` of the columns `from` and `to` of a relation names those of the join table, which the subquery of the relation joins with `INNER JOIN` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L876-L880)).
+- Prisma ORM, differs: it manages the join table of an implicit relation, while a join table with columns of its own is a model that relates to both sides, whose records a query nests ([docs](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/relations/many-to-many-relations)).
+- Objection.js, same: `through` of a `ManyToManyRelation` names the columns of the join table, which the query of the related records joins with `JOIN` ([source](https://github.com/Vincit/objection.js/blob/3.1.5/lib/relations/manyToMany/ManyToManyRelation.js#L71-L96)).
+
 ## Column naming conventions
 
 `createTableFactory` takes any conversion of column keys to physical names, such as `toSnakeCase` or one of a legacy database.

@@ -282,7 +282,8 @@ function compileQuery(context: CompileContext, outer: Scope | undefined, node: S
     text += ` FROM ${compileSource(context, outer, fromScope)}`
     for (let index = 0; index < node.joins.length; index++) {
       const joinScope = joinScopes[index]!
-      text += ` LEFT JOIN ${compileSource(context, outer, joinScope)} ON ${compileExpression(context, joinScope, node.joins[index]!.on)}`
+      const { type, on } = node.joins[index]!
+      text += ` ${type === "left" ? "LEFT JOIN" : "JOIN"} ${compileSource(context, outer, joinScope)} ON ${compileExpression(context, joinScope, on)}`
     }
   }
 
@@ -309,6 +310,10 @@ function compileQuery(context: CompileContext, outer: Scope | undefined, node: S
   if (lock !== undefined) {
     context.locksRows = true
     text += ` FOR ${lock.strength}`
+    // Without `OF`, PostgreSQL locks the rows of the joined sources too.
+    if (fromScope !== undefined && node.joins.length > 0) {
+      text += ` OF ${quoteIdentifier(fromScope.alias)}`
+    }
     if (lock.onLocked !== undefined) {
       text += ` ${lock.onLocked}`
     }

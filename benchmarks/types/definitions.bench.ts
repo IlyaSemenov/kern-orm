@@ -11,6 +11,10 @@ const node = declareTable("node", {
   id: t.uuid.primaryKey(),
   parentId: t.uuid,
 })
+const edge = declareTable("edge", {
+  fromId: t.uuid,
+  toId: t.uuid,
+})
 
 bench.baseline(() => {
   declareTable("baselineItem", {
@@ -76,7 +80,19 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1223, "instantiations"])
+}).types([1271, "instantiations"])
+
+bench("schema with a relation through a table", () => {
+  defineSchema({ node, edge }).$relations({
+    node: {
+      successors: many(node, {
+        from: "id",
+        through: { table: edge, from: "fromId", to: "toId" },
+        to: "id",
+      }),
+    },
+  })
+}).types([1136, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))

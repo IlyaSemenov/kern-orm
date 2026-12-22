@@ -14,7 +14,7 @@ import type {
   TableSourceNode,
   UpdateNode,
 } from "../../ast/nodes"
-import { createNode, createSelectNode, noFilters } from "../../ast/nodes"
+import { createNode, createSelectNode, noFilters, trueNode } from "../../ast/nodes"
 import {
   createDerivedSource,
   createExists,
@@ -755,6 +755,19 @@ describe("derived sources", () => {
 
     expect(compileStatement(node).text).toBe(
       'SELECT FROM "form" AS "form" LEFT JOIN LATERAL (SELECT FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id") AS "subquery" ON TRUE LEFT JOIN LATERAL (SELECT FROM "form_field" AS "form_field_2" WHERE "form_field_2"."form_id" = "form"."id") AS "subquery_2" ON TRUE',
+    )
+  })
+
+  it("joins a source with JOIN for an inner join, and locks only the rows of the source of FROM", () => {
+    const joined = from(field).node.from
+    const node: SelectNode = {
+      ...lower(forms.select("id")),
+      joins: [Object.freeze({ type: "inner", source: joined, on: trueNode })],
+    }
+    const lock = Object.freeze({ strength: "UPDATE", onLocked: "SKIP LOCKED" } as const)
+
+    expect(compileStatement({ ...node, lock }).text).toBe(
+      'SELECT "form"."id" AS "id" FROM "form" AS "form" JOIN "form_field" AS "form_field" ON TRUE FOR UPDATE OF "form" SKIP LOCKED',
     )
   })
 

@@ -22,6 +22,13 @@ const field = declareTable(
   },
   { unique: [["formId", "ownerId"]] },
 )
+/** Join table of forms and the fields they share. */
+const link = declareTable("form_field_link", {
+  formId: t.uuid,
+  fieldId: t.uuid,
+  ownerId: t.uuid,
+  position: t.integer,
+})
 const other = declareTable("other", {
   id: t.uuid,
 })
@@ -29,6 +36,7 @@ const other = declareTable("other", {
 const keys = new Map<AnyRowSource, string>([
   [form, "form"],
   [field, "field"],
+  [link, "link"],
 ])
 
 function defineFields(declaration: unknown) {
@@ -45,6 +53,7 @@ describe("defineRelation", () => {
       target: field,
       targetKey: "field",
       from: ["id"],
+      through: undefined,
       to: ["formId"],
       required: false,
     })
@@ -60,6 +69,21 @@ describe("defineRelation", () => {
       from: ["id", "ownerId"],
       to: ["formId", "ownerId"],
     })
+  })
+
+  it("defines a relation through a table by the keys of both of its sides, also composite ones", () => {
+    const through = { table: link, from: "formId", to: ["fieldId", "ownerId"] } as const
+
+    expect(defineFields(many(field, { from: "id", through, to: ["id", "ownerId"] }))).toMatchObject(
+      {
+        kind: "many",
+        target: field,
+        from: ["id"],
+        through: { table: link, from: ["formId"], to: ["fieldId", "ownerId"] },
+        to: ["id", "ownerId"],
+        required: false,
+      },
+    )
   })
 
   it("rejects a value other than a declaration of many or one", () => {
@@ -88,6 +112,14 @@ describe("defineRelation", () => {
     )
   })
 
+  it("rejects a table outside the schema that the relation goes through", () => {
+    expect(() =>
+      defineFields(
+        many(field, { from: "id", through: { table: other, from: "id", to: "id" }, to: "id" }),
+      ),
+    ).toThrow('Relation "form.fields" refers to table "other", which is not part of the schema')
+  })
+
   it("rejects keys of different numbers of columns", () => {
     const error =
       'Relation "form.fields" must list as many columns in "to" as in "from", at least one'
@@ -96,6 +128,20 @@ describe("defineRelation", () => {
     expect(() => declare(["id", "ownerId"], ["formId"])).toThrow(error)
     expect(() => declare("id", ["formId", "ownerId"])).toThrow(error)
     expect(() => declare([], [])).toThrow(error)
+  })
+
+  it("rejects keys of different numbers of columns on a side of the table that the relation goes through", () => {
+    const declare = (from: unknown, to: unknown) =>
+      defineFields(
+        many(field, { from: "id", through: { table: link, from, to }, to: "id" } as never),
+      )
+
+    expect(() => declare(["formId", "ownerId"], "fieldId")).toThrow(
+      'Relation "form.fields" must list as many columns in "from" of "through" as in "from", at least one',
+    )
+    expect(() => declare("formId", ["fieldId", "ownerId"])).toThrow(
+      'Relation "form.fields" must list as many columns in "to" as in "to" of "through", at least one',
+    )
   })
 
   it("rejects a key that is not an own column of its table", () => {
@@ -107,14 +153,34 @@ describe("defineRelation", () => {
     expect(() => declare("id", "toString")).toThrow(
       'Relation "form.fields": unknown column "toString" of table "form_field"',
     )
+    expect(() =>
+      defineFields(
+        many(field, {
+          from: "id",
+          through: { table: link, from: "id", to: "fieldId" },
+          to: "id",
+        } as never),
+      ),
+    ).toThrow('Relation "form.fields": unknown column "id" of table "form_field_link"')
   })
 
   it("rejects columns that SQL = does not compare as they are", () => {
     expect(() => defineFields(many(field, { from: "id", to: "position" } as never))).toThrow(
-      'Relation "form.fields" cannot compare column "id" (uuid) with column "position" (integer) of table "form_field" by SQL =',
+      'Relation "form.fields" cannot compare column "id" (uuid) of table "form" with column "position" (integer) of table "form_field" by SQL =',
     )
     expect(() => defineFields(many(field, { from: "data", to: "formId" } as never))).toThrow(
-      'Relation "form.fields" cannot compare column "data" (json) with column "formId" (uuid) of table "form_field" by SQL =',
+      'Relation "form.fields" cannot compare column "data" (json) of table "form" with column "formId" (uuid) of table "form_field" by SQL =',
+    )
+    expect(() =>
+      defineFields(
+        many(field, {
+          from: "id",
+          through: { table: link, from: "formId", to: "position" },
+          to: "id",
+        } as never),
+      ),
+    ).toThrow(
+      'Relation "form.fields" cannot compare column "position" (integer) of table "form_field_link" with column "id" (uuid) of table "form_field" by SQL =',
     )
   })
 
@@ -125,6 +191,19 @@ describe("defineRelation", () => {
     ).toThrow(
       'Relation "form.fields": columns "to" must include a key of table "form_field", primary or unique',
     )
+  })
+
+  it("rejects a relation one through a table", () => {
+    expect(() =>
+      defineFields(
+        one(field, {
+          from: ["id", "ownerId"],
+          // @ts-expect-error Only many takes through.
+          through: { table: link, from: ["formId", "ownerId"], to: ["formId", "ownerId"] },
+          to: ["formId", "ownerId"],
+        }),
+      ),
+    ).toThrow('Relation "form.fields": only a relation declared with many takes "through"')
   })
 
   it("keeps the keys of its declaration when the arrays change", () => {

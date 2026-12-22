@@ -22,7 +22,7 @@ It also holds the work of the release itself, which comes last.
 
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
-- [Through and many-to-many relations](backlog/through-and-many-to-many-relations.md): relations through other relations and through a join table.
+- [Columns of join tables](backlog/columns-of-join-tables.md): selecting, filtering, and sorting by the columns of the join table of a many-to-many relation.
 - [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
@@ -71,6 +71,7 @@ It also holds the work of the release itself, which comes last.
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
+- [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
 - [Joins](backlog/joins.md): queries with joined tables.
 - [Values before an update](backlog/values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.

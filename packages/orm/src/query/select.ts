@@ -1559,7 +1559,7 @@ export class SelectQuery<
     return toFilteredRows(node.rows, node.value && node.conversion === undefined, node.guaranteed)
   }
 
-  // The values of a key match at most one row, so a query of many rows becomes a query of rows `one` without a limit, which rejects several rows, such as where the database lacks the key or a value depends on the row, as a relation `one` does.
+  // The values of a key match at most one row, except in a query of a relation through a table, so a query of many rows becomes a query of rows `one` without a limit, which rejects several rows, such as where the database lacks the key or a value depends on the row, as a relation `one` does.
   // Without a limit, a mutation tells a query of `find` from one of `take`, whose rows it cannot limit.
   /**
    * Creates the query of `find` and `findBy`: `where` of `values`, an object of the values of the columns of a key, returning one row like `take`.
@@ -1570,6 +1570,10 @@ export class SelectQuery<
     const changes = this.addFilter(values)
     if (changes.rows === "many") {
       changes.rows = "one"
+      // Several rows of the table that a relation goes through can repeat the record of a key; no mutation takes such a query, so it can have a limit.
+      if (this.node.joins.length > 0) {
+        changes.limit = limitToOne(this.node.limit)
+      }
     }
     if (isTableQuery(this.node)) {
       changes.foundKey = Object.freeze(values)

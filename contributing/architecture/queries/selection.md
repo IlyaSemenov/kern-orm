@@ -32,7 +32,10 @@
   The relations make each call with a callback cost more in types ([decision](../../decisions/queries/relations-in-callbacks.md)).
   A relation gives an unbound query of its related records over a new occurrence of the target table, in the context of the target table in the same schema, even for a query of a `Db`.
   Its relation filter compares the columns of the keys with SQL `=` in order, built from SQL nodes rather than by calling the `eq` operators of their types.
-  In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
+  - A query of a relation through a table joins a new occurrence of the table to the target, in `joins` of its node, and its relation filter compares the columns of the table with those of the parent row.
+    So it has a row for each pair of a row of the table and a record of the target that it relates, which every clause, aggregate, and `exists` reads alike ([decision](../../decisions/schemas/many-to-many-relations.md)).
+  - No expression of users refers to the joined table ([backlog](../../../backlog/columns-of-join-tables.md)), so the checks of the source that an expression or an aggregate reads know only the target.
+    In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
 - The callback of `get`, `pluck`, and an aggregate method can return an expression or a query of one value, including the result of `defineExpression`.
   A scalar query supplies its expression through `expr`.
   Reading a value requires its type, while counting it requires only its SQL.

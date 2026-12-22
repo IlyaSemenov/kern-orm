@@ -69,6 +69,52 @@ const forms = await db.form.select("id", form => ({
 // forms: { id: string; emailField: { id: string } | null }[]
 ```
 
+## Records related through a table
+
+To load records related through a join table, such as the users who edit each form, select the [relation that goes through it](../schemas#relations-through-a-table):
+
+```ts
+const forms = await db.form.select("id", form => ({
+  editors: form.editors.orderBy("email").select("id", "email"),
+  editorCount: form.editors.count(),
+}))
+// forms: { id: string; editors: { id: string; email: string }[]; editorCount: number }[]
+```
+
+You can also [filter](./filtering#related-records) the forms by their editors:
+
+```ts
+const forms = await db.form.where({ editors: { email: "ada@example.com" } }).select("id")
+```
+
+A record comes once for each row of the table that relates it, and the aggregates count it as many times.
+With a unique key of both sides in the join table, such as the form and the user, each record comes once.
+Otherwise, such as for the users who submitted each form, call [`distinct`](./selecting#distinct-rows) to get each record once:
+
+```ts
+const forms = await db.form.select("id", form => ({
+  respondents: form.respondents.select("id", "email").distinct(),
+  respondentCount: form.respondents.pluck("id").distinct().count(),
+}))
+// forms: { id: string; respondents: { id: string; email: string }[]; respondentCount: number }[]
+```
+
+Call `distinct` also to load the records page by page with [`after`](./sorting#rows-after-a-record): it skips every row of the last record, so a page that ends between the repeated rows of a record would lose the rest of them.
+
+A query of the relation cannot read the columns of the join table.
+To load them, such as `addedAt` that tells when each user became an editor, also relate the form to the join table with `many` and the join table to the user with `one`, and select both:
+
+```ts
+const forms = await db.form.select("id", form => ({
+  editorships: form.editorships.orderBy("addedAt").select("addedAt", editorship => ({
+    user: editorship.user.select("id", "email"),
+  })),
+}))
+// forms: { id: string; editorships: { addedAt: Date; user: { id: string; email: string } | null }[] }[]
+```
+
+To add or remove a related record, insert or delete a row of the join table, such as with `db.formEditor.insert({ formId, userId })`.
+
 ## Sorting and pagination
 
 To load related records in order, such as the fields of each form by position, call [`orderBy`](./sorting) on the relation; `limit` and `offset` then apply to the records of each row:

@@ -5,6 +5,7 @@ import type { ResultMode } from "kern-db/builder"
 
 import type {
   ExpressionNode,
+  JoinNode,
   MutationStatementNode,
   OrderNode,
   ProjectionNode,
@@ -12,7 +13,7 @@ import type {
   RowLockNode,
   TableSourceNode,
 } from "../ast/nodes"
-import { noFilters } from "../ast/nodes"
+import { noFilters, noJoins } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
 import type { ResultConversion } from "../result/result"
 import type { RelationDefinition } from "../schema/relation"
@@ -43,6 +44,8 @@ export type SelectedNode = SqlSelectedNode | FixedSelectionNode
 export interface QueryNode extends ResultMode {
   readonly kind: "query"
   readonly from: TableSourceNode
+  /** Sources joined to `from`: the table that `relation` goes through, if any, whose rows repeat a record that several of them relate. */
+  readonly joins: readonly JoinNode[]
   /** Relation whose records the query selects, correlated with its parent by the relation filter. */
   readonly relation: RelationDefinition | undefined
   /** Fields in the order of the result, with unique keys; a query without them returns records without fields. */
@@ -108,7 +111,7 @@ export interface RecordQueryNode {
 const singletonKey: Readonly<Record<string, unknown>> = /* @__PURE__ */ Object.freeze({})
 
 /**
- * Creates a query of all rows of `from`, or of the records of `relation` with `filters` in the rows mode of the relation.
+ * Creates a query of all rows of `from`, or of the records of `relation` with `filters` and `joins` in the rows mode of the relation.
  *
  * A query of a singleton table without `relation` is a query of its one row, as of `find` of a key without columns, which `upsert` applies to.
  */
@@ -116,11 +119,13 @@ export function createQueryNode(
   from: TableSourceNode,
   relation?: RelationDefinition,
   filters: QueryFilters = noFilters,
+  joins: readonly JoinNode[] = noJoins,
 ): QueryNode {
   const singleton = relation === undefined && from.table.singleton
   return Object.freeze({
     kind: "query",
     from,
+    joins,
     relation,
     projections: [],
     filters,
