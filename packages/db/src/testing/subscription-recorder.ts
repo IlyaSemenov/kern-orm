@@ -1,6 +1,6 @@
 // Test helper that records the calls of the handlers of a `listen` subscription, so that a test waits for the events of the subscription rather than for time.
 
-import type { ListenHandlers } from "./driver"
+import type { ListenHandlers } from "../driver"
 
 /** Options of `createSubscriptionRecorder` and `SubscriptionRecorder.until`. */
 export interface SubscriptionWaitOptions {

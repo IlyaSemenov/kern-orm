@@ -12,7 +12,7 @@ import { createStatement } from "./driver"
 import { ConnectionError } from "./driver-error"
 import { postgresJsDriver } from "./drivers/postgres-js"
 import { identifier, joinSql, param, sql } from "./sql/fragment"
-import { createTestHelpers, openTestTransaction } from "./test-helpers"
+import { createTestHelpers, openTestTransaction } from "./testing/test-helpers"
 import { TransactionConnectionError } from "./transaction/connection-loss"
 import * as t from "./types"
 

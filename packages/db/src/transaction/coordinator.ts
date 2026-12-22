@@ -23,7 +23,7 @@ import type {
   PendingTestFixture,
   TestFixtureOptions,
   TestTransactionOptions,
-} from "../test-helpers"
+} from "../testing/test-helpers"
 
 import {
   createLockStatement,

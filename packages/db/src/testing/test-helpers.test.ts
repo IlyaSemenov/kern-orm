@@ -3,11 +3,12 @@ import { describe, expect, it } from "bun:test"
 import { describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
-import { createDatabase } from "./database"
-import { createStatement } from "./driver"
+import { createDatabase } from "../database"
+import { createStatement } from "../driver"
+import * as t from "../types"
+
 import type { TestHooks } from "./test-helpers"
 import { createTestHelpers, openTestFixture, openTestTransaction } from "./test-helpers"
-import * as t from "./types"
 
 /** Hooks of a test runner that the test calls itself. */
 function createManualHooks() {

@@ -5,14 +5,15 @@ import { describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import postgres from "postgres"
 
-import { createDatabase } from "./database"
+import { createDatabase } from "../database"
+import type { Driver } from "../driver"
+import { createStatement } from "../driver"
+import { postgresJsDriver } from "../drivers/postgres-js"
+import * as t from "../types"
+
 import type { CommitTestOptions } from "./database-copies"
-import type { Driver } from "./driver"
-import { createStatement } from "./driver"
-import { postgresJsDriver } from "./drivers/postgres-js"
 import { createSubscriptionRecorder } from "./subscription-recorder"
 import { createTestHelpers, openTestFixture, openTestTransaction } from "./test-helpers"
-import * as t from "./types"
 
 /** Function that `declareTest` of a manual runner keeps instead of running it. */
 type TestBody = (...args: unknown[]) => Promise<unknown>

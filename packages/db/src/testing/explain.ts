@@ -1,9 +1,9 @@
 // Test helper that explains a statement under its generic or custom plan, such as to check that the plan does not scan a table sequentially.
 
-import type { Database } from "./database"
-import type { SqlStatement } from "./driver"
-import { createStatement } from "./driver"
-import { literal, sqlText } from "./sql/fragment"
+import type { Database } from "../database"
+import type { SqlStatement } from "../driver"
+import { createStatement } from "../driver"
+import { literal, sqlText } from "../sql/fragment"
 
 /** Options of `explainStatement`. */
 export interface ExplainStatementOptions {

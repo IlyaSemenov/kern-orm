@@ -6,13 +6,14 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { Pool } from "pg"
 import postgres from "postgres"
 
-import type { Database } from "./database"
-import { createDatabase } from "./database"
-import type { Driver, SqlStatement } from "./driver"
-import { createStatement } from "./driver"
-import { bunSqlDriver } from "./drivers/bun-sql"
-import { nodePostgresDriver } from "./drivers/node-postgres"
-import { postgresJsDriver } from "./drivers/postgres-js"
+import type { Database } from "../database"
+import { createDatabase } from "../database"
+import type { Driver, SqlStatement } from "../driver"
+import { createStatement } from "../driver"
+import { bunSqlDriver } from "../drivers/bun-sql"
+import { nodePostgresDriver } from "../drivers/node-postgres"
+import { postgresJsDriver } from "../drivers/postgres-js"
+
 import { explainStatement } from "./explain"
 
 const { DATABASE_URL } = process.env

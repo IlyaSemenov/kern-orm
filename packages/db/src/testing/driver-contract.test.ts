@@ -4,7 +4,8 @@ import { AssertionError } from "node:assert"
 import { getRejection } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
-import type { Driver } from "./driver"
+import type { Driver } from "../driver"
+
 import { describeDriverContract } from "./driver-contract"
 
 /** Declares the contract for the drivers of `createDriver` with `listens: false`, and returns the tests declared in its group of notifications, also in groups inside it, without running them. */

@@ -2,18 +2,19 @@
 
 import assert from "node:assert/strict"
 
-import { createDatabase, getCoordinator } from "./database"
-import type { Connection, Driver, StatementExecutor, TextValue } from "./driver"
-import { createStatement } from "./driver"
-import { ConnectionError, ListenNotSupportedError, QueryError } from "./driver-error"
-import type { SqlFragment } from "./sql/fragment"
-import { identifier, param, sql } from "./sql/fragment"
+import { createDatabase, getCoordinator } from "../database"
+import type { Connection, Driver, StatementExecutor, TextValue } from "../driver"
+import { createStatement } from "../driver"
+import { ConnectionError, ListenNotSupportedError, QueryError } from "../driver-error"
+import type { SqlFragment } from "../sql/fragment"
+import { identifier, param, sql } from "../sql/fragment"
+import { TransactionConnectionError } from "../transaction/connection-loss"
+import type { AnyType } from "../type/type"
+import * as t from "../types"
+
 import { createSubscriptionRecorder } from "./subscription-recorder"
 import type { TestHooks } from "./test-helpers"
 import { createTestHelpers } from "./test-helpers"
-import { TransactionConnectionError } from "./transaction/connection-loss"
-import type { AnyType } from "./type/type"
-import * as t from "./types"
 
 /** Options of `describeDriverContract`: how to create the driver under test. */
 export interface DriverContractOptions {

@@ -4,7 +4,7 @@ import type { AsyncLocalStorage } from "node:async_hooks"
 
 import type { IsolationLevel } from "../../database"
 import type { Driver } from "../../driver"
-import type { OpenedTestTransaction, OpenTestTransactionOptions } from "../../test-helpers"
+import type { OpenedTestTransaction, OpenTestTransactionOptions } from "../../testing/test-helpers"
 import type { Rejection, TransactionLevel } from "../level"
 import {
   closeStarting,

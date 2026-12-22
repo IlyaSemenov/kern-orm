@@ -4,14 +4,15 @@ import { describePooledPostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import postgres from "postgres"
 
-import type { Database } from "./database"
-import { createDatabase } from "./database"
-import { postgresJsDriver } from "./drivers/postgres-js"
+import type { Database } from "../database"
+import { createDatabase } from "../database"
+import { postgresJsDriver } from "../drivers/postgres-js"
+import { boolean } from "../type/builtins/boolean"
+import { integer } from "../type/builtins/numeric"
+import { text } from "../type/builtins/text"
+
 import { waitForLockedStatement } from "./lock-wait"
 import { createTemporaryDatabase } from "./temporary-database"
-import { boolean } from "./type/builtins/boolean"
-import { integer } from "./type/builtins/numeric"
-import { text } from "./type/builtins/text"
 
 describe("statements of a temporary database", () => {
   it("copies template0 without a template, since template1 may hold objects of the server", async () => {

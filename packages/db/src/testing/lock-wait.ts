@@ -1,8 +1,8 @@
 // Test helpers that wait until a backend of PostgreSQL waits for a lock, such as to check that a statement blocks on a row or an advisory lock that another test transaction holds.
 
-import type { StatementExecutor } from "./driver"
-import { createStatement } from "./driver"
-import { pause } from "./transaction/advisory-lock"
+import type { StatementExecutor } from "../driver"
+import { createStatement } from "../driver"
+import { pause } from "../transaction/advisory-lock"
 
 /** Options of `waitForLock` and `waitForLockedStatement`. */
 export interface LockWaitOptions {

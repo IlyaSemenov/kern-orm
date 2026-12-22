@@ -1,13 +1,13 @@
-export type { CommitTestOptions } from "./database-copies"
+export type { CommitTestOptions } from "./testing/database-copies"
 export type { Driver, ListenHandlers } from "./driver"
-export type { DriverContractOptions, DriverContractRunner } from "./driver-contract"
-export { describeDriverContract } from "./driver-contract"
-export type { ExplainedPlan, ExplainStatementOptions, PlanNode } from "./explain"
-export { explainStatement } from "./explain"
-export type { LockWaitOptions } from "./lock-wait"
-export { getBackendPid, waitForLock, waitForLockedStatement } from "./lock-wait"
-export type { SubscriptionRecorder, SubscriptionWaitOptions } from "./subscription-recorder"
-export { createSubscriptionRecorder } from "./subscription-recorder"
+export type { DriverContractOptions, DriverContractRunner } from "./testing/driver-contract"
+export { describeDriverContract } from "./testing/driver-contract"
+export type { ExplainedPlan, ExplainStatementOptions, PlanNode } from "./testing/explain"
+export { explainStatement } from "./testing/explain"
+export type { LockWaitOptions } from "./testing/lock-wait"
+export { getBackendPid, waitForLock, waitForLockedStatement } from "./testing/lock-wait"
+export type { SubscriptionRecorder, SubscriptionWaitOptions } from "./testing/subscription-recorder"
+export { createSubscriptionRecorder } from "./testing/subscription-recorder"
 export type { TemporaryPostgres, TemporaryPostgresOptions } from "./testing/temporary-postgres"
 export { startTemporaryPostgres } from "./testing/temporary-postgres"
 export type {
@@ -20,5 +20,5 @@ export type {
   TestHelpers,
   TestHooks,
   TestTransactionOptions,
-} from "./test-helpers"
-export { createTestHelpers, openTestFixture, openTestTransaction } from "./test-helpers"
+} from "./testing/test-helpers"
+export { createTestHelpers, openTestFixture, openTestTransaction } from "./testing/test-helpers"

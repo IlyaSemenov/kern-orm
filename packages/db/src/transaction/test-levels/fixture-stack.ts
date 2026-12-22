@@ -4,7 +4,11 @@ import type { AsyncLocalStorage } from "node:async_hooks"
 
 import type { IsolationLevel } from "../../database"
 import type { Driver } from "../../driver"
-import type { OpenedTestFixture, PendingTestFixture, TestFixtureOptions } from "../../test-helpers"
+import type {
+  OpenedTestFixture,
+  PendingTestFixture,
+  TestFixtureOptions,
+} from "../../testing/test-helpers"
 import type { LevelOptions, Outcome, Rejection, TransactionLevel } from "../level"
 import {
   combineRejections,

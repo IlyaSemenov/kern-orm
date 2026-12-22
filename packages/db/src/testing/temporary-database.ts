@@ -1,8 +1,8 @@
 // Test helper that creates PostgreSQL databases for tests whose transactions commit.
 
-import type { StatementExecutor } from "./driver"
-import { createStatement } from "./driver"
-import { quoteIdentifier } from "./identifier"
+import type { StatementExecutor } from "../driver"
+import { createStatement } from "../driver"
+import { quoteIdentifier } from "../identifier"
 
 /** Options of `createTemporaryDatabase`. */
 interface TemporaryDatabaseOptions {

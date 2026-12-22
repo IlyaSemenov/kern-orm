@@ -1,8 +1,9 @@
-import type { Database, IsolationLevel } from "./database"
-import { getCoordinator } from "./database"
+import type { Database, IsolationLevel } from "../database"
+import { getCoordinator } from "../database"
+import type { Driver } from "../driver"
+
 import type { CommitTestOptions } from "./database-copies"
 import { createDatabaseCopies, findCommitTestDriver } from "./database-copies"
-import type { Driver } from "./driver"
 
 /** Test fixture of `useTestFixture`, open while the tests of its `describe` block or test file run. */
 export interface TestFixture<T = unknown> {

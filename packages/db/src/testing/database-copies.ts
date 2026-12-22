@@ -1,13 +1,14 @@
 // Copies of the database of the tests, one for each test whose transactions commit: a template that is prepared once, and the copies in which the tests run.
 
-import type { Driver } from "./driver"
-import { createStatement } from "./driver"
+import type { Driver } from "../driver"
+import { createStatement } from "../driver"
+import type { TransactionCoordinator } from "../transaction/coordinator"
+import type { Rejection } from "../transaction/level"
+import { suppress } from "../transaction/level"
+import { settleUnlessAborted } from "../transaction/test-levels/abort"
+
 import type { TemporaryDatabase } from "./temporary-database"
 import { createTemporaryDatabase } from "./temporary-database"
-import type { TransactionCoordinator } from "./transaction/coordinator"
-import type { Rejection } from "./transaction/level"
-import { suppress } from "./transaction/level"
-import { settleUnlessAborted } from "./transaction/test-levels/abort"
 
 /** Options of `wrapTestWithCommits`: how its tests connect to their databases, and what the databases hold. */
 export interface CommitTestOptions {

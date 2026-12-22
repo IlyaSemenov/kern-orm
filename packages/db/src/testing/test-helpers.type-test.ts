@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import type { Database } from "./database"
+import type { Database } from "../database"
+
 import type { OpenedTestFixture, OpenedTestTransaction, TestHelpers } from "./test-helpers"
 import { openTestFixture } from "./test-helpers"
 
