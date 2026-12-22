@@ -164,7 +164,8 @@ The SQL that loads nested queries and relations.
 - [Callbacks of levels typed by `PromiseLike`](decisions/transactions/callback-types.md): a callback returns a bound query or another `PromiseLike` directly; the decision compares taking a value too, requiring a promise, and a thenable type of its own that costs less to check.
 - [Levels of the test helpers that take turns on their connection](decisions/transactions/test-levels-that-take-turns.md): the transactions of the tested code one at a time and each statement outside a transaction in a savepoint of its own, rather than rejecting beside a running transaction, a turn for a whole request of a browser test, statements without savepoints, or truncating tables between browser tests.
 - [Orchid transactions as a facade over Kern](decisions/transactions/orchid-adapter.md): per-instance state projection and one transaction owner instead of independent Orchid bookkeeping.
-- [Transaction control in Orchid SQL rejected by its leading keywords](decisions/transactions/orchid-transaction-control.md): in the adapter before the statement runs, rather than unchecked, detected after it, or checked by kern-db for every statement.
+- [Knex on a Kern database through its client and transaction classes](decisions/transactions/knex-adapter.md): Kern owns every transaction, rather than a client of `pg` over Kern or Kern on a connection of Knex, without transactions that have no callback, and with the serializers of `pg` rather than of the package.
+- [Transaction control in SQL text rejected by its leading keywords](decisions/transactions/transaction-control-in-sql-text.md): in the adapters before the statement runs, by a function of `kern-db/builder`, rather than unchecked, detected after it, or checked by kern-db for every statement.
 
 ## Drivers
 

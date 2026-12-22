@@ -5,6 +5,7 @@
 Queries of a `Db` or a `Database` run in the transaction of the current async context, which `db.$transaction()` or `database.transaction()` starts, without a transaction object passed to called functions.
 
 - Drizzle ORM, lacks: only the queries of the `tx` that `transaction` passes to its callback run in the transaction ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/async/db.ts#L410-L415)), and transactions in `AsyncLocalStorage` were requested in [drizzle-orm#543](https://github.com/drizzle-team/drizzle-orm/issues/543).
+- knex, lacks: only the queries of the `trx` that `transaction` passes to its callback run in the transaction, since each `trx` has a client of its own with the connection ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L202-L225)).
 - Kysely, lacks: only the queries of the transaction object run in the transaction ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/kysely.ts#L241-L260)).
 - Prisma ORM, lacks: only the queries of the `tx` that `$transaction` passes to its callback run in the transaction ([docs](https://www.prisma.io/docs/orm/v7/prisma-client/queries/transactions#interactive-transactions)), and ambient transactions in `AsyncLocalStorage` were requested in [prisma#17215](https://github.com/prisma/prisma/issues/17215).
 - Orchid ORM, same: `$transaction` keeps the transaction in `AsyncLocalStorage`, so every query of `db` in its callback joins it ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#transaction)).
@@ -62,6 +63,15 @@ A nested transaction whose callback throws, also synchronously, rolls back to it
   Its test helper records levels under a private `trxForTest` symbol before calling the query's `transaction`, then installs fallback storage and rewrites adapter methods; rejecting only the fallback assignment is too late for its start promise to reject reliably ([test helper](https://github.com/romeerez/orchid-orm/blob/381b51ffbb85efd6e4defd4170ba79f360f2a9f1/packages/pqb/src/testTransaction.ts)).
 - Orchid ORM 1.78.61 / pqb 0.73.50, same: the adapter leaves `$withOptions` as Orchid has it, where `$withOptions({ schema }, () => query)` executes the query in the context of the caller, without the schema, and `$withOptions({ schema }, async () => query)` in the context of the options: `withOptions` is an async function that returns what `run` of the storage returned ([storage](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/query/basic-features/storage/storage.ts#L101-L125)).
 
+## Adapting existing Knex queries
+
+@kern-orm/knex-interop keeps the builders and `trx` of Knex and delegates execution and callback transactions to a Kern database.
+
+- knex, differs: a custom client is a class that extends one of its dialects, and the `transaction` method of the client creates the transaction, whose `begin`, `savepoint`, `commit`, `release`, `rollback`, and `rollbackTo` send the SQL and settle the promise of the transaction ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L101-L195)).
+  Nested transactions of one `trx` started at once run one after another, by a chain of promises in the enclosing transaction ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L69-L92)), while a nested transaction of Kern rejects beside a running one.
+  `isolationLevel` of a nested transaction has no effect, since `savepoint` does not read it ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L118-L120)), while a nested transaction of Kern rejects a level other than that of its transaction.
+  `rollback()` without an error rolls back and resolves the transaction by default ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L178-L188)).
+
 ## Reaching the connection of a transaction
 
 `externalTransaction` of kern-db runs its callback in a transaction of another library on a connection of that transaction, which the library must give, such as the client of postgres.js that `sql.begin` passes to its callback.
@@ -76,6 +86,7 @@ A nested transaction whose callback throws, also synchronously, rolls back to it
 
 - Orchid ORM 1.78.61 / pqb 0.73.50 on postgres.js 4, fails: `begin` of its adapter of postgres.js returns the result of the callback when `sql.begin` rejects after the callback resolved ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/postgres-js.ts#L201-L222)), so `$transaction` resolves and nothing commits when `COMMIT` fails, such as for a deferred unique constraint, and when a statement failed on the client of the transaction, also one that the callback caught or that a savepoint of SQL text rolled back, which postgres.js rolls back and rejects for.
   A statement that fails in a nested `$transaction` before its callback resolves rejects that nested transaction, since its savepoint of `sql.savepoint` rejects, and leaves the enclosing transaction committable; one that fails after the callback resolved, such as one that the callback did not await, aborts the enclosing transaction, which `$transaction` then resolves without committing.
+- knex, fails: it resolves the transaction once `COMMIT` succeeds and does not read its command tag ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L165-L190)), so a transaction whose callback caught the error of a statement resolves while PostgreSQL answers `COMMIT` with `ROLLBACK` and nothing commits.
 
 ## Round trips for a recoverable query
 

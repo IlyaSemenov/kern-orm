@@ -46,6 +46,9 @@ The package test (`packages/orm/tests/package/`) checks the packed packages as c
 
 - The Orchid adapter consumer installs the packed `@kern-orm/orchid-interop` and the installed Orchid dependency tree from the local registry, emits declarations, and checks shared transactions under Bun and Node.js.
   It uses `skipLibCheck: true` for the declarations of Orchid ORM; the Kern-only consumers retain library checking.
+- The Knex adapter consumer installs the packed `@kern-orm/knex-interop` with Knex 2.5.1, Objection, and `pg`, emits declarations, and checks shared transactions under Bun and Node.js.
+  It uses `skipLibCheck: true` for the declarations of Knex and Objection.
+  Knex requires another version of `pg-connection-string` than `pg` does, so the registry serves several versions of a package.
 - The pagination consumer installs `@kern-orm/pagination` with its peer `kern-orm`, checks its declarations under both versions of TypeScript, and compiles a nested backward page with the application's query on Node.js and Bun.
   Both bundlers drop cursor pagination from a consumer of numbered pages.
 - The extension consumer installs the packed `@kern-orm/reorder` with its peer dependency `kern-orm`, so that the extension is tested separately from the consumer of `kern-orm`, and checks the declarations of a module that calls `reorder` under both versions of TypeScript.

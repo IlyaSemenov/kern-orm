@@ -38,6 +38,7 @@ const packageDirs = [
   "packages/db",
   "packages/orm",
   "packages/migrations",
+  "packages/knex-interop",
   "packages/orchid-interop",
   "packages/pagination",
   "packages/reorder",
@@ -76,8 +77,14 @@ const consumerOutput = {
 let work: string
 /** Manifests of the packed packages of the repository by their names, at the versions of the release plan. */
 const packed = new Map<string, Manifest>()
-/** Packages that the registry of the test serves, by their names: their manifests, their tarballs, and the integrity of the tarballs. */
-const served = new Map<string, { manifest: Manifest; tarball: string; integrity: string }>()
+/** Package that the registry of the test serves: its manifest, its tarball, and the integrity of the tarball. */
+interface ServedPackage {
+  manifest: Manifest
+  tarball: string
+  integrity: string
+}
+/** Packages that the registry of the test serves, by name and version; Knex and `pg` require different versions of `pg-connection-string`. */
+const served = new Map<string, Map<string, ServedPackage>>()
 /** Registry of npm for the consumers, which serves the packages of `served` and rejects any other package, so that npm installs them without network. */
 let registry: ReturnType<typeof Bun.serve>
 /** Consumer of `kern-orm`, which does not require `kern-db` itself, and of the migrator. */
@@ -88,6 +95,8 @@ let dbConsumer: string
 let isolatedOrmConsumer: string
 /** Consumer of the Orchid adapter, with its pinned legacy packages. */
 let orchidConsumer: string
+/** Consumer of the Knex adapter, with Objection and the clients that it requires. */
+let knexConsumer: string
 /** Consumer of `@kern-orm/pagination` with its peer dependency `kern-orm`. */
 let paginationConsumer: string
 /** Consumer of `@kern-orm/reorder` with `kern-orm`, its peer dependency, and the `postgres` client that every consumer installs. */
@@ -182,17 +191,22 @@ function pack(dir: string): string {
 /** Adds the package of `tarball` with `manifest` to the registry of the test. */
 async function serve(manifest: Manifest, tarball: string): Promise<void> {
   const hash = new Bun.CryptoHasher("sha512").update(await Bun.file(tarball).bytes())
-  served.set(manifest.name, { manifest, tarball, integrity: `sha512-${hash.digest("base64")}` })
+  const versions = served.get(manifest.name) ?? new Map<string, ServedPackage>()
+  served.set(manifest.name, versions)
+  versions.set(manifest.version, {
+    manifest,
+    tarball,
+    integrity: `sha512-${hash.digest("base64")}`,
+  })
 }
 
 /** Serves an installed dependency and its runtime dependencies without contacting the public registry. */
 async function serveDependency(dir: string): Promise<void> {
   const manifest = (await Bun.file(join(dir, "package.json")).json()) as Manifest
-  if (served.has(manifest.name)) return
+  if (served.get(manifest.name)?.has(manifest.version)) return
   await serve(manifest, pack(dir))
   const require = createRequire(join(dir, "package.json"))
   for (const name of Object.keys(manifest.dependencies ?? {})) {
-    if (served.has(name)) continue
     let dependency: string
     try {
       dependency = dirname(require.resolve(`${name}/package.json`))
@@ -249,24 +263,23 @@ function startRegistry(): ReturnType<typeof Bun.serve> {
       if (tarball !== null) {
         return new Response(Bun.file(join(work, tarball[1]!)))
       }
-      const entry = served.get(decodeURIComponent(pathname.slice(1)))
-      if (entry === undefined) {
+      const name = decodeURIComponent(pathname.slice(1))
+      const entries = served.get(name)
+      if (entries === undefined) {
         return Response.json({ error: "Not found" }, { status: 404 })
       }
-      const { manifest } = entry
-      return Response.json({
-        name: manifest.name,
-        "dist-tags": { latest: manifest.version },
-        versions: {
-          [manifest.version]: {
-            ...manifest,
-            dist: {
-              tarball: new URL(`-/${basename(entry.tarball)}`, server.url).href,
-              integrity: entry.integrity,
-            },
+      const versions: Record<string, unknown> = {}
+      for (const [version, entry] of entries) {
+        versions[version] = {
+          ...entry.manifest,
+          dist: {
+            tarball: new URL(`-/${basename(entry.tarball)}`, server.url).href,
+            integrity: entry.integrity,
           },
-        },
-      })
+        }
+      }
+      const latest = [...entries.keys()].toSorted(Bun.semver.order).at(-1)
+      return Response.json({ name, "dist-tags": { latest }, versions })
     },
   })
   return server
@@ -276,6 +289,8 @@ function startRegistry(): ReturnType<typeof Bun.serve> {
 interface ConsumerOptions {
   /** Skips upstream declaration diagnostics for consumers whose legacy dependencies require it. */
   skipLibCheck?: boolean
+  /** Packages of the registry that it requires beside those of the repository and postgres.js. */
+  clients?: string[]
   /** Name of its directory instead of `<name>-consumer`. */
   dir?: string
   /** Layout of the installed packages: `nested` installs each dependency of a package under it, so that the consumer cannot resolve the dependencies of a package, as in a strict layout such as of pnpm. */
@@ -291,7 +306,7 @@ interface ConsumerOptions {
 }
 
 /**
- * Creates the consumer project `name` from the fixtures of `fixtures/<name>` and `fixtures/common`, whose manifest requires the packages of `required` and postgres.js, and installs them with npm from the registry of the test.
+ * Creates the consumer project `name` from the fixtures of `fixtures/<name>` and `fixtures/common`, whose manifest requires the packages of `required`, those of the registry in `clients`, and postgres.js, and installs them with npm from the registry of the test.
  *
  * It then links the development tools of the fixtures, and `linked` packages of the workspace, which the registry does not serve.
  */
@@ -305,8 +320,9 @@ async function createConsumer(
   await mkdir(dir)
   await cp(join(fixtures, "common"), dir, { recursive: true })
   await cp(join(fixtures, name), dir, { recursive: true })
-  const dependencies: Record<string, string> = {
-    postgres: `^${served.get("postgres")!.manifest.version}`,
+  const dependencies: Record<string, string> = {}
+  for (const client of ["postgres", ...(options.clients ?? [])]) {
+    dependencies[client] = `^${[...served.get(client)!.keys()][0]}`
   }
   for (const packageName of required) {
     dependencies[packageName] = `^${packed.get(packageName)!.version}`
@@ -433,6 +449,14 @@ beforeAll(async () => {
   orchidConsumer = await createConsumer("orchid", ["kern-db", "@kern-orm/orchid-interop"], [], {
     skipLibCheck: true,
   })
+  for (const name of ["knex", "objection"]) {
+    await serveDependency(await realpath(join(root, "packages/knex-interop/node_modules", name)))
+  }
+  knexConsumer = await createConsumer("knex", ["kern-db", "@kern-orm/knex-interop"], [], {
+    clients: ["knex", "objection", "pg"],
+    // The declarations of Knex 2.5.1 and Objection 3.0.1 do not type-check with the supported versions of TypeScript.
+    skipLibCheck: true,
+  })
   paginationConsumer = await createConsumer("pagination", ["kern-orm", "@kern-orm/pagination"], [])
   reorderConsumer = await createConsumer("reorder", ["kern-orm", "@kern-orm/reorder"], [])
   isolatedOrmConsumer = await createConsumer("orm", ["kern-orm"], [], {
@@ -534,6 +558,16 @@ describe.each(["bun", "node"])("Orchid adapter package on %s", runtime => {
   })
 })
 
+describe.each(["bun", "node"])("Knex adapter package on %s", runtime => {
+  test.skipIf(!process.env.DATABASE_URL)("shares real transactions from the packed adapter", () => {
+    expect(JSON.parse(run([runtime, "runtime.ts"], knexConsumer, 10_000))).toEqual({
+      rolledBack: true,
+      committed: [1, 2],
+      unique: true,
+    })
+  })
+})
+
 describe("manifests", () => {
   test("publish dependencies without the catalog: and workspace: protocols", () => {
     const protocols: string[] = []
@@ -570,6 +604,7 @@ describe("manifests", () => {
 
     expect(unsatisfied).toEqual([])
     expect(required.toSorted()).toEqual([
+      "@kern-orm/knex-interop peerDependencies kern-db",
       "@kern-orm/orchid-interop peerDependencies kern-db",
       "@kern-orm/pagination peerDependencies kern-orm",
       "@kern-orm/reorder peerDependencies kern-orm",
@@ -610,6 +645,12 @@ describe.each([
   test("emits and checks declarations of a consumer of the Orchid adapter", () => {
     run([...tsc, "-p", orchidConsumer], orchidConsumer)
     run([...tsc, "-p", "tsconfig.declarations.json"], orchidConsumer)
+  }, 60_000)
+
+  test("emits and checks portable declarations of a consumer of the Knex adapter", async () => {
+    run([...tsc, "-p", knexConsumer], knexConsumer)
+    await expectPortableDeclarations(knexConsumer)
+    run([...tsc, "-p", "tsconfig.declarations.json"], knexConsumer)
   }, 60_000)
 
   test("emits and checks portable declarations of a consumer of @kern-orm/pagination", async () => {

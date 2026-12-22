@@ -94,7 +94,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - `kern-orm`: `$query`, `$queryOn`, and the scripts of `execution/db.ts`, and `query/columns-of.ts`.
 - [SQL generation](architecture/sql.md)
   - `kern-orm`: `ast/`, `lowering/`, `compiler/`, and `result/`.
-  - `kern-db`: `result.ts`, `identifier.ts`, and `builder.ts`.
+  - `kern-db`: `result.ts`, `identifier.ts`, `sql/transaction-control.ts`, and `builder.ts`.
   - [Nested rows](architecture/sql/nested-rows.md)
     - `kern-orm`: `lowering/nested.ts`, `lowering/page.ts`, the derived sources of `lowering/order.ts`, and `mayAggregateSources` of `ast/references.ts`.
 - [Transactions](architecture/transactions.md)
@@ -121,6 +121,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Command line](architecture/migrations/command-line.md): `cli.ts` and `cli/`.
   - [Verification](architecture/migrations/verification.md): `testing.ts` and `verification/`.
 - [Orchid interoperability](architecture/orchid-interop.md): the `packages/orchid-interop/` adapter.
+- [Knex interoperability](architecture/knex-interop.md): the `packages/knex-interop/` adapter.
 - [Pagination](architecture/pagination.md): the `packages/pagination/` extension.
 - [Reorder](architecture/reorder.md): the `packages/reorder/` extension.
 - [Package compatibility](architecture/compatibility.md): the ranges by which the packages of the repository depend on each other.

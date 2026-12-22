@@ -108,6 +108,11 @@ export default defineConfig({
               docFooterText: "Interop with Other Libraries",
             },
             {
+              text: "Knex and Objection.js",
+              link: "/orm/knex-interop",
+              docFooterText: "Knex and Objection.js Interop",
+            },
+            {
               text: "Orchid ORM",
               link: "/orm/orchid-interop",
               docFooterText: "Orchid ORM Interop",

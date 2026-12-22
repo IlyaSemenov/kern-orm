@@ -249,6 +249,24 @@ try {
 
 When your users choose the keys of the records, reject a key for which `isRecordKey` returns `false`, such as `__proto__`: assigning it would change the prototype of the record instead of adding a field.
 
+## Transaction control in SQL text
+
+When your builder runs SQL text that its users write, reject the commands that would end a transaction of the database behind its back, such as `COMMIT`, with `isTransactionControl`:
+
+```ts
+import { isTransactionControl } from "kern-db/builder"
+
+function assertNoTransactionControl(text: string) {
+  if (isTransactionControl(text)) {
+    throw new TypeError("Start a transaction with database.transaction() instead")
+  }
+}
+```
+
+It recognizes the commands that begin or end a transaction or work with a savepoint, also after comments.
+Pass it one statement that you then run with `database.execute`: it checks only the start of the text, so it does not find `COMMIT` later in a script of `database.script`.
+The database itself does not check its statements.
+
 ## Values that postgres.js serializes
 
 A builder whose statements take JavaScript values that postgres.js serializes, rather than PostgreSQL text, can run them on the postgres.js driver.

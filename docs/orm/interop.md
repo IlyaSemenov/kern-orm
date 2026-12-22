@@ -39,6 +39,10 @@ For a transaction of another client, pass an object with `execute` and `executeS
 
 To share a transaction of an ORM or a query builder that runs on postgres.js, pass `postgresJsConnection` the postgres.js client of that transaction, which the library must give you.
 
+### Knex and Objection.js
+
+`@kern-orm/knex-interop` runs the queries of Knex and Objection on the database of kern-orm, so that they share one connection pool and the transactions that either starts; see [Knex and Objection.js Interop](./knex-interop).
+
 ### Orchid ORM
 
 `@kern-orm/orchid-interop` runs the queries of Orchid on the database of kern-orm, so that both ORMs share one connection pool and the transactions that either starts; see [Orchid ORM Interop](./orchid-interop).

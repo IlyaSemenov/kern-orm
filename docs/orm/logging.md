@@ -21,7 +21,7 @@ The database writes each statement to the console once it completes or fails, wi
 It writes failed statements to `console.error` and the others to `console.log`, in color in a terminal, unless the `NO_COLOR` environment variable has a value.
 The format may change in any version, so do not parse it.
 
-The log has every statement and script that the database sends, on the pool and in transactions and sessions, including the queries of [Orchid ORM](./orchid-interop#create-the-database) that run on it.
+The log has every statement and script that the database sends, on the pool and in transactions and sessions, including the queries of [Orchid ORM](./orchid-interop#create-the-database) and of [Knex and Objection.js](./knex-interop#create-the-instance) that run on it.
 
 ::: warning Personal data and secrets
 The parameters are the values that your application passes to its statements, such as emails and tokens, so use `log: true` in development only.

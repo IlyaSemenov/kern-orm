@@ -1,5 +1,6 @@
 import type { Database, IsolationLevel } from "kern-db"
 import { QueryError } from "kern-db"
+import { isTransactionControl } from "kern-db/builder"
 import type { Adapter } from "orchid-orm"
 import { Adapter as PostgresJsAdapter } from "orchid-orm/postgres-js"
 import type { Sql } from "postgres"
@@ -21,82 +22,13 @@ export function assertSessionOptions(options?: Pick<AsyncState, "role" | "setCon
   }
 }
 
-// Sticky keywords of PostgreSQL that match only a whole word: a character that may continue an identifier must not follow.
-/** First keyword of a statement that begins or ends a transaction or a savepoint, apart from `PREPARE TRANSACTION`. */
-const transactionCommand =
-  /(?:abort|begin|commit|end|release|rollback|savepoint|start)(?![\w$\u0080-\uffff])/iy
-const prepareKeyword = /prepare(?![\w$\u0080-\uffff])/iy
-const transactionKeyword = /transaction(?![\w$\u0080-\uffff])/iy
-const asKeyword = /as(?![\w$\u0080-\uffff])/iy
-
-/**
- * Rejects direct transaction and savepoint commands, such as `COMMIT` of `$query`, so that they cannot end a transaction of Kern.
- * The driver runs one statement per text with the extended protocol, and every such statement of PostgreSQL starts with its keywords, so the leading keywords after whitespace, comments, and empty statements recognize it.
- * Statements that change settings, such as `SET TRANSACTION`, are allowed, as contributing/decisions/transactions/orchid-transaction-control.md explains.
- */
+/** Rejects direct transaction and savepoint commands, such as `COMMIT` of `$query`, so that they cannot end a transaction of Kern. */
 export function assertNoTransactionControl(text: string): void {
-  // PostgreSQL drops empty statements before the one statement that the extended protocol allows.
-  let index = skipWhitespaceAndComments(text, 0)
-  while (text[index] === ";") index = skipWhitespaceAndComments(text, index + 1)
-  if (matchesAt(transactionCommand, text, index) || isPrepareTransaction(text, index)) {
+  if (isTransactionControl(text)) {
     rejectUnsupported(
       "transaction control statements; use orchid.$transaction or database.transaction",
     )
   }
-}
-
-/**
- * Whether the statement at `index` is `PREPARE TRANSACTION`, which a string constant follows.
- * `PREPARE` of a statement named `transaction` is followed by `AS` or the list of its parameter types instead.
- */
-function isPrepareTransaction(text: string, index: number): boolean {
-  if (!matchesAt(prepareKeyword, text, index)) return false
-  index = skipWhitespaceAndComments(text, prepareKeyword.lastIndex)
-  if (!matchesAt(transactionKeyword, text, index)) return false
-  index = skipWhitespaceAndComments(text, transactionKeyword.lastIndex)
-  return text[index] !== "(" && !matchesAt(asKeyword, text, index)
-}
-
-/** Whether the sticky `pattern` matches at `index`; on a match, its `lastIndex` is the end of the match. */
-function matchesAt(pattern: RegExp, text: string, index: number): boolean {
-  pattern.lastIndex = index
-  return pattern.test(text)
-}
-
-/** Index of the first character at or after `index` outside the whitespace and comments of PostgreSQL, whose block comments nest. */
-function skipWhitespaceAndComments(text: string, index: number): number {
-  while (index < text.length) {
-    const char = text[index]!
-    if (
-      char === " " ||
-      char === "\t" ||
-      char === "\n" ||
-      char === "\r" ||
-      char === "\f" ||
-      char === "\v"
-    ) {
-      index++
-    } else if (text.startsWith("--", index)) {
-      index += 2
-      while (index < text.length && text[index] !== "\n" && text[index] !== "\r") index++
-    } else if (text.startsWith("/*", index)) {
-      index += 2
-      for (let depth = 1; depth > 0 && index < text.length;) {
-        if (text.startsWith("/*", index)) {
-          depth++
-          index += 2
-        } else if (text.startsWith("*/", index)) {
-          depth--
-          index += 2
-        } else {
-          index++
-        }
-      }
-    } else {
-      break
-    }
-  }
-  return index
 }
 
 /** Creates Orchid's execution facade; every transaction belongs to the supplied Kern database. */

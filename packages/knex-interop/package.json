@@ -1,0 +1,63 @@
+{
+  "name": "@kern-orm/knex-interop",
+  "version": "0.0.0",
+  "description": "Run Knex, Objection.js, and kern-orm queries in the same transactions while moving an application to kern-orm",
+  "keywords": [
+    "kern-db",
+    "kern-orm",
+    "knex",
+    "objection",
+    "postgres",
+    "transactions"
+  ],
+  "homepage": "https://ilyasemenov.github.io/kern-orm/orm/knex-interop",
+  "bugs": "https://github.com/IlyaSemenov/kern-orm/issues",
+  "license": "MIT",
+  "author": "Ilya Semenov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IlyaSemenov/kern-orm.git",
+    "directory": "packages/knex-interop"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@kern-orm/orchid-interop": "workspace:*",
+    "@kern-orm/test-harness": "workspace:*",
+    "@types/pg": "catalog:",
+    "kern-db": "workspace:*",
+    "kern-orm": "workspace:*",
+    "knex": "2.5.1",
+    "knex-3": "npm:knex@3.3.0",
+    "objection": "3.0.1",
+    "objection-4": "npm:objection@4.4.6",
+    "orchid-orm": "1.78.61",
+    "pg": "catalog:",
+    "postgres": "catalog:"
+  },
+  "peerDependencies": {
+    "kern-db": "^0.24.0",
+    "knex": "^2.5.1 || ^3.0.1",
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=24"
+  }
+}

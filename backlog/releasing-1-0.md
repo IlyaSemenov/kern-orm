@@ -4,7 +4,7 @@
 
 Decide the compatibility policy of 1.x:
 
-- Which packages reach 1.0 together, such as `kern-db`, `kern-orm`, and `kern-migrations`, and which stay before 1.0, such as `@kern-orm/orchid-interop`, whose [interoperability](orchid-transaction-interop.md) is still open, and each of the extensions `@kern-orm/pagination` and `@kern-orm/reorder`.
+- Which packages reach 1.0 together, such as `kern-db`, `kern-orm`, and `kern-migrations`, and which stay before 1.0, such as `@kern-orm/orchid-interop`, whose [interoperability](orchid-transaction-interop.md) is still open, `@kern-orm/knex-interop`, which relies on internals of Knex, and each of the extensions `@kern-orm/pagination` and `@kern-orm/reorder`.
   If `@kern-orm/pagination` reaches 1.0, decide how long the cursors that it issued stay readable ([shorter pagination cursors](shorter-pagination-cursors.md)) and which errors invalid input raises ([errors for invalid pagination parameters](pagination-input-errors.md)).
 - The ranges between the packages after 1.0, also of a package before 1.0 that depends on one after it, and the combinations of versions that are supported, such as an older extension with a newer compatible ORM ([package compatibility](../contributing/architecture/compatibility.md), [extension packages](../contributing/decisions/packages/extension-packages.md), [releases of a dependent for a new minor version](releases-of-a-dependent-for-a-new-minor-version.md)).
 - What two copies of a package in one application may rely on, which [package compatibility](../contributing/architecture/compatibility.md) tells apart for errors, `isDatabase`, SQL fragments, types, and queries.
