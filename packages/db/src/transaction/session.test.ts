@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
 import { createDatabase } from "../database"
-import type { SqlStatement } from "../driver"
+import type { DriverResult, SqlStatement } from "../driver"
 import { createStatement } from "../driver"
 import { ConnectionError, QueryError } from "../driver-error"
 
@@ -722,6 +722,51 @@ describe("connection failures", () => {
 
     expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "failing", "ROLLBACK"])
   })
+
+  it.each([
+    {
+      name: "a session",
+      runInSession: (coordinator: TransactionCoordinator, callback: () => Promise<unknown>) =>
+        coordinator.session(callback),
+    },
+    {
+      name: "an open session",
+      async runInSession(coordinator: TransactionCoordinator, callback: () => Promise<unknown>) {
+        await using session = await coordinator.openSession()
+        return await session.run(callback)
+      },
+    },
+  ])(
+    "rolls back a transaction of $name when a statement that its callback did not await fails just before COMMIT, as outside a session",
+    async ({ runInSession }) => {
+      const lost = new ConnectionError("lost")
+      const unawaited = Promise.withResolvers<DriverResult>()
+      const { driver, statements } = createRecordingDriver()
+      const acquire = driver.acquire.bind(driver)
+      driver.acquire = async () => {
+        const connection = await acquire()
+        return {
+          ...connection,
+          execute: statement =>
+            statement.text === "unawaited" ? unawaited.promise : connection.execute(statement),
+        }
+      }
+      const coordinator = new TransactionCoordinator(driver)
+
+      const transaction = runInSession(coordinator, () =>
+        coordinator.transaction(() => {
+          markHandled(coordinator.execute(createStatement("unawaited")))
+          const result = Promise.resolve("done")
+          // Registered before the transaction awaits the result, so the watch learns of the failure after the transaction decides to commit and before it sends COMMIT.
+          void result.then(() => unawaited.reject(lost))
+          return result
+        }),
+      )
+
+      await expect(transaction).rejects.toMatchObject({ phase: "transaction", cause: lost })
+      expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "ROLLBACK"])
+    },
+  )
 
   it("rejects a transaction of a session whose BEGIN fails with phase begin", async () => {
     const lost = new ConnectionError("lost")

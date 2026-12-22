@@ -25,6 +25,7 @@ When the rollback after an error fails too, such as after an error of the callba
 
 When the connection of the transaction fails, `database.transaction` rejects with a [`TransactionConnectionError`](./errors#lost-connections) instead, whose `cause` is the error it would reject with otherwise, such as that `SuppressedError`.
 A transaction whose connection fails before `COMMIT`, such as in a statement of the callback, rolls back even if the callback catches the error and resolves; one whose connection fails during `COMMIT` may have been committed.
+Await every statement in the callback, since the failure of one that it did not await may come too late for the rollback.
 
 ## Nested transactions
 

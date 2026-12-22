@@ -69,7 +69,7 @@ export function isOutcomeUnknown(error: unknown): boolean {
   return error instanceof ConnectionError && error.unsent !== true
 }
 
-/** First `ConnectionError` on the connection of a transaction, with the phase of the transaction when it came. */
+/** First `ConnectionError` on the connection of a transaction, with the phase of the transaction when its watch recorded it. */
 interface ConnectionFailure {
   readonly error: unknown
   readonly phase: TransactionPhase
@@ -78,8 +78,9 @@ interface ConnectionFailure {
 /**
  * Reserved connection of a transaction of `transaction` that records the first `ConnectionError` of its statements and scripts, including those of its nested levels.
  *
- * A failure before `COMMIT` is sent makes the transaction roll back rather than commit, since the statement may not have run.
+ * A failure that it records before `COMMIT` is sent makes the transaction roll back rather than commit, since the statement may not have run.
  * A transaction that rejects after a failure rejects with `TransactionConnectionError` of its phase, while one whose `COMMIT` succeeded resolves.
+ * The watch of a session records the first failure across all its statements and scripts, including those of its transactions.
  */
 export class ConnectionWatch implements Connection {
   /** Phase of the transaction, which its root advances to `transaction` before the callback and to `commit` before `COMMIT`. */
@@ -87,17 +88,33 @@ export class ConnectionWatch implements Connection {
   /** First `ConnectionError`; a later statement that succeeds changes nothing. */
   failure: ConnectionFailure | undefined
   readonly #connection: Connection
+  /** Watch of the session around the transaction, if any. */
+  readonly #session: ConnectionWatch | undefined
   // One handler for every statement of the transaction keeps a statement from allocating more than the promise that observes it.
   readonly #observe = (error: unknown): never => {
-    // The phase is the one when the rejection comes rather than when the statement was sent: a client that pipelines may have sent a later COMMIT before the connection failed, and then rejects every statement it queued.
-    if (!this.failure && error instanceof ConnectionError) {
-      this.failure = { error, phase: this.phase }
+    if (error instanceof ConnectionError) {
+      this.#record(error)
+      if (this.#session) {
+        this.#session.#record(error)
+      }
     }
     throw error
   }
 
+  /** Watches `connection`: a reserved connection, or the watch of a session for a transaction of it. */
   constructor(connection: Connection) {
-    this.#connection = connection
+    if (connection instanceof ConnectionWatch) {
+      // Observes the connection under the watch of the session: the promises of that watch settle later than those of the connection, so the transaction would send COMMIT before it learns of a failure.
+      this.#session = connection
+      this.#connection = connection.#connection
+    } else {
+      this.#connection = connection
+    }
+  }
+
+  #record(error: ConnectionError): void {
+    // The phase is the one when the watch learns of the rejection rather than when the statement was sent: a client that pipelines may have sent a later COMMIT before the connection failed, and then rejects every statement it queued.
+    this.failure ??= { error, phase: this.phase }
   }
 
   execute(statement: SqlStatement): Promise<DriverResult> {

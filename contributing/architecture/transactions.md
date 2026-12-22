@@ -33,14 +33,15 @@
 ## Connection failures
 
 - A transaction of `transaction`, also of `ensureTransaction` outside a transaction, watches every statement and script on its connection, including those of its nested levels ([decision](../decisions/transactions/connection-failure-phase.md)); a `ConnectionError` of another connection, such as of the pool of another database, does not count.
-- After a `ConnectionError` on it before `COMMIT` is sent, also of a statement that the callback did not await, the transaction rolls back instead of `COMMIT`, also when the callback caught the error and resolved, since the statement may not have run; a statement that succeeds later changes nothing.
-- Such a transaction rejects with `TransactionConnectionError`, a `ConnectionError` of the phase of the transaction when the rejection of the first `ConnectionError` came:
+  In a [session](#sessions), the transaction watches the underlying connection directly and passes each `ConnectionError` to both watches, each of which keeps its first one: through the watch of the session, it would learn of a failure later than a transaction outside a session.
+- After a `ConnectionError` that the watch records before `COMMIT` is sent, also of a statement that the callback did not await, the transaction rolls back instead of `COMMIT`, also when the callback caught the error and resolved, since the statement may not have run; a statement that succeeds later changes nothing.
+- Such a transaction rejects with `TransactionConnectionError`, a `ConnectionError` of the phase of the transaction when the watch recorded the first `ConnectionError`:
   - `begin` before the callback, at getting the connection, `BEGIN`, the settings, or their rollback, so the transaction applied nothing;
   - `transaction` from the callback until `COMMIT` is sent, including the rollback, so the transaction was not committed;
   - `commit` once `COMMIT` is sent, so whether the transaction was committed is unknown: a client that pipelines statements may have sent `COMMIT` before the connection broke, and then rejects every statement it queued, also one sent before `COMMIT`.
 - Its `cause` is the error that the transaction rejects with otherwise, by the rules of [levels](#levels): the error of the callback, a `SuppressedError` of a failed cleanup, or the `ConnectionError` itself.
 - It recognizes an instance of another copy of `kern-db` by a brand of its own, as the [errors of drivers](drivers.md#errors) do, since `instanceof ConnectionError` would recognize the error but not the subclass.
-- A transaction that resolves stays resolved: a statement that the callback did not await, refused by the client with `ConnectionError` without breaking the connection after `COMMIT` was sent, does not stop a `COMMIT` that succeeds.
+- A transaction that resolves stays resolved: a statement that the callback did not await, refused by the client with `ConnectionError` without breaking the connection, does not stop a `COMMIT` that was sent before the watch recorded the error and that succeeds.
 - A test transaction, a test fixture, and a nested level do not wrap their errors, so a transaction of code under test, which runs as a savepoint of a test level, rejects with the errors of its statements.
 - `isOutcomeUnknown` classifies an operation's outcome as unknown after a `TransactionConnectionError` of phase `commit`, and after another `ConnectionError` whose `unsent` is not `true`, of a statement outside a transaction.
   A `ConnectionError` whose `unsent` is `true`, such as of a failure to get a connection, counts as known, as does an error of the database itself before it sends a statement, which is a plain `Error`; a `ConnectionError` of a copy of kern-db without `unsent` counts as unknown.

@@ -82,11 +82,12 @@ function createCallContext(call: SessionRun): SessionRun[] {
 }
 
 /**
- * Creates the state of a `starting` session on the connection of `watch`.
+ * Creates the state of a `starting` session on `connection`.
  *
  * It watches its connection for a `ConnectionError`, after which it accepts no statements: the connection may be lost, and a statement that a client ran on a new connection would run without the settings of the session.
  */
-function createSessionLevel(watch: ConnectionWatch): TransactionLevel {
+function createSessionLevel(connection: Connection): TransactionLevel {
+  const watch = new ConnectionWatch(connection)
   return {
     connection: watch,
     watch,
@@ -113,21 +114,12 @@ function createSessionLevel(watch: ConnectionWatch): TransactionLevel {
  *
  * A session whose settings fail to apply rejects with their error after it tried to restore what the failed statement may have set and to release its connection.
  */
-export function startSession(
+export async function startSession(
   connection: Connection,
   settings: readonly LevelSetting[] | undefined,
   onReleaseError: ReleaseErrorHandler | undefined,
 ): Promise<TransactionLevel> {
-  return startSessionLevel(new ConnectionWatch(connection), settings, onReleaseError)
-}
-
-/** Starts a session with `settings` on the connection of `watch`, see `startSession`. */
-async function startSessionLevel(
-  watch: ConnectionWatch,
-  settings: readonly LevelSetting[] | undefined,
-  onReleaseError: ReleaseErrorHandler | undefined,
-): Promise<TransactionLevel> {
-  const level = createSessionLevel(watch)
+  const level = createSessionLevel(connection)
   if (settings) {
     try {
       await applySettings(level, settings)
@@ -141,11 +133,13 @@ async function startSessionLevel(
 }
 
 /**
- * Watch of the connection of an open session that also counts its statements and scripts that are running, so that closing the session waits for them.
+ * Connection of an open session that counts its statements and scripts that are running, so that closing the session waits for them.
  *
  * A driver may return from `release` before the statements of the connection complete, as that of postgres.js does.
+ * It returns the promises of the connection itself, so that the `ConnectionWatch` over it learns of a failure as soon as without the count; the watch gives the caller a promise of its own, so a rejection that nothing handles stays unhandled.
  */
-class OpenSessionConnection extends ConnectionWatch {
+class CountingConnection implements Connection {
+  readonly #connection: Connection
   #running = 0
   /** Resolves the wait of `settle`, if any. */
   #onIdle: (() => void) | undefined
@@ -156,18 +150,26 @@ class OpenSessionConnection extends ConnectionWatch {
     }
   }
 
-  override execute(statement: SqlStatement): Promise<DriverResult> {
-    return this.#count(super.execute(statement))
+  constructor(connection: Connection) {
+    this.#connection = connection
   }
 
-  override executeScript(text: string): Promise<void> {
-    return this.#count(super.executeScript(text))
+  execute(statement: SqlStatement): Promise<DriverResult> {
+    return this.#count(this.#connection.execute(statement))
+  }
+
+  executeScript(text: string): Promise<void> {
+    return this.#count(this.#connection.executeScript(text))
+  }
+
+  release(): void | Promise<void> {
+    return this.#connection.release()
   }
 
   #count<T>(running: Promise<T>): Promise<T> {
     this.#running++
-    // The caller gets the promise that counts, so that a rejection that nothing handles stays unhandled.
-    return running.finally(this.#onSettled)
+    void running.then(this.#onSettled, this.#onSettled)
+    return running
   }
 
   /** Waits until no statement or script of the connection is running; closing calls it once, after the session stops accepting them. */
@@ -193,8 +195,8 @@ export async function openSession(
   settings: readonly LevelSetting[] | undefined,
   onReleaseError: ReleaseErrorHandler | undefined,
 ): Promise<OpenedSession> {
-  const watch = new OpenSessionConnection(connection)
-  const level = await startSessionLevel(watch, settings, onReleaseError)
+  const counting = new CountingConnection(connection)
+  const level = await startSession(counting, settings, onReleaseError)
   level.state = "open"
   /** Number of the calls of `run` that are running, each until the promise that it returned settles. */
   let running = 0
@@ -213,9 +215,9 @@ export async function openSession(
     // The session ends in the same turn as the closing is called or the last call settles, so that nothing runs in it in between, such as the commit of a transaction that no callback awaited.
     closing ??=
       running === 0
-        ? endSession(level, watch, onReleaseError)
+        ? endSession(level, counting, onReleaseError)
         : new Promise(resolve => {
-            onSettled = () => resolve(endSession(level, watch, onReleaseError))
+            onSettled = () => resolve(endSession(level, counting, onReleaseError))
           })
     return closing
   }
@@ -263,12 +265,12 @@ export async function openSession(
  */
 async function endSession(
   level: TransactionLevel,
-  watch: OpenSessionConnection,
+  connection: CountingConnection,
   onReleaseError: ReleaseErrorHandler | undefined,
 ): Promise<void> {
   // A failure to end the transaction rejects that transaction, whose call suppresses with it the error of a session that ended first.
   await endLevel(level, false)
-  await watch.settle()
+  await connection.settle()
   await releaseSession(level, onReleaseError)
 }
 
