@@ -1,7 +1,7 @@
 // Queries of `none`: the filters that choose no row, and the statements of them that a `Db` resolves without running.
 
 import type { QueryFilters } from "../ast/nodes"
-import { falseNode } from "../ast/nodes"
+import { falseNode, noJoins } from "../ast/nodes"
 
 import { isAggregateQuery } from "./aggregate"
 import { isExistsQuery } from "./exists"
@@ -29,13 +29,14 @@ export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode
         !isExistsQuery(node) &&
         // Without rows, a query of groups has no group to aggregate.
         (node.groupBy.length > 0 ||
-          !mayAggregate(node.from, node.projections, node.orderBy, node.distinctOn))
+          !mayAggregate(node, node.projections, node.orderBy, node.distinctOn))
       )
     case "update":
     case "delete":
       return (
         node.filters.none === true &&
-        (node.returning === undefined || !mayAggregate(node.target, node.returning, [], []))
+        (node.returning === undefined ||
+          !mayAggregate({ from: node.target, joins: noJoins }, node.returning, [], []))
       )
     default:
       return false

@@ -8,6 +8,7 @@ import type {
   SourceNode,
 } from "../ast/nodes"
 import { createList, createNode, noFilters, noJoins, noOrder } from "../ast/nodes"
+import { bindsReference } from "../ast/references"
 import type { AggregateProjection } from "../query/aggregate"
 import { countProjection } from "../query/aggregate"
 import type { QueryNode } from "../query/node"
@@ -63,7 +64,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
       groupBy !== undefined ||
       node.limit !== undefined ||
       node.offset !== undefined ||
-      (!counted && !refersToSource(args[0]!, node.from))
+      (!counted && !refersToSources(args[0]!, node))
     ) {
       const projections: ScalarProjection[] = []
       if (!counted) {
@@ -146,14 +147,14 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
 }
 
 /**
- * Tells whether `node` refers to `source` outside the queries nested in it.
+ * Tells whether `node` refers to a source of `query` outside the queries nested in it.
  *
- * A reference inside a nested query is not counted, so an argument that refers to the source only there is read from a derived source, which is correct either way.
+ * A reference inside a nested query is not counted, so an argument that refers to one only there is read from a derived source, which is correct either way.
  */
-function refersToSource(node: ExpressionNode, source: SourceNode): boolean {
+function refersToSources(node: ExpressionNode, query: QueryNode): boolean {
   switch (node.kind) {
     case "column":
-      return node.source === source
+      return bindsReference(query, node.source)
     case "aliasColumn":
     case "alias":
     case "param":
@@ -171,24 +172,24 @@ function refersToSource(node: ExpressionNode, source: SourceNode): boolean {
     case "not":
     case "nullTest":
     case "inQuery":
-      return refersToSource(node.operand, source)
+      return refersToSources(node.operand, query)
     case "and":
     case "or":
-      return node.operands.some(operand => refersToSource(operand, source))
+      return node.operands.some(operand => refersToSources(operand, query))
     case "comparison":
     case "binary":
-      return refersToSource(node.left, source) || refersToSource(node.right, source)
+      return refersToSources(node.left, query) || refersToSources(node.right, query)
     case "in":
       return (
-        refersToSource(node.operand, source) || node.list.some(item => refersToSource(item, source))
+        refersToSources(node.operand, query) || node.list.some(item => refersToSources(item, query))
       )
     case "raw":
-      return node.values.some(value => refersToSource(value, source))
+      return node.values.some(value => refersToSources(value, query))
     case "aggregate":
       // PostgreSQL assigns an aggregate to a query by the sources of its arguments and its filter.
       return (
-        node.arguments.some(argument => refersToSource(argument, source)) ||
-        (node.filter !== undefined && refersToSource(node.filter, source))
+        node.arguments.some(argument => refersToSources(argument, query)) ||
+        (node.filter !== undefined && refersToSources(node.filter, query))
       )
     default:
       return node satisfies never

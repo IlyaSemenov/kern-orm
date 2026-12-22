@@ -80,6 +80,13 @@ A relation `many` with `through` names a join table and the keys of both of its 
 - Prisma ORM, differs: it manages the join table of an implicit relation, while a join table with columns of its own is a model that relates to both sides, whose records a query nests ([docs](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/relations/many-to-many-relations)).
 - Objection.js, same: `through` of a `ManyToManyRelation` names the columns of the join table, which the query of the related records joins with `JOIN` ([source](https://github.com/Vincit/objection.js/blob/3.1.5/lib/relations/manyToMany/ManyToManyRelation.js#L71-L96)).
 
+## Columns of join tables
+
+Relation query callbacks expose join table columns as `$through` for selection, filtering, sorting, and aggregation.
+
+- Objection.js, differs: `extra` of the declaration lists such columns, which it adds to the related records of a query without a list of selected fields ([source](https://github.com/Vincit/objection.js/blob/3.1.5/lib/relations/manyToMany/find/ManyToManyFindOperation.js#L22-L35)).
+- Prisma ORM, differs: a join table with columns of its own is a model that a query nests between the two sides ([docs](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/relations/many-to-many-relations)).
+
 ## Column naming conventions
 
 `createTableFactory` takes any conversion of column keys to physical names, such as `toSnakeCase` or one of a legacy database.

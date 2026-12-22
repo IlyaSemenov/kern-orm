@@ -12,7 +12,7 @@ import type {
 } from "../ast/nodes"
 import { createNode, noFilters, noJoins } from "../ast/nodes"
 import { findValueProjection } from "../ast/projections"
-import { collectColumnKeys, mayAggregateSource } from "../ast/references"
+import { collectColumnKeys, mayAggregateSources, visitNodes } from "../ast/references"
 import type { SqlSelectedNode } from "../query/node"
 import { isNestedSelection } from "../query/node"
 import { text } from "../type/builtins/text"
@@ -25,7 +25,7 @@ import { deriveOrderedSource } from "./order"
  * The derived source applies `DISTINCT ON`, the filters, the keys and the condition of the groups, the order, the limit, and the offset, and replaces the occurrence of the table.
  * It selects each key of `distinctOn` that it does not select otherwise, so that it has a select list, which PostgreSQL requires with `DISTINCT ON`, and evaluates each key once; a key of `groupBy` needs no projection of its own, since it compiles as the position of a projection that has its value or as its expression.
  *
- * A query keeps its page on its table without an offset and `distinctOn`, without nested queries that the page would evaluate over its rows, or when `mayAggregateSource` tells that such a nested query may aggregate the rows of the query, which the limit and the offset apply after.
+ * A query keeps its page on its table without an offset and `distinctOn`, without nested queries that the page would evaluate over its rows, when `mayAggregateSources` tells that such a nested query may aggregate the rows of the query, which the limit and the offset apply after, or when such a nested query reads a column of a joined source, which the derived source does not replace.
  *
  * The source selects the columns of the table that the fields and the nested queries of the query read, under their keys, and the other scalar fields of the query, which it evaluates before the limit and the offset as the query would, such as a window function over all its rows or an aggregate of a group.
  * A field of an aggregate or of `exists` that the query sorts by or that is a key is such a scalar field: the order and the keys need its value for every row.
@@ -60,7 +60,7 @@ export function lowerPage(
     const { expression } = projections[index]!
     let key: string | undefined
     if (isPagedField(queryFields[index]!, projections[index]!, orderBy, groupBy, distinctOn)) {
-      if (mayAggregateSource(expression, from)) {
+      if (mayAggregateSources(expression, query) || readsJoins(expression, query)) {
         return undefined
       }
       collectColumnKeys(expression, from, columnKeys)
@@ -143,6 +143,21 @@ export function lowerPage(
     guaranteedBy: query.guaranteedBy,
     recordTemplate: query.recordTemplate,
   }
+}
+
+/** Tells whether `node`, a nested query of `query`, reads a column of a source joined in `query`. */
+function readsJoins(node: ExpressionNode, { joins }: SelectNode): boolean {
+  if (joins.length === 0) {
+    return false
+  }
+  let found = false
+  visitNodes(node, child => {
+    if (child.kind === "column" && joins.some(join => join.source === child.source)) {
+      found = true
+    }
+    return found
+  })
+  return found
 }
 
 /**

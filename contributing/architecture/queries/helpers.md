@@ -49,16 +49,20 @@
     A helper that groups only conditionally does not narrow them.
   - A helper checks that its callback returns the input query or one derived from it, also when called directly.
     The returned query keeps the kind and the `Db` of the input query.
-- The callback of a helper defined with a query of a schema or a `Db` receives a query of its schema context in types, and at runtime the query it is applied to, whose schema shares the definitions of the relations by identity when it includes that schema.
+- In types, the callback of a helper defined with a query of a schema or a `Db` receives a query of the relations and the table key of its schema context.
+  At runtime, it receives the query the helper is applied to, whose schema shares the definitions of the relations by identity when it includes that schema.
   The callback reads relations by name from the query it is applied to, so applying a helper that selects relations of its schema context requires a query of its table under the same key with those relations, also when it is called directly.
   Relations of other schemas that the helper selects, such as of an independent query that it nests in a field, stay in the state of the result for the `Db` to check; a helper defined with a table reads no relations.
   The effect does not record the relations that a condition or a key of `groupBy` of the callback reads, which stay out of the state, so types accept a helper that filters or groups by a relation of its schema context on a query without the relation, where the callback fails to read it.
+  `HelperState` leaves out the `refs` of the schema context, such as `$through` of a query of a [relation through a table](selection.md#nested-queries-and-relations), also when the helper is defined with such a query.
+  A helper requires its target table of the queries that it is applied to, but not a table that they go through.
 - `defineExpression` returns its callback, so it only gives the callback its types: a query of a schema or a `Db` gives the relations of its schema context, and a table only the columns.
   At runtime, the callback receives the references that its caller passes, so it refers to the columns of their occurrence of the table, in whichever query it is called.
   - A call has the type that the callback returns, which must be an expression or a query of one value, so it keeps the nullability and the operators of its values, and `select` takes it as it takes that value: an expression without a type, such as a raw fragment of `sql`, cannot be selected ([selection](selection.md)).
   - The result is a type parameter, which gives `and`, `or`, and `not` in the callback no table, so they reject objects of column values there; `matches` and a `where` in the callback take them.
     No signature was found that both keeps the type of an expression and takes such objects in `or`, which reads its table from the contextual return type: a type parameter of the result gives none, and an overload is not retried for a nested call.
   - The further arguments are a tuple of the parameters of the callback, as of `defineHelper`, so a parameter without a type is `unknown`, and using it fails in the callback.
+  - An expression defined with a relation query requires compatible references for all columns exposed by its `$through`, even when the expression uses none of them.
   - An expression defined with a query of a schema or a `Db` requires the relations of its schema context, so a query without them, such as of `from(table)`, calls only one defined with a table.
 - A helper checks the query it is applied to by the constraint of its state rather than by a conditional type: TypeScript defers a conditional type of a generic state and accepts a query for it only when the query fits both branches, one of which is the error.
   A state constrained to `value: false` accepts helpers that select fields or values, map records, or end with `nullable`.

@@ -22,7 +22,6 @@ It also holds the work of the release itself, which comes last.
 
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
-- [Columns of join tables](backlog/columns-of-join-tables.md): selecting, filtering, and sorting by the columns of the join table of a many-to-many relation.
 - [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.

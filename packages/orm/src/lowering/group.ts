@@ -19,7 +19,7 @@ export function checkGroupAggregates(
       expression.kind === "aggregate" &&
       expression.name !== "count" &&
       expression.filter === undefined &&
-      aggregatesOuterSource(expression, query.from)
+      aggregatesOuterSource(expression, query)
     ) {
       throw new Error(
         `An aggregate function of ${query.value ? "the grouped value" : `grouped field ${JSON.stringify(field.key)}`} refers only to enclosing queries; use an explicitly nullable sql expression for an outer aggregate`,

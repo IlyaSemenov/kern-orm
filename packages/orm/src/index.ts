@@ -277,7 +277,13 @@ export type {
   TransformedQueryState,
 } from "./query/conversion"
 export type { FilteredRows, QueryResult } from "./query/rows"
-export type { ColumnRefs, ColumnShapeRefs, QueryContext, RelationRefs } from "./query/column-refs"
+export type {
+  ColumnRefs,
+  ColumnShapeRefs,
+  QueryContext,
+  RelationRefs,
+  ThroughRefs,
+} from "./query/column-refs"
 export type { AliasedTable, TableAlias } from "./query/alias-of"
 export { aliasOf } from "./query/alias-of"
 export type { NamedRows, RowsName } from "./query/rows-of"

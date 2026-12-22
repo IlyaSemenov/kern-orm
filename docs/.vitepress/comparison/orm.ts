@@ -564,6 +564,25 @@ export const ormMatrix = defineMatrix({
             },
           },
         },
+        {
+          id: "columns-of-join-tables",
+          title: "Columns of join tables",
+          description:
+            "Select, filter, and sort the related records of a many-to-many relation by the columns of its join table, such as when each user became an editor of a form.",
+          research: research("schemas.md#columns-of-join-tables"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "Use `$through` in relation query callbacks to read join table columns.",
+              href: "/orm/queries/relations#columns-of-the-join-table",
+            },
+            prisma: {
+              status: "supported",
+              note: "A join table with columns of its own is a model that you query, with the related record nested in each row.",
+              href: `${prisma}/prisma-schema/data-model/relations/many-to-many-relations`,
+            },
+          },
+        },
       ],
     },
     {

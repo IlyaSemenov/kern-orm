@@ -1,6 +1,6 @@
 // Column references of SQL AST nodes at any depth, including the queries nested in them.
 
-import type { ExpressionNode, SelectNode, SourceNode } from "./nodes"
+import type { ExpressionNode, JoinNode, SelectNode, SourceNode } from "./nodes"
 
 /** Adds to `keys` the key of each column reference to `source` in `node` at any depth, including the queries nested in it. */
 export function collectColumnKeys(
@@ -15,19 +15,25 @@ export function collectColumnKeys(
   })
 }
 
+/** Sources of a query, such as of a statement or before lowering: the one of `FROM` and those joined to it. */
+export interface QuerySources {
+  readonly from: SourceNode | undefined
+  readonly joins: readonly JoinNode[]
+}
+
 /**
- * Tells whether `node` holds, at any depth, what may aggregate the rows of the query of `source`: an `aggregate` node or a SQL fragment that is not `scalar` and refers to a column of `source` at any depth, also in the queries nested in it.
+ * Tells whether `node` holds, at any depth, what may aggregate the rows of `query`: an `aggregate` node or a SQL fragment that is not `scalar` and refers to a column of a source of `query` at any depth, also in the queries nested in it.
  *
- * PostgreSQL assigns an aggregate whose arguments and filter refer only to the sources of an enclosing query to that query, also through a query nested in them ([PostgreSQL](https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES)), so such a call in a nested query, such as `sum` of a column of the parent row, aggregates the rows of the query of `source`.
+ * PostgreSQL assigns an aggregate whose arguments and filter refer only to the sources of an enclosing query to that query, also through a query nested in them ([PostgreSQL](https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES)), so such a call in a nested query, such as `sum` of a column of the parent row, aggregates the rows of `query`.
  * Lowering does not parse SQL fragments to identify their aggregates, so a fragment counts as such a call, unless it is marked `scalar`, whose values alone are checked.
  *
- * It is conservative: an aggregate whose arguments read both `source` and its own query belongs to its own query, yet it counts, since this walk cannot tell a source of the query that holds the aggregate from one of an enclosing query.
- * So does a fragment that aggregates nothing but is not marked `scalar`, also one that reads `source` only through a query correlated with it, such as of a relation.
+ * It is conservative: an aggregate whose arguments read both `query` and its own query belongs to its own query, yet it counts, since this walk cannot tell a source of the query that holds the aggregate from one of an enclosing query.
+ * So does a fragment that aggregates nothing but is not marked `scalar`, also one that reads `query` only through a query correlated with it, such as of a relation.
  */
-export function mayAggregateSource(node: ExpressionNode, source: SourceNode): boolean {
+export function mayAggregateSources(node: ExpressionNode, query: QuerySources): boolean {
   let found = false
   const check = (value: ExpressionNode) => {
-    if (value.kind === "column" && bindsSource(source, value.source)) {
+    if (value.kind === "column" && bindsReference(query, value.source)) {
       found = true
     }
     return found
@@ -45,33 +51,33 @@ export function mayAggregateSource(node: ExpressionNode, source: SourceNode): bo
 }
 
 /**
- * Tells whether an aggregate belongs to an enclosing query rather than the query of `source`.
+ * Tells whether an aggregate belongs to an enclosing query rather than `query`.
  *
  * Only references free in its arguments, order, and filter decide its owner, as `findFreeReferences` finds them.
  * Without such references, an aggregate of constants belongs to the query that contains it.
  * The node must have been lowered, so that subqueries expose their sources.
  */
-export function aggregatesOuterSource(node: ExpressionNode, source: SourceNode): boolean {
-  const { local, outer } = findFreeReferences(node, source)
+export function aggregatesOuterSource(node: ExpressionNode, query: QuerySources): boolean {
+  const { local, outer } = findFreeReferences(node, query)
   return outer && !local
 }
 
 /**
- * Tells whether `node`, a lowered expression of the query of `source`, refers to columns of `source` and, apart from the sources of the queries nested in it, of no other source, so that an aggregate of it belongs to the query of `source`.
+ * Tells whether `node`, a lowered expression of `query`, refers to columns of its sources and, apart from the sources of the queries nested in it, of no other source, so that an aggregate of it belongs to `query`.
  */
-export function readsOnlySource(node: ExpressionNode, source: SourceNode): boolean {
-  const { local, outer } = findFreeReferences(node, source)
+export function readsOnlySources(node: ExpressionNode, query: QuerySources): boolean {
+  const { local, outer } = findFreeReferences(node, query)
   return local && !outer
 }
 
 /**
- * Finds whether `node` refers to a column of `source` as `local`, and to one of another source as `outer`, at any depth.
+ * Finds whether `node` refers to a column of a source of `query` as `local`, and to one of another source as `outer`, at any depth.
  *
  * Columns bound by a subquery of `node` do not count, but references through that subquery to its enclosing queries do.
  */
 function findFreeReferences(
   node: ExpressionNode,
-  source: SourceNode,
+  query: QuerySources,
 ): { local: boolean; outer: boolean } {
   let local = false
   let outer = false
@@ -83,13 +89,9 @@ function findFreeReferences(
       if (child.kind !== "column") return
       // Most columns are of the innermost query.
       for (let index = queries.length - 1; index >= 0; index--) {
-        const query = queries[index]!
-        if (bindsSource(query.from, child.source)) return
-        for (const join of query.joins) {
-          if (bindsSource(join.source, child.source)) return
-        }
+        if (bindsReference(queries[index]!, child.source)) return
       }
-      if (bindsSource(source, child.source)) local = true
+      if (bindsReference(query, child.source)) local = true
       else outer = true
     },
     queries,
@@ -97,8 +99,21 @@ function findFreeReferences(
   return { local, outer }
 }
 
+/** Tells whether a source of `query` binds a reference to `source`. */
+export function bindsReference(query: QuerySources, source: SourceNode): boolean {
+  if (bindsSource(query.from, source)) {
+    return true
+  }
+  for (const join of query.joins) {
+    if (bindsSource(join.source, source)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Tells whether a declared source binds a reference, including the table occurrence a derived source replaces. */
-export function bindsSource(declared: SourceNode | undefined, source: SourceNode): boolean {
+function bindsSource(declared: SourceNode | undefined, source: SourceNode): boolean {
   return declared === source || (declared?.kind === "derived" && declared.replaces === source)
 }
 

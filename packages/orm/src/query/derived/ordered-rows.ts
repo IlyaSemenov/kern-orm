@@ -19,10 +19,7 @@ export function requireOrderedRows<Q extends QueryOf<ManyRowsQueryState>>(query:
   if (node.limit !== undefined || node.offset !== undefined || node.lock !== undefined) {
     throw new Error("Expected a query without limit, offset or a row lock")
   }
-  if (
-    !node.groupBy.length &&
-    mayAggregate(node.from, node.projections, node.orderBy, node.distinctOn)
-  ) {
+  if (!node.groupBy.length && mayAggregate(node, node.projections, node.orderBy, node.distinctOn)) {
     throw new Error("The query may aggregate its rows without groupBy")
   }
   return query

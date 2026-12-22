@@ -74,6 +74,8 @@ const formEditor = declareTable(
   {
     formId: t.uuid,
     userId: t.uuid,
+    role: t.text,
+    addedAt: t.timestamptz.hasDefault(),
   },
   { primaryKey: ["formId", "userId"] },
 )

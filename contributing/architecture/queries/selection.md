@@ -34,14 +34,19 @@
   Its relation filter compares the columns of the keys with SQL `=` in order, built from SQL nodes rather than by calling the `eq` operators of their types.
   - A query of a relation through a table joins a new occurrence of the table to the target, in `joins` of its node, and its relation filter compares the columns of the table with those of the parent row.
     So it has a row for each pair of a row of the table and a record of the target that it relates, which every clause, aggregate, and `exists` reads alike ([decision](../../decisions/schemas/many-to-many-relations.md)).
-  - No expression of users refers to the joined table ([backlog](../../../backlog/columns-of-join-tables.md)), so the checks of the source that an expression or an aggregate reads know only the target.
-    In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
+  - The references of the callbacks of such a query, but not of the queries nested in it, have the columns of the joined table under `$through`, a getter of the prototype of the references, so that returned or spread references select no field of it.
+    The context of the query holds the joined source at runtime and the type of these references as `refs` in types, which every callback intersects with its references without a condition of its own ([decision](../../decisions/schemas/many-to-many-relations.md#columns-of-the-join-table)).
+    `ThroughRefs` declares `$through` as an accessor of a class, which TypeScript leaves out of a spread; it still rejects references returned without a copy, since it takes `$through` for a field of them.
+    - `$through` has no relations, and [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) reject a sort key of it, since the keys of their values name columns of the target.
+    - A helper of the target table applies to such a query, and its callback has [no `$through` in types](helpers.md).
+    - The checks of the query that an expression or an aggregate reads take the joined sources of the query beside its table (`QuerySources` of `ast/references.ts`).
+  - In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
 - The callback of `get`, `pluck`, and an aggregate method can return an expression or a query of one value, including the result of `defineExpression`.
   A scalar query supplies its expression through `expr`.
   Reading a value requires its type, while counting it requires only its SQL.
   - Without its row, such a query is `NULL`, as in an expression, and types give it its value there, `ScalarValue`, unlike a nested query of a selection, which keeps its rows mode: the projection of `get` and `pluck` is one scalar, which `coalesce`, a sort key, and the argument of an aggregate read as one.
   - The projection holds the node of the query, so that a sort key of the value is its projection and the statement evaluates the query once.
-  - The argument of an aggregate does not refer to the source of its query outside the nested query, so the aggregate reads it from a derived source ([SQL generation](../sql.md)).
+  - The argument of an aggregate does not refer to a source of its query outside the nested query, so the aggregate reads it from a derived source ([SQL generation](../sql.md)).
   - Counts take a `ScalarQuery`; operations that use the type of the operand take a `TypedScalarQuery`, as the first operand of `coalesce` does.
     The state adds the relations of such a query, as those of a nested query of a selection; a query of a column and `count()` pay nothing for them, since the state of an aggregate of a callback is an alias of its own ([decision](../../decisions/aggregates/aggregate-state-of-callbacks.md)).
 - A selected field is an expression with a type, a query of either kind, also [converted in code](results.md#converting-results), whose rows become the value of the field, or a fixed field.

@@ -26,10 +26,10 @@ bench("filter and comparison of ordinary varchar columns", () => {
   return from(plain)
     .where({ name: null })
     .get(p => p.alias.eq(""))
-}).types([692, "instantiations"])
+}).types([705, "instantiations"])
 
 bench("filter and comparison of mapped varchar columns", () => {
   return from(mapped)
     .where({ name: "" })
     .get(p => p.alias.eq(null))
-}).types([731, "instantiations"])
+}).types([744, "instantiations"])

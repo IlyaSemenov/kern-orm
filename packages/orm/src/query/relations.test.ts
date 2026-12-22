@@ -6,7 +6,7 @@ import { createDatabase, NotFoundError } from "kern-db"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
-import { count, sum } from "../expression/aggregates"
+import { count, max, sum } from "../expression/aggregates"
 import { and, not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
@@ -18,6 +18,7 @@ import * as t from "../types"
 
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import { defineHelper } from "./helper"
+import { matches } from "./matches"
 import type { NestedSelectionNode } from "./node"
 import { desc } from "./order"
 import type { AnySelectQuery } from "./select"
@@ -639,6 +640,99 @@ describe("relation queries through a join table", () => {
     )
   })
 
+  it("read $through in where, orderBy, select, and max from the joined table", () => {
+    expect(
+      teams.team
+        .select(team => ({
+          people: team.people
+            .where(person => person.$through.role.ne("guest"))
+            .orderBy(person => person.$through.role)
+            .select("name", person => ({
+              role: person.$through.role,
+            })),
+        }))
+        .toSQL().text,
+    ).toBe(
+      `SELECT (SELECT coalesce(json_agg(json_build_array("person"."name"::text, "membership"."role"::text) ORDER BY "membership"."role"), '[]'::json) AS "rows" FROM "person" AS "person" JOIN "membership" AS "membership" ON "membership"."person_id" = "person"."id" WHERE "membership"."team_id" = "team"."id" AND "membership"."role" <> $1) AS "people" FROM "team" AS "team"`,
+    )
+    expect(
+      teams.team.pluck(team => team.people.max(person => person.$through.role)).toSQL().text,
+    ).toBe(
+      'SELECT (SELECT max("membership"."role") AS "max" FROM "person" AS "person" JOIN "membership" AS "membership" ON "membership"."person_id" = "person"."id" WHERE "membership"."team_id" = "team"."id") AS "value" FROM "team" AS "team"',
+    )
+  })
+
+  it("keep $through out of the fields of returned or spread references", () => {
+    const spread = teams.team.select(team => ({
+      people: team.people.select(person => ({ ...person })),
+    }))
+    const returned = teams.team.select(team => ({
+      // @ts-expect-error TypeScript takes $through for a field of the references, but leaves it out of a spread.
+      people: team.people.select(person => person),
+    }))
+
+    expect(spread.toSQL().text).toBe(returned.toSQL().text)
+    expect(spread.toSQL().text).not.toContain('"membership"."role"')
+  })
+
+  it("keep $through out of for...in over the references, such as in a helper of the target table", () => {
+    const keys: string[] = []
+    const listKeys = defineHelper(teams.badge, query =>
+      query.where(badge => {
+        for (const key in badge) {
+          keys.push(key)
+        }
+        return badge.id.gt(0)
+      }),
+    )
+
+    teams.team.select(team => ({
+      badges: team.badges.use(listKeys),
+    }))
+    expect(keys).toEqual(["id", "personId"])
+  })
+
+  it("keep a page on its table for a nested query that reads $through", () => {
+    const query = teams.team.select(team => ({
+      people: team.people
+        .orderBy("id")
+        .offset(1)
+        .select(person => ({
+          namesakes: teams.team.where({ name: person.$through.role }).count(),
+        })),
+    }))
+
+    expect(query.toSQL().text).toContain(
+      `(SELECT count(*) AS "count" FROM "team" AS "team_2" WHERE "team_2"."name" = "membership"."role") AS "namesakes"`,
+    )
+  })
+
+  it("reject a keyset of a column of $through, whose key names a column of the target", () => {
+    const item = declareTable("item", { id: t.integer })
+    // Both tables have the column `id`.
+    const link = declareTable("link", {
+      id: t.integer,
+      fromId: t.integer,
+      toId: t.integer,
+    })
+    const items = defineSchema({ item, link }).$relations({
+      item: {
+        linked: many(item, {
+          from: "id",
+          through: { table: link, from: "fromId", to: "toId" },
+          to: "id",
+        }),
+      },
+    })
+
+    items.item.select(source => {
+      expect(() => source.linked.orderBy(linked => linked.$through.id).after({ id: 1 })).toThrow(
+        'after takes only sort keys of columns of table "item"',
+      )
+      return {}
+    })
+  })
+
   it("lock only the rows of the target", () => {
     expect(
       teams.team
@@ -817,6 +911,126 @@ describe("relation queries through a join table", () => {
         { friends: [{ name: "Edsger", friends: [], badgeCount: 0 }] },
         { friends: [] },
       ])
+    })
+
+    it("select, filter, sort, group, and aggregate by the columns of the table that relates each record", async () => {
+      const query = db.team.orderBy("id").select(team => ({
+        people: team.people
+          .orderBy("id", person => person.$through.role)
+          .select("name", person => ({
+            role: person.$through.role,
+          })),
+        reviewers: team.people
+          .where(person => matches(person.$through, { role: "reviewer" }))
+          .pluck("name"),
+        lastRole: team.people.max(person => person.$through.role),
+        roles: team.people
+          .groupBy(person => person.$through.role)
+          .orderBy(person => person.$through.role)
+          .having(person => person.$through.role.ne("reviewer"))
+          .select(person => ({
+            role: person.$through.role,
+            total: count(),
+            last: max(person.$through.personId),
+          })),
+        firstOfRole: team.people
+          .distinctOn(person => person.$through.role)
+          .orderBy(person => person.$through.role, "id")
+          .select("name", person => ({
+            role: person.$through.role,
+          })),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        {
+          people: [
+            { name: "Ada", role: "author" },
+            { name: "Grace", role: "author" },
+            { name: "Grace", role: "reviewer" },
+          ],
+          reviewers: ["Grace"],
+          lastRole: "reviewer",
+          roles: [{ role: "author", total: 2, last: 3 }],
+          firstOfRole: [
+            { name: "Ada", role: "author" },
+            { name: "Grace", role: "reviewer" },
+          ],
+        },
+        {
+          people: [
+            { name: "Ada", role: "author" },
+            { name: "Alan", role: "author" },
+          ],
+          reviewers: [],
+          lastRole: "author",
+          roles: [{ role: "author", total: 2, last: 2 }],
+          firstOfRole: [{ name: "Ada", role: "author" }],
+        },
+        { people: [], reviewers: [], lastRole: null, roles: [], firstOfRole: [] },
+      ])
+    })
+
+    it("read the columns of the table in the queries nested in the records, also of a page after an offset", async () => {
+      const query = db.team.find(1).select(team => ({
+        people: team.people
+          .orderBy("id", person => person.$through.role)
+          .offset(1)
+          .select("name", person => ({
+            role: person.$through.role,
+            // All rows of the table with the role of this one, in any team.
+            sameRole: db.membership.where({ role: person.$through.role }).count(),
+            friends: person.friends
+              .orderBy(friend => friend.$through.friendId)
+              .select(friend => ({
+                pair: friend.$through.friendId.add(person.$through.teamId),
+              })),
+          })),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        people: [
+          { name: "Grace", role: "author", sameRole: 4, friends: [{ pair: 5 }] },
+          { name: "Grace", role: "reviewer", sameRole: 1, friends: [{ pair: 5 }] },
+        ],
+      })
+    })
+
+    it("aggregate the columns of the table over the rows of the query", async () => {
+      const query = db.team.orderBy("id").select(team => ({
+        teamIds: team.people.sum(person => person.$through.teamId),
+        page: team.people
+          .orderBy(person => desc(person.$through.role), "id")
+          .limit(2)
+          .stringAgg(person => person.$through.role, ","),
+        distinctRoles: team.people
+          .pluck(person => person.$through.role)
+          .distinct()
+          .count(),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { teamIds: 3, page: "reviewer,author", distinctRoles: 2 },
+        { teamIds: 4, page: "author,author", distinctRoles: 1 },
+        { teamIds: null, page: null, distinctRoles: 0 },
+      ])
+    })
+
+    it("aggregate a column of $through of the parent row in a relation nested in it through the same table, also after an offset", async () => {
+      const query = db.team.find(2).select(team => {
+        const people = team.people.orderBy({ id: "desc" }).select("name", person => ({
+          // Each membership of the person adds the team ID of the parent row.
+          sum: person.teams.sum(() => person.$through.teamId),
+        }))
+        return { people, page: people.offset(1) }
+      })
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        people: [
+          { name: "Alan", sum: 2 },
+          { name: "Ada", sum: 4 },
+        ],
+        page: [{ name: "Ada", sum: 4 }],
+      })
     })
 
     it("compose with a helper of the target table", async () => {

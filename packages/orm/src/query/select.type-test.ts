@@ -1704,7 +1704,7 @@ describe("orderBy", () => {
         otherCount: from(post).count(),
       }))
       .orderBy((columns, selected) => {
-        expectTypeOf(columns).toEqualTypeOf<ColumnRefs<typeof post> & EmptyRecord>()
+        expectTypeOf(columns).toEqualTypeOf<ColumnRefs<typeof post>>()
         expectTypeOf(selected).toEqualTypeOf<{
           readonly id: AnyExpression<string>
           readonly heading: AnyExpression<string>
@@ -1823,7 +1823,7 @@ describe("distinctOn", () => {
       .select("title")
       .map(row => row.title.length)
       .distinctOn((...args) => {
-        expectTypeOf(args).toEqualTypeOf<[ColumnRefs<typeof post> & EmptyRecord]>()
+        expectTypeOf(args).toEqualTypeOf<[ColumnRefs<typeof post>]>()
         return args[0].title
       })
     expectTypeOf<Executed<typeof mapped>>().toEqualTypeOf<number[]>()

@@ -15,7 +15,7 @@
   The source of `distinct` selects the fields, which `DISTINCT` compares, and the aggregate reads the projection of the selected field that is its argument.
   The source of `distinctOn` selects the argument as `value`, each key that it does not select otherwise, since PostgreSQL requires a select list with `DISTINCT ON`, and the sort keys, and lowers no field of nested rows, which neither a key nor a sort key reads.
   The source of `count(*)` and of `EXISTS` has no order, since the number of the rows does not depend on it.
-  PostgreSQL assigns an aggregate to the innermost query whose sources its arguments and its filter refer to, so an argument that does not refer to the source of its query outside nested queries, such as a column of the parent row, is read from such a derived source too.
+  PostgreSQL assigns an aggregate to the innermost query whose sources its arguments and its filter refer to, so an argument that does not refer to a source of its query, its table or a joined one, outside nested queries, such as a column of the parent row, is read from such a derived source too.
   An [aggregate function](queries/aggregates.md#aggregate-functions) is an expression of its query rather than the statement of an aggregate query, so its call stays where it is written, without a derived source.
   Before deriving a page or packing rows, lowering checks directly selected unfiltered aggregates of a query of groups, except counts, for ownership by that query.
   The check follows free column references through nested query scopes, ignoring columns bound inside those queries, and rejects an aggregate of only enclosing sources; a raw SQL projection keeps its declared nullability and is not checked.

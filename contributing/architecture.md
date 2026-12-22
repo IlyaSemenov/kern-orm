@@ -96,7 +96,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - `kern-orm`: `ast/`, `lowering/`, `compiler/`, and `result/`.
   - `kern-db`: `result.ts`, `identifier.ts`, and `builder.ts`.
   - [Nested rows](architecture/sql/nested-rows.md)
-    - `kern-orm`: `lowering/nested.ts`, `lowering/page.ts`, the derived sources of `lowering/order.ts`, and `mayAggregateSource` of `ast/references.ts`.
+    - `kern-orm`: `lowering/nested.ts`, `lowering/page.ts`, the derived sources of `lowering/order.ts`, and `mayAggregateSources` of `ast/references.ts`.
 - [Transactions](architecture/transactions.md)
   - `kern-db`: `database.ts` and `transaction/`.
 - [Testing](architecture/testing.md)

@@ -4,7 +4,7 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
-import { count } from "../expression/aggregates"
+import { count, sum } from "../expression/aggregates"
 import { not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
@@ -16,6 +16,7 @@ import type { ColumnRefs, RelationRefs } from "./column-refs"
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import type { WhereFilter } from "./filters"
 import { defineHelper } from "./helper"
+import { matches } from "./matches"
 import { asc, desc } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -673,6 +674,135 @@ describe("orderBy", () => {
   test("gives no relations to a query of from", () => {
     // @ts-expect-error A query of from has no relations.
     from(form).orderBy(form => form.fields.count())
+  })
+})
+
+describe("$through", () => {
+  const person = declareTable("person", {
+    id: t.uuid.primaryKey(),
+    name: t.text,
+  })
+  const team = declareTable("team", {
+    id: t.uuid.primaryKey(),
+  })
+  const membership = declareTable("membership", {
+    teamId: t.uuid,
+    personId: t.uuid,
+    role: t.text,
+    level: t.integer.nullable(),
+  })
+  const teams = defineSchema({ person, team, membership }).$relations({
+    team: {
+      people: many(person, {
+        from: "id",
+        through: { table: membership, from: "teamId", to: "personId" },
+        to: "id",
+      }),
+      memberships: many(membership, { from: "id", to: "teamId" }),
+    },
+    membership: {
+      person: one(person, { from: "personId", to: "id", required: true }),
+    },
+    person: {
+      teams: many(team, {
+        from: "id",
+        through: { table: membership, from: "personId", to: "teamId" },
+        to: "id",
+      }),
+    },
+  })
+
+  test("exposes join table columns in callbacks that receive column references", () => {
+    const query = teams.team.select(team => ({
+      people: team.people
+        .where(person => person.$through.level.isNotNull())
+        .where(person => matches(person.$through, { role: "admin" }))
+        .orderBy(person => [desc(person.$through.level), person.name])
+        .select("id", person => ({
+          role: person.$through.role,
+          level: person.$through.level,
+        })),
+      roles: team.people.pluck(person => person.$through.role),
+      level: team.people.max(person => person.$through.level),
+      groups: team.people
+        .groupBy(person => person.$through.role)
+        .having(person => person.$through.role.eq("admin"))
+        .select(person => ({
+          role: person.$through.role,
+          level: sum(person.$through.level),
+        })),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      {
+        people: { id: string; role: string; level: number | null }[]
+        roles: string[]
+        level: number | null
+        groups: { role: string; level: number | null }[]
+      }[]
+    >()
+  })
+
+  test("gives the columns of the table of each relation in nested queries", () => {
+    const query = teams.team.select(team => ({
+      people: team.people.select(person => ({
+        teams: person.teams
+          .where(other => other.$through.role.eq(person.$through.role))
+          .pluck("id"),
+      })),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ people: { teams: string[] }[] }[]>()
+  })
+
+  test("keeps the columns out of a spread of the references", () => {
+    const query = teams.team.select(team => ({
+      people: team.people.select(person => ({
+        ...person,
+        role: person.$through.role,
+      })),
+      // The rest of the destructured references is a copy without `$through` too.
+      copies: team.people.select(({ teams: _, ...columns }) => columns),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      {
+        people: { id: string; name: string; teams: EmptyRecord[]; role: string }[]
+        copies: { id: string; name: string }[]
+      }[]
+    >()
+  })
+
+  test("rejects the references returned without a copy", () => {
+    teams.team.select(team => ({
+      // @ts-expect-error The references have `$through`, which is not a field: spread them instead.
+      people: team.people.select(person => person),
+    }))
+  })
+
+  test("accepts target-table helpers without exposing $through in their callback types", () => {
+    const named = defineHelper(teams.person, query => query.orderBy("name").select("name"))
+    const query = teams.team.select(team => ({
+      people: team.people.where(person => person.$through.role.eq("admin")).use(named),
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ people: { name: string }[] }[]>()
+    // @ts-expect-error A query of the table goes through no other table.
+    defineHelper(teams.person, query => query.where(person => person.$through.role.eq("admin")))
+    teams.team.select(team => {
+      // @ts-expect-error The helper also applies to queries that go through no table.
+      defineHelper(team.people, query => query.where(person => person.$through.role.eq("admin")))
+      return {}
+    })
+  })
+
+  test("is missing in the callbacks of other queries", () => {
+    // @ts-expect-error A query of a table goes through no other table.
+    teams.person.where(person => person.$through.role.eq("admin"))
+    teams.team.select(team => ({
+      // @ts-expect-error A direct relation goes through no table.
+      levels: team.memberships.pluck(membership => membership.$through.level),
+    }))
   })
 })
 

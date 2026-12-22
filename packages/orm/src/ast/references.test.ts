@@ -7,13 +7,14 @@ import { from } from "../query/select"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { ExpressionNode, SelectNode } from "./nodes"
+import type { ExpressionNode, SelectNode, SourceNode } from "./nodes"
 import { createList, createNode, createSelectNode } from "./nodes"
+import type { QuerySources } from "./references"
 import {
   aggregatesOuterSource,
   collectColumnKeys,
-  mayAggregateSource,
-  readsOnlySource,
+  mayAggregateSources,
+  readsOnlySources,
 } from "./references"
 import {
   createDerivedSource,
@@ -102,7 +103,12 @@ it("collects the keys of the columns of a source at any depth of the queries nes
   ])
 })
 
-describe("mayAggregateSource", () => {
+/** Sources of a query of `source` without joins. */
+function createSourcesWithoutJoins(source: SourceNode): QuerySources {
+  return { from: source, joins: [] }
+}
+
+describe("mayAggregateSources", () => {
   const outer = from(form).node.from
   const inner = from(form).node.from
   const nest = (expression: ExpressionNode) =>
@@ -141,26 +147,62 @@ describe("mayAggregateSource", () => {
   ] as const)(
     "finds the columns of a source in %s at any depth, also in the queries nested in it",
     (_kind, create) => {
-      expect(mayAggregateSource(nest(create(createRef(outer, "id"))), outer)).toBe(true)
-      expect(mayAggregateSource(nest(nest(create(createRef(outer, "id")))), outer)).toBe(true)
       expect(
-        mayAggregateSource(nest(create(createRef(outer, "id"), createRef(inner, "id"))), outer),
+        mayAggregateSources(nest(create(createRef(outer, "id"))), createSourcesWithoutJoins(outer)),
       ).toBe(true)
-      expect(mayAggregateSource(nest(create(nest(createRef(outer, "id")))), outer)).toBe(true)
-      expect(mayAggregateSource(nest(create(createRef(inner, "id"))), outer)).toBe(false)
-      expect(mayAggregateSource(nest(create(nest(createRef(inner, "id")))), outer)).toBe(false)
-      expect(mayAggregateSource(nest(create()), outer)).toBe(false)
+      expect(
+        mayAggregateSources(
+          nest(nest(create(createRef(outer, "id")))),
+          createSourcesWithoutJoins(outer),
+        ),
+      ).toBe(true)
+      expect(
+        mayAggregateSources(
+          nest(create(createRef(outer, "id"), createRef(inner, "id"))),
+          createSourcesWithoutJoins(outer),
+        ),
+      ).toBe(true)
+      expect(
+        mayAggregateSources(
+          nest(create(nest(createRef(outer, "id")))),
+          createSourcesWithoutJoins(outer),
+        ),
+      ).toBe(true)
+      expect(
+        mayAggregateSources(nest(create(createRef(inner, "id"))), createSourcesWithoutJoins(outer)),
+      ).toBe(false)
+      expect(
+        mayAggregateSources(
+          nest(create(nest(createRef(inner, "id")))),
+          createSourcesWithoutJoins(outer),
+        ),
+      ).toBe(false)
+      expect(mayAggregateSources(nest(create()), createSourcesWithoutJoins(outer))).toBe(false)
     },
   )
 
   it("finds the columns of the table that a derived source replaces", () => {
     const derived = createDerivedSource(createSelectNode(inner), { replaces: outer })
 
-    expect(mayAggregateSource(nest(createAggregate(createRef(outer, "id"))), derived)).toBe(true)
+    expect(
+      mayAggregateSources(
+        nest(createAggregate(createRef(outer, "id"))),
+        createSourcesWithoutJoins(derived),
+      ),
+    ).toBe(true)
+  })
+
+  it("finds the columns of a joined source", () => {
+    const joined = from(form).node.from
+    const query = { from: outer, joins: [createLeftJoin(joined)] }
+
+    expect(mayAggregateSources(nest(createAggregate(createRef(joined, "id"))), query)).toBe(true)
   })
 
   it("does not count a column of a source outside an aggregate and a SQL fragment", () => {
-    expect(mayAggregateSource(nest(createRef(outer, "id")), outer)).toBe(false)
+    expect(
+      mayAggregateSources(nest(createRef(outer, "id")), createSourcesWithoutJoins(outer)),
+    ).toBe(false)
   })
 })
 
@@ -177,28 +219,47 @@ describe("aggregatesOuterSource", () => {
     )
 
   it("distinguishes local, outer, constant, and mixed references", () => {
-    expect(aggregatesOuterSource(createRef(local, "id"), local)).toBe(false)
-    expect(aggregatesOuterSource(createRef(outer, "id"), local)).toBe(true)
-    expect(aggregatesOuterSource(createList("1", [], ""), local)).toBe(false)
+    expect(aggregatesOuterSource(createRef(local, "id"), createSourcesWithoutJoins(local))).toBe(
+      false,
+    )
+    expect(aggregatesOuterSource(createRef(outer, "id"), createSourcesWithoutJoins(local))).toBe(
+      true,
+    )
+    expect(aggregatesOuterSource(createList("1", [], ""), createSourcesWithoutJoins(local))).toBe(
+      false,
+    )
     expect(
       aggregatesOuterSource(
         createList("f(", [createRef(outer, "id"), createRef(local, "id")], ")"),
-        local,
+        createSourcesWithoutJoins(local),
       ),
     ).toBe(false)
   })
 
+  it("treats a joined source as local", () => {
+    const query = { from: local, joins: [createLeftJoin(inner)] }
+
+    expect(aggregatesOuterSource(createRef(inner, "id"), query)).toBe(false)
+    expect(aggregatesOuterSource(createRef(outer, "id"), query)).toBe(true)
+  })
+
   it("excludes bound columns but follows free references through subqueries", () => {
-    expect(aggregatesOuterSource(nest(inner, createRef(inner, "id")), local)).toBe(false)
-    expect(aggregatesOuterSource(nest(inner, createRef(outer, "id")), local)).toBe(true)
-    expect(aggregatesOuterSource(nest(inner, createRef(local, "id")), local)).toBe(false)
+    expect(
+      aggregatesOuterSource(nest(inner, createRef(inner, "id")), createSourcesWithoutJoins(local)),
+    ).toBe(false)
+    expect(
+      aggregatesOuterSource(nest(inner, createRef(outer, "id")), createSourcesWithoutJoins(local)),
+    ).toBe(true)
+    expect(
+      aggregatesOuterSource(nest(inner, createRef(local, "id")), createSourcesWithoutJoins(local)),
+    ).toBe(false)
     // Binding an occurrence in a sibling subquery must not hide a free reference to it.
     const siblings = createList(
       "f(",
       [nest(inner, createRef(inner, "id")), createRef(inner, "id")],
       ")",
     )
-    expect(aggregatesOuterSource(siblings, local)).toBe(true)
+    expect(aggregatesOuterSource(siblings, createSourcesWithoutJoins(local))).toBe(true)
   })
 
   it("excludes references bound by joins and replacing derived sources", () => {
@@ -210,11 +271,16 @@ describe("aggregatesOuterSource", () => {
       joins: [createLeftJoin(outer, createNode({ kind: "boolean", value: true }))],
       filters: { user: createRef(outer, "threshold") },
     }
-    expect(aggregatesOuterSource(toNode(createSubquery(query, t.integer)), local)).toBe(false)
+    expect(
+      aggregatesOuterSource(
+        toNode(createSubquery(query, t.integer)),
+        createSourcesWithoutJoins(local),
+      ),
+    ).toBe(false)
   })
 })
 
-describe("readsOnlySource", () => {
+describe("readsOnlySources", () => {
   const local = from(form).node.from
   const outer = from(form).node.from
   const inner = from(form).node.from
@@ -227,32 +293,51 @@ describe("readsOnlySource", () => {
     )
 
   it("tells a node that refers to the source, also in its subqueries, and to no source of an enclosing query", () => {
-    expect(readsOnlySource(createRef(local, "id"), local)).toBe(true)
-    expect(readsOnlySource(nest(createRef(local, "id")), local)).toBe(true)
+    expect(readsOnlySources(createRef(local, "id"), createSourcesWithoutJoins(local))).toBe(true)
+    expect(readsOnlySources(nest(createRef(local, "id")), createSourcesWithoutJoins(local))).toBe(
+      true,
+    )
     expect(
-      readsOnlySource(
+      readsOnlySources(
         createList("f(", [createRef(outer, "id"), createRef(local, "id")], ")"),
-        local,
+        createSourcesWithoutJoins(local),
       ),
     ).toBe(false)
     expect(
-      readsOnlySource(
+      readsOnlySources(
         nest(createList("f(", [createRef(local, "id"), nest(createRef(outer, "id"))], ")")),
-        local,
+        createSourcesWithoutJoins(local),
+      ),
+    ).toBe(false)
+  })
+
+  it("treats a joined source as local", () => {
+    const joined = from(form).node.from
+    const query = { from: local, joins: [createLeftJoin(joined)] }
+
+    expect(readsOnlySources(createRef(joined, "id"), query)).toBe(true)
+    expect(
+      readsOnlySources(
+        createList("f(", [createRef(joined, "id"), createRef(outer, "id")], ")"),
+        query,
       ),
     ).toBe(false)
   })
 
   it("rejects a node without references to the source", () => {
-    expect(readsOnlySource(nest(createRef(inner, "id")), local)).toBe(false)
-    expect(readsOnlySource(createList("1", [], ""), local)).toBe(false)
+    expect(readsOnlySources(nest(createRef(inner, "id")), createSourcesWithoutJoins(local))).toBe(
+      false,
+    )
+    expect(readsOnlySources(createList("1", [], ""), createSourcesWithoutJoins(local))).toBe(false)
   })
 
   it("takes a reference to the table that a derived source replaces for one to the source", () => {
     const derived = createDerivedSource(createSelectNode(inner), { replaces: local })
 
-    expect(readsOnlySource(createRef(local, "id"), derived)).toBe(true)
-    expect(readsOnlySource(createRef(derived, "id"), derived)).toBe(true)
-    expect(readsOnlySource(createRef(inner, "id"), derived)).toBe(false)
+    expect(readsOnlySources(createRef(local, "id"), createSourcesWithoutJoins(derived))).toBe(true)
+    expect(readsOnlySources(createRef(derived, "id"), createSourcesWithoutJoins(derived))).toBe(
+      true,
+    )
+    expect(readsOnlySources(createRef(inner, "id"), createSourcesWithoutJoins(derived))).toBe(false)
   })
 })

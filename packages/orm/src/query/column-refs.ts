@@ -1,12 +1,12 @@
 import type { TableSourceNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import { toExpression } from "../expression/expression"
-import type { SchemaContext, TableContext, UsedRelation } from "../schema/relation"
+import type { RelatedContext, SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, ColumnShape } from "../table/table"
 
 import type { RelationRows } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
-import type { EmptyRecord, InitialQueryState } from "./state"
+import type { InitialQueryState } from "./state"
 
 /** References to columns `Columns` by their keys: an expression of each column, with the operators of its type. */
 export type ColumnShapeRefs<Columns extends ColumnShape> = {
@@ -17,17 +17,30 @@ export type ColumnShapeRefs<Columns extends ColumnShape> = {
 export type ColumnRefs<T extends AnyRowSource> = ColumnShapeRefs<T["columns"]>
 
 // Without relations for a context of any table, `DbQuery` of a `Db` keeps accepting queries of every schema context.
+// `$through` comes from the context itself, since a condition on the context here would cost every callback more.
+// The intersection is outside the condition of `TableRelationRefs`, since one in its branch makes the first query of a program cost about 25% more; see `contributing/decisions/schemas/many-to-many-relations.md`.
 /**
  * Queries of the records of the relations of the table of schema context `C`, by relation name, which the callbacks of queries receive beside the columns.
  *
  * A relation name is never a column key of its table.
  * A context whose table key is not known, such as one of a query of any schema, has no relations.
+ * The queries of a relation through a table also have the columns of the table, as `ThroughRefs`.
  */
-export type RelationRefs<C extends SchemaContext> = string extends C["key"]
-  ? EmptyRecord
+export type RelationRefs<C extends SchemaContext> = TableRelationRefs<C> & C["refs"]
+
+/** Queries of the relations of the table of schema context `C`, or `unknown` without relations. */
+type TableRelationRefs<C extends SchemaContext> = string extends C["key"]
+  ? unknown
   : C["key"] extends keyof C["relations"]
     ? RelationQueries<C["relations"], C["key"]>
-    : EmptyRecord
+    : unknown
+
+// A class rather than an interface: TypeScript leaves the accessors of a class out of a spread, as a spread leaves out the property at runtime, so that a spread of the references selects no field of it; see `contributing/decisions/schemas/many-to-many-relations.md`.
+/** References that the callbacks of a query of a relation through table `T` receive beside those of the target. */
+export declare class ThroughRefs<T extends AnyRowSource> {
+  /** Columns of the row of the table that relates the record, such as when a user joined a group. */
+  get $through(): ColumnRefs<T>
+}
 
 type RelationQueries<R extends SchemaContext["relations"], K extends keyof R & string> = {
   readonly [N in keyof R[K]]: RelatedQuery<R, K, N & string>
@@ -41,7 +54,7 @@ type RelatedQuery<
 > = SelectQuery<
   InitialQueryState<
     R[K][N]["target"],
-    TableContext<R, R[K][N]["targetKey"]>,
+    RelatedContext<R, R[K][N]["targetKey"], R[K][N]["through"]>,
     UsedRelation<K, N, R[K][N]>,
     RelationRows<R[K][N]["kind"], R[K][N]["required"]>,
     R[K][N]["required"]
@@ -54,18 +67,30 @@ export interface QueryContext {
   readonly relations: PropertyDescriptorMap
   /** Starts the query of the records of relation `name` of the row of `source`, as the getter of the relation does, or returns `undefined` when the table has no such relation. */
   startRelated(source: TableSourceNode, name: string): AnySelectQuery | undefined
+  /** Table that relates the records of a query of a relation through it, whose columns the callbacks receive as `$through`, or `undefined` for any other query. */
+  readonly through: TableSourceNode | undefined
 }
 
 /** Context of a query whose table has no relations, such as one of `from(table)`. */
 export const noContext: QueryContext = /* @__PURE__ */ Object.freeze({
   relations: /* @__PURE__ */ Object.freeze({}),
   startRelated: () => undefined,
+  through: undefined,
 })
 
 // The relations are own enumerable properties like the columns, so that the references and a spread of them hold every field their type has.
-/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, and the relations of `context`. */
+// `$through` is a getter of the prototype that is not enumerable, as an accessor of a class such as `ThroughRefs`: it is not a field, so neither a spread nor `for...in` gives it, and most callbacks do not read it.
+/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, the relations of `context`, and the columns of the table that `context` goes through as `$through`. */
 export function createSelectionRefs(source: TableSourceNode, context: QueryContext): object {
-  const refs: Record<string, unknown> = {}
+  const { through } = context
+  const refs: Record<string, unknown> =
+    through === undefined
+      ? {}
+      : Object.create(
+          Object.create(Object.prototype, {
+            $through: { get: () => createSelectionRefs(through, noContext) },
+          }),
+        )
   const { columns } = source.table
   for (const key of Object.keys(columns)) {
     refs[key] = toExpression(createNode({ kind: "column", source, key }), columns[key]!.type)

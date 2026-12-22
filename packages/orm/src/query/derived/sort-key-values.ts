@@ -60,7 +60,7 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
     node.distinct ||
     node.distinctOn.length ||
     node.groupBy.length ||
-    mayAggregate(node.from, node.projections, node.orderBy, node.distinctOn)
+    mayAggregate(node, node.projections, node.orderBy, node.distinctOn)
   ) {
     throw new Error(
       "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",

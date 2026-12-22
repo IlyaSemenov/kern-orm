@@ -86,8 +86,8 @@ describe("$relations", () => {
     },
   })
   type BlogRelations = {
-    post: { comments: Relation<"many", typeof comment, "comment", false> }
-    comment: { post: Relation<"one", typeof post, "post", true> }
+    post: { comments: Relation<"many", typeof comment, "comment", false, undefined> }
+    comment: { post: Relation<"one", typeof post, "post", true, undefined> }
   }
 
   test("gives the queries of a table the relations of the schema", () => {
@@ -122,10 +122,10 @@ describe("$relations", () => {
     })
 
     expectTypeOf(authored[schemaRelations]).toEqualTypeOf<{
-      post: { comments: Relation<"many", typeof comment, "comment", false> }
+      post: { comments: Relation<"many", typeof comment, "comment", false, undefined> }
       comment: {
-        post: Relation<"one", typeof post, "post", true>
-        author: Relation<"one", typeof user, "user", false>
+        post: Relation<"one", typeof post, "post", true, undefined>
+        author: Relation<"one", typeof user, "user", false, undefined>
       }
     }>()
   })
@@ -138,10 +138,10 @@ describe("$relations", () => {
     })
 
     expectTypeOf(defineSchema({ post }, blog, authors)[schemaRelations]).toEqualTypeOf<{
-      post: { comments: Relation<"many", typeof comment, "comment", false> }
+      post: { comments: Relation<"many", typeof comment, "comment", false, undefined> }
       comment: {
-        post: Relation<"one", typeof post, "post", true>
-        author: Relation<"one", typeof user, "user", false>
+        post: Relation<"one", typeof post, "post", true, undefined>
+        author: Relation<"one", typeof user, "user", false, undefined>
       }
     }>()
     expectTypeOf(defineSchema({ post })[schemaRelations]).toEqualTypeOf<EmptyRecord>()
@@ -150,7 +150,7 @@ describe("$relations", () => {
   test("gives the relations to a table under a numeric key, however it is written", () => {
     const numbered = defineSchema({ 1: post, comment })
     type NumberedRelations = {
-      "1": { comments: Relation<"many", typeof comment, "comment", false> }
+      "1": { comments: Relation<"many", typeof comment, "comment", false, undefined> }
     }
     const comments = many(comment, { from: "id", to: "postId" })
 

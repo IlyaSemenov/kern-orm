@@ -19,6 +19,7 @@
   The `scalar` mark applies to the comparisons of [`after` and `before`](../queries/sorting.md#rows-after-the-values-of-sort-keys), [built-in functions](../types/expressions.md#functions-of-expressions) such as `coalesce` and `positionIn`, text operators such as `lower`, sequence functions and `caseWhen`.
   An aggregate method of only such a column reads it from a derived source, so its `aggregate` node does not refer to the column and leaves the page derived.
   The SQL that packs the rows of a nested query also leaves the page of the enclosing query derived, since its fragments and its aggregate refer to a column of that query only through a derived source.
+- A query of a [relation through a table](../queries/selection.md#nested-queries-and-relations) also keeps its page on its table when a nested query that the page would evaluate reads a column of the joined table at any depth, also through a derived source of an aggregate, since the derived source of the page replaces only the target.
 - A nested aggregate query without a conversion is selected as a scalar subquery of its statement, decoded by the type of the aggregate, rather than packed: it always returns one row of one value ([decision](../../decisions/nested-rows/nested-aggregates-unpacked.md)).
 - A nested query of `exists` without a conversion is selected as `EXISTS` of its rows, decoded as a Boolean, rather than packed: it always has one value, which is never `NULL`.
 - A nested aggregate query or query of `exists` that [`map` or `transform` converts](../queries/results.md#converting-results) is packed, since only a result plan holds a conversion, whereas a field of a value has only the type that decodes it.
@@ -38,16 +39,16 @@
     The test reads the value itself rather than the result of its read expression, which is `NULL` only for `NULL`, so the expression is evaluated once.
   - Nested rows stay JSON inside a packed row and are neither cast nor formatted.
   - A row lock of the nested query stays in the derived source that reads its rows, since PostgreSQL rejects it beside the aggregate.
-  - Packing reads the rows of the nested query over its source, such as its table or the derived source of its page, and takes the filters of the query beside it ([decision](../../decisions/nested-rows/packing-over-the-source.md)), unless the query needs a derived source of its rows:
+  - Packing reads the rows of the nested query over its sources, its table with those joined to it or the derived source of its page, and applies the filters of the query directly to those sources ([decision](../../decisions/nested-rows/packing-over-the-source.md)), unless the query needs a derived source of its rows:
     - `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, and an offset apply before the rows are packed.
       PostgreSQL merges no derived source with them, so one with a limit of one row also evaluates a column of a view that is an expression once.
-    - A scalar field other than a column of its source must be evaluated once, also a nested aggregate query or query of `exists`.
+    - A scalar field other than a column of one of its sources must be evaluated once, also a nested aggregate query or query of `exists`.
       The derived source of a page already evaluates such a field once, so the field is a column of the source of the query there.
-    - A sort key of rows `many` other than a column of its source is a projection of the derived source.
-    - A field that reads a column of an enclosing query, also in the queries nested in it, would make `mayAggregateSource` take the SQL of the packing for an aggregate of the rows of that query, which keeps its page on its table.
-      If no field reads the source, PostgreSQL would also assign the aggregate of the packed rows to the enclosing query.
-      A nested query that reads no column of the source can read the enclosing query by an alias of SQL text.
-    - A nested query that `mayAggregateSource` tells may aggregate the rows of the query, which the aggregate of the packed rows could not contain.
+    - A sort key of rows `many` other than a column of one of its sources is a projection of the derived source.
+    - A field that reads a column of an enclosing query, also in the queries nested in it, would make `mayAggregateSources` take the SQL of the packing for an aggregate of the rows of that query, which keeps its page on its table.
+      If the packed fields refer only to an enclosing query and no sort key of `json_agg` reads a local source, PostgreSQL would also assign the aggregate to the enclosing query.
+      A nested query that reads no column of the sources can read the enclosing query by an alias of SQL text.
+    - A nested query that `mayAggregateSources` tells may aggregate the rows of the query, which the aggregate of the packed rows could not contain.
   - The expressions of a derived source are evaluated once per row as long as PostgreSQL does not merge the source into the packing query, where packing refers to a formatted scalar twice.
     This relies on the planner, which merges no derived source with `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, an offset, or a volatile function in its select list ([PostgreSQL](https://github.com/postgres/postgres/blob/REL_18_6/src/backend/optimizer/prep/prepjointree.c)):
     - A volatile expression, such as `random()`, is evaluated once per row in any derived source.

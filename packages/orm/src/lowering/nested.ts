@@ -6,10 +6,9 @@ import type {
   RawSqlNode,
   ScalarProjection,
   SelectNode,
-  SourceNode,
 } from "../ast/nodes"
 import { createList, createNode, createSelectNode, noOrder } from "../ast/nodes"
-import { bindsSource, mayAggregateSource, readsOnlySource } from "../ast/references"
+import { bindsReference, mayAggregateSources, readsOnlySources } from "../ast/references"
 import type { NestedField, ResultPlan } from "../result/result"
 import type { AnyType } from "../type/type"
 
@@ -119,8 +118,8 @@ export function packRows(query: SelectNode): SelectNode {
  * Tells whether `packRows` packs the rows of `query` over its source, such as its table, rather than over a derived source of its rows, which a query needs unless all of these hold:
  *
  * - It has no clause that applies before its rows are packed, such as `DISTINCT` or a limit: the clauses that make it not mergeable, as `isMergeable` tells.
- * - Its scalars are columns of its source, a table or a derived source that PostgreSQL does not merge, since packing may read a value twice.
- * - Its fields, and its sort keys with rows `many`, read its source and no source of an enclosing query, so that PostgreSQL assigns the aggregate of the packed rows to this query, and `lowerPage` of an enclosing query does not take the SQL of the packing for an aggregate of its rows.
+ * - Its scalars are columns of its sources, a table with those joined to it or a derived source that PostgreSQL does not merge, since packing may read a value twice.
+ * - Its fields, and its sort keys with rows `many`, read its sources and no source of an enclosing query, so that PostgreSQL assigns the aggregate of the packed rows to this query, and `lowerPage` of an enclosing query does not take the SQL of the packing for an aggregate of its rows.
  * - Its nested queries hold no aggregate of its rows, which the aggregate of the packed rows could not contain.
  */
 function packsOverSource(query: SelectNode): boolean {
@@ -130,7 +129,7 @@ function packsOverSource(query: SelectNode): boolean {
   }
   if (query.rows === "many") {
     for (const { expression } of query.orderBy) {
-      if (!isColumnOf(expression, from)) {
+      if (!isColumnOf(expression, query)) {
         return false
       }
     }
@@ -139,8 +138,8 @@ function packsOverSource(query: SelectNode): boolean {
   for (const { expression, nested } of query.projections) {
     if (
       nested === undefined
-        ? !evaluatedOnce || !isColumnOf(expression, from)
-        : !readsOnlySource(expression, from) || mayAggregateSource(expression, from)
+        ? !evaluatedOnce || !isColumnOf(expression, query)
+        : !readsOnlySources(expression, query) || mayAggregateSources(expression, query)
     ) {
       return false
     }
@@ -148,9 +147,9 @@ function packsOverSource(query: SelectNode): boolean {
   return true
 }
 
-/** Tells whether `node` is a column of `source`, also of the table that it replaces. */
-function isColumnOf(node: ExpressionNode, source: SourceNode): boolean {
-  return node.kind === "column" && bindsSource(source, node.source)
+/** Tells whether `node` is a column of a source of `query`, also of the table that the source replaces. */
+function isColumnOf(node: ExpressionNode, query: SelectNode): boolean {
+  return node.kind === "column" && bindsReference(query, node.source)
 }
 
 /**

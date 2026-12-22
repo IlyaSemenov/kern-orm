@@ -80,7 +80,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1271, "instantiations"])
+}).types([1283, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({
@@ -92,12 +92,12 @@ bench("schema with a relation through a table", () => {
       }),
     },
   })
-}).types([1136, "instantiations"])
+}).types([1133, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))
-}).types([120, "instantiations"])
+}).types([124, "instantiations"])
 
 bench("first helper of a table", () => {
   defineHelper(formsSchema.form, query => query.where({ published: true }))
-}).types([549, "instantiations"])
+}).types([554, "instantiations"])

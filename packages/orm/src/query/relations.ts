@@ -46,6 +46,7 @@ export function createQueryContexts(
           createNode({ kind: "column", source, key: column }),
         )
       },
+      through: undefined,
     })
   }
   return Object.freeze(contexts)
@@ -69,6 +70,8 @@ function startRelated(
   const source: TableSourceNode = Object.freeze({ kind: "table", table: target })
   let relation: ExpressionNode
   let joins = noJoins
+  // The target is a table of the schema, so it has a context once all contexts are created.
+  let context = contexts[targetKey]!
   if (through === undefined) {
     relation = compareKeys(source, to, from, readKey)
   } else {
@@ -81,14 +84,14 @@ function startRelated(
         on: compareKeys(joined, through.to, to, key => createNode({ kind: "column", source, key })),
       }),
     ]
+    context = Object.freeze({
+      relations: context.relations,
+      startRelated: context.startRelated,
+      through: joined,
+    })
   }
   const filters = Object.freeze({ relation })
-  // The target is a table of the schema, so it has a context once all contexts are created.
-  return new SelectQuery(
-    target,
-    createQueryNode(source, definition, filters, joins),
-    contexts[targetKey]!,
-  )
+  return new SelectQuery(target, createQueryNode(source, definition, filters, joins), context)
 }
 
 /**

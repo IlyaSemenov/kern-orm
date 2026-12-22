@@ -28,9 +28,10 @@ import type { EmptyRecord, Grouped, HelperGuarantee, QueryStateOf, SelectQuerySt
  *
  * It is guaranteed, so that the state that the callback returns tells whether the callback ends the guarantee of the query the helper is applied to.
  */
-interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends QueryStateOf<T, C> {
+interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends QueryStateOf<T> {
   // The schema context survives `pluck` and `get`, which discard the marker of the input fields.
-  readonly schema: C & { readonly helper: true }
+  // It leaves out `refs`, such as `$through`, since the effect does not require them of the queries that the helper is applied to.
+  readonly schema: SchemaContext<C["relations"], C["key"]> & { readonly helper: true }
   readonly result: HelperFields<never>
   readonly valueType: never
   readonly fieldTypes: EmptyRecord

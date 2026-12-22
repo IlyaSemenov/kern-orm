@@ -65,6 +65,40 @@ export const formsByFieldId = many(form, {
   to: "id",
 })
 
+const tag = declareTable("tag", {
+  id: t.uuid.primaryKey(),
+  name: t.text,
+})
+
+const formTag = declareTable("form_tag", {
+  formId: t.uuid,
+  tagId: t.uuid,
+  position: t.integer,
+})
+
+/** Schema with a relation through a table; see the file header. */
+export const taggedSchema = defineSchema({ form, tag, formTag }).$relations({
+  form: {
+    tags: many(tag, {
+      from: "id",
+      through: { table: formTag, from: "formId", to: "tagId" },
+      to: "id",
+    }),
+  },
+})
+
+/** Selects a column of the join table of a relation; see the file header. */
+export const formsWithTags = taggedSchema.form.select(form => ({
+  tags: form.tags.select("name", tag => ({
+    position: tag.$through.position,
+  })),
+}))
+
+/** Returns a query of the name of a record of a relation through a table; see the file header. */
+export const getTagName = defineExpression(taggedSchema.form, form =>
+  form.tags.pluck("name").take(),
+)
+
 /** Table and view declaration functions exported by an application; see the file header. */
 export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
   createTableFactory({ columnName: toSnakeCase })
