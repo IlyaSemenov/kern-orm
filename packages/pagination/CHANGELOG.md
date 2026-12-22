@@ -1,5 +1,11 @@
 # @kern-orm/pagination
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies: kern-orm@0.50.0
+
 ## 0.1.4
 
 ### Patch Changes

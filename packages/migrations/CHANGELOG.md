@@ -1,5 +1,11 @@
 # kern-migrations
 
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.24.0
+
 ## 0.20.0
 
 ### Minor Changes

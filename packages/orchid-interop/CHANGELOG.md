@@ -1,5 +1,15 @@
 # @kern-orm/orchid-interop
 
+## 0.3.0
+
+### Minor Changes
+
+- 411054e: Add `log: true` to a database to print its statements to the console with their parameters and duration, and `onStatement` to pass them to a logger of your own.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.24.0
+
 ## 0.2.6
 
 ### Patch Changes

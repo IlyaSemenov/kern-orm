@@ -1,5 +1,21 @@
 # kern-orm
 
+## 0.50.0
+
+### Minor Changes
+
+- 2c0d38d: Add `$through` to the callbacks of relation queries to select, filter, and sort by the columns of the join table.
+- 0893116: Add `through` to `many` to relate records through another table, such as the join table of a many-to-many relation.
+- 0893116: List the valid column keys in the type errors of invalid relation keys, and replace the exported type `RelationKeys` with `ManyRelationKeys`.
+- 411054e: Add `log: true` to a database to print its statements to the console with their parameters and duration, and `onStatement` to pass them to a logger of your own.
+- 1b0939b: Add `wrapTestWithCommits` and `getCommitTestDriver` to `createTestHelpers` to test what concurrent transactions do to each other: each test declared with `wrapTestWithCommits` runs in a new copy of a prepared database, where its transactions commit on connections of their own.
+- d5bd27a: Add `startTemporaryPostgres` to `kern-orm/testing` to run tests on a temporary PostgreSQL server, without a configured test database.
+
+### Patch Changes
+
+- 965965b: Fix a race that could let a transaction in a session commit without an unawaited statement that failed with `ConnectionError`.
+- Updated dependencies: kern-db@0.24.0
+
 ## 0.49.0
 
 ### Minor Changes

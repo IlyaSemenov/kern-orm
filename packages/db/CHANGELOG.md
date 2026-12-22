@@ -1,5 +1,17 @@
 # kern-db
 
+## 0.24.0
+
+### Minor Changes
+
+- 411054e: Add `log: true` to a database to print its statements to the console with their parameters and duration, and `onStatement` to pass them to a logger of your own.
+- 1b0939b: Add `wrapTestWithCommits` and `getCommitTestDriver` to `createTestHelpers` to test what concurrent transactions do to each other: each test declared with `wrapTestWithCommits` runs in a new copy of a prepared database, where its transactions commit on connections of their own.
+- d5bd27a: Add `startTemporaryPostgres` to `kern-db/testing` to run tests on a temporary PostgreSQL server, without a configured test database.
+
+### Patch Changes
+
+- 965965b: Fix a race that could let a transaction in a session commit without an unawaited statement that failed with `ConnectionError`.
+
 ## 0.23.1
 
 ### Patch Changes
