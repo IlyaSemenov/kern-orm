@@ -11,17 +11,17 @@ See the [Changesets documentation](https://github.com/changesets/changesets) for
   Split the changeset when the note needs to describe separately what changed in each package, and write each note for readers of that package's changelog.
 - Do not add changesets for internal refactors, maintenance, tests, or documentation changes that do not require a package release.
 - Add the changesets of a change together with it.
-- Choose the SemVer bump from the public contract: `patch` for backward-compatible fixes and `minor` for backward-compatible functionality.
-- Before 1.0, use `minor` for breaking changes; starting with 1.0, use `major` and remove this rule.
+- Choose the SemVer bump from the public contract: `patch` for backward-compatible fixes, `minor` for backward-compatible functionality, and `major` for breaking changes.
+- Before 1.0, use `minor` for breaking changes instead of `major`; remove this rule with the 1.0 release.
 - Create `.changeset/<unique-name>.md` with this format:
 
-```markdown
----
-"kern-orm": patch
----
+  ```markdown
+  ---
+  "kern-orm": patch
+  ---
 
-Describe the user-visible change.
-```
+  Describe the user-visible change.
+  ```
 
 - Briefly describe the user-observable change or new capability in the public contract, without implementation details or rationale.
   Prefer a single sentence.
@@ -29,7 +29,7 @@ Describe the user-visible change.
 - For a fix, describe the problem users saw, not how the fix works:
   - Avoid: "Compare cache keys by the normalized path instead of the raw argument."
   - Prefer: "Fix stale results when the same file is passed through different relative paths."
-- Do not edit package versions or `CHANGELOG.md` by hand, and do not run `changeset version` or `changeset publish`; the maintainer releases pending changesets with `bun run release`.
+- Do not edit package versions or `CHANGELOG.md` by hand, and do not run `changeset version`, `changeset publish`, or the `release` script; the maintainer releases pending changesets, as [Releasing](#releasing) describes.
 
 ## Releasing
 
