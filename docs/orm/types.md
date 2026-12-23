@@ -104,10 +104,10 @@ Pass a string that one query returns to another, under any `DateStyle`, and it b
 ```ts
 export const job = declareTable("job", {
   id: t.integer.primaryKey(),
-  runAt: t.timestamptzPortable.columnName("run_at"),
+  runAt: t.timestamptzPortable,
 })
 
-// SELECT (to_jsonb("job"."run_at" AT TIME ZONE INTERVAL '00:00') #>> '{}') AS "runAt" FROM "job" AS "job" WHERE "job"."id" = $1
+// SELECT (to_jsonb("job"."runAt" AT TIME ZONE INTERVAL '00:00') #>> '{}') AS "runAt" FROM "job" AS "job" WHERE "job"."id" = $1
 const runAt = await db.job.find(jobId).get("runAt")
 // runAt: string, such as "2026-01-15T07:00:00.123456Z"
 ```
@@ -121,10 +121,10 @@ A statement of SQL text that lists such a field itself must select the expressio
 import { param } from "kern-orm"
 
 const runAt = await db.$query`
-  SELECT (to_jsonb(run_at AT TIME ZONE INTERVAL '00:00') #>> '{}') FROM job WHERE id = ${jobId}
+  SELECT (to_jsonb("runAt" AT TIME ZONE INTERVAL '00:00') #>> '{}') FROM job WHERE id = ${jobId}
 `.get(t.timestamptzPortable)
 
-await db.$query`UPDATE job SET run_at = ${param(t.timestamptzPortable, runAt)} WHERE id = ${nextJobId}`
+await db.$query`UPDATE job SET "runAt" = ${param(t.timestamptzPortable, runAt)} WHERE id = ${nextJobId}`
 ```
 
 Use `timestamptz` wherever the application can set `DateStyle` to `ISO`: each value of `timestamptzPortable` costs PostgreSQL more to return.

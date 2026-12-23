@@ -36,7 +36,7 @@ Give each column a [type](./types), followed by its attributes:
 ```ts
 export const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
-  formId: t.uuid.columnName("form_id"),
+  formId: t.uuid,
   label: t.text,
   hint: t.text.nullable(),
 })
@@ -44,13 +44,13 @@ export const field = declareTable("form_field", {
 
 Column attributes set what belongs to the table:
 
-- `.columnName("form_id")` sets the name of the column in the database; see [Column names](#column-names).
 - `.primaryKey()` and `.unique()` mark a [key](#keys) of the table.
 - `.hasDefault()` lets [inserts](./queries/mutations#inserting) omit a column that the database fills in, such as by `DEFAULT` or an identity.
 - `.default(value)` lets inserts omit the column and inserts `value` instead; see [Defaults in code](#defaults-in-code).
 - `.defaultOnUpdate(value)` sets the column in each update that sets other columns but not this one; see [Defaults of updates](#defaults-of-updates).
+- `.columnName(name)` sets the name of the column in the database; see [Column names](#column-names).
 
-Changes of the type, such as [`nullable`](./types#nullable-values) and [`transform`](./types#deriving-types), come before column attributes: `t.text.nullable().columnName("note")`.
+Changes of the type, such as [`nullable`](./types#nullable-values) and [`transform`](./types#deriving-types), come before column attributes: `t.text.nullable().unique()`.
 Types and columns are immutable, so you can reuse them across tables, such as with [presets](./types#presets).
 
 Column keys cannot start with `$`, which kern-orm reserves for its own members.
@@ -138,16 +138,24 @@ Declare the keys that the database guarantees, such as by a constraint, a unique
 ## Column names
 
 A column is named after its key.
-To name it differently, set the name with `columnName`, as `formId` of `field` above does.
+Use a [naming convention](#naming-conventions) for snake case, or set the name of a single column with `columnName`:
 
-A column that you reuse from another table or view, such as `field.columns.label`, is named after its key in each table or view that reuses it, whatever its name in the other one.
+```ts
+export const field = declareTable("form_field", {
+  id: t.uuid.primaryKey(),
+  formId: t.uuid,
+  label: t.text.columnName("title"),
+})
+```
+
+A column that you reuse from another table or view, such as `field.columns.formId`, is named after its key in each table or view that reuses it, whatever its name in the other one.
 To keep the name of the source column, call `columnName` on the reused column:
 
 ```ts
 export const fieldArchive = declareTable("form_field_archive", {
   id: t.uuid.primaryKey(),
-  fieldLabel: field.columns.label, // fieldLabel
-  formId: field.columns.formId.columnName("form_id"),
+  archivedFormId: field.columns.formId, // archivedFormId
+  label: field.columns.label.columnName("title"),
 })
 ```
 

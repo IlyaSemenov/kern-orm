@@ -54,7 +54,7 @@ const form = declareTable("form", {
 
 const field = declareTable("form_field", {
   id: t.uuid.primaryKey().hasDefault(),
-  formId: t.uuid.columnName("form_id"),
+  formId: t.uuid,
   label: t.text,
 })
 

@@ -11,7 +11,7 @@ export const license = declareTable(
   {
     id: t.uuid.primaryKey().hasDefault(),
     token: t.text,
-    expiresAt: t.timestamptz.nullable().columnName("expires_at"),
+    expiresAt: t.timestamptz.nullable(),
   },
   { singleton: true },
 )
@@ -106,7 +106,7 @@ export default defineMigration([
     {
       id: "uuid PRIMARY KEY DEFAULT gen_random_uuid()",
       token: "text NOT NULL",
-      expires_at: "timestamptz",
+      expiresAt: "timestamptz",
     },
     { singleton: true },
   ),
@@ -129,7 +129,7 @@ export default defineMigration([
   createTable(
     "config",
     {
-      max_form_fields: "integer NOT NULL DEFAULT 100",
+      maxFormFields: "integer NOT NULL DEFAULT 100",
     },
     { singleton: true },
   ),

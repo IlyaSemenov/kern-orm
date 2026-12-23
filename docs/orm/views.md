@@ -7,7 +7,7 @@ import { declareView } from "kern-orm"
 import * as t from "kern-orm/types"
 
 export const publishedField = declareView("published_field", {
-  formId: t.uuid.columnName("form_id"),
+  formId: t.uuid,
   label: t.text,
 })
 ```

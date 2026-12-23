@@ -25,7 +25,7 @@ export const form = declareTable("form", {
 
 export const field = declareTable("form_field", {
   id: t.uuid.primaryKey(),
-  formId: t.uuid.columnName("form_id"),
+  formId: t.uuid,
   position: t.integer,
   label: t.text,
 })
@@ -37,14 +37,14 @@ export const user = declareTable("user", {
 
 export const submission = declareTable("form_submission", {
   id: t.uuid.primaryKey(),
-  formId: t.uuid.columnName("form_id"),
-  userId: t.uuid.columnName("user_id"),
+  formId: t.uuid,
+  userId: t.uuid,
 })
 
 export const answer = declareTable("form_answer", {
   id: t.uuid.primaryKey(),
-  submissionId: t.uuid.columnName("submission_id"),
-  fieldId: t.uuid.columnName("field_id"),
+  submissionId: t.uuid,
+  fieldId: t.uuid,
   value: t.text,
 })
 

@@ -39,6 +39,8 @@
 ## Examples
 
 - Use forms, fields and submissions for ORM examples.
+- Declare columns without `columnName`, such as `formId: t.uuid`, except where the text explains `columnName` itself.
+  Use the same column names in the declarations, SQL, and migrations of a page, unless the example shows how to configure a naming convention.
 - Name a query `query` or give it a `Query` suffix, such as `formsQuery` or `pageQuery`.
   Reserve `forms` and `page` for the results.
 - Use `prev` and `next` in identifiers for navigation, such as `prevId` and `nextId`.
