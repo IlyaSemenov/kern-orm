@@ -99,6 +99,7 @@ await redo(db, migrations)
 ```
 
 Both reject when the schema has a migration that `migrations` lack, since they cannot undo it.
+They also reject when a migration to undo has a [step without `down`](./writing#sql-steps), and undo nothing.
 
 When `rollback` or `redo` with a migration outside a transaction fails, what it has committed before the failure stays, and calling it again starts from the migrations applied then.
 Read the migrations recorded as applied with [`getMigrationStatus`](#status), and complete the call from them:

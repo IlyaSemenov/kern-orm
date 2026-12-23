@@ -100,6 +100,7 @@ describePostgres("verifyMigrations", context => {
           up: async database => {
             searchPath = await database.query`SELECT current_setting('search_path')`.get(t.text)
           },
+          down: null,
         },
       },
       { searchPath: ["extensions"] },
@@ -122,6 +123,7 @@ describePostgres("verifyMigrations", context => {
           up: async database => {
             forms.push(await listFormNames(database))
           },
+          down: null,
         },
       ],
     })
@@ -140,6 +142,7 @@ describePostgres("verifyMigrations", context => {
           up: async () => {
             applied.push("0001_create_form")
           },
+          down: null,
         },
       ],
     })
@@ -186,7 +189,7 @@ describePostgres("verifyMigrations", context => {
     const history = defineMigrations({
       "0001_create_form": createForm,
       "0002_require_form_name": [
-        { up: "ALTER TABLE form ALTER COLUMN name SET NOT NULL" },
+        { up: "ALTER TABLE form ALTER COLUMN name SET NOT NULL", down: null },
         { up: "CREATE INDEX form_name_idx ON form (name)", down: "SELECT 1" },
       ],
     })
@@ -210,6 +213,7 @@ describePostgres("verifyMigrations", context => {
       "0001_create_form": createForm,
       "0002_give_form": {
         up: "ALTER TABLE form OWNER TO pg_database_owner; SET LOCAL ROLE pg_database_owner",
+        down: null,
       },
     })
 
@@ -230,7 +234,7 @@ describePostgres("verifyMigrations", context => {
         up: "CREATE TABLE form (id integer, opens_at timestamptz DEFAULT '2026-01-01 00:00+00')",
         down: "DROP TABLE form",
       },
-      "0002_set_time_zone": { up: "SET LOCAL TimeZone = 'Asia/Tokyo'" },
+      "0002_set_time_zone": { up: "SET LOCAL TimeZone = 'Asia/Tokyo'", down: null },
     })
 
     await testTransaction(() => verifyMigrations(database, history))
@@ -240,6 +244,7 @@ describePostgres("verifyMigrations", context => {
     const history = defineMigrations({
       "0001_create_function": {
         up: "CREATE FUNCTION form_count() RETURNS bigint LANGUAGE sql AS 'SELECT 1'",
+        down: null,
       },
     })
 
@@ -269,10 +274,10 @@ describePostgres("verifyMigrations", context => {
     await testTransaction(() => verifyMigrations(database, history))
   })
 
-  it("rejects a migration that fails to apply again after its rollback, such as one whose change of data has no down", async () => {
+  it("rejects a migration that fails to apply again after its rollback, such as one that inserts a row again", async () => {
     const history = defineMigrations({
       "0001_create_form": createForm,
-      "0002_insert_form": { up: "INSERT INTO form (id) VALUES (1)" },
+      "0002_insert_form": { up: "INSERT INTO form (id) VALUES (1)", down: null },
     })
 
     const error = await testTransaction(() => verifyMigrations(database, history)).catch(
@@ -374,7 +379,10 @@ describePostgres("verifyMigrations", context => {
         {},
         {
           baseline: {
-            migration: [createForm, { up: "CREATE TABLE tag (id integer PRIMARY KEY)" }],
+            migration: [
+              createForm,
+              { up: "CREATE TABLE tag (id integer PRIMARY KEY)", down: null },
+            ],
             replaces,
           },
         },
@@ -393,11 +401,11 @@ describePostgres("verifyMigrations", context => {
     it("rejects a baseline that fails with a MigrationError without a key, and one that fails to apply again after its rollback", async () => {
       const failing = defineMigrations(
         {},
-        { baseline: { migration: { up: "SELECT missing_function()" }, replaces } },
+        { baseline: { migration: { up: "SELECT missing_function()", down: null }, replaces } },
       )
       const kept = defineMigrations(
         {},
-        { baseline: { migration: { up: createForm.up }, replaces } },
+        { baseline: { migration: { up: createForm.up, down: null }, replaces } },
       )
 
       const errors = await testTransaction(async () => [
@@ -798,6 +806,30 @@ describePostgres("verifyMigrations", context => {
         "File of migration tests ./0002_add_form_slug.migration-test.ts matches no migration of the history: name it <key>.migration-test.ts or <key>.<name>.migration-test.ts after the key of its migration",
       brokenMigration:
         "Migration 0001_create_form must export a step or a non-empty array of steps as its default export",
+    })
+  })
+
+  it("rejects a step without down, whose rollback it cannot check, before it executes any statement", async () => {
+    const history = defineMigrations({
+      "0001_create_form": createForm,
+      "0002_name_forms": { up: "UPDATE form SET name = 'Untitled'" },
+    })
+    let error: unknown
+
+    const statements = await testTransaction(() =>
+      recordStatements(async () => {
+        error = await verifyMigrations(database, history).catch((error: unknown) => error)
+      }),
+    )
+
+    expect(statements).toEqual([])
+    expect(error).toBeInstanceOf(MigrationError)
+    expect(error).toMatchObject({
+      message:
+        "Cannot verify the migrations: step 1 of migration 0002_name_forms has no down; add down, or down: null when there is nothing to undo",
+      key: "0002_name_forms",
+      step: 1,
+      direction: "down",
     })
   })
 

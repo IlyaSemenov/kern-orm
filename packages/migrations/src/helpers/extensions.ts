@@ -39,5 +39,5 @@ BEGIN
   END IF;
 END
 `
-  return { up: `DO ${quoteDollar(body)}` }
+  return { up: `DO ${quoteDollar(body)}`, down: null }
 }

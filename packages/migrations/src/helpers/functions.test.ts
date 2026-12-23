@@ -830,6 +830,7 @@ describePostgres("function helpers in PostgreSQL", ({ database, testTransaction 
         createFunction(nextJob),
         {
           up: `REVOKE EXECUTE ON FUNCTION first_job() FROM PUBLIC; GRANT EXECUTE ON FUNCTION next_job() TO ${readerRole} WITH GRANT OPTION`,
+          down: null,
         },
       ],
       "0002_priority": [
@@ -848,6 +849,7 @@ describePostgres("function helpers in PostgreSQL", ({ database, testTransaction 
             })
             privileges.push(rows[0]!.join())
           },
+          down: null,
         },
       ],
     })

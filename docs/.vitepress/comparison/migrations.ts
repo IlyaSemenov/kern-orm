@@ -158,12 +158,16 @@ export const migrationsMatrix = defineMatrix({
         },
         {
           id: "steps-without-rollback",
-          title: "Irreversible steps skipped on rollback",
+          title: "Steps skipped on rollback",
           description:
-            "Leave out the rollback of a step that cannot be undone, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
+            "Mark a step that has nothing to undo, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
           research: research("migrations/steps.md#steps-without-a-rollback"),
           cells: {
-            kern: { status: "supported", href: "/migrations/writing#sql-steps" },
+            kern: {
+              status: "supported",
+              note: "A step with `down: null`.",
+              href: "/migrations/writing#sql-steps",
+            },
             drizzle: {
               status: "unsupported",
               note: "A migration has no rollback.",

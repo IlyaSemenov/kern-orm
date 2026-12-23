@@ -28,7 +28,7 @@ The `up` and `down` of a step can be functions, which take the database of the m
 
 ## Steps without a rollback
 
-Rolling back a migration skips a step without `down`, such as a change of data, and undoes its other steps.
+Rolling back a migration skips a step with `down: null`, such as a change of data that has nothing to undo, and undoes its other steps; `rollback` rejects a migration that has a step without `down` before it changes anything.
 
 - rake-db, same: rolling back skips a statement that a `change` runs only when `up` is true ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L55-L80)), while the reversible methods of `db` undo the other calls ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
 - Kysely, differs: a migration has one `down` written by hand, which can leave out a change that cannot be undone, and a migration without `down` is skipped on rollback and stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L694-L720)).

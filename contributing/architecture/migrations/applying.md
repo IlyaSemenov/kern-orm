@@ -53,6 +53,7 @@
 - `rollback` undoes the last applied migrations of a target, one by default, a given number of them, or all, and `redo` undoes and applies them again, each locking the target and running the migrations as `migrate` does; `count` counts migrations with and without changes outside a transaction alike.
   They resolve to the keys in the order they undo and apply them, and to none without a transaction when the target has no table of versions.
   They reject when the target has applied keys that the history lacks, since they cannot run the `down` of a migration they do not have.
+  They also reject when a migration of the call has a step without `down`, after they load the steps under the lock and before they run any, so that a call never undoes only the migrations after it.
 - `getMigrationStatus` gives the PostgreSQL schema that it resolved and the state of the target against the history: `applied`, the keys of the history that the target has, `pending`, the keys of the history that it lacks, and `unknown`, its keys that the history lacks.
 - An error of a migration is a `MigrationError` that names its key, and its step and direction for an error of a step, and keeps the original error in `cause`.
   Its message includes the message of the original error, since not every log shows `cause`.

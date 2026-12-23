@@ -15,14 +15,19 @@ export type MigrationDatabase = Pick<Database, "query" | "script" | "execute">
 /** Change of a step in one direction: a SQL script, or a function that runs statements on the database of the migration. */
 export type MigrationChange = string | ((database: MigrationDatabase) => Promise<unknown>)
 
-/** Step of a migration: `up` applies it, and `down` undoes it on rollback; a step without `down` does nothing on rollback. */
+/** Step of a migration: `up` applies it, and `down` undoes it on rollback. */
 export interface MigrationStep {
   readonly up: MigrationChange
-  readonly down?: MigrationChange
+  /**
+   * Change that undoes `up`, or `null` when a rollback has nothing to undo, such as the values of a column that another step of the migration adds.
+   *
+   * Without `down`, the migration cannot be undone: `rollback` and `redo` reject before they change anything, and `verifyMigrations` rejects too.
+   */
+  readonly down?: MigrationChange | null
   /**
    * Changes that `migrate`, `rollback`, and `redo` run instead of `up` and `down` outside a transaction, such as `CREATE INDEX CONCURRENTLY`, which PostgreSQL rejects in a transaction block.
    *
-   * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires `down`.
+   * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires a change in `down`.
    * A direction without a change here runs in a transaction.
    * A step with these changes must be the only step of its migration.
    * Each change must be safe to run again: after it fails, and after it succeeds but the record of the migration fails to change.
@@ -106,8 +111,31 @@ export async function runChange(
 }
 
 /**
+ * Throws a `MigrationError` that names the last step without `down` of migration `key`, or of the baseline of a history without `key`, which cannot be undone; a step whose `down` is `null` can.
+ *
+ * `action` completes the message, such as `roll back the migrations of schema "public"`.
+ * Call it before anything runs, so that a rollback never undoes only a part of the migrations.
+ */
+export function requireDown(
+  key: string | undefined,
+  steps: readonly MigrationStep[],
+  action: string,
+): void {
+  for (let index = steps.length - 1; index >= 0; index--) {
+    // Skipping the step would mark the migration as undone while leaving its change in place: contributing/decisions/migrations/steps-without-down.md.
+    if (steps[index]!.down === undefined) {
+      throw new MigrationError(
+        `Cannot ${action}: step ${index + 1} of ${nameMigration(key)} has no down; add down, or down: null when there is nothing to undo`,
+        { key, step: index + 1, direction: "down" },
+      )
+    }
+  }
+}
+
+/**
  * Runs the changes of `direction` of the steps of migration `key`, or of the baseline of a history without `key`, in a transaction: `up` in the order of the steps, and `down` in reverse order.
  *
+ * Check the steps with `requireDown` before running `down`.
  * It rejects with a `MigrationError` that names the step and the direction of a change that fails.
  */
 export async function runMigrationSteps(
@@ -119,7 +147,8 @@ export async function runMigrationSteps(
   for (let position = 0; position < steps.length; position++) {
     const index = direction === "up" ? position : steps.length - 1 - position
     const change = steps[index]![direction]
-    if (change === undefined) {
+    // `requireDown` has rejected a step without `down`, so only `null` gets here.
+    if (change === undefined || change === null) {
       continue
     }
     try {
@@ -190,7 +219,7 @@ export function toMigrationSteps(
   return steps as readonly MigrationStep[]
 }
 
-// A step has only these properties, so that a misspelled `down` rejects instead of doing nothing on rollback.
+// A step has only these properties, so that a misspelled `down` rejects when the migration loads rather than at its first rollback.
 const stepKeys = new Set(["up", "down", "outsideTransaction", "adopt"])
 const outsideTransactionKeys = new Set(["up", "down"])
 const adoptKeys = new Set(["when", "require", "up", "checkStructure", "acceptDifference"])
@@ -208,8 +237,8 @@ export function findStepProblem(value: unknown): string | undefined {
   if (!isChange(up)) {
     return "requires up as a non-blank SQL script or a function"
   }
-  if (down !== undefined && !isChange(down)) {
-    return "requires down as a non-blank SQL script or a function, or no down"
+  if (down !== undefined && down !== null && !isChange(down)) {
+    return "requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone"
   }
   if (adopt !== undefined) {
     // `migrate` would run the changes outside a transaction without checking the schema.
@@ -219,7 +248,7 @@ export function findStepProblem(value: unknown): string | undefined {
   }
   return outsideTransaction === undefined
     ? undefined
-    : findOutsideTransactionProblem(outsideTransaction, down !== undefined)
+    : findOutsideTransactionProblem(outsideTransaction, isChange(down))
 }
 
 /** Returns what makes `value` not the `adopt` of a step, such as `requires adopt.when as a non-blank SQL query or a function`, or `undefined` when it is one. */
@@ -279,7 +308,7 @@ function findBaselineStepProblem(step: MigrationStep): string | undefined {
     : "has outsideTransaction, which a baseline cannot have, since it records the migrations that it replaces in its transaction"
 }
 
-/** Returns what makes `value` not the `outsideTransaction` of a step, or `undefined` when it is one; `hasDown` tells whether the step has `down`. */
+/** Returns what makes `value` not the `outsideTransaction` of a step, or `undefined` when it is one; `hasDown` tells whether the step has a change in `down`. */
 function findOutsideTransactionProblem(value: unknown, hasDown: boolean): string | undefined {
   if (!isNonArrayObject(value)) {
     return "requires outsideTransaction as an object with up, down, or both"
@@ -302,7 +331,7 @@ function findOutsideTransactionProblem(value: unknown, hasDown: boolean): string
   }
   // In a transaction, the step rolls back with `down`, which must undo what `outsideTransaction.down` undoes outside one.
   if (down !== undefined && !hasDown) {
-    return "has outsideTransaction.down without down, which rolls the step back in a transaction"
+    return "has outsideTransaction.down without a change in down, which rolls the step back in a transaction"
   }
   return undefined
 }

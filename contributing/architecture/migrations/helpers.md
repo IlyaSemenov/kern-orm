@@ -4,8 +4,8 @@
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there and must be the only step of its migration.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
   - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../../decisions/migrations/sql-scripts.md)), which the root of `kern-migrations` re-exports with `sql`, `joinSql`, and `unsafeSql`;
-  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without `down` and a step with `adopt`;
-  - `combineSteps`, which makes one step that runs the `up` of the steps in order and the `down` of those that have one in reverse order.
+  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without a change in `down` and a step with `adopt`;
+  - `combineSteps`, which makes one step that runs the `up` of the steps in order and their `down` in reverse order; it has no `down` when one of them has none, and `null` when all of them have `null`.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.
     It rejects a step with changes outside a transaction or with [`adopt`](adopting.md), which must be the only step of its migration.
   - `invertStep` and `combineSteps` reject a value that is not a step, as loading a migration does, since the step they return would hide a problem such as a misspelled `down`.

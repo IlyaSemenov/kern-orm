@@ -6,7 +6,10 @@
   - In the transaction, every step runs its `up` and `down`; [`outsideTransaction` of the options](#changes-outside-a-transaction) also checks the changes outside a transaction.
   - It runs at the isolation level of the enclosing transaction, or at the default of the database in a transaction of its own, since no other process changes its temporary schema.
     At `REPEATABLE READ` or `SERIALIZABLE`, [`createExtension`](helpers/extensions.md) of a migration fails when another transaction creates the extension and commits while the verification waits for the lock of extensions.
-- Before any statement, it rejects a history without migrations and without a baseline, which more likely comes from a pattern that matches no file than from a project without migrations, loads the migration tests, rejecting a file of tests that matches no migration, and loads every migration that it verifies.
+- Before any statement, it checks the history and loads what it runs:
+  - It rejects a history without migrations and without a baseline, which more likely comes from a pattern that matches no file than from a project without migrations.
+  - It loads the migration tests, rejecting a file of tests that matches no migration.
+  - It loads every migration that it verifies, rejecting a step without `down`, whose rollback it cannot check ([backlog](../../../backlog/irreversible-migrations-in-verification.md)).
 - It verifies a [baseline](../migrations.md#histories) as any migration, on the empty schema: it applies it, rolls it back to the empty structure, and applies it again; then it verifies the migrations after the last replaced key.
   - It skips the replaced migrations that the history keeps without loading them, and does not run their migration tests, whose files it loads and checks as those of the other migrations: they were verified before the baseline replaced them and do not change, and a history cannot tell whether the first of them starts from an empty schema.
   - A baseline has no migration tests, whose files are named by the key of their migration.

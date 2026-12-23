@@ -39,13 +39,19 @@ import { addColumn, changeColumn, createIndex, defineMigration } from "kern-migr
 
 export default defineMigration([
   addColumn("form", "slug", "text"),
-  { up: "UPDATE form SET slug = regexp_replace(lower(name), '[^a-z0-9]+', '-', 'g')" },
+  {
+    up: "UPDATE form SET slug = regexp_replace(lower(name), '[^a-z0-9]+', '-', 'g')",
+    down: null,
+  },
   changeColumn("form", "slug", { notNull: false }, { notNull: true }),
   createIndex("form", ["slug"], { unique: true }),
 ])
 ```
 
-Leave out `down` of a step that cannot be undone, such as a change of data: rolling back skips it.
+Pass `down: null` when rolling back has nothing to undo, such as here, where it drops the filled column: rolling back skips the step.
+
+Leave out `down` when the change cannot be undone, such as a deletion of rows.
+[`rollback` and `redo`](./applying#roll-back) that would undo the migration then reject before they undo anything, and [`verifyMigrations`](./testing) rejects when it checks the migration.
 
 To put a value or a name from your code into the SQL of a step or of a helper, write the SQL with `sqlText`, as [Schema Helpers](./helpers/#values-and-names-from-code) shows.
 
@@ -81,6 +87,7 @@ export default defineMigration([
         await database.query`UPDATE form SET slug = ${toSlug(form.name)} WHERE id = ${form.id}`
       }
     },
+    down: null,
   },
   changeColumn("form", "slug", { notNull: false }, { notNull: true }),
 ])

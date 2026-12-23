@@ -18,6 +18,7 @@ test("migrations", { timeout: 60_000 }, () =>
 
 `verifyMigrations` applies the migrations one by one to an empty schema of its own.
 It rolls back each migration, checks that the structure of the schema is the same as before the migration, such as that no index or `NOT NULL` of the migration is left, and applies the migration again.
+Give every step a `down`, or [`down: null`](./writing#sql-steps) when rolling back has nothing to undo.
 For migrations that run [outside a transaction](./outside-transaction), also [verify those changes](#verify-changes-outside-a-transaction).
 `tests` is the directory of your [migration tests](#check-how-a-migration-changes-data).
 

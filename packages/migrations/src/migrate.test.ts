@@ -651,13 +651,13 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
         "0001_create_form": { up: recordChange("0001:up"), down: recordChange("0001:down") },
         "0002_create_user": [
           { up: recordChange("0002:up:1"), down: recordChange("0002:down:1") },
-          { up: recordChange("0002:up:2") },
+          { up: recordChange("0002:up:2"), down: null },
           { up: recordChange("0002:up:3"), down: recordChange("0002:down:3") },
         ],
       })
     }
 
-    it("rolls back the last applied migration, running down of its steps in reverse order and skipping steps without down", async () => {
+    it("rolls back the last applied migration, running down of its steps in reverse order and skipping a step whose down is null", async () => {
       const changes: string[] = []
       const history = defineRecordingHistory(changes)
 
@@ -751,6 +751,53 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
           'Cannot roll back the migrations of schema "migrations_tenant": migration 0002_create_user is applied, but the history lacks it',
         )
       })
+    })
+
+    it("rejects rollback and redo that reach a step without down before undoing anything, while migrate applies it", async () => {
+      const history = defineMigrations({
+        "0001_create_form": createForm,
+        "0002_fill_form": [
+          { up: "INSERT INTO form (id) VALUES (1)", down: "DELETE FROM form" },
+          { up: "UPDATE form SET id = id * 100" },
+        ],
+        "0003_create_user": createUser,
+      })
+
+      const result = await testTransaction(async () => {
+        await migrate(db, history)
+        return {
+          rollbackError: await rollback(db, history, { count: "all" }).catch(
+            (error: unknown) => error,
+          ),
+          redoError: await redo(db, history, { count: 2 }).catch((error: unknown) => error),
+          status: await getMigrationStatus(db, history),
+          forms: await db.form.select("id"),
+          tables: await listTables(database, "migrations_tenant"),
+          laterKeys: await rollback(db, history),
+        }
+      })
+
+      expect(result.rollbackError).toBeInstanceOf(MigrationError)
+      expect(result.rollbackError).toMatchObject({
+        message:
+          'Cannot roll back the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form has no down; add down, or down: null when there is nothing to undo',
+        key: "0002_fill_form",
+        step: 2,
+        direction: "down",
+      })
+      expect(result.redoError).toMatchObject({
+        message:
+          'Cannot redo the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form has no down; add down, or down: null when there is nothing to undo',
+        key: "0002_fill_form",
+      })
+      expect(result.status.applied).toEqual([
+        "0001_create_form",
+        "0002_fill_form",
+        "0003_create_user",
+      ])
+      expect(result.forms).toEqual([{ id: 100 }])
+      expect(result.tables).toEqual(["app_user", "form", "kern_migration"])
+      expect(result.laterKeys).toEqual(["0003_create_user"])
     })
 
     it("redo rolls back the last applied migrations and applies them again", async () => {
@@ -1796,6 +1843,39 @@ describePooledPostgres(
           "delete version",
         ])
       })
+    })
+
+    it("rejects rollback and redo that reach a step without down before running down of the later migrations, which would commit", async () => {
+      const irreversible = defineMigrations({
+        "0001_create_form": { up: createForm.up },
+        "0002_index_form": indexForm,
+        "0003_create_user": createUser,
+      })
+      const errors: unknown[] = []
+      let statements: string[] = []
+      let applied: readonly string[] = []
+
+      await runScenario(async () => {
+        await migrate(db, irreversible, target)
+        statements = await recordStatements(async () => {
+          for (const undo of [rollback, redo]) {
+            errors.push(
+              await undo(db, irreversible, { ...target, count: 3 }).catch(
+                (error: unknown) => error,
+              ),
+            )
+          }
+        })
+        applied = (await getMigrationStatus(db, irreversible, target)).applied
+      })
+
+      for (const error of errors) {
+        expect(error).toBeInstanceOf(MigrationError)
+        expect(error).toMatchObject({ key: "0001_create_form", step: 1, direction: "down" })
+      }
+      expect(errors).toHaveLength(2)
+      expect(listChanges(statements)).toEqual([])
+      expect(applied).toEqual(["0001_create_form", "0002_index_form", "0003_create_user"])
     })
 
     it("runs up and down of a step with outsideTransaction inside a transaction", async () => {

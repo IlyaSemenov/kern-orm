@@ -10,6 +10,7 @@ import { sessionTransactionOptions } from "../migrate"
 import type { MigrationDatabase, MigrationStep } from "../migration"
 import {
   getOutsideTransactionChange,
+  requireDown,
   runMigrationSteps,
   runOutsideTransaction,
   toMigrationDatabase,
@@ -66,7 +67,7 @@ interface VerifiedMigration {
  *
  * In the order of the history, it applies each migration, and then rolls it back, checks that the structure of the schema is the same as before the migration, runs the migration tests of the migration, and applies it again.
  * It rejects at the first failure with an error that names the migration, and the migration test and its stage for an error of a test.
- * It loads the migrations and the migration tests before it runs any, rejecting a file of migration tests that matches no migration.
+ * It loads the migrations and the migration tests before it runs any, rejecting a file of migration tests that matches no migration, and a step without `down`, whose rollback it cannot check.
  *
  * It verifies the baseline of a history as its first migration, on the empty schema, and then the migrations after those that the baseline replaces, skipping the replaced ones that the history keeps, with their migration tests.
  *
@@ -92,6 +93,9 @@ export async function verifyMigrations(
   // The replaced migrations that the history keeps start from a schema that the history cannot build, unless they are all of them, which it cannot tell.
   for (const key of listKeysAfterBaseline(history)) {
     migrations.push({ key, steps: await history.load(key), testFiles: testFiles?.get(key) ?? [] })
+  }
+  for (const { key, steps } of migrations) {
+    requireDown(key, steps, "verify the migrations")
   }
   const database = getTargetDatabase(target)
   if (options.outsideTransaction && database.isInTransactionBlock()) {

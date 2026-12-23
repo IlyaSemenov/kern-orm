@@ -23,12 +23,13 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - A migration is a step or a non-empty array of steps, plain values without runtime identity, which `defineMigration` only types.
   It is the default export of a module, or a value that a [history](#histories) takes directly.
   A module that does not export a migration rejects when it loads, rather than being recorded as applied.
-- A step has `up` and an optional `down`, each a SQL script or a function of the database of the migration.
+- A step has `up` and `down`, each a SQL script or a function of the database of the migration; `down` may also be `null` or missing.
   It may also have either [changes outside a transaction](#changes-outside-a-transaction) or `adopt`, which [adopts an existing schema](migrations/adopting.md).
-  An unknown property rejects before the migration runs, so a misspelled `down` cannot silently skip the rollback.
+  An unknown property rejects before the migration runs, so a misspelled `down` fails before the migration applies rather than at its first rollback.
   Blank SQL text rejects too, so that a migration left blank is never recorded as applied.
   - Applying runs `up` of the steps in their order, unless it adopts the schema instead, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
-  - A step without `down` does nothing on rollback, such as a change of data that cannot be undone.
+  - A step with `down: null` has nothing to undo, such as a change of data in a column that another step adds, and rolling back skips it.
+  - A step without `down` makes its migration irreversible: `migrate` applies it, while `rollback`, `redo`, and `verifyMigrations` reject it by `requireDown` before they change anything ([decision](../decisions/migrations/steps-without-down.md)).
 - The database of a migration is `Pick<Database, "query" | "script" | "execute">` of the target: its statements run in the transaction of the migration, or, for a change outside a transaction, each in a transaction of its own on the connection of the session, and its unqualified names resolve in the target schema through the search path.
   It lacks the other members of `Database`, such as `close`, which a migration must not use.
   Its `query` and `script` are of the [database layer](../architecture.md#layers): their templates take the SQL fragments of `kern-db`, and `query` decodes rows by types, such as of `kern-db/types`.
@@ -39,7 +40,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
   A direction without a change there runs in a transaction, as the changes of other steps do.
   - Such a change sends each statement that PostgreSQL rejects in a transaction block in a call of its own, since PostgreSQL runs a script of several statements in one transaction.
 - In a transaction block, the step runs `up` and `down`, so that every migration applies inside an enclosing transaction, such as one that creates a tenant, in a test transaction, and in the [verification](migrations/verification.md), whose option also checks the changes outside a transaction ([decision](../decisions/migrations/transactional-form.md)).
-  So the step requires `up` as every step does, and `outsideTransaction.down` requires `down`, which undoes the step in a transaction block.
+  So the step requires `up` as every step does, and `outsideTransaction.down` requires a change in `down`, which undoes the step in a transaction block.
   `up` and `down` must build the same objects, with the same names, as the changes outside a transaction, since later migrations rely on them whichever form ran.
 - A step with `outsideTransaction` must be the only step of its migration, and the migrator records no progress of the steps of a migration ([decision](../decisions/migrations/outside-transaction-step.md)).
 - The migrator records the migration in a statement of its own after the change, so a change outside a transaction must be safe to run again: after it fails, and after it succeeds but the record of its migration fails to change.

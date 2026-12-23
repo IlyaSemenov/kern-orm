@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
 import { MigrationError } from "./error"
-import { toMigrationSteps } from "./migration"
+import { requireDown, toMigrationSteps } from "./migration"
 
 /** End of the message that rejects a value that is not a migration. */
 const requirement = "be a step or a non-empty array of steps"
@@ -14,6 +14,12 @@ describe("toMigrationSteps", () => {
     const steps = [step, { up: async () => {} }]
 
     expect(toMigrationSteps("0001_form", step, requirement)).toEqual([step])
+    expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
+  })
+
+  it("accepts a step whose down is null, which has nothing to undo, and one without down, which cannot be undone", () => {
+    const steps = [{ up: "SELECT 1", down: null }, { up: "SELECT 2" }]
+
     expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
   })
 
@@ -41,7 +47,7 @@ describe("toMigrationSteps", () => {
     )
   })
 
-  it("rejects a step with a misspelled down, which would do nothing on rollback", () => {
+  it("rejects a step with a misspelled down, which would leave the migration without a rollback", () => {
     const error = getThrownError(() =>
       toMigrationSteps(
         "0001_form",
@@ -62,7 +68,7 @@ describe("toMigrationSteps", () => {
     ["is not an object with up and an optional down", null],
     ["requires up as a non-blank SQL script or a function", { down: "SELECT 1" }],
     [
-      "requires down as a non-blank SQL script or a function, or no down",
+      "requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone",
       { up: "SELECT 1", down: 1 },
     ],
     [
@@ -90,8 +96,12 @@ describe("toMigrationSteps", () => {
       { up: "SELECT 1", down: "SELECT 2", outsideTransaction: { down: 1 } },
     ],
     [
-      "has outsideTransaction.down without down, which rolls the step back in a transaction",
+      "has outsideTransaction.down without a change in down, which rolls the step back in a transaction",
       { up: "SELECT 1", outsideTransaction: { down: "SELECT 2" } },
+    ],
+    [
+      "has outsideTransaction.down without a change in down, which rolls the step back in a transaction",
+      { up: "SELECT 1", down: null, outsideTransaction: { down: "SELECT 2" } },
     ],
     ["requires adopt as an object with when", { up: "SELECT 1", adopt: "SELECT true" }],
     [
@@ -189,7 +199,37 @@ describe("toMigrationSteps", () => {
         requirement,
       ),
     ).toThrow(
-      "Step 1 of migration 0001_form requires down as a non-blank SQL script or a function, or no down",
+      "Step 1 of migration 0001_form requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone",
+    )
+  })
+})
+
+describe("requireDown", () => {
+  it("accepts steps with a change in down or null", () => {
+    requireDown(
+      "0001_form",
+      [
+        { up: "SELECT 1", down: "SELECT 2" },
+        { up: "SELECT 3", down: null },
+      ],
+      "roll back",
+    )
+  })
+
+  it("rejects a step without down of a migration or of a baseline", () => {
+    const steps = [{ up: "SELECT 1", down: null }, { up: "SELECT 2" }]
+
+    expect(getThrownError(() => requireDown("0001_form", steps, "roll back"))).toEqual(
+      new MigrationError(
+        "Cannot roll back: step 2 of migration 0001_form has no down; add down, or down: null when there is nothing to undo",
+        { key: "0001_form", step: 2, direction: "down" },
+      ),
+    )
+    expect(getThrownError(() => requireDown(undefined, steps, "roll back"))).toEqual(
+      new MigrationError(
+        "Cannot roll back: step 2 of the baseline has no down; add down, or down: null when there is nothing to undo",
+        { key: undefined, step: 2, direction: "down" },
+      ),
     )
   })
 })

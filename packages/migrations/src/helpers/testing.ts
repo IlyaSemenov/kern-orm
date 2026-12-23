@@ -75,7 +75,7 @@ export async function applyStep(
     const before = await describeHelperSchema(database)
     await runChange(database, step.up)
     const up = await describeHelperSchema(database)
-    if (step.down !== undefined) {
+    if (step.down !== undefined && step.down !== null) {
       await runChange(database, step.down)
     }
     return { before, up, down: await describeHelperSchema(database) }

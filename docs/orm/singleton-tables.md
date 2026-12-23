@@ -133,7 +133,7 @@ export default defineMigration([
     },
     { singleton: true },
   ),
-  { up: "INSERT INTO config DEFAULT VALUES" },
+  { up: "INSERT INTO config DEFAULT VALUES", down: null },
 ])
 ```
 

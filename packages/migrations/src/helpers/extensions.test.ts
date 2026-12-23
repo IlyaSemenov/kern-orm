@@ -23,6 +23,7 @@ BEGIN
   END IF;
 END
 $$`,
+      down: null,
     })
   })
 
@@ -41,6 +42,7 @@ BEGIN
   END IF;
 END
 $$`,
+      down: null,
     })
   })
 

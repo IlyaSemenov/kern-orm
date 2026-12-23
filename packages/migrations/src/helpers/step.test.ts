@@ -48,9 +48,12 @@ describe("invertStep", () => {
     })
   })
 
-  it("rejects a step without down", () => {
-    expect(() => invertStep({ up: "UPDATE form SET slug = ''" })).toThrow(
-      "Cannot invert a step without down",
+  it("rejects a step without a change in down", () => {
+    const up = "UPDATE form SET slug = ''"
+
+    expect(() => invertStep({ up })).toThrow("Cannot invert a step without a change in down")
+    expect(() => invertStep({ up, down: null })).toThrow(
+      "Cannot invert a step without a change in down",
     )
   })
 
@@ -70,11 +73,11 @@ describe("invertStep", () => {
 })
 
 describe("combineSteps", () => {
-  it("joins the scripts of up in order and those of down in reverse order, skipping a step without down", () => {
+  it("joins the scripts of up in order and those of down in reverse order, skipping a step whose down is null", () => {
     expect(
       combineSteps(
         { up: "CREATE TABLE form ()", down: "DROP TABLE form" },
-        { up: "UPDATE app SET version = 2" },
+        { up: "UPDATE app SET version = 2", down: null },
         { up: "CREATE TABLE tag ()", down: "DROP TABLE tag" },
       ),
     ).toEqual({
@@ -83,11 +86,25 @@ describe("combineSteps", () => {
     })
   })
 
-  it("keeps the change of one step and leaves out down when no step has one", () => {
+  it("keeps the change of one step", () => {
     const up = async () => {}
 
-    expect(combineSteps({ up }, { up: "UPDATE app SET version = 2" }).down).toBeUndefined()
     expect(combineSteps({ up, down: "DROP TABLE form" })).toEqual({ up, down: "DROP TABLE form" })
+  })
+
+  it("returns down: null when every step has down: null", () => {
+    const step = { up: "UPDATE app SET version = 2", down: null }
+
+    expect(combineSteps(step, step).down).toBeNull()
+  })
+
+  it("leaves out down when a step has none, so that a rollback rejects instead of undoing only the other steps", () => {
+    const step = combineSteps(
+      { up: "CREATE TABLE form ()", down: "DROP TABLE form" },
+      { up: "UPDATE app SET version = 2" },
+    )
+
+    expect("down" in step).toBe(false)
   })
 
   it("runs the functions and scripts of each direction in order, waiting for each", async () => {
