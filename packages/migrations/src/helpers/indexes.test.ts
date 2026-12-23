@@ -26,31 +26,36 @@ describe("createIndex", () => {
         nullsNotDistinct: true,
         using: "btree",
         include: ["label"],
+        with: "fillfactor = 70",
         where: "deleted_at IS NULL",
       }).up,
     ).toBe(
-      'CREATE UNIQUE INDEX "form_field_form_id_position_label_idx" ON "form_field" USING btree (form_id, position) INCLUDE (label) NULLS NOT DISTINCT WHERE deleted_at IS NULL',
+      'CREATE UNIQUE INDEX "form_field_form_id_position_label_idx" ON "form_field" USING btree (form_id, position) INCLUDE (label) NULLS NOT DISTINCT WITH (fillfactor = 70) WHERE deleted_at IS NULL',
     )
   })
 
-  it("renders fragments as the elements and the condition", () => {
+  it("renders fragments as the elements, the storage parameters, and the condition", () => {
     expect(
       createIndex("form", [sql`lower(name)`], {
         name: "form_name_idx",
+        with: sql`fillfactor = ${literal(70)}`,
         where: sql`status <> ${literal("archived")}`,
       }).up,
-    ).toBe(`CREATE INDEX "form_name_idx" ON "form" (lower(name)) WHERE status <> 'archived'`)
+    ).toBe(
+      `CREATE INDEX "form_name_idx" ON "form" (lower(name)) WITH (fillfactor = 70) WHERE status <> 'archived'`,
+    )
   })
 
-  it("ends the method and each element with a line break when they contain a line comment", () => {
+  it("ends the method, each element, and the storage parameters with a line break when they contain a line comment", () => {
     expect(
       createIndex("form_field", ["form_id -- form", "position"], {
         name: "form_field_idx",
         using: "btree -- default",
         include: ["label -- shown"],
+        with: "fillfactor = 70 -- updated often",
       }).up,
     ).toBe(
-      'CREATE INDEX "form_field_idx" ON "form_field" USING btree -- default\n (form_id -- form\n, position) INCLUDE (label -- shown\n)',
+      'CREATE INDEX "form_field_idx" ON "form_field" USING btree -- default\n (form_id -- form\n, position) INCLUDE (label -- shown\n) WITH (fillfactor = 70 -- updated often\n)',
     )
   })
 
@@ -187,6 +192,7 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
         createIndex("form_field", ["form_id", "position DESC"], {
           unique: true,
           include: ["label"],
+          with: "fillfactor = 70",
           where: "deleted_at IS NULL",
         }),
         createFormField,
@@ -196,7 +202,7 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
       applyStep(
         database,
         {
-          up: "CREATE UNIQUE INDEX ON form_field (form_id, position DESC) INCLUDE (label) WHERE deleted_at IS NULL",
+          up: "CREATE UNIQUE INDEX ON form_field (form_id, position DESC) INCLUDE (label) WITH (fillfactor = 70) WHERE deleted_at IS NULL",
         },
         createFormField,
       ),
@@ -204,12 +210,12 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
 
     expect(result.up).toEqual(named.up)
     expect(result.up).toContain(
-      'index CREATE UNIQUE INDEX form_field_form_id_position_label_idx ON migrations_helpers.form_field USING btree (form_id, "position" DESC) INCLUDE (label) WHERE (deleted_at IS NULL)',
+      `index CREATE UNIQUE INDEX form_field_form_id_position_label_idx ON migrations_helpers.form_field USING btree (form_id, "position" DESC) INCLUDE (label) WITH (fillfactor='70') WHERE (deleted_at IS NULL)`,
     )
     expect(result.down).toEqual(result.before)
   })
 
-  it("createIndex creates an index after a method and elements that end with a line comment", async () => {
+  it("createIndex creates an index when the method, elements, and storage parameters end with line comments", async () => {
     const result = await testTransaction(() =>
       applyStep(
         database,
@@ -217,6 +223,7 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
           name: "form_field_idx",
           using: "btree -- default",
           include: ["label -- shown"],
+          with: "fillfactor = 70 -- updated often",
           where: "deleted_at IS NULL",
         }),
         createFormField,
@@ -224,7 +231,7 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
     )
 
     expect(result.up).toContain(
-      'index CREATE INDEX form_field_idx ON migrations_helpers.form_field USING btree (form_id, "position") INCLUDE (label) WHERE (deleted_at IS NULL)',
+      `index CREATE INDEX form_field_idx ON migrations_helpers.form_field USING btree (form_id, "position") INCLUDE (label) WITH (fillfactor='70') WHERE (deleted_at IS NULL)`,
     )
   })
 
@@ -232,8 +239,8 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
     const result = await testTransaction(() =>
       applyStep(
         database,
-        dropIndex("form_field", ["form_id"], { using: "hash" }),
-        `${createFormField}; CREATE INDEX ON form_field USING hash (form_id)`,
+        dropIndex("form_field", ["form_id"], { using: "hash", with: "fillfactor = 70" }),
+        `${createFormField}; CREATE INDEX ON form_field USING hash (form_id) WITH (fillfactor = 70)`,
       ),
     )
 
@@ -285,6 +292,7 @@ describePooledPostgres(
       const step = createIndex("form_field", ["form_id", "position DESC"], {
         unique: true,
         include: ["label"],
+        with: "fillfactor = 70",
         where: "deleted_at IS NULL",
         concurrently: true,
       })
@@ -312,17 +320,23 @@ describePooledPostgres(
       expect(result.after).toEqual(result.before)
       expect([result.created, result.dropped]).toEqual([
         [
-          'CREATE UNIQUE INDEX CONCURRENTLY "form_field_form_id_position_label_idx" ON "form_field" (form_id, position DESC) INCLUDE (label) WHERE deleted_at IS NULL',
+          'CREATE UNIQUE INDEX CONCURRENTLY "form_field_form_id_position_label_idx" ON "form_field" (form_id, position DESC) INCLUDE (label) WITH (fillfactor = 70) WHERE deleted_at IS NULL',
         ],
         ['DROP INDEX CONCURRENTLY "form_field_form_id_position_label_idx"'],
       ])
     })
 
     it("dropIndex with concurrently drops the index, and its rollback builds it again", async () => {
-      const step = dropIndex("form_field", ["form_id"], { using: "hash", concurrently: true })
+      const step = dropIndex("form_field", ["form_id"], {
+        using: "hash",
+        with: "fillfactor = 70",
+        concurrently: true,
+      })
 
       const result = await inHelperSession(database, async () => {
-        await database.script(`${createFormField}; CREATE INDEX ON form_field USING hash (form_id)`)
+        await database.script(
+          `${createFormField}; CREATE INDEX ON form_field USING hash (form_id) WITH (fillfactor = 70)`,
+        )
         const before = await describeHelperSchema(database)
         const dropped = await recordChanges(step.outsideTransaction!.up!)
         const up = await describeHelperSchema(database)
@@ -334,7 +348,9 @@ describePooledPostgres(
       expect(result.down).toEqual(result.before)
       expect([result.dropped, result.created]).toEqual([
         ['DROP INDEX CONCURRENTLY "form_field_form_id_idx"'],
-        ['CREATE INDEX CONCURRENTLY "form_field_form_id_idx" ON "form_field" USING hash (form_id)'],
+        [
+          'CREATE INDEX CONCURRENTLY "form_field_form_id_idx" ON "form_field" USING hash (form_id) WITH (fillfactor = 70)',
+        ],
       ])
     })
 

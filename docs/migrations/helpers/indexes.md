@@ -8,8 +8,19 @@ import { createIndex, defineMigration } from "kern-migrations"
 export default defineMigration(createIndex("form", ["slug"], { unique: true }))
 ```
 
-- `createIndex(table, columns, options)` and `dropIndex` with the same arguments; the options are `name`, `unique`, `nullsNotDistinct`, `using`, `include`, `where`, and [`concurrently`](../outside-transaction).
+- `createIndex(table, columns, options)` and `dropIndex` with the same arguments; the options are `name`, `unique`, `nullsNotDistinct`, `using`, `include`, [`with`](#storage-parameters), `where`, and [`concurrently`](../outside-transaction).
 - `createSingletonIndex(table, { name })` and `dropSingletonIndex` with the same arguments, which create and drop a unique index of `(true)` that keeps a table to at most one row, such as a [singleton table](../../orm/singleton-tables) of the ORM.
+
+## Storage parameters
+
+To set the [storage parameters](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-STORAGE-PARAMETERS) of an index, pass their SQL in `with`.
+For example, build a GIN index without a pending list:
+
+```ts
+createIndex("form", ["tags"], { using: "gin", with: "fastupdate = off" })
+```
+
+Separate several parameters with commas, without parentheses around them.
 
 ## Index names
 

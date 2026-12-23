@@ -21,6 +21,8 @@ export interface IndexOptions {
   using?: SqlInput
   /** Columns that the index stores without searching by them, each a SQL reference to a column, such as `"label"`. */
   include?: readonly SqlInput[]
+  /** Index storage parameters as SQL without the surrounding parentheses, such as `"fastupdate = off"` for a GIN index or `"fillfactor = 70"`. */
+  with?: SqlInput
   /** SQL condition of a partial index, such as `"deleted_at IS NULL"`. */
   where?: SqlInput
   /**
@@ -59,6 +61,9 @@ export function createIndex(
   }
   if (options.nullsNotDistinct) {
     clauses += " NULLS NOT DISTINCT"
+  }
+  if (options.with !== undefined) {
+    clauses += ` WITH (${endLineComment(toSqlText(options.with))})`
   }
   if (options.where !== undefined) {
     clauses += ` WHERE ${toSqlText(options.where)}`
