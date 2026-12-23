@@ -12,8 +12,9 @@ The tests import the packages of the repository by their names, and the test con
 }
 ```
 
-So the tests of `packages/*/tests/` see only what the entry points export, and all tests run without a build.
-The package test, `packages/orm/tests/package/consumer.package-test.ts`, which the `test:package` script runs after the build, checks the packed packages instead: consumer projects that install them emit the declarations of their modules, type-check them with the pinned and the minimum TypeScript, and run on Node.js and Bun, also under `node:test` and Vitest.
+So the tests of `packages/*/tests/` see only what the entry points export, and the `test` and `test:node` scripts run without a build.
+A test of `kern-db` that starts a TypeScript scenario directly with Node.js, which reads no `paths`, loads `packages/db/testing/node-sources.ts` there to resolve and compile the sources.
+The package test, `packages/orm/tests/package/consumer.package-test.ts`, which the `test:package` script runs after the build, checks the packed packages instead: consumer projects that install them emit the declarations of their modules, type-check them with the pinned and the minimum TypeScript, and run on Node.js and Bun.
 publint and attw of the build of each package check its `package.json` and the resolution of its declarations.
 
 The alternatives:

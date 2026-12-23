@@ -19,34 +19,17 @@ import * as t from "kern-db/types"
 import type { Sql } from "postgres"
 import postgres from "postgres"
 
+import { createPostgresJsContractOptions } from "../testing/postgres-js-contract"
+
 const { DATABASE_URL } = process.env
 
 describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
-  describeDriverContract(
-    {
-      createDriver: options => postgresJsDriver(postgres(DATABASE_URL!, options)),
-      createDriverWithFailingParsers: () =>
-        postgresJsDriver(
-          postgres(DATABASE_URL!, {
-            // postgres.js reads `integer` values with the parsers while it fetches types, which this parser would fail.
-            fetch_types: false,
-            types: {
-              failing: {
-                to: 23,
-                from: [23],
-                serialize: String,
-                parse: () => {
-                  throw new Error("parsed")
-                },
-              },
-            },
-          }),
-        ),
-      // Port 1 of the local host refuses connections.
-      createUnreachableDriver: () => postgresJsDriver(postgres({ host: "127.0.0.1", port: 1 })),
-    },
-    { describe, it, before: beforeAll, after: afterAll },
-  )
+  describeDriverContract(createPostgresJsContractOptions(DATABASE_URL!), {
+    describe,
+    it,
+    before: beforeAll,
+    after: afterAll,
+  })
 
   it("acquires the first connection of a client that does not fetch types", async () => {
     const driver = postgresJsDriver(postgres(DATABASE_URL!, { fetch_types: false }))

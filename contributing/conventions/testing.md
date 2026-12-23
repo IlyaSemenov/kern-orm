@@ -8,6 +8,7 @@
 - Keep a test helper that builds or reads internals beside them in `src/<module>/testing.ts`, such as `src/ast/testing.ts`, so that nothing outside `src/` imports from `src/`.
 - Keep in `packages/*/tests/` the tests of behavior that no module owns, such as a scenario across several entry points of the package, and package-boundary tests, importing packages by name: they see only the public API.
   The test configuration resolves the names to `src/`, and only the package test checks the build; [a decision](../decisions/testing/package-tests-on-sources.md) weighs the alternatives.
+  Add a scenario to the package test only if it can pass on the sources and fail because of how a package is built, published, installed, resolved, or imported.
   A need for an external service or a fixture of its own does not move a test there.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
@@ -40,7 +41,8 @@
   - Check an error with `toEqual(new X(message))`, which compares its class and fields in both runners: `rejects.toEqual` for a promise, and `getThrownError` of `@kern-orm/test-harness/errors` for a callback that throws.
     `toThrow(new X(message))` of Bun compares only the message.
   - In Bun 1.4.5, `await expect(promise).rejects` ignores the timeout of the test, so a regression that leaves the promise pending hangs `bun test`; the `test:node` script fails such a test at its timeout instead.
-- Test how the test helpers work with a test runner, such as with its timeouts, hooks, and abort signal, by running the runner in a subprocess with a timeout and checking the outcome of each test and the recorded statements: `bun:test` in `packages/db/tests/test-runner.test.ts`, and `node:test` and Vitest against the packed packages in the package test.
+- Test how the test helpers work with a test runner, such as with its timeouts, hooks, and abort signal, by running the runner in a subprocess with a timeout and checking the outcome of each test and the recorded statements: `bun:test` in `packages/db/tests/test-runner.test.ts`, and `node:test` and Vitest in `packages/db/tests/node-test-runners.test.ts`.
+- Test what a process does as a whole, such as whether a subscription keeps it running, in a subprocess of the runtime that runs the tests, with `runtimeCommand` of `packages/db/testing/runtimes.ts`, so that each of the two scripts covers its runtime.
 
 ## Database
 

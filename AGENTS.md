@@ -94,5 +94,5 @@ Before starting a task, find the documents that cover it in the [project documen
 - When a change touches generic types that user code instantiates on every call, such as the signatures and states of query methods, column references, or table declarations and type definitions, run the `bench:types` script of `benchmarks`, as [benchmarks](contributing/development/benchmarks.md#type-check-cost) describes, report the change of every count in percent, and write the new counts with `-u` in the same change.
   Warn when the growth is substantial, such as when existing queries become more expensive to type-check.
 - Run the `test` and `test:node` scripts when behavior changes.
-- Run the `test:package` script when package exports, declarations, the build configuration, or supported versions change, or when module-level code, transactions, or test helpers change; it builds the packages first.
+- Run the `test:package` script when package exports, declarations, the build configuration, or supported versions change, or when module-level code changes; it builds the packages first.
 - Run the `docs:build` script when site pages, the VitePress configuration, or links in the READMEs, `AGENTS.md`, or the project documentation, such as `contributing/architecture/`, change.

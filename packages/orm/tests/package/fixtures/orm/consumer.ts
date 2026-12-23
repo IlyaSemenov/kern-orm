@@ -56,6 +56,19 @@ const { useTestFixture } = createTestHelpers(createDatabase({ driver, test: true
 useTestFixture(async () => ({ formId: "form-id" })) satisfies TestFixture<{ formId: string }>
 findTableMismatches satisfies (target: typeof db) => Promise<TableMismatch[]>
 
+/** Returns the name of the error of a subscription to an empty channel: `TypeError`, or `ListenNotSupportedError` when the package loads another copy of postgres.js than the consumer. */
+function getListenError(): string | undefined {
+  // Calling a missing method would throw `TypeError` too.
+  if (typeof driver.listen !== "function") {
+    throw new Error("The driver has no listen")
+  }
+  try {
+    driver.listen("", { onNotification() {} })
+  } catch (error) {
+    return (error as Error).name
+  }
+}
+
 const { text, parameters } = query.toSQL()
 console.log(
   JSON.stringify({
@@ -74,6 +87,7 @@ console.log(
       sqlText(identifier("app", "form")),
       sqlText`COMMENT ON TABLE ${identifier("form")} IS ${literal("it's ready")}`,
     ],
+    listenError: getListenError(),
   }),
 )
 await database.close()

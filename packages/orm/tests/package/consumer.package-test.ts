@@ -19,13 +19,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, relative } from "node:path"
 
 import { getReleasePlan } from "@changesets/get-release-plan"
-import {
-  canStartPostgres,
-  processEnds,
-  runServerProcess,
-} from "@kern-orm/test-harness/temporary-postgres"
 import { build } from "esbuild"
-import postgres from "postgres"
 import { rolldown } from "rolldown"
 
 import { run, runAsync } from "./run"
@@ -71,6 +65,7 @@ const consumerOutput = {
   statementText: 'DELETE FROM "app"."form" WHERE id = ($1::uuid)',
   compiledQueryText: 'DELETE FROM "app"."form" WHERE id = ($1::uuid)',
   sqlTexts: ['"app"."form"', `COMMENT ON TABLE "form" IS 'it''s ready'`],
+  listenError: "TypeError",
 }
 
 /** Directory of the temporary files of the test: the packed and extracted packages, and the consumer projects. */
@@ -101,46 +96,6 @@ let knexConsumer: string
 let paginationConsumer: string
 /** Consumer of `@kern-orm/reorder` with `kern-orm`, its peer dependency, and the `postgres` client that every consumer installs. */
 let reorderConsumer: string
-
-/** Returns the command of the fixture of the consumer of kern-orm that runs a scenario of `listen-scenario.ts` with `driver` under `runtime`. */
-function getListenCommand(runtime: string, driver: string, scenario: string, channel: string) {
-  return driver === "bun-sql"
-    ? [runtime, "bun/listen.ts", driver, scenario, channel]
-    : [runtime, "listen.ts", driver, scenario, channel]
-}
-
-/**
- * Runs the scenario `notified` of the fixtures of `listen-scenario.ts` of the consumer of kern-orm with `driver` under `runtime`: once the fixture prints that it listens, commits a notification of its channel, and returns its output after it exits by itself.
- *
- * The fixture would exit before the notification if its subscription did not hold the process, and would not exit after closing it if the listener still did.
- */
-async function runListeningFixture(runtime: string, driver: string) {
-  const channel = `kern_listen_${crypto.randomUUID().slice(0, 8)}`
-  const child = Bun.spawn({
-    cmd: getListenCommand(runtime, driver, "notified", channel),
-    cwd: ormConsumer,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 20_000,
-  })
-  const stderr = new Response(child.stderr).text()
-  const decoder = new TextDecoder()
-  let stdout = ""
-  let notified = false
-  const sql = postgres(process.env.DATABASE_URL!, { max: 1 })
-  try {
-    for await (const chunk of child.stdout) {
-      stdout += decoder.decode(chunk)
-      if (!notified && stdout.includes("listening\n")) {
-        notified = true
-        await sql`SELECT pg_notify(${channel}, 'ready')`
-      }
-    }
-  } finally {
-    await sql.end()
-  }
-  return { exitCode: await child.exited, stdout, stderr: await stderr }
-}
 
 /** Returns the directory of a packed package of the repository extracted in `work`. */
 function getPackedDir(name: string): string {
@@ -349,7 +304,6 @@ async function createConsumer(
   await mkdir(join(dir, "node_modules/@types"), { recursive: true })
   for (const { path, name: packageName } of [
     { path: "node_modules/@types/node", name: "@types/node" },
-    { path: "node_modules/vitest", name: "vitest" },
     ...linked,
   ]) {
     const target = join(dir, "node_modules", packageName)
@@ -476,11 +430,11 @@ beforeAll(async () => {
       compilerOptions: {
         types: ["bun"],
         skipLibCheck: true,
-        // The root of the consumer, since `bun/listen.ts` imports a scenario beside the other fixtures.
+        // The root of the consumer, so that `bun-declarations` keeps the directory of the fixture.
         rootDir: ".",
         outDir: "bun-declarations",
       },
-      include: ["bun/driver.ts", "bun/listen.ts"],
+      include: ["bun/driver.ts"],
     }),
   )
   await writeFile(
@@ -790,35 +744,6 @@ describe.each(["node", "bun"])("%s", runtime => {
       })
     })
 
-    describe.skipIf(!process.env.DATABASE_URL)("listen", () => {
-      const drivers =
-        runtime === "bun"
-          ? ["postgres-js", "node-postgres", "bun-sql"]
-          : ["postgres-js", "node-postgres"]
-
-      test.each(drivers)(
-        "keeps the process running while a subscription of %s listens, and lets it exit once the subscription closes",
-        async driver => {
-          expect(await runListeningFixture(runtime, driver)).toEqual({
-            exitCode: 0,
-            stdout: 'listening\n"ready"\n',
-            stderr: "",
-          })
-        },
-        30_000,
-      )
-
-      test.each(drivers)(
-        "lets the process exit once a driver of %s closes while its subscription retries",
-        driver => {
-          expect(
-            run(getListenCommand(runtime, driver, "retrying", "kern_listen"), ormConsumer, 20_000),
-          ).toBe("closed\n")
-        },
-        30_000,
-      )
-    })
-
     test.skipIf(runtime !== "bun" || !process.env.DATABASE_URL)(
       "runs a consumer of the Bun SQL driver of kern-orm/db/bun-sql",
       () => {
@@ -945,403 +870,6 @@ describe.each(["node", "bun"])("%s", runtime => {
     run([runtime, "pagination.ts"], paginationConsumer)
   })
 })
-
-describe("test runners", () => {
-  // Statements of the fixture of a test file or describe block with one test, each statement of its seed and test in a savepoint of its own.
-  const getFileStatements = (testStatements: string[]) => [
-    "SAVEPOINT kern_1",
-    "SAVEPOINT kern_2",
-    "SAVEPOINT kern_3",
-    "file data",
-    "RELEASE SAVEPOINT kern_3",
-    "RELEASE SAVEPOINT kern_2",
-    "SAVEPOINT kern_2",
-    ...testStatements.flatMap(text => ["SAVEPOINT kern_3", text, "RELEASE SAVEPOINT kern_3"]),
-    "ROLLBACK TO SAVEPOINT kern_2",
-    "RELEASE SAVEPOINT kern_2",
-    "ROLLBACK TO SAVEPOINT kern_1",
-    "RELEASE SAVEPOINT kern_1",
-  ]
-
-  // Statements of a fixture whose seed never settles, closed after its before hook times out.
-  const stuckStatements = [
-    "SAVEPOINT kern_1",
-    "SAVEPOINT kern_2",
-    "SAVEPOINT kern_3",
-    "stuck data",
-    "RELEASE SAVEPOINT kern_3",
-    "ROLLBACK TO SAVEPOINT kern_2",
-    "RELEASE SAVEPOINT kern_2",
-    "ROLLBACK TO SAVEPOINT kern_1",
-    "RELEASE SAVEPOINT kern_1",
-  ]
-
-  // Statements of a test process: the fixture of the run around the fixtures of its test files.
-  const getProcessStatements = (...files: string[][]) => [
-    "BEGIN",
-    "SAVEPOINT kern_1",
-    "SAVEPOINT kern_2",
-    "migrate",
-    "RELEASE SAVEPOINT kern_2",
-    "RELEASE SAVEPOINT kern_1",
-    ...files.flat(),
-    "ROLLBACK",
-    "release",
-  ]
-
-  /** Runs a test runner in a scenario directory and returns the recorded statements of each process; a scenario with failing tests expects a nonzero exit code. */
-  async function runScenario(name: string, cmd: string[], { failing = false } = {}) {
-    const log = join(dbConsumer, `${name}.log`)
-    const cwd = join(dbConsumer, "runners", name)
-    const result = Bun.spawnSync({
-      cmd,
-      cwd,
-      env: { ...process.env, LOG: log },
-      // `spawnSync` blocks the event loop, so the timeout of the calling test cannot stop a runner that hangs.
-      timeout: 30_000,
-    })
-    if (result.exitedDueToTimeout) {
-      throw new Error(`${cmd.join(" ")} timed out:\n${result.stdout}${result.stderr}`)
-    }
-    if ((result.exitCode !== 0) !== failing) {
-      throw new Error(`${cmd.join(" ")} failed:\n${result.stdout}${result.stderr}`)
-    }
-    const byProcess = new Map<number, string[]>()
-    for (const line of (await readFile(log, "utf8")).trim().split("\n")) {
-      const { pid, text } = JSON.parse(line) as { pid: number; text: string }
-      byProcess.set(pid, [...(byProcess.get(pid) ?? []), text])
-    }
-    return [...byProcess.values()]
-  }
-
-  test("node:test runs a fixture of the run from --import and a fixture of each file", async () => {
-    const statements = await runScenario("node", [
-      "node",
-      "--import",
-      "./preload.mjs",
-      "--test",
-      "file-1.mjs",
-      "file-2.mjs",
-    ])
-
-    expect(statements).toEqual([
-      getProcessStatements(getFileStatements(["test"])),
-      getProcessStatements(getFileStatements(["test"])),
-    ])
-  }, 60_000)
-
-  test("node:test with --test-isolation=none runs the fixtures of describe blocks in one process", async () => {
-    const statements = await runScenario("node-isolation-none", [
-      "node",
-      "--import",
-      "../node/preload.mjs",
-      "--test",
-      "--test-isolation=none",
-      "file-1.mjs",
-      "file-2.mjs",
-    ])
-
-    expect(statements).toEqual([
-      getProcessStatements(getFileStatements(["test"]), getFileStatements(["test"])),
-    ])
-  }, 60_000)
-
-  test("node:test closes a fixture whose seed never settles after its before hook times out", async () => {
-    const statements = await runScenario(
-      "node-stuck-seed",
-      ["node", "--import", "../node/preload.mjs", "--test", "file-1.mjs", "file-2.mjs"],
-      { failing: true },
-    )
-
-    // The test files run in parallel processes, in any order.
-    expect(statements).toHaveLength(2)
-    expect(statements).toEqual(
-      expect.arrayContaining([
-        getProcessStatements(stuckStatements, getFileStatements(["test"])),
-        // The after hook of --import runs first and closes the fixture of the file while it still opens.
-        getProcessStatements(stuckStatements),
-      ]),
-    )
-  }, 60_000)
-
-  test("node:test runs each test of a wrapped test function in a test transaction that the signal of the test rolls back", async () => {
-    const report = join(dbConsumer, "node-wrap-test.tap")
-    const statements = await runScenario(
-      "node-wrap-test",
-      [
-        "node",
-        "--test",
-        "--test-reporter=tap",
-        `--test-reporter-destination=${report}`,
-        "wrapped.mjs",
-      ],
-      { failing: true },
-    )
-
-    expect(readTapOutcomes(await readFile(report, "utf8"))).toEqual([
-      "without a fixture > times out: testTimeoutFailure",
-      "without a fixture > runs after the timed-out test: passed",
-      "without a fixture > is skipped # SKIP: passed",
-      "with a fixture > runs in the fixture of its describe block: passed",
-    ])
-    expect(statements).toEqual([
-      [
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "timed out",
-        "RELEASE SAVEPOINT kern_1",
-        // The signal of the timed-out test rolls back its transaction before the next test starts.
-        "ROLLBACK",
-        "release",
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "next",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "SAVEPOINT kern_2",
-        "file data",
-        "RELEASE SAVEPOINT kern_2",
-        "RELEASE SAVEPOINT kern_1",
-        "SAVEPOINT kern_1",
-        "SAVEPOINT kern_2",
-        "test",
-        "RELEASE SAVEPOINT kern_2",
-        "ROLLBACK TO SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-      ],
-    ])
-  }, 60_000)
-
-  test("Vitest runs each test with its hooks in a test transaction of aroundEach", async () => {
-    const statements = await runScenario("vitest", [
-      "node",
-      join(dbConsumer, "node_modules/vitest/vitest.mjs"),
-      "run",
-    ])
-
-    expect(statements).toEqual([
-      getProcessStatements(getFileStatements(["before each", "test"])),
-      getProcessStatements(getFileStatements(["before each", "test"])),
-    ])
-  }, 60_000)
-
-  test("Vitest closes a fixture whose seed never settles after its before hook times out", async () => {
-    const statements = await runScenario(
-      "vitest-stuck-seed",
-      ["node", join(dbConsumer, "node_modules/vitest/vitest.mjs"), "run"],
-      { failing: true },
-    )
-
-    expect(statements).toEqual([getProcessStatements(stuckStatements, getFileStatements(["test"]))])
-  }, 60_000)
-
-  test.skipIf(!canStartPostgres).concurrent.each(processEnds)(
-    "a temporary PostgreSQL server stops and deletes its files when a run under Node.js %s",
-    async (end, outcome) => {
-      const servers = await runServerProcess(
-        ["node", "server.mjs"],
-        join(dbConsumer, "runners/node-temporary-postgres"),
-        end,
-        outcome,
-      )
-
-      expect(servers).toEqual({ directories: [], running: false })
-    },
-    60_000,
-  )
-
-  describe.skipIf(!process.env.DATABASE_URL)("in PostgreSQL", () => {
-    const getOutcomes = (timedOut: string) =>
-      ["in a fixture", "without a fixture"].flatMap(block => [
-        `${block} > passes: passed`,
-        `${block} > times out: ${timedOut}`,
-        `${block} > runs after the timed-out test: passed`,
-      ])
-
-    // Statements that each connection completed, and the errors of the later query of the timed-out tests.
-    const recordedLines = {
-      // The fixture of the first describe block.
-      1: [
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "SAVEPOINT kern_1",
-        "SAVEPOINT kern_2",
-        "SELECT 'passes'",
-        "RELEASE SAVEPOINT kern_2",
-        "ROLLBACK TO SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "SAVEPOINT kern_1",
-        "SAVEPOINT kern_2",
-        "SELECT set_config('kern.test', 'timed out', true)",
-        "RELEASE SAVEPOINT kern_2",
-        "SAVEPOINT kern_2",
-        // The rollback waits for the query of the timed-out test.
-        "SELECT pg_sleep(1)",
-        "ROLLBACK TO SAVEPOINT kern_2",
-        "RELEASE SAVEPOINT kern_2",
-        "ROLLBACK TO SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "SAVEPOINT kern_1",
-        "SAVEPOINT kern_2",
-        "SELECT current_setting('kern.test', true)",
-        "RELEASE SAVEPOINT kern_2",
-        "ROLLBACK TO SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-      ],
-      // The tests of the second describe block, each in a transaction on its own connection.
-      2: [
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "SELECT 'passes'",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-      ],
-      3: [
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "SELECT set_config('kern.test', 'timed out', true)",
-        "RELEASE SAVEPOINT kern_1",
-        "SAVEPOINT kern_1",
-        "SELECT pg_sleep(1)",
-        "ROLLBACK TO SAVEPOINT kern_1",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-      ],
-      4: [
-        "BEGIN",
-        "SAVEPOINT kern_1",
-        "SELECT current_setting('kern.test', true)",
-        "RELEASE SAVEPOINT kern_1",
-        "ROLLBACK",
-        "release",
-      ],
-      late: [
-        "Cannot execute a query: its transaction is already finished",
-        "Cannot execute a query: its transaction is already finished",
-      ],
-    }
-
-    /** Groups the lines that a process of the scenario recorded by their prefix: the connection of a statement, or `late`. */
-    function groupLines(lines: string[]) {
-      const groups: Record<string, string[]> = {}
-      for (const line of lines) {
-        const separator = line.indexOf(": ")
-        const group = (groups[line.slice(0, separator)] ??= [])
-        group.push(line.slice(separator + 2))
-      }
-      return groups
-    }
-
-    test("node:test runs the tests of the driver contract", () => {
-      run(
-        ["node", "--test", "contract.mjs"],
-        join(dbConsumer, "runners/node-driver-contract"),
-        30_000,
-      )
-    }, 60_000)
-
-    test("Vitest verifies a history with the migration tests that import.meta.glob finds", () => {
-      run(
-        ["node", join(dbConsumer, "node_modules/vitest/vitest.mjs"), "run"],
-        join(dbConsumer, "runners/vitest-migrations"),
-      )
-    }, 60_000)
-
-    test("node:test with t.signal rolls back a test that times out while its query runs once the query completes", async () => {
-      const report = join(dbConsumer, "node-postgres.tap")
-      const processes = await runScenario(
-        "node-postgres",
-        [
-          "node",
-          "--test",
-          "--test-reporter=tap",
-          `--test-reporter-destination=${report}`,
-          "timeout.mjs",
-        ],
-        { failing: true },
-      )
-
-      expect(readTapOutcomes(await readFile(report, "utf8"))).toEqual(
-        getOutcomes("testTimeoutFailure"),
-      )
-      expect(processes.map(groupLines)).toEqual([recordedLines])
-    }, 60_000)
-
-    test("Vitest with the signal of aroundEach rolls back a test that times out while its query runs once the query completes", async () => {
-      const report = join(dbConsumer, "vitest-postgres.json")
-      const processes = await runScenario(
-        "vitest-postgres",
-        [
-          "node",
-          join(dbConsumer, "node_modules/vitest/vitest.mjs"),
-          "run",
-          "--reporter=json",
-          `--outputFile=${report}`,
-        ],
-        { failing: true },
-      )
-
-      expect(readVitestOutcomes(JSON.parse(await readFile(report, "utf8")))).toEqual(
-        // The test fails with its timeout, and so does its test transaction, with the reason of the signal.
-        getOutcomes("Test timed out in 300ms.; Test timed out in 300ms."),
-      )
-      expect(processes.map(groupLines)).toEqual([recordedLines])
-    }, 60_000)
-  })
-})
-
-/** Reads the outcome of each test nested in a describe block from the TAP output of node:test, as `<block> > <test>: <outcome>`: `passed` or the type of the failure. */
-function readTapOutcomes(tap: string): string[] {
-  const outcomes: string[] = []
-  let block = ""
-  for (const line of tap.split("\n")) {
-    const subtest = /^# Subtest: (.+)$/.exec(line)
-    const test = /^ {4}(not )?ok \d+ - (.+)$/.exec(line)
-    const failure = /^ {6}failureType: '(\w+)'$/.exec(line)
-    if (subtest) {
-      block = subtest[1]!
-    } else if (test) {
-      outcomes.push(`${block} > ${test[2]}: ${test[1] ? "failed" : "passed"}`)
-    } else if (failure) {
-      outcomes.push(outcomes.pop()!.replace(/failed$/, failure[1]!))
-    }
-  }
-  return outcomes
-}
-
-/** Reads the outcome of each test from the JSON report of Vitest, as `<blocks> > <test>: <outcome>`: `passed` or the first lines of its errors. */
-function readVitestOutcomes(report: {
-  testResults: {
-    assertionResults: {
-      ancestorTitles: string[]
-      title: string
-      status: string
-      failureMessages: string[]
-    }[]
-  }[]
-}): string[] {
-  return report.testResults.flatMap(({ assertionResults }) =>
-    assertionResults.map(({ ancestorTitles, title, status, failureMessages }) => {
-      const outcome =
-        status === "passed"
-          ? status
-          : failureMessages
-              .map(message => message.split("\n", 1)[0]!.replace(/^Error: /, ""))
-              .join("; ")
-      return `${[...ancestorTitles, title].join(" > ")}: ${outcome}`
-    }),
-  )
-}
 
 /** Bundles of a fixture of a consumer: the code, and the modules of the files that the bundle includes, relative to the consumer. */
 interface Bundle {

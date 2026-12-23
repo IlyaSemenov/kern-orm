@@ -1,8 +1,11 @@
 // Notifications of the built-in drivers across failures of the server, which a proxy in front of the server of the tests causes, and of their listening backends, which the tests find by an application name of their own.
+// Other tests run a subscription in a process of its own and check that it holds the process until it closes.
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
+import { spawn } from "node:child_process"
 import type { NetConnectOpts, Socket } from "node:net"
 import { connect, createServer } from "node:net"
+import { fileURLToPath } from "node:url"
 
 import type { Driver } from "kern-db"
 import { ConnectionError, createDatabase, createStatement } from "kern-db"
@@ -13,6 +16,8 @@ import { createSubscriptionRecorder } from "kern-db/testing"
 import { Client, Pool } from "pg"
 import type { Sql } from "postgres"
 import postgres from "postgres"
+
+import { runtimeCommand } from "../testing/runtimes"
 
 const { DATABASE_URL } = process.env
 
@@ -177,6 +182,49 @@ async function createProxy() {
   return proxy
 }
 
+/**
+ * Runs a scenario of `process/listen.ts` in a process and returns its output and how it ends by itself; one that hangs ends with SIGTERM.
+ *
+ * `onListening` is called once the process prints that it listens.
+ */
+async function runListeningProcess(
+  driverName: string,
+  scenario: "notified" | "retrying",
+  channel: string,
+  onListening?: () => Promise<void>,
+) {
+  const [command, ...args] = [
+    ...runtimeCommand,
+    fileURLToPath(new URL("process/listen.ts", import.meta.url)),
+    ...[driverName, scenario, channel],
+  ]
+  const child = spawn(command!, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 })
+  let stdout = ""
+  let stderr = ""
+  let notified: Promise<void> | undefined
+  let failure: { error: unknown } | undefined
+  child.stdout.on("data", chunk => {
+    stdout += chunk
+    if (stdout.includes("listening\n")) {
+      notified ??= onListening?.().catch((error: unknown) => {
+        // The process would wait for the notification until its timeout.
+        failure = { error }
+        child.kill()
+      })
+    }
+  })
+  child.stderr.on("data", chunk => (stderr += chunk))
+  const ending = await new Promise((resolve, reject) => {
+    child.once("error", reject)
+    child.once("close", (code, signal) => resolve(signal ?? code))
+  })
+  await notified
+  if (failure) {
+    throw failure.error
+  }
+  return { ending, stdout, stderr }
+}
+
 describe.skipIf(!DATABASE_URL)("listen", () => {
   /** Client of the tests that commits notifications and finds the listening backends. */
   let admin: Sql
@@ -189,7 +237,7 @@ describe.skipIf(!DATABASE_URL)("listen", () => {
     await admin`SELECT pg_notify(${channel}, ${payload})`
   }
 
-  describe.each(drivers)("%s", (_name, createDriver) => {
+  describe.each(drivers)("%s", (name, createDriver) => {
     /** Creates a driver over `url` with an application name of its own. */
     function createListeningDriver(url: string) {
       const applicationName = createUniqueName("kern_listen")
@@ -229,6 +277,23 @@ describe.skipIf(!DATABASE_URL)("listen", () => {
       } finally {
         await database.close()
       }
+    }, 15_000)
+
+    it("keeps the process running while a subscription listens, and lets it exit once the subscription closes", async () => {
+      const channel = createUniqueName("jobs")
+
+      // The process would exit before the notification if its subscription did not hold it, and would not exit after closing it if the listener still did.
+      expect(
+        await runListeningProcess(name, "notified", channel, () => notify(channel, "ready")),
+      ).toEqual({ ending: 0, stdout: 'listening\n"ready"\n', stderr: "" })
+    }, 15_000)
+
+    it("lets the process exit once the driver closes while a subscription retries", async () => {
+      expect(await runListeningProcess(name, "retrying", createUniqueName("jobs"))).toEqual({
+        ending: 0,
+        stdout: "closed\n",
+        stderr: "",
+      })
     }, 15_000)
 
     describe("through a proxy", () => {
@@ -308,7 +373,7 @@ describe.skipIf(!DATABASE_URL)("listen", () => {
       }, 15_000)
 
       // Bun SQL gives no means to cancel a pending first `LISTEN`, and its later subscriptions wait for it.
-      it.skipIf(_name === "bunSqlDriver")(
+      it.skipIf(name === "bunSqlDriver")(
         "listens for a new subscription after the last one closed while connecting to a server that never answers",
         async () => {
           proxy.mode = "silent"

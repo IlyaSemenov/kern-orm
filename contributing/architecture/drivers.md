@@ -128,13 +128,13 @@ A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `Con
 `describeDriverContract` of `kern-db/testing` declares the tests of the contract in PostgreSQL, for the drivers of kern-db and custom drivers:
 
 - It takes the functions of a test runner, as `createTestHelpers` takes its hooks, and asserts with `node:assert/strict`, so that it runs with `node:test`, `bun:test`, and Vitest.
-  The tests run it with `bun:test` for every built-in driver, with Vitest for drivers that support Node.js, and with `node:test` for postgres.js against the packed packages.
+  The tests run it with `bun:test` for every built-in driver, with Vitest for drivers that support Node.js, and with `node:test` for postgres.js.
 - It has no check of `DATABASE_URL`: the caller declares it in a block that skips it, in the way of its test runner.
 - It runs on the `Database` of the database layer, with its queries of SQL text, types, and test helpers, and creates its tables as temporary tables or in test transactions, without tables of the ORM.
 - It checks `unsent` of a statement, a script, and a connection after closing and of a driver of `createUnreachableDriver`, whose client cannot connect, and `unsent: false` for a statement whose connection is lost while it runs.
 - With `listens: false`, it checks only that `listen` throws `ListenNotSupportedError`, so that a driver that cannot listen passes and one that lost `listen` by mistake still fails.
 - It synchronizes the tests of notifications on the handlers rather than on time, with no deadline of its own, so that a driver that retries later than the default timeout of the subscription recorder passes within the timeout of the test runner.
-  It does not find the listening backend, which a custom driver may run other statements on, so `packages/db/tests/listen.test.ts` checks the built-in drivers after a terminated backend and through a proxy that rejects connections or never answers, and the [package test](testing.md#package-test) checks that a subscription holds the process and that closing it lets the process exit, under Node.js and Bun.
+  It does not find the listening backend, which a custom driver may run other statements on, so `packages/db/tests/listen.test.ts` checks the built-in drivers after a terminated backend and through a proxy that rejects connections or never answers, and, in a process of its own, that a subscription holds the process and that closing it lets the process exit.
 
 ## Built-in drivers
 
