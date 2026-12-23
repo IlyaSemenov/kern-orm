@@ -431,7 +431,9 @@ describeOnNode("Vitest", () => {
 
       expect(readVitestOutcomes(JSON.parse(report))).toEqual(
         // The test fails with its timeout, and so does its test transaction, with the reason of the signal.
-        getTimeoutOutcomes("Test timed out in 300ms.; Test timed out in 300ms."),
+        getTimeoutOutcomes(
+          "TestTimeoutError: Test timed out in 300ms.; TestTimeoutError: Test timed out in 300ms.",
+        ),
       )
       expect(processes).toEqual([timeoutLines])
     },

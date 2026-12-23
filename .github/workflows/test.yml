@@ -17,7 +17,7 @@ jobs:
     # A skipped job satisfies required status checks, unlike a skipped workflow.
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
     runs-on: ubuntu-latest
-    # A test whose promise never settles under `expect(...).rejects` hangs `bun test` instead of timing out.
+    # A test whose promise never settles under `expect(...).rejects` hangs `bun test` of Bun 1.4 instead of timing out.
     timeout-minutes: 15
 
     services:
@@ -74,6 +74,12 @@ jobs:
 
       - name: Test under Node.js
         run: bun run test:node
+
+      # Without DATABASE_URL, the tests that use the PostgreSQL service are skipped, so the files can run in parallel.
+      - name: Test without a database under the minimum supported version of Node.js
+        env:
+          DATABASE_URL: ""
+        run: mise exec node@24 -- bun run test:node --fileParallelism
 
       - name: Build docs
         run: bun run docs:build

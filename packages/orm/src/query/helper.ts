@@ -267,9 +267,8 @@ export type HelperResult<E extends HelperEffect> = E extends HelperEffect
   ? E["value"] extends true
     ? E["output"]
     : E["value"] extends "mapped"
-      ?
-          | AppliedResult<E["output"], EmptyRecord>
-          | AppliedFields<E["extension"]["fields"], EmptyRecord>
+      ? | AppliedResult<E["output"], EmptyRecord>
+        | AppliedFields<E["extension"]["fields"], EmptyRecord>
       : E["fields"]
   : never
 

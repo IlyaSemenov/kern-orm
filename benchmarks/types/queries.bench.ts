@@ -432,7 +432,7 @@ bench("groupBy of a selected field", async () => {
       total: count(),
     }))
     .groupBy((_form, selected) => selected.bucket)
-}).types([649, "instantiations"])
+}).types([645, "instantiations"])
 
 bench("having of an aggregate", async () => {
   await tenantDb.form
@@ -457,7 +457,7 @@ bench("aggregate functions after groupBy", async () => {
     total: sum(form.name.length()),
     last: max(form.name),
   }))
-}).types([586, "instantiations"])
+}).types([588, "instantiations"])
 
 bench("groupBy after a select of aggregate functions", async () => {
   await tenantDb.form
@@ -467,11 +467,11 @@ bench("groupBy after a select of aggregate functions", async () => {
       last: max(form.name),
     }))
     .groupBy("name")
-}).types([718, "instantiations"])
+}).types([714, "instantiations"])
 
 bench("pluck of an aggregate function after groupBy", async () => {
   await tenantDb.form.groupBy("name").pluck(form => sum(form.name.length()))
-}).types([441, "instantiations"])
+}).types([444, "instantiations"])
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
@@ -579,7 +579,7 @@ bench("helper of map", async () => {
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1727, "instantiations"])
+}).types([1723, "instantiations"])
 
 bench("helper of map that nests the record of a query", async () => {
   await tenantDb.form.select("id").use(withNestedRecord)
@@ -587,7 +587,7 @@ bench("helper of map that nests the record of a query", async () => {
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1111, "instantiations"])
+}).types([1127, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -610,7 +610,7 @@ bench("helper of pluck", async () => {
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1281, "instantiations"])
+}).types([1297, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(
@@ -757,13 +757,13 @@ bench("upsert of a singleton table", async () => {
 
 bench("update", async () => {
   await tenantDb.form.find("x").update({ name: "x" }).select("id", "name")
-}).types([542, "instantiations"])
+}).types([478, "instantiations"])
 
 bench("update of a value of a query", async () => {
   await tenantDb.form.find("x").update({
     name: tenantDb.field.min("label").coalesce("x"),
   })
-}).types([372, "instantiations"])
+}).types([308, "instantiations"])
 
 bench("update of a callback", async () => {
   await tenantDb.form.find("x").update(form => ({

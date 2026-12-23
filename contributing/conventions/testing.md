@@ -42,7 +42,6 @@
   - Do not use the test context of Vitest, such as its `signal`: `bun:test` passes a `done` callback to a test function that declares a parameter.
   - Check an error with `toEqual(new X(message))`, which compares its class and fields in both runners: `rejects.toEqual` for a promise, and `getThrownError` of `@kern-orm/test-harness/errors` for a callback that throws.
     `toThrow(new X(message))` of Bun compares only the message.
-  - In Bun 1.4.5, `await expect(promise).rejects` ignores the timeout of the test, so a regression that leaves the promise pending hangs `bun test`; the `test:node` script fails such a test at its timeout instead.
 - Test how the test helpers work with a test runner, such as with its timeouts, hooks, and abort signal, by running the runner in a subprocess with a timeout and checking the outcome of each test and the recorded statements: `bun:test` in `packages/db/tests/test-runner.test.ts`, and `node:test` and Vitest in `packages/db/tests/node-test-runners.test.ts`.
 - Test what a process does as a whole, such as whether a subscription keeps it running, in a subprocess of the runtime that runs the tests, with `runtimeCommand` of `packages/db/testing/runtimes.ts`, so that each of the two scripts covers its runtime.
 
