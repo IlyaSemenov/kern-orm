@@ -86,7 +86,8 @@
   - The driver rejects every statement and connection, so a statement outside the external level, such as of code that left the async context of the callback, rejects rather than runs on a pool; after the call, statements reject as those of a closed database.
   - Schemas bound to another database do not join the transaction.
   - Code that takes the database out of the callback can start another external transaction of it while the call runs, which closing the database does not end.
-  - Each call creates an `AsyncLocalStorage` of its coordinator, and Node.js keeps a key of each in the async context of the caller, which grows with every call in one async chain ([backlog](../../backlog/async-context-of-external-transaction-databases.md)).
+  - Each call creates an `AsyncLocalStorage` of its coordinator, whose `run` leaves a key in the async context of its caller on Node.js, since it sets the previous value again rather than restores the previous context.
+    So the call runs through `AsyncLocalStorage.snapshot`, which restores the context of the caller; otherwise that context would grow with every call in one async chain ([decision](../decisions/transactions/external-transactions.md#the-async-context-of-callers-of-runinexternaltransaction)).
 
 ## Sessions
 

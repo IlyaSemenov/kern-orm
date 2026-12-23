@@ -86,7 +86,6 @@ It also holds the work of the release itself, which comes last.
 - [Conditional filters of required relations in `use`](backlog/conditional-filters-of-required-relations-in-use.md): branches that differ only by a filter give one query, as they do in a helper.
 - [Schema views](backlog/schema-views.md): restricted views of schemas for shared business logic.
 - [Listening through `sql.listen` of postgres.js](backlog/listening-through-sql-listen-of-postgres-js.md): once postgres.js fixes the issues that made the driver listen on a client of its own.
-- [Async context of the databases of external transactions](backlog/async-context-of-external-transaction-databases.md): why each call of `runInExternalTransaction` grows the async context of the caller on Node.js, and how to bound it.
 - [Migration helpers of enums](backlog/migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](backlog/recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Changes outside a transaction in verification](backlog/changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.

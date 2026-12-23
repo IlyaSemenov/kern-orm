@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import type { Connection, Driver, DriverResult, SqlStatement } from "./driver"
 import { ListenNotSupportedError } from "./driver-error"
 import type { SqlFragment } from "./sql/fragment"
@@ -316,7 +318,10 @@ export async function runInExternalTransaction<T>(
 ): Promise<T> {
   const database = createDatabase({ driver: externalTransactionDriver })
   try {
-    return await database.externalTransaction(connection, () => callback(database))
+    // Restores the async context of the caller, in which the storage of the coordinator of each call would otherwise leave a key on Node.js: contributing/decisions/transactions/external-transactions.md
+    return await AsyncLocalStorage.snapshot()(() =>
+      database.externalTransaction(connection, () => callback(database)),
+    )
   } finally {
     await database.close()
   }

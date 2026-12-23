@@ -37,6 +37,16 @@ A function that creates a `Database` of the external transaction, without a pool
 
 So `kern-db` gives both: `externalTransaction` for an application with a database, and `runInExternalTransaction`, which runs a callback with such a database, for an application without one, such as an application of Orchid ORM that applies the migrations of a package in its test transactions.
 
+### The async context of callers of `runInExternalTransaction`
+
+The coordinator of the database of each call has an `AsyncLocalStorage` of its own.
+On Node.js 24 and later, `run` of a storage ends by setting the previous value in a new async context, which keeps the key of the storage, rather than by restoring the previous context, so 1000 sequential calls would leave 1000 keys in the context of their caller.
+`runInExternalTransaction` therefore runs the call through `AsyncLocalStorage.snapshot`, which restores the context of the caller, also when calls run at once.
+
+- `disable` of the storage after the call removes its key only from the context that is current then: on Node.js 24.5, 24.24, and 26.15, it leaves no key after sequential calls, but 4 keys when the caller starts 5 calls in a loop before awaiting them together.
+- An `await` before the call would keep the keys out of the context of the caller too, but would call the callback later, while `externalTransaction` calls it before it returns.
+- One storage that the databases of all calls share would leave one key, but the coordinator of each of these databases would have to find the level of its own database in it, also when calls with different databases are nested.
+
 ## The query executor of the owner as the connection
 
 The connection could be the query executor that a library gives for its current transaction, such as `query(text, values)` of an adapter of Orchid ORM, rather than a connection by the contract of a driver.

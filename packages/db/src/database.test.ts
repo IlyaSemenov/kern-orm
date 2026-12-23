@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test"
+import { AsyncLocalStorage } from "node:async_hooks"
+import v8 from "node:v8"
 
 import { getRejection } from "@kern-orm/test-harness/errors"
 import { describePooledPostgres, describePostgres } from "@kern-orm/test-harness/postgres"
@@ -423,6 +425,47 @@ describe("runInExternalTransaction", () => {
 
     expect(statements).toEqual([])
   })
+
+  it("runs the callback in the async context of the caller and leaves that context unchanged", async () => {
+    const { driver } = createRecordingDriver()
+    const connection = await driver.acquire()
+    const storage = new AsyncLocalStorage<string>()
+
+    await storage.run("caller", async () => {
+      let received: string | undefined
+      const running = runInExternalTransaction(connection, async () => {
+        received = storage.getStore()
+        // The caller must not see this change of the context of the callback.
+        storage.enterWith("callback")
+      })
+      // Read before `await`, while the caller runs in the context that the call left.
+      const left = storage.getStore()
+      await running
+
+      expect(received).toBe("caller")
+      expect(left).toBe("caller")
+    })
+  })
+
+  // Bun has no `queryObjects`.
+  it.skipIf(!!process.versions.bun)(
+    "does not retain an AsyncLocalStorage for each finished call in the async context of the caller",
+    async () => {
+      const { driver } = createRecordingDriver()
+      const connection = await driver.acquire()
+      const calls = 100
+
+      // `queryObjects` collects garbage first, so it counts only the storages that something still refers to.
+      const before = v8.queryObjects(AsyncLocalStorage, { format: "count" })
+      for (let call = 0; call < calls; call++) {
+        await runInExternalTransaction(connection, () => Promise.resolve())
+      }
+      const retained = v8.queryObjects(AsyncLocalStorage, { format: "count" }) - before
+
+      // A leak retains the storage of every call; the margin is for storages of other code.
+      expect(retained).toBeLessThan(calls / 2)
+    },
+  )
 
   it("rejects with the error of the callback", async () => {
     const { driver } = createRecordingDriver()
