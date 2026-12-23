@@ -39,7 +39,8 @@ It also holds the work of the release itself, which comes last.
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
 - [Irreversible migrations in verification](backlog/irreversible-migrations-in-verification.md): migrations whose `down` cannot restore the structure, such as of an added enum value.
 - [Upsert](backlog/upsert.md): telling an inserted row from an updated one, partial unique indexes, and a condition of the update.
-- [Scopes and soft delete](backlog/scopes-and-soft-delete.md): predicates that a table applies to its queries, and `delete` that sets a column.
+- [Keys unique among the records that are not deleted](backlog/keys-of-records-not-deleted.md): keys of a table with soft delete backed by partial indexes, so that a deleted record does not reserve its value.
+- [Default scopes](backlog/default-scopes.md): a condition that a table declares and applies to its queries by default, such as that a record is not archived.
 - [Concatenation of text](backlog/concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.
 - [Inserting the records of a query](backlog/inserting-the-records-of-a-query.md): `INSERT ... SELECT`.
 - [Queries repeated in a statement](backlog/queries-repeated-in-a-statement.md): a key of groups that holds a query, in `HAVING` and `ORDER BY`.

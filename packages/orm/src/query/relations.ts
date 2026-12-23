@@ -12,6 +12,7 @@ import { noContext } from "./column-refs"
 import { createQueryNode } from "./node"
 import type { AnySelectQuery } from "./select"
 import { SelectQuery } from "./select"
+import { createTableScope } from "./table-scope"
 
 /** Creates the contexts of the queries of the tables under `keys` in a schema of relations `relations`, by table key. */
 export function createQueryContexts(
@@ -77,21 +78,20 @@ function startRelated(
   } else {
     const joined: TableSourceNode = Object.freeze({ kind: "table", table: through.table })
     relation = compareKeys(joined, through.from, from, readKey)
-    joins = [
-      Object.freeze({
-        type: "inner",
-        source: joined,
-        on: compareKeys(joined, through.to, to, key => createNode({ kind: "column", source, key })),
-      }),
-    ]
+    const keys = compareKeys(joined, through.to, to, key =>
+      createNode({ kind: "column", source, key }),
+    )
+    // In `ON`, apart from the filters of the query, so that `includeDeleted` of the query keeps it.
+    const scope = createTableScope(joined)
+    const on = scope === undefined ? keys : combineNodes("and", [keys, scope])
+    joins = [Object.freeze({ type: "inner", source: joined, on })]
     context = Object.freeze({
       relations: context.relations,
       startRelated: context.startRelated,
       through: joined,
     })
   }
-  const filters = Object.freeze({ relation })
-  return new SelectQuery(target, createQueryNode(source, definition, filters, joins), context)
+  return new SelectQuery(target, createQueryNode(source, definition, relation, joins), context)
 }
 
 /**

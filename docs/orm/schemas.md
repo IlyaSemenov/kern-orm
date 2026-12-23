@@ -46,7 +46,7 @@ export const schema = defineSchema({ form, field }).$relations({
 
 Include a [key](./tables#keys) of the target in the columns `to` of `one`, such as its primary key, so that they match at most one record.
 
-Without the record, a query of a relation `one` gives `null`, and a query of a required relation rejects with `RequiredRelationError` unless it [filters the record](./queries/relations).
+Without the record, a query of a relation `one` gives `null`, and a query of a required relation rejects with `RequiredRelationError` unless it [filters the record](./queries/relations) or the record is of a table with [soft delete](./soft-delete#related-records).
 Set `required: true` when the database guarantees the record, such as by a foreign key, and the columns `from` are not nullable.
 
 The name of a relation cannot start with `$` or repeat a column of its table: the callbacks of `select` and `where` get both columns and relations.

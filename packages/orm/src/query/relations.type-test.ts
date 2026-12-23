@@ -9,10 +9,12 @@ import { not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
+import type { TableOptions } from "../table/table"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs, RelationRefs } from "./column-refs"
+import { includeDeleted } from "./derived/deleted-records"
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import type { WhereFilter } from "./filters"
 import { defineHelper } from "./helper"
@@ -161,6 +163,66 @@ describe("select", () => {
     expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
       { field: { label: string | null; form: { name: string } } | null }[]
     >()
+  })
+
+  test("gives null without the record of a relation of required: true to a table with soft delete, unless required() is called", () => {
+    const archive = declareTable(
+      "archive",
+      {
+        id: t.uuid.primaryKey(),
+        name: t.text,
+        deletedAt: t.timestamptz.nullable(),
+      },
+      { softDelete: "deletedAt" },
+    )
+    const query = defineSchema({ archive, field })
+      .$relations({
+        field: {
+          archive: one(archive, { from: "formId", to: "id", required: true }),
+        },
+      })
+      .field.select(field => ({
+        archive: field.archive.select("name"),
+        all: field.archive.use(includeDeleted).select("name"),
+        required: field.archive.required().select("name"),
+      }))
+    expectTypeOf(query.types.result).toEqualTypeOf<{
+      archive: { name: string } | null
+      all: { name: string } | null
+      required: { name: string }
+    }>()
+  })
+
+  test("gives null without the record of a required relation to a table that may have soft delete", () => {
+    const columns = {
+      id: t.uuid.primaryKey(),
+      name: t.text,
+      deletedAt: t.timestamptz.nullable(),
+    }
+    const options: TableOptions<"deletedAt", never> = {}
+    const conditional = declareTable(
+      "conditional",
+      columns,
+      flag ? { softDelete: "deletedAt" } : undefined,
+    )
+    const unknown = declareTable("unknown", columns, options)
+    const query = defineSchema({ conditional, unknown, field })
+      .$relations({
+        field: {
+          conditional: one(conditional, { from: "formId", to: "id", required: true }),
+          unknown: one(unknown, { from: "formId", to: "id", required: true }),
+        },
+      })
+      .field.select(field => ({
+        conditional: field.conditional.select("name"),
+        conditionalName: field.conditional.get("name"),
+        unknown: field.unknown.select("name"),
+      }))
+    expectTypeOf(query.types.result).toEqualTypeOf<{
+      conditional: { name: string } | null
+      conditionalName: string | undefined
+      unknown: { name: string } | null
+    }>()
   })
 
   test("applies the methods of a query of one row to a relation one", () => {

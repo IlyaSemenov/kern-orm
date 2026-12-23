@@ -26,6 +26,13 @@ await reorder(query, { id: fieldId, column: "position", index: 3 })
   A client that shows only a part of the list, such as a page or the results of a search, can [pass the ID of a neighbor](#moving-next-to-another-record) instead of the index in the whole list.
 
 Choose the records of the list with filters, as for an [update](../queries/mutations#rows-to-change), or call `all()` to sort every record of the table.
+
+For a table with [soft delete](../soft-delete#reading-deleted-records), choose:
+
+- the records that are not deleted with `all()`;
+- the deleted records with `use(onlyDeleted)`;
+- all of them with `use(includeDeleted).all()`.
+
 The updates of `reorder` must not change which records match the filters: for example, do not filter by the sort column or by a column of [`defaultOnUpdate`](../tables#defaults-of-updates).
 
 Read the list in the order of the sort column and then of the primary key:

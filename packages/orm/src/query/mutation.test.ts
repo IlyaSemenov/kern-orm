@@ -18,6 +18,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
+import { includeDeleted, onlyDeleted } from "./derived/deleted-records"
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import { defineHelper } from "./helper"
 import type { AnyMutationQuery } from "./mutation"
@@ -811,6 +812,151 @@ describe("delete", () => {
   })
 })
 
+describe("mutations of a table with soft delete", () => {
+  const post = declareTable(
+    "post",
+    {
+      id: t.integer.primaryKey(),
+      title: t.text,
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    },
+    { softDelete: "deletedAt" },
+  )
+  const posts = from(post)
+  const live = '"post"."deleted_at" IS NULL'
+  const deleted = '"post"."deleted_at" IS NOT NULL'
+  const markDeleted = 'UPDATE "post" AS "post" SET "deleted_at" = now() WHERE'
+
+  it("delete sets the column and skips the records that are already deleted", () => {
+    const text = `${markDeleted} ${live} AND "post"."id" = $1`
+
+    expect(posts.find(1).delete().toSQL().text).toBe(text)
+    expect(posts.find(1).delete({ hard: false }).toSQL().text).toBe(text)
+    expect(posts.use(includeDeleted).find(1).delete().toSQL().text).toBe(text)
+    expect(posts.use(onlyDeleted).delete().toSQL().text).toBe(
+      `${markDeleted} ${live} AND ${deleted}`,
+    )
+    expect(posts.all().delete().pluck("id").toSQL().text).toBe(
+      `${markDeleted} ${live} RETURNING "post"."id" AS "id"`,
+    )
+  })
+
+  it("delete keeps the rows mode of the query", () => {
+    expect(posts.find(1).delete().node.rows).toBe("one")
+    expect(posts.find(1).optional().delete().node.rows).toBe("optional")
+    expect(posts.where({ id: 1 }).delete().node.rows).toBe("many")
+  })
+
+  it("delete sets the defaults of updates", () => {
+    const note = declareTable(
+      "note",
+      {
+        id: t.integer.primaryKey(),
+        updatedAt: t.timestamptz.defaultOnUpdate(sql`clock_timestamp()`),
+        deletedAt: t.timestamptz.nullable(),
+      },
+      { softDelete: "deletedAt" },
+    )
+
+    expect(from(note).find(1).delete().toSQL().text).toBe(
+      'UPDATE "note" AS "note" SET "deletedAt" = now(), "updatedAt" = clock_timestamp() WHERE "note"."deletedAt" IS NULL AND "note"."id" = $1',
+    )
+  })
+
+  it("delete with hard deletes the rows that the query chooses", () => {
+    const text = 'DELETE FROM "post" AS "post" WHERE'
+
+    expect(posts.find(1).delete({ hard: true }).toSQL().text).toBe(
+      `${text} ${live} AND "post"."id" = $1`,
+    )
+    expect(posts.use(includeDeleted).find(1).delete({ hard: true }).toSQL().text).toBe(
+      `${text} "post"."id" = $1`,
+    )
+    expect(posts.use(onlyDeleted).delete({ hard: true }).toSQL().text).toBe(`${text} ${deleted}`)
+  })
+
+  it("delete of another table deletes the rows with or without hard, which must be a boolean", () => {
+    const query = from(form).find(1)
+
+    expect(query.delete({ hard: true }).toSQL()).toEqual(query.delete().toSQL())
+    expect(query.delete({ hard: false }).toSQL()).toEqual(query.delete().toSQL())
+    // @ts-expect-error A string is no boolean.
+    expect(() => query.delete({ hard: "no" })).toThrow(
+      "The hard option of delete must be a boolean",
+    )
+  })
+
+  it("update changes the records that the query chooses, such as to restore them", () => {
+    expect(posts.find(1).update({ title: "x" }).toSQL().text).toBe(
+      `UPDATE "post" AS "post" SET "title" = $1 WHERE ${live} AND "post"."id" = $2`,
+    )
+    expect(posts.use(onlyDeleted).find(1).update({ deletedAt: null }).toSQL().text).toBe(
+      `UPDATE "post" AS "post" SET "deleted_at" = $1 WHERE ${deleted} AND "post"."id" = $2`,
+    )
+  })
+
+  it("onlyDeleted counts as a filter for update and delete, but the default scope does not", () => {
+    for (const query of [posts, posts.use(includeDeleted)]) {
+      expect(() => query.delete()).toThrow("delete requires a filter")
+      expect(() => query.delete({ hard: true })).toThrow("delete requires a filter")
+      expect(() => query.update({ title: "x" })).toThrow("update requires a filter")
+    }
+    expect(posts.use(onlyDeleted).update({ title: "x" }).toSQL().text).toEndWith(
+      ` WHERE ${deleted}`,
+    )
+  })
+
+  it("the update of a conflict and upsert change only a record that is not deleted, unless includeDeleted allows it", () => {
+    const insert = 'INSERT INTO "post" AS "post" ("id", "title") VALUES ($1, $2)'
+    const merge = `${insert} ON CONFLICT ("id") DO UPDATE SET "title" = "excluded"."title"`
+    const record = { id: 1, title: "x" }
+
+    expect(posts.insert(record).onConflict("id").merge().toSQL().text).toBe(
+      `${merge} WHERE ${live}`,
+    )
+    expect(posts.insertMany([record]).onConflict("id").merge("title").toSQL().text).toBe(
+      `${merge} WHERE ${live}`,
+    )
+    expect(posts.insert(record).onConflict("id").update({ title: "y" }).toSQL().text).toBe(
+      `${insert} ON CONFLICT ("id") DO UPDATE SET "title" = $3 WHERE ${live}`,
+    )
+    expect(posts.find(1).upsert({ title: "x" }).toSQL().text).toBe(`${merge} WHERE ${live}`)
+    expect(posts.use(includeDeleted).insert(record).onConflict("id").merge().toSQL().text).toBe(
+      merge,
+    )
+    expect(posts.use(includeDeleted).find(1).upsert({ title: "x" }).toSQL().text).toBe(merge)
+    expect(posts.insert(record).toSQL().text).toBe(insert)
+    expect(posts.insert(record).onConflict("id").doNothing().toSQL().text).toBe(
+      `${insert} ON CONFLICT ("id") DO NOTHING`,
+    )
+  })
+
+  it("the update of a conflict keeps its condition with defaults of updates and queries among its values", () => {
+    const note = declareTable(
+      "note",
+      {
+        id: t.integer.primaryKey(),
+        size: t.integer,
+        updatedAt: t.timestamptz.nullable().defaultOnUpdate(sql`now()`),
+        deletedAt: t.timestamptz.nullable(),
+      },
+      { softDelete: "deletedAt" },
+    )
+    const insert = 'INSERT INTO "note" AS "note" ("id", "size") VALUES ($1, $2)'
+
+    expect(from(note).find(1).upsert({ size: 2 }).toSQL().text).toBe(
+      `${insert} ON CONFLICT ("id") DO UPDATE SET "size" = "excluded"."size", "updatedAt" = now() WHERE "note"."deletedAt" IS NULL`,
+    )
+    expect(
+      posts
+        .insert({ id: 1, title: "x" })
+        .onConflict("id")
+        .update({ title: from(form).find(1).get("name") })
+        .toSQL().text,
+    ).toEndWith(` WHERE ${live}`)
+  })
+})
+
 describe("update of a query of a relation", () => {
   it("sets a column from a scalar subquery correlated with the row, also through an expression", () => {
     const query = schema.form.find(1).update(columns => ({
@@ -1587,6 +1733,91 @@ describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTes
       ).rejects.toThrow("Cannot lock the rows")
     })
   })
+})
+
+describePostgres("soft delete in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+  const post = declareTable(
+    "post",
+    {
+      id: t.integer.primaryKey(),
+      title: t.text,
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    },
+    { softDelete: "deletedAt" },
+  )
+
+  useTestFixture(() =>
+    database.script(`
+      CREATE TABLE post (id integer PRIMARY KEY, title text NOT NULL, deleted_at timestamptz);
+      INSERT INTO post VALUES (1, 'live', NULL), (2, 'deleted', '2020-01-01Z');
+    `),
+  )
+
+  const db = bindSchema(defineSchema({ post }), database)
+  const posts = db.post.orderBy("id")
+  const missing = new NotFoundError("Query found no row to change")
+
+  it("deletes a record once, restores it, and empties the trash", () =>
+    testTransaction(async () => {
+      expect(await db.post.find(1).delete()).toBe(1)
+      expect(await posts.pluck("id")).toEqual([])
+      expect(await posts.use(onlyDeleted).pluck("id")).toEqual([1, 2])
+      await expect(db.$execute(db.post.find(1).delete())).rejects.toEqual(missing)
+      expect(await db.post.use(includeDeleted).where({ id: 2 }).delete()).toBe(0)
+      expect(await db.post.use(includeDeleted).find(2).get("deletedAt")).toStartWith("2020-01-01")
+
+      expect(await db.post.use(onlyDeleted).find(1).update({ deletedAt: null })).toBe(1)
+      expect(await posts.pluck("id")).toEqual([1])
+      await expect(db.$execute(db.post.find(2).delete({ hard: true }))).rejects.toEqual(missing)
+      expect(await db.post.use(onlyDeleted).delete({ hard: true })).toBe(1)
+      expect(await posts.use(includeDeleted).pluck("id")).toEqual([1])
+    }))
+
+  it("returns the values after the deletion from delete, and those of the deleted row with hard", () => {
+    const post = declareTable(
+      "post",
+      {
+        id: t.integer.primaryKey(),
+        title: t.text.defaultOnUpdate("updated"),
+        deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+      },
+      { softDelete: "deletedAt" },
+    )
+    const db = bindSchema(defineSchema({ post }), database)
+
+    return testTransaction(async () => {
+      const deleted = await db.post.find(1).delete().select("title", "deletedAt")
+      expect(deleted).toEqual({ title: "updated", deletedAt: expect.any(String) })
+
+      const trash = db.post.use(onlyDeleted)
+      expect(await trash.find(1).delete({ hard: true }).select("title", "deletedAt")).toEqual(
+        deleted,
+      )
+      expect(await trash.find(2).delete({ hard: true }).get("title")).toBe("deleted")
+    })
+  })
+
+  it("leaves a deleted record that an insert or an upsert conflicts with unchanged unless includeDeleted allows it", () =>
+    testTransaction(async () => {
+      await expect(db.$execute(db.post.find(2).upsert({ title: "x" }))).rejects.toEqual(missing)
+      await expect(
+        db.$execute(db.post.insert({ id: 2, title: "x" }).onConflict("id").merge().select("id")),
+      ).rejects.toThrow(NotFoundError)
+      const saved = await db.post
+        .insertMany([
+          { id: 1, title: "x" },
+          { id: 2, title: "x" },
+          { id: 3, title: "x" },
+        ])
+        .onConflict("id")
+        .merge()
+        .pluck("id")
+      expect(saved.toSorted()).toEqual([1, 3])
+      expect(await posts.use(onlyDeleted).pluck("title")).toEqual(["deleted"])
+
+      await db.post.use(includeDeleted).find(2).upsert({ title: "y", deletedAt: null })
+      expect(await posts.pluck("title")).toEqual(["x", "y", "x"])
+    }))
 })
 
 describePostgres("upsert in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {

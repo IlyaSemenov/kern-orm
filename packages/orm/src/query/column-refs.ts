@@ -4,7 +4,7 @@ import { toExpression } from "../expression/expression"
 import type { RelatedContext, SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, ColumnShape } from "../table/table"
 
-import type { RelationRows } from "./rows"
+import type { GuaranteesRow, RelationRows } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import type { InitialQueryState } from "./state"
 
@@ -46,7 +46,7 @@ type RelationQueries<R extends SchemaContext["relations"], K extends keyof R & s
   readonly [N in keyof R[K]]: RelatedQuery<R, K, N & string>
 }
 
-/** Unbound query of the records of relation `N` of the table under key `K` of a schema of relations `R`, in the schema context of its target and the rows mode of the relation, whose row a required relation guarantees. */
+/** Unbound query of the records of relation `N` of the table under key `K` of a schema of relations `R`, in the schema context of its target and the rows mode of the relation, whose row a required relation to a table without soft delete guarantees. */
 type RelatedQuery<
   R extends SchemaContext["relations"],
   K extends keyof R & string,
@@ -56,8 +56,8 @@ type RelatedQuery<
     R[K][N]["target"],
     RelatedContext<R, R[K][N]["targetKey"], R[K][N]["through"]>,
     UsedRelation<K, N, R[K][N]>,
-    RelationRows<R[K][N]["kind"], R[K][N]["required"]>,
-    R[K][N]["required"]
+    RelationRows<R[K][N]["kind"], GuaranteesRow<R[K][N]>>,
+    GuaranteesRow<R[K][N]>
   >
 >
 

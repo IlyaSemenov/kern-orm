@@ -45,7 +45,10 @@ export default defineConfig({
             {
               text: "Tables",
               link: "/orm/tables",
-              items: [{ text: "Singleton Tables", link: "/orm/singleton-tables" }],
+              items: [
+                { text: "Singleton Tables", link: "/orm/singleton-tables" },
+                { text: "Soft Delete", link: "/orm/soft-delete" },
+              ],
             },
             { text: "Views", link: "/orm/views" },
             { text: "Sequences", link: "/orm/sequences" },

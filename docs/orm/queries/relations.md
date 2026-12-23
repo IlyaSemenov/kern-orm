@@ -44,6 +44,7 @@ const fields = await db.field.select("id", field => ({
 ```
 
 Without the related record, a [required relation](../schemas#relations) makes the query reject with `RequiredRelationError`, and a relation that is not required gives `null`.
+A relation to a table with [soft delete](../soft-delete#related-records) gives `null` too, even a required one, since the record may be deleted.
 Add `optional` to get `undefined` instead, or `nullable` to get `null` from a required relation.
 
 To get the related record only when it matches a filter, such as the form of each field only when it is published, call `where` on the relation; a required relation then gives `null` without a matching record:
@@ -58,7 +59,8 @@ const fields = await db.field.select("id", field => ({
 Add `required` to make such a query reject without a matching record instead.
 
 `get` gives a value of the related record, such as `field.form.get("name")`.
-Without the record, it gives `undefined` for a relation that is not required or after a filter, and rejects for a required relation unless you add `optional`, as for [one value](./selecting#one-value).
+Without the record, it gives `undefined` when the relation is not required, has a filter, or is to a table with [soft delete](../soft-delete#related-records).
+For any other required relation it rejects, unless you add `optional`, as for [one value](./selecting#one-value).
 
 To get one record of a relation declared with `many`, such as the email field of each form, call `take` on its query; when the record may be missing, add `nullable` to get `null` instead, or `optional` to get `undefined`, as for [one row](./selecting#one-row):
 

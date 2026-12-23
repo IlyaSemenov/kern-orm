@@ -22,9 +22,11 @@ import {
   fixed,
   from,
   greatest,
+  includeDeleted,
   many,
   matches,
   one,
+  onlyDeleted,
   orderingOperators,
   param,
   sum,
@@ -412,6 +414,29 @@ export function upsertLicense(token: string) {
 /** Reads the token of the row of a singleton table through a `Db` of its schema; see the file header. */
 export function getLicenseToken(db: DbOf<typeof licenseSchema>) {
   return db.license.get("token")
+}
+
+const draft = declareTable(
+  "draft",
+  {
+    id: t.uuid.primaryKey().hasDefault(),
+    deletedAt: t.timestamptz.nullable(),
+  },
+  { softDelete: "deletedAt" },
+)
+
+/** Schema of a table with soft delete; see the file header. */
+export const draftSchema = defineSchema({ draft })
+
+/** Queries of a table with soft delete with its deleted records and of them alone; see the file header. */
+export const draftQueries = {
+  all: draftSchema.draft.use(includeDeleted),
+  deleted: draftSchema.draft.use(onlyDeleted),
+}
+
+/** Deletes the rows of the deleted drafts; see the file header. */
+export function deleteDrafts() {
+  return draftSchema.draft.use(onlyDeleted).delete({ hard: true })
 }
 
 /** Reads a page of the forms of a table of their type, which a generic function takes; see the file header. */

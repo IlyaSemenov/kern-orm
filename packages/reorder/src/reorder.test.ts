@@ -8,7 +8,9 @@ import {
   createDatabase,
   declareTable,
   defineSchema,
+  includeDeleted,
   NotFoundError,
+  onlyDeleted,
   sql,
 } from "kern-orm"
 import type { Connection, Database, Driver, SqlStatement } from "kern-orm/db"
@@ -58,7 +60,17 @@ const alias = declareTable("alias", {
   }),
 })
 
-const schema = defineSchema({ task, label, badge, rank, event, alias })
+const note = declareTable(
+  "note",
+  {
+    id: t.integer.primaryKey(),
+    position: t.integer,
+    deletedAt: t.timestamptz.nullable(),
+  },
+  { softDelete: "deletedAt" },
+)
+
+const schema = defineSchema({ task, label, badge, rank, event, alias, note })
 
 const createTables = `
   CREATE TABLE task (id integer PRIMARY KEY, column_id integer NOT NULL, lane integer, position integer NOT NULL);
@@ -66,6 +78,7 @@ const createTables = `
   CREATE TABLE badge (id bytea PRIMARY KEY, position integer NOT NULL);
   CREATE TABLE rank (id integer PRIMARY KEY, position bigint NOT NULL);
   CREATE TABLE event (id timestamptz PRIMARY KEY, position integer NOT NULL);
+  CREATE TABLE note (id integer PRIMARY KEY, position integer NOT NULL, "deletedAt" timestamptz);
 `
 
 /** Inserts tasks `ids` into column `columnId` in their order, with positions from 0. */
@@ -454,6 +467,53 @@ describePostgres("reorder", ({ database, testTransaction }) => {
       await reorder(db.task.all(), { id: 3, column: "position", index: 0 })
       expect(await db.task.orderBy("position", "id").pluck("id")).toEqual([3, 1, 2])
     }))
+
+  describe("a table with soft delete", () => {
+    /** Runs `callback` with notes 1 to 6 in their order, of which 2, 4, and 6 are deleted. */
+    const runWithNotes = (callback: () => Promise<void>) =>
+      runWithTables(async () => {
+        await db.note.insertMany(
+          [1, 2, 3, 4, 5, 6].map((id, position) => ({
+            id,
+            position,
+            deletedAt: id % 2 === 0 ? "2020-01-01T00:00:00Z" : null,
+          })),
+        )
+        await callback()
+      })
+
+    test("moves among the records that are not deleted, leaving the deleted ones unchanged", () =>
+      runWithNotes(async () => {
+        const deleted = await db.note.use(onlyDeleted).orderBy("id").select("id", "position")
+        await reorder(db.note.all(), { id: 5, column: "position", index: 0 })
+        expect(await db.note.orderBy("position", "id").pluck("id")).toEqual([5, 1, 3])
+        expect(await db.note.use(onlyDeleted).orderBy("id").select("id", "position")).toEqual(
+          deleted,
+        )
+        await expect(
+          reorder(db.note.all(), { id: 2, column: "position", index: 0 }),
+        ).rejects.toBeInstanceOf(NotFoundError)
+      }))
+
+    test("moves among the deleted records after onlyDeleted, leaving the others unchanged", () =>
+      runWithNotes(async () => {
+        const trash = db.note.use(onlyDeleted)
+        const others = await db.note.orderBy("id").select("id", "position")
+        await reorder(trash, { id: 6, column: "position", index: 0 })
+        expect(await trash.orderBy("position", "id").pluck("id")).toEqual([6, 2, 4])
+        await reorder(trash, { id: 6, column: "position", before: null })
+        expect(await trash.orderBy("position", "id").pluck("id")).toEqual([2, 4, 6])
+        expect(await db.note.orderBy("id").select("id", "position")).toEqual(others)
+      }))
+
+    test("moves among all the records after includeDeleted, keeping the deleted ones deleted", () =>
+      runWithNotes(async () => {
+        const notes = db.note.use(includeDeleted)
+        await reorder(notes.all(), { id: 5, column: "position", after: 1 })
+        expect(await notes.orderBy("position", "id").pluck("id")).toEqual([1, 5, 2, 3, 4, 6])
+        expect(await db.note.orderBy("id").pluck("id")).toEqual([1, 3, 5])
+      }))
+  })
 
   test.each([
     { name: "where it is", id: 4, destination: { index: 3 } },

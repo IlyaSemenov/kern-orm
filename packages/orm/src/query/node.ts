@@ -13,12 +13,13 @@ import type {
   RowLockNode,
   TableSourceNode,
 } from "../ast/nodes"
-import { noFilters, noJoins } from "../ast/nodes"
+import { noJoins } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
 import type { ResultConversion } from "../result/result"
 import type { RelationDefinition } from "../schema/relation"
 
-import { getRelationRows, getTableRows } from "./rows"
+import { getRelationRows, getTableRows, guaranteesRow } from "./rows"
+import { createStartFilters } from "./table-scope"
 
 /** Selection of the rows of a nested query as the value of the field `key`. */
 export interface NestedSelectionNode {
@@ -81,7 +82,7 @@ export interface QueryNode extends ResultMode {
   /**
    * Values of the columns of the key of `find` or `findBy` of a query of a table without clauses, which `upsert` inserts, an empty object for a query that starts from a singleton table, whose key has no columns, or `undefined` for any other query.
    *
-   * Every method that derives a node from the query drops them, apart from `comment`, which labels the statement without changing the query, whereas `use` returns the query of its callback, such as the query itself.
+   * Every method that derives a node from the query drops them, apart from `comment`, which labels the statement without changing the query, and `includeDeleted`, which keeps the record of the key, whereas `use` returns the query of its callback, such as the query itself.
    */
   readonly foundKey: Readonly<Record<string, unknown>> | undefined
   /** Label of `comment`, which the statement of the query starts with when it runs the query rather than nests it. */
@@ -111,14 +112,14 @@ export interface RecordQueryNode {
 const singletonKey: Readonly<Record<string, unknown>> = /* @__PURE__ */ Object.freeze({})
 
 /**
- * Creates a query of all rows of `from`, or of the records of `relation` with `filters` and `joins` in the rows mode of the relation.
+ * Creates a query of the rows of `from`, or of the records of `relation` with its correlation `relationFilter` and `joins` in the rows mode of the relation, that match the default scope of the table.
  *
  * A query of a singleton table without `relation` is a query of its one row, as of `find` of a key without columns, which `upsert` applies to.
  */
 export function createQueryNode(
   from: TableSourceNode,
   relation?: RelationDefinition,
-  filters: QueryFilters = noFilters,
+  relationFilter?: ExpressionNode,
   joins: readonly JoinNode[] = noJoins,
 ): QueryNode {
   const singleton = relation === undefined && from.table.singleton
@@ -128,7 +129,7 @@ export function createQueryNode(
     joins,
     relation,
     projections: [],
-    filters,
+    filters: createStartFilters(from, relationFilter),
     groupBy: [],
     having: undefined,
     orderBy: [],
@@ -141,7 +142,7 @@ export function createQueryNode(
     lock: undefined,
     rows: relation === undefined ? getTableRows(from.table) : getRelationRows(relation),
     value: false,
-    guaranteed: relation?.required ?? false,
+    guaranteed: relation !== undefined && guaranteesRow(relation),
     all: false,
     conversion: undefined,
     foundKey: singleton ? singletonKey : undefined,
@@ -149,13 +150,12 @@ export function createQueryNode(
   })
 }
 
-/** Tells whether `node` is a query of a table without clauses, such as a table of a `Db`: no relation, filters, selected fields, keys of groups, order, limit, offset, `distinct`, keys of `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a singleton table, `all`, or conversion. */
+/** Tells whether `node` is a query of a table without clauses, such as a table of a `Db`: no relation, filters other than the default scope of the table, selected fields, keys of groups, order, limit, offset, `distinct`, keys of `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a singleton table, `all`, or conversion. */
 export function isTableQuery(node: QueryNode): boolean {
   return (
     node.relation === undefined &&
     node.projections.length === 0 &&
     node.filters.relation === undefined &&
-    node.filters.scope === undefined &&
     node.filters.user === undefined &&
     node.groupBy.length === 0 &&
     node.orderBy.length === 0 &&

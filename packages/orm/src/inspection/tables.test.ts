@@ -313,6 +313,31 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
+  it("finds a default of the column of soft delete, which would insert deleted records", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE form (id integer PRIMARY KEY, deleted_at timestamptz);
+        CREATE TABLE field (id integer PRIMARY KEY, deleted_at timestamptz DEFAULT now());
+      `)
+      const columns = {
+        id: t.integer.primaryKey(),
+        deletedAt: t.timestamptz.nullable(),
+      }
+      const form = defineSnakeTable("form", columns, { softDelete: "deletedAt" })
+      const field = defineSnakeTable("field", columns, { softDelete: "deletedAt" })
+
+      expect(
+        await findTableMismatches(bindSchema(defineSchema({ form, field }), database)),
+      ).toEqual([
+        {
+          table: "field",
+          message:
+            'Column "deletedAt" (deleted_at) has a default, but the table marks its deleted records with the column',
+          affectsReads: false,
+        },
+      ])
+    }))
+
   it("finds a column that the table does not declare and that every insert must give", () =>
     testTransaction(async () => {
       await database.script(`
@@ -513,6 +538,38 @@ describePostgres("findTableMismatches", ({ database, testTransaction }) => {
         {
           table: "missing",
           message: "Required relation missing.parent has no foreign key of its columns",
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("finds a required relation to a table with soft delete without a foreign key", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE archive (id integer PRIMARY KEY, deleted_at timestamptz);
+        CREATE TABLE entry (archive_id integer NOT NULL);
+      `)
+      const archive = defineSnakeTable(
+        "archive",
+        {
+          id: t.integer.primaryKey(),
+          deletedAt: t.timestamptz.nullable(),
+        },
+        { softDelete: "deletedAt" },
+      )
+      const entry = defineSnakeTable("entry", {
+        archiveId: t.integer,
+      })
+      const relations = defineSchema({ archive, entry }).$relations({
+        entry: {
+          archive: one(archive, { from: "archiveId", to: "id", required: true }),
+        },
+      })
+
+      expect(await findTableMismatches(bindSchema(relations, database))).toEqual([
+        {
+          table: "entry",
+          message: "Required relation entry.archive has no foreign key of its columns",
           affectsReads: true,
         },
       ])

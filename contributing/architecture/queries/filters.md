@@ -77,12 +77,26 @@
     It takes only the keys that the type of the table tells, and any columns on a table of `any`, such as of `AnySelectQuery`.
 - At runtime, `find` rejects a table without a primary key and a number of values other than the number of its columns, `findBy` rejects columns that `isKey` does not take for a key, and both reject `undefined` and a value passed as `NULL`.
 - A query of `find` or `findBy` keeps the key for [`upsert`](../mutations.md#upserts), as a [query of a singleton table](#queries-of-a-singleton-table) keeps the key without columns:
-  - In types, its state is `FoundState`, which has the part `foundKey` of the columns of the key outside of `SelectQueryState`, so that every change of the state by `ChangeState` drops it; the methods that keep the state, such as `where`, `orderBy`, the row locks, and `use`, keep the part too.
+  - In types, its state is `FoundState`, which has the part `foundKey` of the columns of the key outside of `SelectQueryState`, so that every change of the state by `ChangeState` drops it; the methods that keep the state, such as `where`, `orderBy`, and the row locks, keep the part too, and `use` gives the state of the query that its callback returns.
   - The part is the columns themselves, so that `upsert` takes the values by the key of the query.
     A member of an object of the columns beside them keeps a query of one key from standing for a query of another, even of a key of more columns, such as a query of `id` for one of `tenantId` and `id`; it does so also where TypeScript compares the members of a state and without `strictFunctionTypes`.
     So a union of queries of `find` and `findBy` by different keys is a union of different states, which rejects the methods that change the state, such as `select` and `get` ([decision](../../decisions/queries/state-changing-methods-on-unions.md), [backlog](../../../backlog/unions-of-queries-of-find-and-findby-by-different-keys.md)).
   - `FoundState` is an interface of every part of the state rather than `ChangeState` with the part, so that `find` and `findBy` cost fewer instantiations ([decision](../../decisions/mutations/upsert-types.md)).
-  - At runtime, its node keeps the values of the key as `foundKey` only after a query of a table without clauses; every method that derives a node from it drops them, apart from [`comment`](execution.md#comments), which labels the statement without changing the query, whereas `use` returns the query of its callback, such as the query itself.
+  - At runtime, its node keeps the values of the key as `foundKey` only after a query of a table without clauses; `derive` drops them unless its caller passes them, as [`comment`](execution.md#comments), which labels the statement without changing the query, and [`includeDeleted`](#default-scope-of-a-table) do, whereas a method or a function that returns the query itself, such as `use` of a callback that does, keeps them.
+
+## Default scope of a table
+
+- A table with [soft delete](../schemas.md) has a default scope, a condition of its records that queries take by default: that its column is `NULL`.
+  `query/table-scope.ts` creates it, adds it to the filters of a query, and removes it, so that the code that calls it does not depend on what the condition is.
+- `createQueryNode` sets it as the `scope` filter of every query of the table, of a relation to it, nested or not, so each occurrence of the table has its own, also in object conditions on relations.
+  - The table that a relation goes through has its default scope in `ON` of its join rather than in `scope`, which is of the target, so that `includeDeleted` of the query changes only the target.
+  - A table interpolated into `sql` stays its name, without the condition, and `isTableQuery` ignores `scope`, so that `insert`, `upsert`, and `aliasOf` take the query of the table.
+- `includeDeleted` and `onlyDeleted` (`query/derived/deleted-records.ts`) are standalone functions for `use` ([decision](../../decisions/mutations/soft-delete.md)).
+  - `includeDeleted` removes `scope` and keeps the key of `find`, so that `upsert` applies after it.
+  - `onlyDeleted` removes `scope` and adds a condition to `user`, which a later `includeDeleted` keeps and which counts as a restriction of `update` and `delete`.
+    Its type `OnlyDeleted` changes the state as `where` does, also that of the query of a helper, so that types reject the helper on a mutation.
+    Unlike `where`, it drops `foundKey` of a query of `find` or `findBy`, so that types reject `upsert` after it; in the reverse order, such as `use(onlyDeleted).find(id)`, types allow `upsert`, which rejects at runtime.
+  - They reject a query of a table without soft delete at runtime, and in types by `SoftDeleteQuery`, also of a table that may be without it, such as `AnyTable`: an ignored `onlyDeleted` before `delete({ hard: true })` would delete a record that is not deleted.
 
 ## Queries of a singleton table
 

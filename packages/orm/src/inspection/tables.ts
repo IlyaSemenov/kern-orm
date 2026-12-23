@@ -101,7 +101,7 @@ const minimumServerVersion = 170000
  * Finds the mismatches of the tables of `db` and its PostgreSQL schema, such as a missing column or a key without a unique index, resolving to an empty array when they match.
  *
  * It reads the catalog in the ambient transaction, such as a test transaction in which migrations have created the tables, and requires PostgreSQL 17 or newer.
- * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key, a unique index of `(true)` of a singleton table, and a foreign key of each required relation `one` to a table.
+ * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key, a unique index of `(true)` of a singleton table, no default of the column of `softDelete`, and a foreign key of each required relation `one` to a table.
  */
 export async function findTableMismatches(db: AnyDb): Promise<TableMismatch[]> {
   const database = db.$database
@@ -411,7 +411,15 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
         ),
       )
     }
-    // A default of a column without `hasDefault()` is not a mismatch, since it breaks no insert or query of the table.
+    // An insert that omits the column could create a deleted record.
+    if (key === table.softDelete && actual.hasDefault) {
+      problems.push(
+        createWriteProblem(
+          `${subject} has a default, but the table marks its deleted records with the column`,
+        ),
+      )
+    }
+    // A default of another column without `hasDefault()` is not a mismatch, since it breaks no insert or query of the table.
     if (column.attributes.hasDefault && !actual.hasDefault) {
       problems.push(
         createWriteProblem(`${subject} has no default, but the table marks it with hasDefault()`),

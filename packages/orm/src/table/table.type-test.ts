@@ -193,6 +193,85 @@ describe("declareTable", () => {
     expectTypeOf(declareTable("license", columns, options).singleton).toEqualTypeOf<boolean>()
     expectTypeOf<Table<"license">["singleton"]>().toEqualTypeOf<boolean>()
   })
+
+  test("types the column of soft delete, undefined without it, or string | undefined where the options do not tell it", () => {
+    const columns = {
+      deletedAt: t.timestamptz.nullable(),
+    }
+    const options: TableOptions<"deletedAt", never> = {}
+
+    expectTypeOf(
+      declareTable("form", columns, { softDelete: "deletedAt" }).softDelete,
+    ).toEqualTypeOf<"deletedAt">()
+    expectTypeOf(declareTable("form", columns, {}).softDelete).toEqualTypeOf<undefined>()
+    expectTypeOf(declareTable("form", columns).softDelete).toEqualTypeOf<undefined>()
+    expectTypeOf(
+      declareTable("form", columns, flag ? { softDelete: "deletedAt" } : undefined).softDelete,
+    ).toEqualTypeOf<"deletedAt" | undefined>()
+    expectTypeOf(declareTable("form", columns, options).softDelete).toEqualTypeOf<
+      "deletedAt" | undefined
+    >()
+    expectTypeOf<Table<"form">["softDelete"]>().toEqualTypeOf<string | undefined>()
+  })
+
+  test("takes a nullable column without a default of inserts for soft delete", () => {
+    const columns = {
+      createdAt: t.timestamptz,
+      archivedAt: t.timestamptz.nullable().hasDefault(),
+      hiddenAt: t.timestamptz.nullable().default(null),
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    }
+
+    declareTable("form", columns, { softDelete: "deletedAt" })
+    // @ts-expect-error The table has no such column.
+    expect(() => declareTable("form", columns, { softDelete: "removedAt" })).toThrow()
+    // @ts-expect-error The column is not nullable.
+    expect(() => declareTable("form", columns, { softDelete: "createdAt" })).toThrow()
+    // @ts-expect-error The column has a default of the database.
+    expect(() => declareTable("form", columns, { softDelete: "archivedAt" })).toThrow()
+    // @ts-expect-error The column has a default of kern-orm.
+    expect(() => declareTable("form", columns, { softDelete: "hiddenAt" })).toThrow()
+  })
+
+  test("checks the column of conditional options for soft delete", () => {
+    const columns = {
+      createdAt: t.timestamptz,
+      deletedAt: t.timestamptz.nullable(),
+    }
+
+    declareTable("form", columns, flag ? { softDelete: "deletedAt" } : undefined)
+    declareTable("form", columns, flag ? { softDelete: "deletedAt" } : {})
+    declareTable("form", columns, { softDelete: flag ? "deletedAt" : undefined })
+    // @ts-expect-error The column is not nullable.
+    declareTable("form", columns, flag ? { softDelete: "createdAt" } : undefined)
+    // @ts-expect-error The column is not nullable.
+    declareTable("form", columns, flag ? { softDelete: "createdAt" } : {})
+    // @ts-expect-error The column is not nullable.
+    declareTable("form", columns, { softDelete: flag ? "createdAt" : undefined })
+  })
+
+  test("takes generic options unless they may name an unsuitable column for soft delete", () => {
+    const columns = {
+      a: t.uuid,
+      b: t.uuid,
+      deletedAt: t.timestamptz.nullable(),
+    }
+    const declareSingleton = <O extends { singleton: boolean }>(options: O) =>
+      declareTable("form", columns, options)
+    const declareUnique = <O extends { readonly unique: readonly (readonly ["a", "b"])[] }>(
+      options: O,
+    ) => declareTable("form", columns, options)
+    const declareDeleted = <O extends { readonly softDelete: "deletedAt" }>(options: O) =>
+      declareTable("form", columns, options)
+    const declareAny = <O extends TableOptions<"deletedAt", "a" | "b">>(options: O) =>
+      declareTable("form", columns, options)
+    const declareUnsuitable = <O extends { readonly softDelete: "deletedAt" | "a" }>(options: O) =>
+      // @ts-expect-error The options may name a column that is not nullable.
+      declareTable("form", columns, options)
+
+    declareTable<"form", typeof columns, { singleton: true }>("form", columns, { singleton: true })
+    void [declareSingleton, declareUnique, declareDeleted, declareAny, declareUnsuitable]
+  })
 })
 
 describe("createTableFactory", () => {

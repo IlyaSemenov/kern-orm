@@ -7,6 +7,7 @@ Its entry point exports `reorder`, `NeighborNotFoundError`, and the types of its
 
 The package follows the [contract of package compatibility](compatibility.md) as a companion of `kern-orm` ([decision](../decisions/packages/extension-packages.md)).
 For `group` it imports `or`, `matches`, and `equalityOperators` from the root of `kern-orm`.
+For a table with `softDelete` it imports `includeDeleted`, which it applies with `use`.
 The application and extension must resolve the same copy for these operators and expressions to work together.
 
 It relies on `db`, `table`, `where` with a callback or column values, `orderBy`, `offset`, `take`, `pluck`, `select` of a callback, `forUpdate`, also of a subquery, `find`, `get`, `max`, and `update` with column values or a callback whose references have `add`.
@@ -16,6 +17,7 @@ The package also relies on `expr()` of a query of one value with `add` and `sub`
 ## Contract
 
 - The query is bound to a `Db` and of many records, and bounds the records of the move as the query of `update` must: by filters, or every record after `all()`, and without an order, a limit, an offset, selected fields, or a row lock.
+  The deleted records of a table with soft delete move only when the query chooses them.
   `reorder` builds `update({})` of the query without running it before its first statement, so that the methods of the ORM reject any other query.
   It takes only a query of a `Db`, which runs its statements, so code without a `Db` cannot call it ([backlog](../../backlog/reorder-of-queries-of-a-schema.md)).
 - The updates of `reorder` must keep the records in the query, so its filters must stay true when the sort column, group columns, or columns of `defaultOnUpdate` change: the value of the moved record is read from the shifted records by a subquery of the query, which would miss them.
@@ -55,6 +57,7 @@ In the current transaction, or in a transaction of its own outside of one, witho
    It chooses the record by a subquery of the base query, so that a record that left the query by a change of its own columns since the read keeps its value.
 
 The updates run over a new occurrence of the table, from the entry of the `Db` of the table, since a query cannot nest a query of its own occurrence, and choose their records by subqueries of the query: the shift by the primary keys of `offset` of the other records in the order, and the value of the record by `take` of them.
+The new occurrence includes the deleted records of a table with soft delete, since the query may choose them by `onlyDeleted` or `includeDeleted`.
 So the order, ties of equal values included, is that of PostgreSQL in every statement, also for keys whose transform decodes them to fewer distinct values, such as `timestamptz` of microseconds to a `Date`, or that have no ordering operators of the ORM, such as `bytea`.
 The shift leaves out the moved record, whose value it sets afterwards, so that its value cannot exceed the type in between.
 

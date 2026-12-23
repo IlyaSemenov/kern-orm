@@ -29,7 +29,7 @@ export interface Relation<
   readonly targetKey: TargetKey
   /** Table that relates the two tables, or `undefined` for a relation that compares their columns directly. */
   readonly through: Through
-  /** Whether every record of the table has its related record, so that a query of a relation `one` without a filter rejects without it rather than giving `null`; `false` for a relation `many`. */
+  /** Whether every record of the table has its related record, so that a query of a relation `one` without a filter rejects without it rather than giving `null`, unless soft delete of `target` may hide it; `false` for a relation `many`. */
   readonly required: Required
 }
 
@@ -359,7 +359,7 @@ export function many<
  *
  * A composite key lists its columns in arrays of the same length.
  * The columns `to` must include a key of `target`, primary or unique, so that they match at most one record.
- * Without the record, a query of the relation gives `null`, and a query of a relation declared with `required: true` rejects unless it filters the record.
+ * Without the record, a query of the relation gives `null`, and a query of a relation declared with `required: true` rejects unless it filters the record or the target has soft delete.
  * Set `required: true` only where the database guarantees the record, such as by a foreign key on columns `from` that are not nullable.
  */
 export function one<

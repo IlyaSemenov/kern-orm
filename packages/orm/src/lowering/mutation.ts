@@ -98,7 +98,7 @@ function lowerRow(
   return lowerEach(row, context, lowerValue)
 }
 
-/** Lowers the values of `DO UPDATE` of `ON CONFLICT` of an insert into `table`, adding the defaults of its updates apart from the columns of the key of the conflict, and keeping a conflict without such defaults and queries as it is. */
+/** Lowers the values of `DO UPDATE` of `ON CONFLICT` of an insert into `table`, and its condition, adding the defaults of its updates apart from the columns of the key of the conflict, and keeping a conflict without such defaults and queries as it is. */
 function lowerConflict(
   conflict: ConflictNode | undefined,
   table: AnyRowSource,
@@ -110,9 +110,10 @@ function lowerConflict(
   const { target, update } = conflict
   const keyColumns = target === "singleton" ? undefined : target
   const set = lowerEach(addUpdateDefaults(table, update.set, keyColumns), context, lowerAssignment)
-  return set === update.set
+  const where = update.where && lowerExpression(update.where, context)
+  return set === update.set && where === update.where
     ? conflict
-    : Object.freeze({ target, update: Object.freeze({ set, excluded: update.excluded }) })
+    : Object.freeze({ target, update: Object.freeze({ set, excluded: update.excluded, where }) })
 }
 
 function lowerAssignment(assignment: AssignmentNode, context: LoweringContext): AssignmentNode {

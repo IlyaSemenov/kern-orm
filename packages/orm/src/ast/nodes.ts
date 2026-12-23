@@ -278,7 +278,7 @@ export type ExpressionNode =
 export interface QueryFilters {
   /** Correlation with the parent query of a relation. */
   readonly relation?: ExpressionNode
-  /** Mandatory restrictions such as soft delete. */
+  /** Default scope of the table: a condition that queries apply by default, such as that a record is not deleted, and can leave out. */
   readonly scope?: ExpressionNode
   /** Conditions added with `where`. */
   readonly user?: ExpressionNode
@@ -391,11 +391,13 @@ export interface InsertNode<Field = ProjectionNode> extends MutationParts<Field>
   readonly columns: readonly string[]
   /** Rows of `VALUES`, at least one, each with a value of every column in their order, or `undefined` for `DEFAULT`. */
   readonly values: readonly (readonly (ExpressionNode | undefined)[])[]
+  /** Default scope of the table, as the `scope` filter of the query of the insert, which an update of `ON CONFLICT` takes as its condition; the insert itself does not check it. */
+  readonly scope?: ExpressionNode | undefined
   /** `ON CONFLICT` of the insert, or `undefined` for an insert that rejects a row that conflicts on a key. */
   readonly conflict?: ConflictNode | undefined
 }
 
-/** `ON CONFLICT` of an insert: a row that conflicts on `target` updates the existing row by `update`, or is skipped, as `DO NOTHING`, without it. */
+/** `ON CONFLICT` of an insert: a row that conflicts on `target` updates the existing row by `update`, if the row satisfies its `where`, or is skipped, as `DO NOTHING`, without `update`. */
 export interface ConflictNode {
   /**
    * What a row conflicts on: the keys of the columns of a key of the table, in its order, none for any key, which only `DO NOTHING` takes, or `"singleton"` for the unique index of `(true)` of a singleton table, which holds its one row.
@@ -410,6 +412,8 @@ export interface ConflictUpdateNode {
   readonly set: readonly AssignmentNode[]
   /** Occurrence of the table that stands for the row proposed for insertion, `EXCLUDED` of PostgreSQL, which the values of `set` refer to and which is in no `FROM`. */
   readonly excluded: TableSourceNode
+  /** Condition of `WHERE` on the existing row, or `undefined` to update every row that conflicts; an existing row that does not satisfy the condition is neither updated nor returned. */
+  readonly where?: ExpressionNode | undefined
 }
 
 /** Update statement of the rows that its filters choose. */

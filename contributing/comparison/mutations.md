@@ -78,6 +78,13 @@ A mutation reads the related records that it selects in its own statement, atomi
 
 - Orchid ORM, fails: `all().take().upsert({ data, create })` over a unique index of `(true)` runs an `UPDATE`, and without a row a second statement that inserts it, as its `upsert` of a query of `find` does, so of two concurrent upserts of the missing row one rejects with a unique violation ([orchid-orm#752](https://github.com/romeerez/orchid-orm/issues/752), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280)).
 
+## Soft delete
+
+`delete` of a table declared with `softDelete` sets its column, queries leave the deleted records out unless `includeDeleted` or `onlyDeleted` is applied, and `delete({ hard: true })` deletes the rows.
+
+- Orchid ORM, differs: `softDelete` of a table makes `delete` set its column to `now()` and filters the queries, and `includeDeleted` removes the filter.
+  But `hardDelete` removes the filter too, so it also deletes records that are already deleted, and `delete` after `includeDeleted` sets the time of a deleted record again ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/soft-delete.md), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/soft-delete.ts)).
+
 ## Inserts beyond the parameter limit
 
 A mutation is one statement, and the compiler rejects a statement of more than 65535 parameters, so an insert of more values must be split.

@@ -73,9 +73,9 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Results](architecture/queries/results.md)
     - `kern-orm`: `query/rows.ts` and `query/conversion.ts`.
   - [Filters](architecture/queries/filters.md)
-    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, and the filter of `query/none.ts`.
+    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, `query/table-scope.ts`, `query/derived/deleted-records.ts`, and the filter of `query/none.ts`.
   - [Sorting and pagination](architecture/queries/sorting.md)
-    - `kern-orm`: `query/order.ts`, `query/pagination.ts`, `query/keyset.ts`, and `query/derived/`.
+    - `kern-orm`: `query/order.ts`, `query/pagination.ts`, `query/keyset.ts`, and `query/derived/` apart from `query/derived/deleted-records.ts`.
   - [Distinct rows](architecture/queries/distinct.md)
     - `kern-orm`: `distinct` and `distinctOn` of `query/select.ts` and the keys of `distinctOn` in `query/group.ts`.
   - [Aggregates](architecture/queries/aggregates.md)

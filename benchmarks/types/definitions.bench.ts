@@ -71,7 +71,7 @@ bench("table with keys", () => {
     },
     { unique: [["shelf", "slot"]] },
   )
-}).types([306, "instantiations"])
+}).types([322, "instantiations"])
 
 bench("schema with relations", () => {
   defineSchema({ node }).$relations({
@@ -80,7 +80,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1283, "instantiations"])
+}).types([1286, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({
@@ -92,7 +92,7 @@ bench("schema with a relation through a table", () => {
       }),
     },
   })
-}).types([1133, "instantiations"])
+}).types([1140, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))

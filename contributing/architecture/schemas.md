@@ -30,6 +30,15 @@
     - It is an option rather than a key without columns, such as `unique: [[]]`, which would read as a key that matches every row ([decision](../decisions/schemas/singleton-tables.md)).
     - `singleton` of a table tells it, and `declareTable` rejects an option that is not a boolean.
     - The type of a table tells it by its parameter `Singleton`: `true` or `false` of a literal option, `false` without it, and `boolean` where the types do not tell it: for an option that is not a literal, such as of a variable of type `TableOptions`, for a union of options of different values, which may include `undefined`, and for a table typed as `Table<Name, Columns>`.
+  - `softDelete` in the options of `declareTable` names the column that holds when a record was deleted.
+    `delete` sets it ([mutations](mutations.md#soft-delete)), and the queries of the table leave the deleted records out ([filters](queries/filters.md#default-scope-of-a-table)).
+    - `checkSoftDelete` of `table/soft-delete.ts` requires a nullable column of `timestamptz`, also with a precision: `now()` in a `timestamp` column would depend on the time zone of the session.
+      It rejects a default of the database or of kern-orm, for inserts or updates, under any key of the physical column, since an ordinary insert or update could mark the record as deleted by it.
+    - A singleton table rejects the option.
+    - The parameter `SoftDelete` of the type of a table is the key of the column, `undefined` without the option, and a union with `undefined` where the types do not tell it.
+    - Types check that the column is nullable and has no default of inserts by `SoftDeleteOption`, which reads only the columns that the options may name, so that the option costs other tables little ([decision](../decisions/mutations/soft-delete.md#check-of-the-column-in-types)).
+      A function that is generic over the options can declare a table with inferred type parameters, unless its options may name an unsuitable column.
+      Only the runtime checks the SQL type, `defaultOnUpdate`, the other keys of the physical column, and the column of an option whose type does not tell that it is given, such as of a variable of type `TableOptions`.
   - The type of a table tells its keys by `TableKeys`, from the types of its columns and its options, and gives `AnyTableKeys`, which tells none, where the types do not tell them: for a column whose type does not tell its key, for several columns marked with `primaryKey`, for options whose keys are not tuples of single column keys, such as with a union in a key or in the list of unique keys, and for a table typed as `Table<Name, Columns>`.
     A union of options gives the union of their keys; the options of `declareTable` are a required parameter of its second overload, so that options that may be `undefined` give the keys of the columns as one of them.
   - `TableKeys` holds the keys only in a member that takes and returns them, so that it is invariant in them, and that is required and named by an unexported symbol, so that no assignment gives a table more or fewer keys, and a type that drops the member, such as `Pick` of `primaryKey` and `unique`, tells no keys.
@@ -88,7 +97,8 @@
     - `many` has one signature for both, since an overload would report a wrong key of any relation by the errors of the last overload.
     - `one` rejects `through` in types, and `$relations` at runtime, since without the table the relation would give records that nothing relates.
     - The return type of `many` gives the table of the declaration, or `undefined` without `through`, by which `$relations` rejects a table outside the schema in types and gives the queries of the relation the [columns of the table](queries/selection.md#nested-queries-and-relations).
-  - A relation `one` is required only when `one` sets `required: true`, since only a foreign key or another guarantee of the database, which kern-orm does not know, ensures the record: without its record, a query of a required relation without a filter rejects, and of a relation that is not required gives `null`; a relation `many` is not required.
+  - A relation `one` is required only when `one` sets `required: true`, since only a foreign key or another guarantee of the database, which kern-orm does not know, ensures the record; a relation `many` is not required.
+    Without its record, a query of a relation `one` that is not required, has a filter, or is to a table with [soft delete](queries/results.md) gives `null`, or `undefined` for a value of `get`; a query of any other relation `one` rejects.
   - `$relations` rejects a required relation with a column `from` that is nullable by `isNullable` of its type, since a record with a `NULL` key has no related record; types do not check it, since `one` does not always know its source table, such as outside `$relations`.
   - In types, `required` of type `boolean` gives query results with `null`, as when the relation is not required, and `required` typed as an optional property, which may be missing at runtime, gives the union of its value and `false`.
 - **Db** (`execution/db.ts`): a schema bound to a database and a PostgreSQL schema; it compiles and executes queries over the tables and sequences of its schema.
@@ -126,7 +136,7 @@ Column keys must not start with `$` either, which keeps such names free for memb
 - A declaration made with `declareView` requires an ordinary or materialized view.
 - Only the columns and their types of a view are checked, since the catalog tells neither the nullability of its columns nor what its query guarantees; a required relation of a view is not checked.
 - A column of a table whose type is nullable has no not-null constraint, and one whose type is not nullable has a valid one: on PostgreSQL 18, `attnotnull` is also true for a `NOT VALID` not-null constraint, which rejects `NULL` of new rows but not of existing ones.
-- A column marked with `hasDefault` has a default, an identity, or a generated value; a default of a column without it is not a mismatch, since it breaks no insert or query of the table.
+- A column marked with `hasDefault` has a default, an identity, or a generated value; a default of a column without it is not a mismatch, since it breaks no insert or query of the table, unless it is the column of `softDelete`, whose default could mark inserted records as deleted.
   A default of kern-orm requires no default of the database, since an insert gives its value.
 - A column of a table that the table does not declare is a mismatch only when it has a not-null constraint, valid or not, and no such value, since every insert of the table fails on it.
 - Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions or a predicate, and valid ([decision](../decisions/schemas/backing-of-keys.md)).
@@ -136,7 +146,7 @@ Column keys must not start with `$` either, which keeps such names free for memb
 - A mismatch has `affectsReads: false` when it changes neither the rows nor the success of a query in a transaction that does not write its table and, for a relation, the target ([decision](../decisions/schemas/effect-of-mismatches-on-reads.md)):
   - a column of the declared type with type parameters, when the declared type resolves to one without them, such as `varchar(255)` declared as `varchar`, unlike `char(3)` declared as `char`, which is `char(1)`;
   - a column declared as nullable that has a not-null constraint;
-  - a column marked with `hasDefault` without a default;
+  - a column marked with `hasDefault` without a default, or the column of `softDelete` with one;
   - a column that the table does not declare and every insert must give;
   - a unique key, a singleton table, or a required relation whose only flaw is a deferrable index or foreign key, whose violations only the transaction that makes them sees.
 

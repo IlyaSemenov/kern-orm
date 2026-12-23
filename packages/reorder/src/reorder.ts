@@ -1,7 +1,7 @@
 // Moving a record to an index, or next to another record, among the records of a query, which an integer sort column orders.
 
 import type { AnyTable, BoundSelectQuery, QueryStateOf } from "kern-orm"
-import { equalityOperators, matches, or } from "kern-orm"
+import { equalityOperators, includeDeleted, matches, or } from "kern-orm"
 
 import type { ReorderOptions } from "./options"
 
@@ -46,6 +46,7 @@ type Destination =
  * Records that join the list meanwhile, such as inserted ones, escape the first lock, and the position of the record is not guaranteed then.
  *
  * The query chooses its records by filters, as the query of `update` must, or calls `all()` to choose every record of the table.
+ * It leaves the deleted records of a table with soft delete out, unless `onlyDeleted` or `includeDeleted` chooses them.
  * Before it changes anything, it rejects with `NotFoundError` when the query has no record of `id`, with `NeighborNotFoundError` when the target list has no record of `after` or `before`, with `RangeError` when `index` is not a non-negative safe integer or `after` or `before` is `id` itself, and with `TypeError` for an invalid `group` or a missing or ambiguous destination.
  */
 export async function reorder<T extends AnyTable, K extends string>(
@@ -224,12 +225,14 @@ function getColumnName(table: AnyTable, key: string): string {
   return table.columns[key]?.attributes.name ?? key
 }
 
-/** Returns a query of every record of `table` over a new occurrence of it, from the entry of `db` of the key of `table` in its schema. */
+// The updates choose their records by subqueries, which may choose deleted ones, so the query must not leave them out.
+/** Returns a query of every record of `table`, including the deleted ones, over a new occurrence of it, from the entry of `db` of the key of `table` in its schema. */
 function startTableQuery(db: Shard["db"], table: AnyTable): Shard {
   const tables: Record<string, unknown> = db.$schema.$tables
   for (const tableKey in tables) {
     if (tables[tableKey] === table) {
-      return (db as unknown as Record<string, Shard>)[tableKey]!
+      const query = (db as unknown as Record<string, Shard>)[tableKey]!
+      return table.softDelete === undefined ? query : query.use(includeDeleted)
     }
   }
   throw new TypeError(

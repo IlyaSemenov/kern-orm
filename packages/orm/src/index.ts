@@ -246,6 +246,7 @@ export type {
   ConflictActionRequired,
   ConflictKeyRequired,
   ConflictTarget,
+  DeleteOptions,
   InitialInsertState,
   InitialMutationState,
   InsertMutationState,
@@ -320,6 +321,8 @@ export { requireOrderedRows } from "./query/derived/ordered-rows"
 export type { RowWithSortKeyValues, SortKeyText } from "./query/derived/sort-key-values"
 export { createKeysetAnchor, withSortKeyValues } from "./query/derived/sort-key-values"
 export { reverseOrderBy } from "./query/derived/reverse-order-by"
+export type { OnlyDeleted, SoftDeleteQuery } from "./query/derived/deleted-records"
+export { includeDeleted, onlyDeleted } from "./query/derived/deleted-records"
 export type { SortKeyValues } from "./query/keyset"
 export type { GroupTerms } from "./query/group"
 export type { AnyHelper, Helper, HelperEffect } from "./query/helper"
@@ -423,6 +426,7 @@ export type {
   KeyColumns,
   RowSource,
   Selectable,
+  SoftDeleteColumnRequired,
   Table,
   TableFactoryOptions,
   TableKeys,

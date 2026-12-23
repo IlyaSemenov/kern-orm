@@ -19,7 +19,7 @@
     A caller that requires the order must lock the record in a statement of its own, then the row, and compare the key; if it differs, it must roll back the transaction or a savepoint taken before both locks before it starts again, since locking the new record while it holds the row is the same order.
   - The lock of a query checks its own rows in the same way, so a filter of a nested query takes the new row into account.
   - Other parts of the statement read its snapshot, so a value that must see what a lock waited for must be read in a later statement than the lock.
-    A nested query reads it too, so it does not find a record created after the statement started, which a concurrent transaction points a key at, and a required relation rejects with `RequiredRelationError`.
+    A nested query reads it too, so it does not find a record created after the statement started, which a concurrent transaction points a key at, and a required relation rejects with `RequiredRelationError`, or gives no record when it is to a table with [soft delete](results.md).
 - A row lock applies only to a query that returns rows of its table:
   - The methods reject an aggregate query and a query of `exists`, as types do by the `aggregate` part of the state, also one that `map` converts.
   - They reject a query of `distinct`, [`distinctOn`](distinct.md#first-row-of-each-group), or [`groupBy`](aggregates.md#groups), and `distinct`, `distinctOn`, `groupBy`, the aggregate methods, and `exists` reject a query with a lock when they are called; types accept these calls, since they keep no part of the state for a lock.

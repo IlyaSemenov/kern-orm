@@ -380,15 +380,33 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
-          id: "scopes",
-          title: "Scopes and soft delete",
+          id: "soft-delete",
+          title: "Soft delete",
           description:
-            "Apply the conditions of a table to its queries, such as to leave out soft-deleted records.",
+            "Mark records as deleted instead of deleting their rows, and leave them out of queries.",
+          research: research("mutations.md#soft-delete"),
           cells: {
-            kern: { status: "unsupported", plan: backlog("scopes-and-soft-delete.md") },
+            kern: { status: "supported", href: "/orm/soft-delete" },
             orchid: {
               status: "supported",
-              note: "`scopes` and soft delete of a table.",
+              href: `${orchid}/docs/src/guide/soft-delete.md`,
+            },
+          },
+        },
+        {
+          id: "default-scopes",
+          title: "Default scopes",
+          description:
+            "Apply a condition that a table declares, such as that a record is not archived, to all its queries and the relations to it, unless a query leaves it out.",
+          cells: {
+            kern: {
+              status: "unsupported",
+              note: "A helper applies a condition by name, and an updatable view with the condition can be declared as a table of its own.",
+              plan: backlog("default-scopes.md"),
+            },
+            orchid: {
+              status: "supported",
+              note: "A scope of a table named `default` applies to every query.",
               href: `${orchid}/docs/src/guide/scopes.md`,
             },
           },

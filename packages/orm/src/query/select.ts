@@ -66,7 +66,12 @@ import {
 } from "./kind"
 import type { RowLockOptions } from "./lock"
 import { createRowLock } from "./lock"
-import type { AnyMutationQuery, InitialInsertState, InitialMutationState } from "./mutation"
+import type {
+  AnyMutationQuery,
+  DeleteOptions,
+  InitialInsertState,
+  InitialMutationState,
+} from "./mutation"
 import { createDelete, createInsert, createUpdate, createUpsert, MutationQuery } from "./mutation"
 import type { QueryNode } from "./node"
 import { createQueryNode, isTableQuery } from "./node"
@@ -1171,7 +1176,7 @@ export class SelectQuery<
     return derive(this, { lock: createRowLock(this.node, "forShare", "SHARE", options) })
   }
 
-  /** Keeps the rows of the query from being deleted or changing their keys until its transaction ends, as `forUpdate` does, while other transactions change their other columns. */
+  /** Keeps the rows of the query from being deleted or changing their keys until its transaction ends, as `forUpdate` does, while other transactions change their other columns, including that of soft delete. */
   forKeyShare<Q extends QueryOf<UnaggregatedQueryState>>(this: Q, options?: RowLockOptions): Q
   forKeyShare(options?: RowLockOptions): unknown {
     return derive(this, { lock: createRowLock(this.node, "forKeyShare", "KEY SHARE", options) })
@@ -1253,6 +1258,7 @@ export class SelectQuery<
    * `values` takes what `insert` takes, apart from the columns of the key, and at least one value other than `undefined`; a column omitted or given as `undefined` gets its default when the record is inserted, and keeps its value when the record is updated, unless it has a default of updates.
    * Call it right after `find` or `findBy` of a query of a table without other clauses, such as filters, or on a query of a singleton table without clauses, such as `db.settings.upsert(values)`, to insert or update its row.
    * For a nullable column of the key, it takes a value that is not stored as `NULL`, also by `param`, rather than a query or another expression, which may be `NULL`, since `NULL` matches no existing record.
+   * It rejects with `NotFoundError` for a deleted record of a table with soft delete, unless `includeDeleted` is applied before it.
    * Select the fields that it returns after it, such as `upsert(values).get("id")`.
    * To update the existing record with other values than the inserted ones, such as to increment a counter, call `onConflict` after `insert` instead.
    */
@@ -1315,18 +1321,20 @@ export class SelectQuery<
   /**
    * Deletes the rows that the filters of the query choose, and resolves to the number of the deleted rows.
    *
+   * On a table with soft delete, it sets the column of `softDelete` to `now()` instead, with the defaults of updates, for the records that are not deleted, also after `includeDeleted` or `onlyDeleted`; `{ hard: true }` deletes the rows that the query chooses.
    * A query of `find` or `findBy` rejects with `NotFoundError` without its row, unless `optional` or `nullable` allows it.
    * A query without a filter must call `all` to delete every row, unless it is a query of a singleton table, which deletes its row.
    * Select the fields that it returns after it, such as `delete().pluck("id")`.
    */
   delete<S extends QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
     this: SelectQuery<S, Kind>,
+    options?: DeleteOptions,
   ): MutationQuery<InitialMutationState<S["table"], S["schema"], S["rows"]>, Kind>
-  delete(): unknown {
-    return createDelete(this)
+  delete(options?: DeleteOptions): unknown {
+    return createDelete(this, options)
   }
 
-  /** Allows `update` and `delete` to change every row of the table when the query has no filter; it changes nothing else. */
+  /** Allows `update` and `delete` of a query without a filter; it adds no records that the query leaves out, such as the deleted ones of a table with soft delete. */
   all<Q extends QueryOf<ManyRowsQueryState>>(this: Q): Q
   all(): unknown {
     if (this.node.rows !== "many") {

@@ -115,9 +115,11 @@ To delete records, choose them with `where`, `find`, or `findBy`, and call `dele
 await db.form.find(formId).delete()
 ```
 
+To mark records as deleted instead of deleting their rows, declare the table with [soft delete](../soft-delete).
+
 ## Rows to change
 
-`update` and `delete` change every row that the filters of the query choose.
+`update` and `delete` change the rows that the filters of the query choose.
 A query without filters, such as `db.form.update(values)`, rejects instead, so that a forgotten filter, or a filter object that ends up empty, such as of the optional fields of a request, does not change the whole table by mistake.
 To change every row of the table, call `all` first:
 
@@ -126,6 +128,9 @@ await db.form.all().update({ published: false })
 ```
 
 A query of a [singleton table](../singleton-tables), such as `db.settings.update(values)`, changes its row without `all`.
+
+On a table with [soft delete](../soft-delete), `all` leaves the deleted records out; to update them too, call `use(includeDeleted).all()`.
+`delete` skips the records that are already deleted, unless you pass [`{ hard: true }`](../soft-delete#deleting-for-good).
 
 PostgreSQL cannot limit the rows of an update or a delete, so choose them with filters rather than `take`, `limit`, `offset`, or `orderBy`.
 
@@ -155,7 +160,8 @@ const names = await db.form.where({ published: false }).delete().pluck("name")
 // names: string[]
 ```
 
-`update` returns the values of the records after the update, and `delete` the values of the deleted records.
+`update` returns the values of the records after the update, and `delete` the values of the deleted rows.
+Without `hard`, `delete` of a table with [soft delete](../soft-delete) updates the records, so it returns their values after the update too.
 
 To convert what a mutation returns in code, call [`map` or `transform`](./selecting#results-converted-in-code) after it:
 
@@ -224,6 +230,7 @@ Call `upsert` right after `find` or `findBy`, without other clauses, such as `wh
 For a nullable column of the key, pass a value to `findBy`, directly or with `param`, rather than a query or another expression: if it were `NULL`, which matches no existing record, each call would insert another record.
 
 To save the row of a [singleton table](../singleton-tables), call `upsert` on the query of the table itself, such as `db.settings.upsert({ locale })`.
+For a deleted record of a table with [soft delete](../soft-delete#saving-a-deleted-record), `upsert` rejects with `NotFoundError`; to save such a record too, call `use(includeDeleted)` before it.
 
 To insert a record unless a record with the same key exists, such as to add a user to a group they may already belong to, call `onConflict` with the columns of the key right after `insert`, and then `doNothing`:
 
@@ -269,6 +276,7 @@ await db.formView
 ```
 
 After `merge` and `update`, the number of the changed rows counts both the inserted and the updated records, and the fields that you select are returned for both.
+They do not change a deleted record of a table with [soft delete](../soft-delete#saving-a-deleted-record): `insert` rejects with `NotFoundError`, and `insertMany` skips the record.
 PostgreSQL rejects a statement that updates one existing record twice, so pass `insertMany` at most one record of each key.
 
 To tell users that a record with the same key exists instead, such as that the name of a form is taken, handle the violation of its key with [`recover` and `isUniqueViolation`](../errors#unique-violations).

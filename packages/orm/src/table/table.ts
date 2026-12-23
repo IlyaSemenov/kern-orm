@@ -4,8 +4,9 @@ import type { AnyType, TypeInput, TypeOperators, TypeOutput } from "../type/type
 import { describeRejectedDbType, isType } from "../type/type"
 import type { IsUnion } from "../utils/type-helpers"
 
-import type { AnyColumn, ToColumn } from "./column"
+import type { AnyColumn, columnDefault, ToColumn } from "./column"
 import { Column, noColumnAttributes } from "./column"
+import { checkSoftDelete } from "./soft-delete"
 
 /** Column definitions by their keys: types or columns; a key must not start with `$`, which is reserved for members of column references in queries. */
 export type ColumnDefinitions = Record<string, AnyType | AnyColumn>
@@ -50,7 +51,7 @@ export interface TableKeys<
 }
 
 /**
- * Immutable descriptor of a table or view: physical name, columns, keys, and whether it holds at most one row.
+ * Immutable descriptor of a table or view: physical name, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
  *
  * The same table or view can belong to several schemas.
  * Its object identity identifies it across schemas.
@@ -60,6 +61,7 @@ export interface RowSource<
   Columns extends ColumnShape = ColumnShape,
   Keys extends AnyTableKeys = AnyTableKeys,
   Singleton extends boolean = boolean,
+  SoftDelete extends string | undefined = string | undefined,
 > {
   readonly kind: "table" | "view"
   readonly name: Name
@@ -67,6 +69,8 @@ export interface RowSource<
   readonly keys: Keys
   /** Whether the table holds at most one row, as the `singleton` option of `declareTable` declares; `boolean` where the type of the table does not tell it. */
   readonly singleton: Singleton
+  /** Key of the column that holds when a record was deleted, as the `softDelete` option of `declareTable` declares, or `undefined` for a table whose `delete` deletes the rows; `string | undefined` where the type of the table does not tell it. */
+  readonly softDelete: SoftDelete
 }
 
 /** Descriptor of a writable table. */
@@ -75,7 +79,8 @@ export interface Table<
   Columns extends ColumnShape = ColumnShape,
   Keys extends AnyTableKeys = AnyTableKeys,
   Singleton extends boolean = boolean,
-> extends RowSource<Name, Columns, Keys, Singleton> {
+  SoftDelete extends string | undefined = string | undefined,
+> extends RowSource<Name, Columns, Keys, Singleton, SoftDelete> {
   readonly kind: "table"
 }
 
@@ -83,7 +88,7 @@ export interface Table<
 export interface View<
   Name extends string = string,
   Columns extends ColumnShape = ColumnShape,
-> extends RowSource<Name, Columns, TableKeys<undefined, never>, false> {
+> extends RowSource<Name, Columns, TableKeys<undefined, never>, false, undefined> {
   readonly kind: "view"
 }
 
@@ -104,7 +109,7 @@ export interface DeclaredRows<Columns extends ColumnShape = ColumnShape> {
 }
 
 /**
- * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, and whether the table holds at most one row.
+ * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, whether the table holds at most one row, and the column that marks its deleted records.
  *
  * The columns of the primary key are of `PrimaryKeyColumn`.
  */
@@ -122,6 +127,13 @@ export interface TableOptions<
    * A query of the table starts as a query of that row, which resolves to `undefined` without it, and `upsert` inserts or updates it.
    */
   readonly singleton?: boolean
+  /**
+   * Nullable `timestamptz` column that holds when a record was deleted, and `NULL` for a record that is not deleted.
+   *
+   * The queries of the table and of the relations to it leave the deleted records out, unless `includeDeleted` or `onlyDeleted` is applied to them, and `delete` sets the column instead of deleting the rows, unless it takes `hard: true`.
+   * The column has no default, of the database or of kern-orm.
+   */
+  readonly softDelete?: Column
 }
 
 /** Options of `createTableFactory`. */
@@ -203,6 +215,34 @@ type NonNullableColumnKey<C extends ColumnShape> = {
   [K in keyof C]: null extends C[K]["type"]["types"]["storage"] ? never : `${K & (string | number)}`
 }[keyof C]
 
+// The keys `K` are inferred apart from the options `O`, so that a function that is generic over the options can declare a table unless its options may name an unsuitable column.
+// Checking the named column costs fewer instantiations than constraining the option to the suitable ones: contributing/decisions/mutations/soft-delete.md
+/** Options `O` of a table of columns `C`, whose column `K` of `softDelete` must be nullable and have no default of inserts. */
+interface SoftDeleteOption<C extends ColumnShape, O, K> {
+  readonly softDelete?: K &
+    ([UnsuitableSoftDeleteKey<C, K>] extends [never]
+      ? unknown
+      : [Extract<O, { readonly softDelete: string | undefined }>] extends [never]
+        ? unknown
+        : SoftDeleteColumnRequired)
+}
+
+/** Those of the keys `K` whose column cannot mark the deleted records, or `never` when `K` is `string`, as of options without `softDelete`. */
+type UnsuitableSoftDeleteKey<C extends ColumnShape, K> = K extends keyof C
+  ? string extends K
+    ? never
+    : null extends C[K]["type"]["types"]["storage"]
+      ? [C[K][typeof columnDefault]] extends [true]
+        ? K
+        : never
+      : K
+  : never
+
+/** Type that the options of a table are checked against for a column of `softDelete` that cannot mark deleted records, naming the reason. */
+export interface SoftDeleteColumnRequired {
+  readonly "the softDelete column must be nullable, without a default": never
+}
+
 /** Column key of columns `C`, as a string like `ColumnKey`, whose column forms a key of kind `Kind` alone, as `KnownKeyKind` tells. */
 type KeyedColumn<C extends ColumnShape, Kind> = {
   [K in keyof C]: KnownKeyKind<C[K]["attributes"]["keyKind"]> extends Kind
@@ -273,6 +313,14 @@ type DefinedSingleton<O> = O extends unknown
       : boolean
   : never
 
+// Distributive, so that a union of options, such as `{ softDelete: "deletedAt" } | undefined`, gives the union of their columns and `undefined`.
+/** Key of the column that marks the deleted records of a table of options `O`: that of their `softDelete`, or `undefined` without it. */
+type DefinedSoftDelete<O> = O extends unknown
+  ? [O["softDelete" & keyof O]] extends [never]
+    ? undefined
+    : Extract<O["softDelete" & keyof O], string | undefined>
+  : never
+
 /** Key of each single column of `K`. */
 type SingleColumnKey<K> = K extends string ? readonly [K] : never
 
@@ -337,14 +385,20 @@ export function declareView(name: string, definitions: ColumnDefinitions): AnyRo
 export function declareTable<Name extends string, Definitions extends ColumnDefinitions>(
   name: Name,
   definitions: Definitions,
-): Table<Name, ToColumns<Definitions>, DefinedKeys<ToColumns<Definitions>, undefined>, false>
+): Table<
+  Name,
+  ToColumns<Definitions>,
+  DefinedKeys<ToColumns<Definitions>, undefined>,
+  false,
+  undefined
+>
 // A required parameter, rather than an optional one, keeps `undefined` of an argument such as `flag ? options : undefined` in `Options`, so that its keys are not taken for certain.
 /**
  * Declares a table; a type becomes a column without a key or a default.
  *
  * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
  * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
- * A key of one column is marked on its column, and `options` list the columns of the keys of several columns and tell whether the table holds at most one row.
+ * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, and name the column that marks its deleted records.
  */
 export function declareTable<
   Name extends string,
@@ -352,15 +406,17 @@ export function declareTable<
   const Options extends
     | TableOptions<ColumnKey<ToColumns<Definitions>>, PrimaryKeyOption<ToColumns<Definitions>>>
     | undefined,
+  const K extends string = Extract<DefinedSoftDelete<Options>, string>,
 >(
   name: Name,
   definitions: Definitions,
-  options: Options,
+  options: Options & (SoftDeleteOption<ToColumns<Definitions>, Options, K> | undefined),
 ): Table<
   Name,
   ToColumns<Definitions>,
   DefinedKeys<ToColumns<Definitions>, Options>,
-  DefinedSingleton<Options>
+  DefinedSingleton<Options>,
+  DefinedSoftDelete<Options>
 >
 export function declareTable(
   name: string,
@@ -448,12 +504,20 @@ function createRowSource(
   if (singleton !== undefined && typeof singleton !== "boolean") {
     throw new TypeError(`The singleton option of table "${name}" must be a boolean`)
   }
+  const softDelete = options?.softDelete
+  if (softDelete !== undefined) {
+    checkSoftDelete(name, columns, softDelete)
+    if (singleton === true) {
+      throw new Error(`Singleton table "${name}" cannot have the softDelete option`)
+    }
+  }
   return Object.freeze({
     kind,
     name,
     columns: Object.freeze(columns),
     keys: defineKeys(name, columns, options),
     singleton: singleton === true,
+    softDelete,
   })
 }
 

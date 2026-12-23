@@ -10,8 +10,13 @@ import type {
 } from "kern-db"
 import { createComment, toValueRows } from "kern-db/builder"
 
-import { combineFilters } from "../ast/boolean"
-import type { AssignmentNode, ConflictNode, InsertNode, TableSourceNode } from "../ast/nodes"
+import type {
+  AssignmentNode,
+  ConflictNode,
+  ExpressionNode,
+  InsertNode,
+  TableSourceNode,
+} from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
@@ -61,6 +66,7 @@ import type {
   SelectionUses,
 } from "./selection"
 import type { EmptyRecord, QueryState } from "./state"
+import { addTableScope } from "./table-scope"
 import type { ConflictUpdateSet, UpdateValues } from "./values"
 import { toAssignments, toInsertRows } from "./values"
 
@@ -627,6 +633,7 @@ export class ConflictTarget<
    *
    * Every record must give each column that it takes from the inserted row; a column with a default of updates that it does not take gets that default, unless it is a column of the key.
    * After `onConflict()` without columns, it updates the row of a singleton table.
+   * Without `includeDeleted` before the insert, it leaves a deleted record of a table with soft delete unchanged: `insert` rejects with `NotFoundError`, and `insertMany` skips the row.
    */
   merge<
     S extends InsertMutationState,
@@ -668,7 +675,10 @@ export class ConflictTarget<
       set.push(Object.freeze({ key, value: createNode({ kind: "column", source: excluded, key }) }))
     }
     return this.derive(
-      Object.freeze({ target: updateTarget, update: Object.freeze({ set, excluded }) }),
+      Object.freeze({
+        target: updateTarget,
+        update: Object.freeze({ set, excluded, where: node.scope }),
+      }),
       node.rows,
     )
   }
@@ -679,6 +689,7 @@ export class ConflictTarget<
    *
    * `callback` receives the columns and the queries of the relations of the existing record, and the columns of the row proposed for insertion, `excluded`, such as to add its value to the existing one.
    * After `onConflict()` without columns, it updates the row of a singleton table.
+   * Without `includeDeleted` before the insert, it leaves a deleted record of a table with soft delete unchanged: `insert` rejects with `NotFoundError`, and `insertMany` skips the row.
    */
   update<
     S extends InsertMutationState,
@@ -697,6 +708,7 @@ export class ConflictTarget<
    *
    * `set` gives the values of the columns to update, or is a callback that returns them from the existing record and the row proposed for insertion, `excluded`.
    * After `onConflict()` without columns, it updates the row of a singleton table.
+   * Without `includeDeleted` before the insert, it leaves a deleted record of a table with soft delete unchanged: `insert` rejects with `NotFoundError`, and `insertMany` skips the row.
    */
   update<S extends InsertMutationState, Kind extends SelectQueryKind, K extends string>(
     this: ConflictTarget<S, Kind, K> & ConflictKeyCheck<S, K>,
@@ -715,7 +727,10 @@ export class ConflictTarget<
       )
     }
     return this.derive(
-      Object.freeze({ target, update: Object.freeze({ set: assignments, excluded }) }),
+      Object.freeze({
+        target,
+        update: Object.freeze({ set: assignments, excluded, where: node.scope }),
+      }),
       node.rows,
     )
   }
@@ -895,7 +910,7 @@ function toUpsertKeyValue(table: AnyRowSource, column: string, value: unknown): 
   )
 }
 
-/** Creates the insert of `records` into the occurrence of the table of `query`, whose clauses it does not read, in rows mode `rows` of the method named by `method`. */
+/** Creates the insert of `records` into the occurrence of the table of `query`, in rows mode `rows` of the method named by `method`, keeping the default scope for an update of `ON CONFLICT`. */
 function createInsertInto(
   query: AnySelectQuery,
   records: readonly unknown[],
@@ -911,6 +926,7 @@ function createInsertInto(
       target: node.from,
       columns,
       values,
+      scope: node.filters.scope,
       returning: undefined,
       rows,
       value: false,
@@ -942,10 +958,50 @@ export function createUpdate(query: AnySelectQuery, set: unknown): AnyMutationQu
   )
 }
 
-/** Creates the delete of the rows of `query`, in the rows mode of the query. */
-export function createDelete(query: AnySelectQuery): AnyMutationQuery {
+/** Options of `delete`. */
+export interface DeleteOptions {
+  /** Whether to delete the rows of a table with soft delete rather than to mark its records as deleted; it changes nothing for another table. */
+  readonly hard?: boolean
+}
+
+/** Time of a deletion: the start of the current transaction, so that the records deleted in one transaction have one time. */
+const nowNode = /* @__PURE__ */ createNode<ExpressionNode>({
+  kind: "raw",
+  fragments: ["now()"],
+  values: [],
+})
+
+/**
+ * Creates the delete of the rows of `query`, in the rows mode of the query.
+ *
+ * Without `hard` of `options`, it is an update of a table with soft delete, which marks the records of `query` that are not deleted, whether or not `query` leaves the deleted ones out.
+ */
+export function createDelete(query: AnySelectQuery, options: DeleteOptions = {}): AnyMutationQuery {
   const { node } = query
+  const { hard } = options
+  if (hard !== undefined && typeof hard !== "boolean") {
+    throw new TypeError("The hard option of delete must be a boolean")
+  }
   checkChangedRows(node, "delete")
+  const { softDelete } = query.table
+  if (softDelete !== undefined && !hard) {
+    return new MutationQuery(
+      query.table,
+      Object.freeze({
+        kind: "update",
+        target: node.from,
+        set: [Object.freeze({ key: softDelete, value: nowNode })],
+        // A record that is already deleted keeps the time of its deletion: contributing/decisions/mutations/soft-delete.md
+        filters: addTableScope(node.filters, node.from),
+        returning: undefined,
+        rows: node.rows,
+        value: false,
+        comment: node.comment,
+      }),
+      query.context,
+      query.db,
+    )
+  }
   return new MutationQuery(
     query.table,
     Object.freeze({
@@ -973,7 +1029,7 @@ function requireWritableTable(table: AnyRowSource, method: string): asserts tabl
 /**
  * Rejects a query whose rows `method`, `update` or `delete`, cannot change: one of a view or a relation, with selected fields, which a mutation selects after it, with a conversion of `map`, which a mutation takes after it too, with keys of groups, whose rows SQL does not give, with an order, a limit, an offset, `distinct`, or `distinctOn`, with a row lock, which a mutation takes on its rows itself, or without a filter that restricts its rows unless `all` allows it or the table is a singleton table.
  *
- * A filter simplified to `TRUE`, such as `where({})`, restricts no row.
+ * A filter simplified to `TRUE`, such as `where({})`, restricts no row, and neither does the default scope of the table, which the query does not state.
  */
 function checkChangedRows(node: QueryNode, method: string): void {
   requireWritableTable(node.from.table, method)
@@ -1013,8 +1069,9 @@ function checkChangedRows(node: QueryNode, method: string): void {
   if (node.all || node.from.table.singleton) {
     return
   }
-  const predicate = combineFilters(node.filters)
-  if (predicate.kind === "boolean" && predicate.value) {
+  // The query has no relation filter, and the default scope of the table is not a restriction that the query states.
+  const { user } = node.filters
+  if (user === undefined || (user.kind === "boolean" && user.value)) {
     throw new Error(
       `${method} requires a filter that restricts the rows, such as of where or find; call all() to ${method} every row`,
     )

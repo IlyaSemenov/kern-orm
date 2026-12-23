@@ -498,6 +498,7 @@ It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in t
 - a table has no other `NOT NULL` column without a default, which every insert would have to give;
 - each key of a table has a unique index or constraint of its columns that is not partial, and none of them is deferrable;
 - a [table of one row](./singleton-tables#the-table-in-a-migration) has a unique index of `(true)`;
+- the column of [soft delete](./soft-delete) has no default, which could mark an inserted record as deleted;
 - each required relation `one` between tables has a foreign key of its columns that is valid and not deferrable.
 
 The check compares only the columns and their types of a view, and requires PostgreSQL 17 or newer.

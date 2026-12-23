@@ -10,18 +10,29 @@
 
 ## Rows to change
 
-- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, filters, selected fields, [`groupBy`](queries/aggregates.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries/filters.md#queries-of-a-singleton-table), or `all`.
+- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, filters other than the [default scope of the table](queries/filters.md#default-scope-of-a-table), selected fields, [`groupBy`](queries/aggregates.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries/filters.md#queries-of-a-singleton-table), or `all`.
   `insert` changes rows `one` and `insertMany` rows `many`.
   `insertMany` rejects a singleton table, which holds one row, in types by `SingletonInsertMany` and at runtime.
-- `update` and `delete` change the rows that the filters of the query choose, in the rows mode of the query, such as `one` of `find` or `optional` after `optional`.
+- `update` and `delete` change the rows that the filters of the query choose, in the rows mode of the query, such as `one` of `find` or `optional` after `optional`; `delete` without `hard` of a table with [soft delete](#soft-delete) leaves out those that are already deleted.
   They reject a query of a relation, a query with selected fields, which a mutation selects after it, and a query with an order, a limit, an offset, `distinct`, or `distinctOn`: PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters.
   They also reject a query with a [row lock](queries/locks.md), since they lock the rows they change themselves, and a query of [`groupBy`](queries/aggregates.md#groups), since a group is no row to change.
   `find` and `findBy` add no limit, since the values of a key match at most one row, so a mutation of their query changes its row, and tells it from a query of `take`; a value that depends on the row, such as ``find(sql`id`)``, may match several, which the mutation changes before it rejects them.
 - `update` and `delete` require an effective restriction or `all`: they reject a query whose filters combine into `TRUE`, such as of `where({})` or of `whereDefined` without values, unless `all` allows it.
   A query of a singleton table needs neither, since the table holds one row at most, so that `update` and `delete` of its entry change its row in the rows mode `optional` of the entry.
   - A filter that matches no row, such as `in([])`, which is `FALSE`, restricts the rows, and so does a SQL fragment, whose text kern-orm does not read.
+  - The [default scope of the table](queries/filters.md#default-scope-of-a-table) restricts no row here, since the query does not state it.
   - `all` applies to a query of many rows and is recorded by the node of the query; a later filter restricts the rows as without it.
   - Types do not check the restriction: `where` keeps the state of a query whose row is not guaranteed, so that a union of queries takes it, and types cannot tell `where({})` from a filter.
+
+## Soft delete
+
+- `delete` of a query of a table with [soft delete](schemas.md) creates an update that sets its column to `now()`, so it takes the defaults of updates.
+  It adds the default scope of the table even when the query leaves it out, so that it changes no record that is already deleted.
+- `delete({ hard: true })` deletes the rows of the query, and takes any table, so that code shared by several tables can pass it ([decision](../decisions/mutations/soft-delete.md)).
+- `DO UPDATE` of `merge`, `update` of `onConflict`, and `upsert` takes the `scope` filter of the query as its `WHERE` on the existing row, so that it changes a deleted record only after `includeDeleted`.
+  The insert keeps the filter as `scope` of `InsertNode`, though the insert itself does not check it, and `ConflictTarget` moves it to `where` of `ConflictUpdateNode`.
+  With the filter, a row that conflicts with a deleted record is neither inserted nor updated: a mutation of rows `one`, of `insert` or `upsert`, rejects with `NotFoundError`, and one of `insertMany` skips the row.
+- Inserts and updates may set the column.
 
 ## Values
 
@@ -77,7 +88,7 @@
 - It returns a `ConflictTarget`, whose methods choose the action and return the mutation ([decision](../decisions/mutations/conflict-actions.md)): `doNothing` gives the insert of `ON CONFLICT ... DO NOTHING`, which skips each row that conflicts on the key.
   - A row that conflicts only on another key rejects, as without `onConflict`.
   - The insert changes rows `optional` after `insert`, which resolve to `0` or to `undefined` of the returned fields when the row conflicts, and rows `many` after `insertMany`, whose number and returned fields are those of the inserted rows.
-- `merge` and `update` give the insert of `ON CONFLICT ... DO UPDATE SET`, which updates the existing record of each row that conflicts on the key, and keep rows `one` of `insert` and `many` of `insertMany`, since each row is inserted or updated.
+- `merge` and `update` give the insert of `ON CONFLICT ... DO UPDATE SET`, which updates the existing record of each row that conflicts on the key, and keep rows `one` of `insert` and `many` of `insertMany`, since each row is inserted or updated, unless [soft delete](#soft-delete) skips it.
   - They require the columns of a key, as PostgreSQL requires a target of `DO UPDATE`: types reject them on a target of no columns by `ConflictKeyRequired`, which the type of its columns, `never`, gives, and they reject it at runtime.
     An insert into a singleton table is the exception: they take a target of no columns as the row of the table, `ON CONFLICT ((true))`, whose expression PostgreSQL matches to the unique index of `(true)`, whatever its name; `doNothing` keeps a conflict on any key.
   - `merge` sets each of its columns to the value of the row proposed for insertion, `EXCLUDED`, and without columns every column of the statement apart from the key.
@@ -92,8 +103,8 @@
 
 - `upsert` of a query of `find` or `findBy` inserts the record of the values of the key with its values and, on a conflict on that key, sets the columns of its values of the existing record: it is the insert of the record with `onConflict` of the key and `merge` without columns, as `INSERT ... ON CONFLICT (key) DO UPDATE SET column = EXCLUDED.column`, one statement, so that concurrent upserts of a missing record do not reject with a unique violation.
   An update of other values than the inserted ones, such as an increment of a counter, is an insert with `onConflict` and `update`.
-- It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries/execution.md#comments), by that key ([finding by a key](queries/filters.md#finding-by-a-key)), and to a [query of a singleton table](queries/filters.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
-  - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, the row locks, and `use`.
+- It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries/execution.md#comments) or `includeDeleted`, by that key ([finding by a key](queries/filters.md#finding-by-a-key)), and to a [query of a singleton table](queries/filters.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
+  - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, and the row locks; after `use`, the state is that of the query that its callback returns.
   - At runtime, it rejects a query whose node keeps no values of the key, such as with `where` before or after `find`, `optional`, a relation, selected fields, an order, or a row lock, also on a singleton table, such as after `take` or `where`.
 - Its values are those of an insert without the columns of the key, `UpsertValues`, a mapped type of its own ([decision](../decisions/mutations/upsert-types.md)).
   - A column that they omit or give as `undefined` gets its default in an inserted record, also a default of kern-orm, and keeps its value in an updated one, unless it has a default of updates.
@@ -101,6 +112,7 @@
 - The key has no `NULL`, of which `ON CONFLICT` finds no conflict, so that a repeated upsert does not insert another record: for a nullable column of the key, `upsert` takes, at runtime, only a parameter that is not `NULL`, such as of a value or of `param`, rather than a query or another expression ([decision](../decisions/mutations/nullable-keys-of-upsert.md)).
   PostgreSQL rejects `NULL` of another column.
 - It changes rows `one`, since the statement inserts or updates the record, so it resolves to `1`, and the fields selected after it are those of the record, inserted or updated.
+  When [soft delete](#soft-delete) skips the record, it rejects with `NotFoundError`.
 
 ## Results
 
@@ -135,7 +147,8 @@
   - Types reject a helper with a branch that filters, takes one row or returns values, since the effect of a helper on a mutation describes only the fields of records and their conversion.
     Returning values requires `pluck` or `get` on the mutation itself.
     Types allow sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
-    These operations fail at runtime because a mutation lacks the corresponding methods and `reverseOrderBy` requires a select query.
+    They also allow `includeDeleted`, which keeps the state of its query.
+    These operations fail at runtime because a mutation lacks the corresponding methods, and `reverseOrderBy` and `includeDeleted` require a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.
   - The effect does not tell a selection of no fields from no selection, so types keep the number of the rows, whereas that selection returns empty records; a selection that `use` adds to a mutation of the number of its rows must therefore have at least one field, also in a callback, which `use` does not tell from a helper, and `use` rejects it before the mutation runs.
   - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries/helpers.md), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.

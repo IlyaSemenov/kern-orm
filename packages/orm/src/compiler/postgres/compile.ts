@@ -201,7 +201,7 @@ const excludedAlias = "excluded"
 /**
  * Compiles `ON CONFLICT` of an insert, which names the physical columns of its key, or the expression `(true)` of the unique index of a singleton table, or nothing for an insert without it.
  *
- * The values of `DO UPDATE SET` see the existing row in `scope`, the occurrence of the table of the insert, and the row proposed for insertion as `excluded`.
+ * The values and the condition of `DO UPDATE` see the existing row in `scope`, the occurrence of the table of the insert, and the row proposed for insertion as `excluded`.
  */
 function compileConflict(context: CompileContext, scope: Scope, node: InsertNode): string {
   const { conflict } = node
@@ -226,7 +226,10 @@ function compileConflict(context: CompileContext, scope: Scope, node: InsertNode
   }
   // `compileMutation` took the alias before any source, so no source of the statement takes it.
   const excluded: Scope = { source: update.excluded, alias: excludedAlias, outer: scope }
-  return `${text} DO UPDATE SET${compileAssignments(context, excluded, node.target, update.set)}`
+  text += ` DO UPDATE SET${compileAssignments(context, excluded, node.target, update.set)}`
+  return update.where === undefined
+    ? text
+    : `${text} WHERE ${compileExpression(context, excluded, update.where)}`
 }
 
 /** Compiles the assignments of `SET` of an update or of `DO UPDATE` to the columns of the table of `target`, whose values see the sources of `scope`. */

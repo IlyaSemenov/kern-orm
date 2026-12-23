@@ -4,17 +4,26 @@ import type { ResultByRows, ResultRows } from "kern-db"
 
 import type { ExpressionNode } from "../ast/nodes"
 import { oneNode } from "../ast/nodes"
-import type { RelationDefinition, RelationKind } from "../schema/relation"
+import type { Relation, RelationDefinition, RelationKind } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 
 import type { QueryState } from "./state"
 
-/** Rows mode of a query of a relation of kind `Kind`: `many`, or one row, `nullable` unless `Required` is `true`; a union gives the union of their modes. */
-export type RelationRows<Kind extends RelationKind, Required extends boolean> = Kind extends "many"
-  ? "many"
-  : Required extends true
-    ? "one"
-    : "nullable"
+/** Rows mode of a query of a relation of kind `Kind`: `many`, or one row, `nullable` unless the relation guarantees it, as `Guaranteed` tells; a union gives the union of their modes. */
+export type RelationRows<
+  Kind extends RelationKind,
+  Guaranteed extends boolean,
+> = Kind extends "many" ? "many" : Guaranteed extends true ? "one" : "nullable"
+
+// A foreign key guarantees a record, which soft delete may hide: contributing/decisions/mutations/soft-delete.md
+/** Whether relation `R` guarantees the row of its query: one that is `required`, to a table without soft delete; `boolean` where the type of the table does not tell it. */
+export type GuaranteesRow<R extends Relation> = [R["target"]["softDelete"]] extends [undefined]
+  ? R["required"]
+  : undefined extends R["target"]["softDelete"]
+    ? R["required"] extends false
+      ? false
+      : boolean
+    : false
 
 // The relation guarantees only the record that it relates, not one that also passes a filter.
 /** Rows mode after a filter of a query whose row a required relation guarantees: `one` becomes `nullable`, or `optional` for a query of values that `map` does not convert; other modes stay. */
@@ -38,12 +47,17 @@ export function getTableRows(table: AnyRowSource): ResultRows {
   return table.singleton ? "optional" : "many"
 }
 
+/** Tells whether `relation` guarantees the row of its query, as `GuaranteesRow` does in types. */
+export function guaranteesRow(relation: RelationDefinition): boolean {
+  return relation.required && relation.target.softDelete === undefined
+}
+
 /** Returns the rows mode of a query of the records of `relation`, as `RelationRows` gives it in types. */
 export function getRelationRows(relation: RelationDefinition): ResultRows {
   if (relation.kind === "many") {
     return "many"
   }
-  return relation.required ? "one" : "nullable"
+  return guaranteesRow(relation) ? "one" : "nullable"
 }
 
 /** Returns the rows mode after a filter of a query of rows mode `rows`, of values when `value`, whose row is `guaranteed`, as `FilteredStateRows` gives it in types. */

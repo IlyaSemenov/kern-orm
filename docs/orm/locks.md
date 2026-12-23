@@ -34,6 +34,7 @@ const field = await db.field
 The query locks the related record first and its own row after it.
 When another transaction moves the field to another form meanwhile, the query reads the field and the form as they are after the move, and locks that form too, after the field.
 It does not see a form created after it started, so a move to such a form makes it reject with `RequiredRelationError`; run it again then.
+For a form with [soft delete](./soft-delete#related-records), `published` is `undefined` instead, as it is for a deleted form.
 
 A query in a [value](./queries/mutations#inserting) or a [condition](./queries/filtering) locks its rows the same way:
 
@@ -53,6 +54,7 @@ Other locks leave more to other transactions, also in a nested query:
 - `forNoKeyUpdate` is for updates of columns outside the keys of the row: it lets other transactions insert records that refer to the row.
 - `forShare` keeps the row from changing while other transactions read and lock it the same way, such as to check a record that the transaction relies on.
 - `forKeyShare` keeps the row from being deleted or changing its key, and lets other transactions change its other columns.
+  It does not protect the row from [soft delete](./soft-delete); use `forShare` for that.
 
 See [PostgreSQL](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS) for which of them conflict.
 

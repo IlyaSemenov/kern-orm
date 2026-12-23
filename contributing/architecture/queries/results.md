@@ -5,9 +5,10 @@
 - The result mode of a query has two independent parts: its rows, which are `many` for an array, `one` for a row that must exist, `nullable` for a row that is `null` when missing, or `optional` for a row that is `undefined` when missing, and whether a row is the value of its only projection instead of a record.
   The same rows mode gives the same result to an executed query and to nested rows.
   `take`, `get`, and `pluck` keep `optional`, so `take().optional().get("a")` and `take().get("a").optional()` are the same query.
-  - A query of a relation `many` starts with rows `many`, and of a relation `one` with rows `one` when the relation is required and `nullable` otherwise.
+  - A query of a relation `many` starts with rows `many`, and of a relation `one` with rows `one` when the relation guarantees the row, and `nullable` otherwise.
+    A required relation guarantees it, apart from one to a table with [soft delete](filters.md#default-scope-of-a-table), whose record may be deleted; `guaranteesRow` and the type `GuaranteesRow` of `query/rows.ts` hold the rule, also after `includeDeleted`, while `required` of the relation stays `true` for [the table check](../schemas.md#table-check).
     A query of a table starts with rows `many`, and of a [singleton table](filters.md#queries-of-a-singleton-table) with rows `optional`.
-  - The row of a query of a required relation is guaranteed, which the state of the query records apart from its rows mode.
+  - The state of the query of a relation that guarantees its row records the guarantee apart from the rows mode.
     The relation guarantees only the record it relates, not one that also passes a filter, so `where`, `find`, and `findBy` end the guarantee and turn rows `one` of a guaranteed query into `nullable`, or `optional` for a query of values; `optional`, `nullable`, and `required` end it as well.
     So `field.form.where(...)` resolves to `null` without a matching record, while `required` before or after the filter keeps rows `one`.
   - A filter keeps the rows mode of a query whose row is not guaranteed, such as a query of `take` or `find`, which still rejects without a row: the order of `take`, `find`, and `where` never changes how a missing row is handled.
