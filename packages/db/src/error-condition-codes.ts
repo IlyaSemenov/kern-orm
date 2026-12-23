@@ -1,4 +1,4 @@
-// Condition names of the SQLSTATE codes of PostgreSQL 18, generated from its `src/backend/utils/errcodes.txt`; regenerate the whole file for another version.
+// Condition names of the SQLSTATE codes of PostgreSQL 19, generated from its `src/backend/utils/errcodes.txt`; regenerate the whole file for another version.
 
 /**
  * Condition names of the SQLSTATE codes of PostgreSQL errors, by code: the codes of type `E` with a condition name, which PL/pgSQL takes in `EXCEPTION WHEN`, under the headings of their classes.

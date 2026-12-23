@@ -53,7 +53,7 @@
 `isQueryError` of `error-condition.ts` tells a `QueryError` by the name of its condition, such as `unique_violation`, rather than by its SQLSTATE, and takes no constraint: a check of the constraint compares `constraint` of the error ([decision](../decisions/drivers/error-conditions.md)):
 
 - It recognizes the error by `instanceof QueryError`, so also a `QueryError` of another copy of `kern-db`, and reads only `code`, which a `QueryError` of every version has; an error of a client with a `code` does not match.
-- Its conditions are the names of the SQLSTATE codes of PostgreSQL 18 that PL/pgSQL takes in `EXCEPTION WHEN`, in `error-condition-codes.ts`, which is generated as a whole from `errcodes.txt` of PostgreSQL, and they match as in PL/pgSQL:
+- Its conditions are the names of the SQLSTATE codes of PostgreSQL 19 that PL/pgSQL takes in `EXCEPTION WHEN`, in `error-condition-codes.ts`, which is generated as a whole from `errcodes.txt` of PostgreSQL, and they match as in PL/pgSQL:
   - a name matches each of its codes, and a few names have two, such as `null_value_not_allowed`;
   - the condition of a class, whose code ends in `000`, matches every code of the class, also one that the table lacks, such as of a later version of PostgreSQL.
 - It narrows `code` of the error to the codes of the condition rather than only the error to `QueryError`, so that a `QueryError` where the check fails stays one rather than `never`.

@@ -423,7 +423,7 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       )
     })
 
-    it("reads a key with a parameter of param created once in having, also beside an aggregate under OR, and sorts by it without selecting it, but rejects its copy in a nested query", async () => {
+    it("reads a key with a parameter of param created once in having, also beside an aggregate under OR, in a nested query, and sorts by it without selecting it", async () => {
       const three = param(t.integer, 3)
       const bucket = (form: { id: AnyExpression<number> }) => sql(t.integer)`${form.id} % ${three}`
       const totals = db.form
@@ -433,18 +433,22 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         .select(() => ({
           total: count(),
         }))
-      const copies = db.form.groupBy(bucket).select(form => ({
-        copy: db.form.where({ id: 1 }).get(() => bucket(form)),
-      }))
+      const copies = db.form
+        .groupBy(bucket)
+        .orderBy(form => desc(bucket(form)))
+        .select(form => ({
+          copy: db.form.where({ id: 1 }).get(() => bucket(form)),
+        }))
 
       expect(await testTransaction(async () => await totals)).toStrictEqual([
         { total: 7 },
         { total: 6 },
       ])
-      // PostgreSQL matches an expression with the keys only in the query of groups itself.
-      await expect(testTransaction(async () => await copies)).rejects.toThrow(
-        "subquery uses ungrouped column",
-      )
+      expect(await testTransaction(async () => await copies)).toStrictEqual([
+        { copy: 2 },
+        { copy: 1 },
+        { copy: 0 },
+      ])
     })
 
     it("binds a parameter without a cast at each place of a query of groups, whose type each place deduces", async () => {

@@ -19,7 +19,7 @@ The alternatives:
   But a negative number needs parentheses before a cast anyway, so the parentheses of a template cover its minus in both places.
   A space of the template separates an escape string from a word before it, and the literal of a string is the text that `quote_literal` writes.
 - A string with a backslash written without `E`, as SQL written by hand has it, would write every string as a plain quoted literal.
-  But in a session with `standard_conforming_strings` off its backslashes are escapes, which change its value and may take its closing quote.
+  But in a session with `standard_conforming_strings` off, which PostgreSQL before 19 allows, its backslashes are escapes, which change its value and may take its closing quote.
 - An integer number beyond the safe integers written by its digits, as a parameter takes it, would take a number of any size, such as `1e21`.
   But a literal mostly writes the values of sequences and identifiers, where a number that lost its digits is a wrong value that nothing rejects.
 - A function of keywords checked against the characters of a word, such as `keyword("DESC")`, would reject text of more than a word.

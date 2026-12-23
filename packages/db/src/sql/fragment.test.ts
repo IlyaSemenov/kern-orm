@@ -388,39 +388,34 @@ describe("literal", () => {
 describePostgres("literal in PostgreSQL", ({ database, testTransaction }) => {
   const strings = ["it's", "a\\b", "a\\'b\\", "\\n", "\\", "line\nbreak", "$1", "я"]
 
-  it("is read by PostgreSQL as the value of the type of its place, as a parameter is, whatever standard_conforming_strings is", async () => {
+  it("is read by PostgreSQL as the value of the type of its place, as a parameter is", async () => {
     const result = await testTransaction(async () => {
       await database.query`SET LOCAL TimeZone = 'Asia/Kathmandu'`
-      const read = () =>
-        database.query`
-          SELECT
-            ARRAY[${joinSql(strings.map(literal))}] AS strings,
-            ${literal(1.5)}::double precision AS number,
-            ${literal(9007199254740993n)}::bigint AS bigint,
-            1 - (${literal(-2)}) AS negative,
-            ${literal(false)}::boolean AS boolean,
-            ${literal(null)}::text AS nothing,
-            ${literal(new Date("2026-01-15T07:00:00.123Z"))}::timestamptz AS date,
-            ${literal(new Uint8Array([0, 255]))}::bytea AS bytes
-        `
-          .select({
-            strings: array(text),
-            number: doublePrecision,
-            bigint: bigint,
-            negative: integer,
-            boolean: boolean,
-            nothing: text.nullable(),
-            date: timestamptz,
-            bytes: bytea,
-          })
-          .take()
-      await database.script`SET LOCAL standard_conforming_strings = on`
-      const on = await read()
-      await database.script`SET LOCAL standard_conforming_strings = off`
-      return { on, off: await read() }
+      return await database.query`
+        SELECT
+          ARRAY[${joinSql(strings.map(literal))}] AS strings,
+          ${literal(1.5)}::double precision AS number,
+          ${literal(9007199254740993n)}::bigint AS bigint,
+          1 - (${literal(-2)}) AS negative,
+          ${literal(false)}::boolean AS boolean,
+          ${literal(null)}::text AS nothing,
+          ${literal(new Date("2026-01-15T07:00:00.123Z"))}::timestamptz AS date,
+          ${literal(new Uint8Array([0, 255]))}::bytea AS bytes
+      `
+        .select({
+          strings: array(text),
+          number: doublePrecision,
+          bigint: bigint,
+          negative: integer,
+          boolean: boolean,
+          nothing: text.nullable(),
+          date: timestamptz,
+          bytes: bytea,
+        })
+        .take()
     })
 
-    const values = {
+    expect(result).toEqual({
       strings,
       number: 1.5,
       bigint: 9007199254740993n,
@@ -429,8 +424,7 @@ describePostgres("literal in PostgreSQL", ({ database, testTransaction }) => {
       nothing: null,
       date: "2026-01-15T07:00:00.123000Z",
       bytes: new Uint8Array([0, 255]),
-    }
-    expect(result).toEqual({ on: values, off: values })
+    })
   })
 
   it("writes a value where PostgreSQL takes no parameter, such as the next value of an identity column", () =>

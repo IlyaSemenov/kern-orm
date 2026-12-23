@@ -23,7 +23,7 @@ jobs:
     services:
       postgres:
         # PostgreSQL with the pgvector extension, which the tests of the `vector` type create.
-        image: pgvector/pgvector:pg18
+        image: pgvector/pgvector:pg19
         env:
           POSTGRES_PASSWORD: postgres
         # Wait until postgres is ready before test steps run.

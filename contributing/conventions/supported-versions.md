@@ -3,6 +3,7 @@
 ## PostgreSQL
 
 - Pin the PostgreSQL major version of the CI service and state it in the install section of the Getting Started page of each package, such as [docs/orm/getting-started.md](../../docs/orm/getting-started.md).
+- Develop and run the tests locally on the same major version as CI, PostgreSQL 19; do not make tests pass on older versions, such as with branches by the version of the server.
 - When raising it, regenerate `packages/db/src/error-condition-codes.ts` from `src/backend/utils/errcodes.txt` of that version, as its header describes.
 
 ## Client libraries

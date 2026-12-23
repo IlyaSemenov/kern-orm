@@ -496,7 +496,7 @@ describePostgres("in PostgreSQL", ({ database, wrapTestWithCommits }) => {
             expect(next).toEqual({ id: 2 })
           })
 
-          // Orchid ORM 1.78.47 compiles noWait() to NO WAIT, which PostgreSQL 18 rejects as a syntax error.
+          // Orchid ORM 1.78.47 compiles noWait() to NO WAIT, which PostgreSQL 19 rejects as a syntax error.
           await expect(
             db.$transaction(async () => await db.field.find(1).forUpdate({ noWait: true })),
           ).rejects.toMatchObject({ code: "55P03" })

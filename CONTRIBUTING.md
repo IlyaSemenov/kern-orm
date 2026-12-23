@@ -12,7 +12,7 @@ bun install
 ```
 
 Tests that use an existing PostgreSQL server run only when `DATABASE_URL` is set; CI provides it.
-Locally, set it in `.env.test.local`, copied from [`.env.test.local.example`](.env.test.local.example), to an empty database, connecting as a superuser to a server with the pgvector extension installed; `bun test` and the Vitest config load it instead of `.env.local`.
+Locally, set it in `.env.test.local`, copied from [`.env.test.local.example`](.env.test.local.example), to an empty database, connecting as a superuser to a server of PostgreSQL 19 with the pgvector extension installed; `bun test` and the Vitest config load it instead of `.env.local`.
 The tests leave the database unchanged.
 
 The tests of `startTemporaryPostgres` start servers of their own from the PostgreSQL server programs installed on the machine, `initdb` and `pg_ctl`.

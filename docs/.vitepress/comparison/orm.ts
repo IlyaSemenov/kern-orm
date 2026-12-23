@@ -1872,7 +1872,7 @@ export const ormMatrix = defineMatrix({
             kern: { status: "supported", href: "/orm/locks#locking-rows" },
             orchid: {
               status: "unsupported",
-              note: "Its `noWait()` compiles to `NO WAIT`, which PostgreSQL 18 rejects as a syntax error.",
+              note: "Its `noWait()` compiles to `NO WAIT`, which PostgreSQL 19 rejects as a syntax error.",
               href: `${orchid}/packages/pqb/src/query/basic-features/for/for.ts#L13`,
             },
           },

@@ -421,13 +421,12 @@ describePostgres("describeStructure", ({ database, testTransaction }) => {
           SET LOCAL DateStyle = 'SQL, DMY';
           SET LOCAL IntervalStyle = 'iso_8601';
           SET LOCAL quote_all_identifiers = on;
-          SET LOCAL standard_conforming_strings = off;
         `)
         return {
           before,
           after: await describeStructure(database, { schemaName: helperSchema }),
           settings: await readValue(
-            "SELECT current_setting('TimeZone') || ', ' || current_setting('standard_conforming_strings')",
+            "SELECT current_setting('TimeZone') || ', ' || current_setting('quote_all_identifiers')",
           ),
         }
       }),
@@ -440,7 +439,7 @@ describePostgres("describeStructure", ({ database, testTransaction }) => {
       expect.stringMatching(/^view numbered_event .*'\\d'::text/s),
     )
     expect(after).toEqual(before)
-    expect(settings).toBe("Asia/Tokyo, off")
+    expect(settings).toBe("Asia/Tokyo, on")
   })
 
   it("leaves out the version of a collation, which follows the library of the server", async () => {

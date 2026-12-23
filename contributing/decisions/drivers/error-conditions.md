@@ -34,7 +34,7 @@ if (error instanceof QueryError && error.is("foreign_key_violation")) {
 ```
 
 `isQueryError` recognizes the error by `instanceof QueryError`, which tells the errors of every copy of `kern-db`, and reads only `code`, which a `QueryError` of every version has.
-Its table of the 247 conditions of PostgreSQL 18 by their 251 codes adds 8 KB to a minified bundle, 2.7 KB gzipped, which a bundler drops from an application that does not call `isQueryError`.
+Its table of the 247 conditions of PostgreSQL 19 by their 251 codes adds 8 KB to a minified bundle, 2.7 KB gzipped, which a bundler drops from an application that does not call `isQueryError`.
 `isUniqueViolation` compares the code itself, so an application that calls only `isUniqueViolation` leaves the table out too.
 
 `isUniqueViolation` narrows `constraint` of the error to the type of its argument, so that a check of another constraint that fails keeps a unique violation rather than narrowing it to `never`, and it rejects a constraint that may be `undefined`.

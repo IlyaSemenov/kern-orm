@@ -124,7 +124,7 @@ After waiting for a row that another transaction changed, PostgreSQL evaluates t
 
 The `noWait` option of a row lock adds `NOWAIT`, such as `forUpdate({ noWait: true })`.
 
-- Orchid ORM, fails: its `noWait()` compiles to `NO WAIT`, which PostgreSQL 18 rejects as a syntax error ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/for/for.ts#L13)).
+- Orchid ORM, fails: its `noWait()` compiles to `NO WAIT`, which PostgreSQL 19 rejects as a syntax error ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/for/for.ts#L13)).
 
 ## Queries as Promises
 
