@@ -15,6 +15,7 @@ import { createTestHelpers } from "kern-db/testing"
 import { text } from "kern-db/types"
 
 import { createSubquery } from "../ast/testing"
+import { or } from "../expression/predicates"
 import { identifier, joinSql, param, sql, unsafeSql } from "../expression/sql"
 import { lower } from "../lowering/testing"
 import type { AnySelectQuery } from "../query/select"
@@ -185,6 +186,53 @@ describe("none", () => {
       "Cannot lock the rows of a query outside a transaction",
     )
     expect(statements).toEqual([])
+  })
+})
+
+describe("a filter of in with an empty list", () => {
+  it("resolves a query of rows, an update, and a delete without a statement", async () => {
+    const { db, statements } = connectRecorded()
+    const noPosts = db.post.where(post => post.id.in([]))
+
+    expect(await noPosts.select("id")).toEqual([])
+    expect(await noPosts.take().optional()).toBeUndefined()
+    expect(await noPosts.update({})).toBe(0)
+    expect(await noPosts.update({ title: "Draft" })).toBe(0)
+    expect(await noPosts.delete().select("id")).toEqual([])
+    expect(statements).toEqual([])
+  })
+
+  it("resolves a delete of a table with soft delete, which is an update, without a statement", async () => {
+    const { driver, statements } = createRecordingDriver()
+    const note = declareTable(
+      "note",
+      {
+        id: t.integer,
+        deletedAt: t.timestamptz.nullable(),
+      },
+      { softDelete: "deletedAt" },
+    )
+    const db = bindSchema(defineSchema({ note }), createDatabase({ driver }))
+
+    expect(await db.note.where(note => note.id.in([])).delete()).toBe(0)
+    expect(statements).toEqual([])
+  })
+
+  it("runs the statement of an aggregate and of exists, and of another branch of or", async () => {
+    const responses = [{ rows: [["0"]] }, { rows: [["f"]] }, { count: 1 }]
+    const { driver, statements } = createRecordingDriver({ respond: () => responses.shift()! })
+    const db = bindSchema(schema, createDatabase({ driver }))
+    const noPosts = db.post.where(post => post.id.in([]))
+
+    expect(await noPosts.count()).toBe(0)
+    expect(await noPosts.exists()).toBe(false)
+    expect(await db.post.where(post => or(post.id.in([]), { title: "Draft" })).delete()).toBe(1)
+
+    expect(statements.map(({ text }) => text)).toEqual([
+      'SELECT count(*) AS "count" FROM "post" AS "post" WHERE FALSE',
+      'SELECT EXISTS (SELECT FROM "post" AS "post" WHERE FALSE) AS "exists"',
+      'DELETE FROM "post" AS "post" WHERE "post"."title" = $1',
+    ])
   })
 })
 

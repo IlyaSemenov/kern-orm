@@ -1,16 +1,20 @@
 import { describe, expect, it } from "bun:test"
 
+import { NotFoundError } from "kern-db"
+
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { count, max, sum } from "../expression/aggregates"
+import { FALSE } from "../expression/constants"
+import { and, not, or } from "../expression/predicates"
 import { identifier, sql, unsafeSql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { canSkipStatement } from "./can-skip-statement"
 import type { AnyMutationQuery } from "./mutation"
-import { isNoneStatement } from "./none"
 import type { AnySelectQuery } from "./select"
 
 const form = declareTable("form", {
@@ -35,15 +39,18 @@ const selectNameCount = () => ({
   names: schema.field.take().get(() => sql(t.bigint)`count(name)`),
 })
 
-/** Queries of `none` that aggregate the forms, where a fragment of `identifier` names the argument of the aggregate or one of `unsafeSql` holds the aggregate, the first two in a query of a field. */
-const databaseFragmentQueries = [
-  schema.form.none().select(() => ({
+/** Query of the records of forms, also with a filter. */
+type FormQuery = typeof schema.form
+
+/** Creates queries that aggregate the forms of `noForms`, where a fragment of `identifier` names the argument of the aggregate or one of `unsafeSql` holds the aggregate, the first two in a query of a field. */
+const createDatabaseFragmentQueries = (noForms: FormQuery) => [
+  noForms.select(() => ({
     names: schema.field.take().get(() => count(identifier("name"))),
   })),
-  schema.form.none().select(() => ({
+  noForms.select(() => ({
     countIsNull: schema.field.take().get(() => unsafeSql("count(name)").isNull()),
   })),
-  schema.form.none().select(() => ({
+  noForms.select(() => ({
     countIsNull: unsafeSql("count(*)").isNull(),
   })),
 ]
@@ -55,10 +62,10 @@ const selectAbsolutePosition = () => ({
 
 /** Tells whether a `Db` resolves `query` without running its statement. */
 function skips(query: AnySelectQuery | AnyMutationQuery): boolean {
-  return isNoneStatement(query.node)
+  return canSkipStatement(query.node)
 }
 
-describe("isNoneStatement", () => {
+describe("canSkipStatement", () => {
   it("takes a query of rows of none, with its fields, nested rows, and order", () => {
     expect(skips(schema.form.none())).toBe(true)
     expect(
@@ -76,15 +83,32 @@ describe("isNoneStatement", () => {
     ).toBe(true)
   })
 
-  it("rejects a query without none, also of a filter of FALSE", () => {
-    expect(skips(schema.form)).toBe(false)
-    expect(skips(schema.form.where(form => form.id.in([])))).toBe(false)
+  it("takes a query of rows of a filter that is FALSE as a whole", () => {
+    const { form } = schema
+
+    expect(skips(form.where(form => form.id.in([])))).toBe(true)
+    expect(skips(form.where({ name: "Survey" }).where(form => form.id.in([])))).toBe(true)
+    expect(skips(form.where(form => and(form.id.in([]), { name: "Survey" })))).toBe(true)
+    expect(skips(form.where(FALSE))).toBe(true)
+  })
+
+  it("rejects a query of a filter that may choose rows", () => {
+    const { form } = schema
+
+    expect(skips(form)).toBe(false)
+    expect(skips(form.where({ id: 1 }))).toBe(false)
+    expect(skips(form.where(form => or(form.id.in([]), { name: "Survey" })))).toBe(false)
+    expect(skips(form.where(form => not(form.id.in([]))))).toBe(false)
   })
 
   it("rejects an aggregate query and a query of exists, whose statements return one row", () => {
     expect(skips(schema.form.none().count())).toBe(false)
     expect(skips(schema.form.none().exists())).toBe(false)
     expect(skips(schema.form.groupBy("name").none().count())).toBe(false)
+
+    const noForms = schema.form.where(form => form.id.in([]))
+    expect(skips(noForms.count())).toBe(false)
+    expect(skips(noForms.exists())).toBe(false)
   })
 
   it("rejects a query without groups that may aggregate its rows, in a field, a sort key, or a SQL fragment", () => {
@@ -139,7 +163,11 @@ describe("isNoneStatement", () => {
   })
 
   it("rejects a query that holds a fragment of identifier or unsafeSql, which may name the argument of an aggregate of its rows or hold the aggregate", () => {
-    expect(databaseFragmentQueries.map(skips)).toEqual([false, false, false])
+    expect(createDatabaseFragmentQueries(schema.form.none()).map(skips)).toEqual([
+      false,
+      false,
+      false,
+    ])
   })
 
   it("takes a query whose nested query compares its columns in after, and rejects one whose value of after aggregates a column of its rows or is a SQL fragment of it", () => {
@@ -170,9 +198,12 @@ describe("isNoneStatement", () => {
     expect(skips(query)).toBe(true)
   })
 
-  it("takes an update and a delete of none, unless their fields may aggregate", () => {
-    expect(skips(schema.form.none().update({ name: "Survey" }))).toBe(true)
-    expect(skips(schema.form.none().delete().select("id"))).toBe(true)
+  it("takes an update and a delete of a filter that is FALSE as a whole, unless their fields may aggregate", () => {
+    for (const noForms of [schema.form.none(), schema.form.where(form => form.id.in([]))]) {
+      expect(skips(noForms.update({ name: "Survey" }))).toBe(true)
+      expect(skips(noForms.update({}))).toBe(true)
+      expect(skips(noForms.delete().select("id"))).toBe(true)
+    }
     expect(
       skips(
         schema.form
@@ -183,7 +214,10 @@ describe("isNoneStatement", () => {
           })),
       ),
     ).toBe(false)
-    expect(skips(schema.form.where({ id: 1 }).delete())).toBe(false)
+
+    const someForms = schema.form.where(form => or(form.id.in([]), { id: 1 }))
+    expect(skips(someForms.update({ name: "Survey" }))).toBe(false)
+    expect(skips(someForms.delete())).toBe(false)
   })
 
   it("rejects an update without values, which is a select, for a SQL fragment of a nested query, and takes an update with values and a delete", () => {
@@ -216,28 +250,25 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
   const db = bindSchema(schema, database, { schemaName: "none_test" })
 
   it("gives no row by the statement of a query that it takes, and one row by that of a query that it rejects", async () => {
-    const queries = [
-      schema.form.none().select(form => ({
+    const createQueries = (noForms: FormQuery) => [
+      noForms.select(form => ({
         id: form.id,
         fieldCount: form.fields.count(),
       })),
-      schema.form
-        .none()
-        .groupBy("name")
-        .select(() => ({
-          total: count(),
-        })),
-      schema.form.none().select(() => ({
+      noForms.groupBy("name").select(() => ({
         total: count(),
       })),
-      schema.form.none().orderBy(() => count()),
-      schema.form.none().select(form => ({
+      noForms.select(() => ({
+        total: count(),
+      })),
+      noForms.orderBy(() => count()),
+      noForms.select(form => ({
         total: schema.field.take().get(() => sum(form.id)),
       })),
-      schema.form.none().select(form => ({
+      noForms.select(form => ({
         total: schema.field.sum("position").coalesce(sum(form.id)),
       })),
-      schema.form.none().select(form => ({
+      noForms.select(form => ({
         total: schema.field
           .select(() => ({
             total: sum(form.id),
@@ -245,17 +276,77 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           .distinct()
           .count(),
       })),
-      schema.form.none().select(selectNameCount),
-      schema.form.none().update({}).select(selectNameCount),
-      ...databaseFragmentQueries,
+      noForms.select(selectNameCount),
+      noForms.update({}).select(selectNameCount),
+      ...createDatabaseFragmentQueries(noForms),
     ]
 
-    for (const query of queries) {
+    for (const query of [
+      ...createQueries(schema.form.none()),
+      ...createQueries(schema.form.where(form => form.id.in([]))),
+    ]) {
       const { rows } = await testTransaction(() => database.execute(db.$compile(query)))
       expect({ text: query.toSQL().text, rows: rows.length }).toEqual({
         text: query.toSQL().text,
         rows: skips(query) ? 0 : 1,
       })
     }
+  })
+
+  describe("a query of in with an empty list", () => {
+    const noForms = db.form.where(form => form.id.in([]))
+    // The same query of a condition that only PostgreSQL finds to be false, so that its statement runs.
+    const missingForms = db.form.where({ id: -1 })
+
+    it("gives the result of its statement", async () => {
+      const executions: ((forms: typeof db.form) => PromiseLike<unknown>)[] = [
+        forms => forms.select("id"),
+        forms => forms.pluck("name"),
+        forms => forms.get("name").optional(),
+        forms => forms.take().optional(),
+        forms => forms.take().nullable(),
+        forms =>
+          forms.groupBy("name").select(() => ({
+            total: count(),
+          })),
+        forms => forms.orderBy("id").limit(1).select("id"),
+        forms => forms.distinct().select("name"),
+        forms => forms.select("name").map(row => row.name),
+        forms => forms.pluck("name").transform(names => names.length),
+        forms =>
+          forms.select(() => ({
+            total: count(),
+          })),
+        forms => forms.count(),
+        forms => forms.exists(),
+        forms => forms.update({}),
+        forms => forms.update({}).select("id"),
+        forms => forms.update({ name: "Survey" }).select("id"),
+        forms => forms.delete(),
+      ]
+
+      for (const execute of executions) {
+        const result = await testTransaction(async () => await execute(noForms))
+        expect(result).toEqual(await testTransaction(async () => await execute(missingForms)))
+      }
+    })
+
+    it("rejects without a row where its statement would", async () => {
+      const executions: ((forms: typeof db.form) => PromiseLike<unknown>)[] = [
+        forms => forms.get("name"),
+        forms => forms.take(),
+        forms => forms.find(1),
+        forms => forms.find(1).update({ name: "Survey" }),
+        forms => forms.find(1).delete(),
+      ]
+
+      for (const execute of executions) {
+        for (const forms of [noForms, missingForms]) {
+          await expect(testTransaction(async () => await execute(forms))).rejects.toThrow(
+            NotFoundError,
+          )
+        }
+      }
+    })
   })
 })

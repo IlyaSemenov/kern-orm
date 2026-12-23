@@ -11,7 +11,7 @@ import type {
 import { createComment, toValueRows } from "kern-db/builder"
 
 import type { ExpressionNode, NestedQueryNode, QueryFilters, ScalarProjection } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, falseNode } from "../ast/nodes"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import type { AnyExpression, Expression, sqlValue } from "../expression/expression"
@@ -76,7 +76,6 @@ import type {
 import { createDelete, createInsert, createUpdate, createUpsert, MutationQuery } from "./mutation"
 import type { QueryNode } from "./node"
 import { createQueryNode, isTableQuery } from "./node"
-import { addNoneFilter } from "./none"
 import type {
   ExpressionQueryState,
   OperandUses,
@@ -242,7 +241,8 @@ export class SelectQuery<
    * Makes the query choose no row, such as in a branch that knows that no record matches: an executed query of rows, and an update or a delete of its rows, resolve as without rows, without querying the database.
    *
    * Its SQL, such as of `toSQL` or of the query nested in another, filters by `FALSE`, and `where` after it chooses no row either.
-   * A statement that may return a row without matching records runs, such as of an aggregate, `exists`, or a field of an aggregate function or a SQL fragment, and so does the statement of another query that nests it.
+   * A statement that may return a row without matching records runs, such as of an aggregate, `exists`, or a field of an aggregate function or a SQL fragment.
+   * Nested in another query, it does not keep the statement of that query from running.
    * A query of the record of a required relation, such as `field.form`, resolves to `null`, or to `undefined` after `get` or `pluck`.
    */
   none<Q extends QueryOf<UnguaranteedQueryState>>(this: Q): Q
@@ -250,7 +250,8 @@ export class SelectQuery<
     this: SelectQuery<S, Kind>,
   ): SelectQuery<FilteredState<S>, Kind>
   none(): unknown {
-    return derive(this, this.toFilteredChanges(addNoneFilter(this.node.filters)))
+    // `FALSE` absorbs the conditions of `where` before and after it.
+    return derive(this, this.toFilteredChanges(addUserCondition(this.node.filters, falseNode)))
   }
 
   /** Selects all columns of the table, replacing fields under their keys. */

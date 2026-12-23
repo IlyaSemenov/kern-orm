@@ -18,11 +18,11 @@ import type { CompiledQuery } from "../compiler/postgres/compile"
 import { compileStatement, compileTextStatement } from "../compiler/postgres/compile"
 import { toRawSqlNode } from "../expression/sql"
 import { lowerStatement, lowerTextStatement } from "../lowering/lower"
+import { canSkipStatement } from "../query/can-skip-statement"
 import type { TransformedQuery, TransformedQueryState } from "../query/conversion"
 import type { SelectQueryKind } from "../query/kind"
 import { recoverKey } from "../query/kind"
 import type { MutationQuery, MutationQueryState } from "../query/mutation"
-import { isNoneStatement } from "../query/none"
 import type { RecordQuery, RecordQueryState, SelectionState } from "../query/record"
 import { startRecordQuery } from "../query/record"
 import { createQueryContexts } from "../query/relations"
@@ -315,8 +315,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     ) {
       const compiled = compile(this)
       const database = resolveStatementDatabase(compiled)
-      // A query of `none` runs no statement that could fail, as with `$execute`.
-      if (isNoneStatement(this.node)) return decodeStatement(compiled, noRows)
+      if (canSkipStatement(this.node)) return decodeStatement(compiled, noRows)
       return recoverStatement(database, compiled, predicate, handler)
     },
     $schema: schema,
@@ -333,8 +332,8 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     async $execute<Q extends DbQuery<T, R>>(query: Q) {
       const compiled = compile(query)
       const database = resolveStatementDatabase(compiled)
-      // A query of `none` is compiled and checked as one that runs, so that it rejects what the same query without `none` rejects, such as a row lock outside a transaction.
-      const result = isNoneStatement(query.node) ? noRows : await database.execute(compiled)
+      // Also a query whose statement is skipped is compiled and checked before, so that its row lock still requires a transaction.
+      const result = canSkipStatement(query.node) ? noRows : await database.execute(compiled)
       return decodeStatement(compiled, result) as QueryResult<Q["types"]>
     },
     $select: selection => startRecordQuery(selection, db),
@@ -438,7 +437,7 @@ function isRecoverableStatementError(error: QueryError): boolean {
   return error.code !== "40001" && error.code !== "40P01"
 }
 
-/** Empty driver result, which `$execute` decodes instead of running a statement that `isNoneStatement` takes. */
+/** Empty driver result, which `$execute` decodes instead of running a statement that `canSkipStatement` takes. */
 const noRows: DriverResult = /* @__PURE__ */ Object.freeze({
   command: null,
   count: 0,

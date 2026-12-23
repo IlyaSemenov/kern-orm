@@ -73,7 +73,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Results](architecture/queries/results.md)
     - `kern-orm`: `query/rows.ts` and `query/conversion.ts`.
   - [Filters](architecture/queries/filters.md)
-    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, `query/table-scope.ts`, `query/derived/deleted-records.ts`, and the filter of `query/none.ts`.
+    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, `query/table-scope.ts`, and `query/derived/deleted-records.ts`.
   - [Sorting and pagination](architecture/queries/sorting.md)
     - `kern-orm`: `query/order.ts`, `query/pagination.ts`, `query/keyset.ts`, and `query/derived/` apart from `query/derived/deleted-records.ts`.
   - [Distinct rows](architecture/queries/distinct.md)
@@ -85,7 +85,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Helpers](architecture/queries/helpers.md)
     - `kern-orm`: `query/helper.ts` and `query/reusable-expression.ts`.
   - [Execution](architecture/queries/execution.md)
-    - `kern-orm`: `execution/db.ts`, `isNoneStatement` of `query/none.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/kind.ts`.
+    - `kern-orm`: `execution/db.ts`, `query/can-skip-statement.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/kind.ts`.
     - `kern-db`: `sql/comment.ts`.
 - [Mutations](architecture/mutations.md)
   - `kern-orm`: `query/mutation.ts` and `query/values.ts`.

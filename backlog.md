@@ -11,7 +11,6 @@ It also holds the work of the release itself, which comes last.
 
 - [Contract of exported types](backlog/contract-of-exported-types.md): which exported types, such as the parts of the query state, users may write, and which may change in a minor version.
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
-- [Statements skipped for a known result](backlog/statements-skipped-for-a-known-result.md): whether a filter of `FALSE`, such as of `in([])`, skips the statement, which drops the statement triggers that an update with values or a delete fires today.
 - [Releasing 1.0](backlog/releasing-1-0.md): the compatibility policy of 1.x, a review of the public contract, and the last 0.x versions run in applications.
 
 ## Next

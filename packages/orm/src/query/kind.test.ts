@@ -229,19 +229,18 @@ describe("recover", () => {
     expect(checked).toBe(false)
   })
 
-  it("runs no statement for a query of none", async () => {
+  it("runs no statement for a query of none and of in with an empty list", async () => {
     const { db, statements } = connectRecorded()
 
     await db.$transaction(async () => {
-      expect(
-        await db.post
-          .none()
-          .pluck("id")
-          .recover(
+      for (const noPosts of [db.post.none(), db.post.where(post => post.id.in([]))]) {
+        expect(
+          await noPosts.pluck("id").recover(
             () => true,
             () => null,
           ),
-      ).toEqual([])
+        ).toEqual([])
+      }
     })
 
     expect(statements.map(statement => statement.text)).toEqual(["BEGIN", "COMMIT"])

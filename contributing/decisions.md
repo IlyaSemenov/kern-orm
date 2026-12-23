@@ -27,6 +27,7 @@ Query objects, their types, and the methods that choose rows.
 - [Query methods and standalone functions](decisions/queries/methods-and-functions.md) — `orderBy` as a method and `reverseOrderBy` as a function that also works with `use`.
 - [Conditional clauses without `if`](decisions/queries/conditional-clauses.md): a callback of `use` that returns either query, and `TRUE` for a condition left out, rather than a method that takes a condition and a callback.
 - [Statement recovery on bound queries](decisions/queries/statement-recovery.md): one method `recover` with a check of the error, rather than a method of each condition, such as `catchUniqueViolation`, or a savepoint in `catch`.
+- [Statements of a filter that is `FALSE`](decisions/queries/statements-of-a-false-filter.md): skipped for a query of rows, an update, and a delete, such as of `in([])`, rather than only for `none` or only for selects.
 - [Mixed sort keys](decisions/queries/mixed-sort-keys.md): each `orderBy` overload accepts columns and callbacks together.
   Putting single-callback overloads first costs less for one callback but more for a callback and a column in separate calls.
   A final overload for columns alone points to the callback when a column key is misspelled.

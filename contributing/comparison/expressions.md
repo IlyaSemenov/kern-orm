@@ -17,8 +17,12 @@ An empty group of conditions compiles to valid SQL beside the conditions around 
 ## `IN` of an empty list
 
 `in([])` is `FALSE`, and the other branch of an `OR` stays.
+A `Db` resolves a query of rows, an update, and a delete whose filter as a whole is `FALSE` without a statement where the empty result is known.
 
 - Orchid ORM, fails: `whereNotIn`, `orWhereIn`, and `orWhereNotIn` of an empty list returned nothing, dropping the other branch ([orchid-orm#842](https://github.com/romeerez/orchid-orm/issues/842)).
+  It resolves a query of `whereIn` of an empty list without querying the database ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/where.md#wherein)).
+- Rails, same: it resolves the records of a condition of an empty list without a query ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/relation.rb#L1465-L1466), [source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/relation/where_clause.rb#L99-L107)).
+- Django, same: it resolves a filter of `__in` of an empty list without a query, since its compilation raises `EmptyResultSet` ([source](https://github.com/django/django/blob/6.0.10/django/db/models/lookups.py#L535-L536)).
 
 ## Filters by related records
 

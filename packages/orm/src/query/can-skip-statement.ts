@@ -1,30 +1,23 @@
-// Queries of `none`: the filters that choose no row, and the statements of them that a `Db` resolves without running.
-
 import type { QueryFilters } from "../ast/nodes"
-import { falseNode, noJoins } from "../ast/nodes"
+import { noJoins } from "../ast/nodes"
 
 import { isAggregateQuery } from "./aggregate"
 import { isExistsQuery } from "./exists"
 import { mayAggregate } from "./may-aggregate"
 import type { MutationNode, QueryNode, RecordQueryNode } from "./node"
 
-/** Creates query filters of `none`, which choose no row: `filters` with the user filter `FALSE` and the mark of `none`. */
-export function addNoneFilter(filters: QueryFilters): QueryFilters {
-  // `FALSE AND x` is `FALSE`, so the previous user filters, which `FALSE` replaces, choose no other rows.
-  return Object.freeze({ ...filters, user: falseNode, none: true })
-}
-
 /**
- * Tells whether the statement of `node` returns and changes no row because of `none`, so that a `Db` resolves it from a result without rows without running it: of a query of rows, of an update, or of a delete.
+ * Tells whether a `Db` resolves `node`, a query of rows, an update, or a delete, from a result without rows without running its statement, since its user filter as a whole is the constant `FALSE`, such as of `none` or of `in([])`.
  *
  * The statement of an aggregate query or of a query of `exists` returns one row, so it runs.
- * So does a statement without groups whose expressions may aggregate its rows: a query, an update without values, which compiles to a select, and a mutation whose `RETURNING` PostgreSQL rejects.
+ * So does a statement without groups whose expressions may aggregate its rows: a select, also of an update without values, and a mutation whose `RETURNING` PostgreSQL rejects.
  */
-export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode): boolean {
+export function canSkipStatement(node: QueryNode | RecordQueryNode | MutationNode): boolean {
+  // One rule for every call that gives the same filter: contributing/decisions/queries/statements-of-a-false-filter.md.
   switch (node.kind) {
     case "query":
       return (
-        node.filters.none === true &&
+        isFalseFilter(node.filters) &&
         !isAggregateQuery(node) &&
         !isExistsQuery(node) &&
         // Without rows, a query of groups has no group to aggregate.
@@ -35,7 +28,7 @@ export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode
     case "update":
     case "delete":
       return (
-        node.filters.none === true &&
+        isFalseFilter(node.filters) &&
         (node.returning === undefined ||
           !mayAggregate(
             { from: node.target, joins: noJoins },
@@ -49,4 +42,9 @@ export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode
     default:
       return false
   }
+}
+
+/** Tells whether the user filter of `filters` as a whole is the constant `FALSE`, to which `and`, `or`, and `not` reduce constant conditions. */
+function isFalseFilter({ user }: QueryFilters): boolean {
+  return user?.kind === "boolean" && !user.value
 }
