@@ -25,7 +25,7 @@
 ## Converting results
 
 - `map` and `transform` convert the result of a query of a table or of a [mutation](../mutations.md#results) in code after decoding, executed or nested, which changes the result in types but not the SQL.
-  `map` calls its callback with each record or value, and `transform` once with what the query resolves to, also `null` or `undefined` of a missing row.
+  `map` calls its callback with each record or value ([decision](../../decisions/results/map-of-values.md)), and `transform` once with what the query resolves to, also `null` or `undefined` of a missing row.
   Conversions run in their order, and the earlier ones feed the later ones; every `map` runs before every `transform`, since `map` does not apply after `transform`.
   - `map` does not call its callback for a missing row, which it tells from the absence of the row rather than from the value, since a row may decode to `null` or `undefined`.
   - `map` calls its callback with what a `NULL` value decodes to, `null` unless its type [decodes `NULL` to a value](../types.md#values-of-null), such as of an aggregate without rows, since it is a value of its row rather than a missing row ([result modes](#result-modes)), and types tell the callback to handle it.

@@ -10,7 +10,6 @@ Work whose result may break code that works with the current versions, to settle
 It also holds the work of the release itself, which comes last.
 
 - [Contract of exported types](backlog/contract-of-exported-types.md): which exported types, such as the parts of the query state, users may write, and which may change in a minor version.
-- [`map` only of records](backlog/map-only-of-records.md): whether `map` rejects a query of one value, which `transform` converts.
 - [`undefined` rejected in filters by types](backlog/undefined-rejected-in-filters-by-types.md): an error for a value of `where` that can be `undefined`, also without `exactOptionalPropertyTypes`, which rejects code that type-checks today, even when the value is never `undefined` at runtime.
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
 - [Statements skipped for a known result](backlog/statements-skipped-for-a-known-result.md): whether a filter of `FALSE`, such as of `in([])`, skips the statement, which drops the statement triggers that an update with values or a delete fires today.
