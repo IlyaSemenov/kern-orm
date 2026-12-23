@@ -55,7 +55,7 @@ Fill in the names, or replace the step with the steps of your migration; until t
 
 To create migrations from a template of your own, such as one that imports your helpers, pass `template`, which takes the name of the module, such as `0003_add_form_slug`, and returns its text.
 
-On Node.js and Bun, which lack `import.meta.glob`, pass `listModule`: `new` writes there the [list of the migration modules](./writing#list-the-migrations) of the directory.
+On Node.js and Bun 1.4, which lack `import.meta.glob`, pass `listModule`: `new` writes there the [list of the migration modules](./writing#list-the-migrations) of the directory.
 
 ```ts
 await runMigrationCli(db, migrations, {

@@ -93,7 +93,7 @@ To write a value into a statement that takes no parameter, such as `ALTER TABLE`
 ## List the migrations
 
 Pass the migration modules to `defineMigrations`.
-With a bundler that supports `import.meta.glob`, such as Vite, pass its result:
+On Bun 1.5 or newer, or with a bundler that supports `import.meta.glob`, such as Vite, pass its result:
 
 ```ts [src/migrations.ts]
 import { defineMigrations } from "kern-migrations"
@@ -105,7 +105,7 @@ export const migrations = defineMigrations(
 
 The second pattern leaves out the files of [migration tests](./testing#check-how-a-migration-changes-data).
 
-On Node.js and Bun, which lack `import.meta.glob`, let [`new`](./cli#create-a-migration) of the command line write the list of the modules, and pass it to `defineMigrations`:
+On Node.js and Bun 1.4, which lack `import.meta.glob`, let [`new`](./cli#create-a-migration) of the command line write the list of the modules, and pass it to `defineMigrations`:
 
 ```ts [src/migrations.ts]
 import { defineMigrations } from "kern-migrations"
