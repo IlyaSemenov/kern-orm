@@ -22,7 +22,7 @@ A method such as `formsQuery.reverseOrderBy()` appears beside `orderBy` in compl
 Each such method also appears on every select query, including queries without sort keys.
 
 Both esbuild and Rolldown keep the methods of the query class when an application uses it.
-The [package test](../../../packages/orm/tests/package/consumer.package-test.ts) checks that both drop `reverseOrderBy` when a consumer sorts with `orderBy` alone and keep it when the consumer calls it through `use`.
+The [package test](../../../packages/orm/tests/package/consumer.package-test.ts) checks that Rolldown drops `reverseOrderBy` when a consumer sorts with `orderBy` alone and keeps it when the consumer calls it through `use`.
 
 Adding the method also costs TypeScript instantiations in the [query benchmarks](../../../benchmarks/types/queries.bench.ts) of helpers that never reverse the order.
 The other 113 benchmarks in this comparison had the same counts with either API.

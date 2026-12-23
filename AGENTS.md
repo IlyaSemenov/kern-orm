@@ -16,7 +16,7 @@ Before starting a task, find the documents that cover it in the [project documen
 - Keep production code in `packages/*/src/`, and place tests as [contributing/conventions/testing.md](contributing/conventions/testing.md) describes.
 - Keep each package entry point, `src/index.ts` for `.` and `src/<subpath>.ts` for each subpath export, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, limited to explicit public exports.
 - Export from each entry point the types that the inferred types of its values reference, also from an entry point of values such as `kern-orm/types`, so that a consumer module that imports only that entry point can emit its declarations: TypeScript names a type only through a module that the program loads and that the consumer resolves.
-  The package test emits the declarations of a module of each entry point of values in a program of its own, and of a consumer that cannot resolve `kern-db`.
+  Add to the package test a fixture that imports only a new entry point of values, whose declarations it emits in a program of its own.
 - Treat `package.json` exports and supported runtimes as public contracts.
 - Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.
 

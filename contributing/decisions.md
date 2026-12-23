@@ -214,7 +214,7 @@ The SQL that loads nested queries and relations.
 
 ## Testing
 
-- [Package tests on the sources](decisions/testing/package-tests-on-sources.md): the tests resolve the package names to the sources, and a package test of its own checks the packed packages as consumers install them, rather than every test on the built packages.
+- [Tests on the sources](decisions/testing/tests-on-sources.md): the tests resolve the package names to the sources, and separate package tests check the packed packages as consumers install them, rather than every test on the built packages.
 - [Plans of a prepared statement in `explainStatement`](decisions/testing/plans-of-prepared-statements.md): a statement prepared under a forced plan cache mode and executed with its parameters as literals, rather than `EXPLAIN (GENERIC_PLAN)`, which rejects `ANALYZE`, or parameters bound to `EXECUTE`, which PostgreSQL rejects.
 - [Explaining a statement in a transaction of a `Database`](decisions/testing/explaining-in-a-transaction-of-a-database.md): a nested transaction inside the transaction of the caller, rather than `BEGIN` and `ROLLBACK` on a connection, which would take any executor of one session.
 - [Tests that commit in copies of the database](decisions/testing/temporary-databases.md): the test helpers create a copy for each test and pass the operations of the database to it, rather than leave the application to create, connect to, and drop each database.

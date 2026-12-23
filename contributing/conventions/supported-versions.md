@@ -16,10 +16,11 @@
 - Declare the minimum versions of Node.js and Bun in `engines` of every published package and in the install section of the Getting Started page of each package.
 - Use only the APIs of the minimum Node.js version of `engines`, or check that the runtime has a newer one before calling it, as `bytea` checks `toHex`: tsdown builds for that version and lowers newer syntax but not newer APIs.
 - Do not test the minimum versions of the runtimes: CI runs the versions of `mise.toml`.
-  It runs the `test` script on Bun, the `test:node` script on Node.js, and the `test:package` script, whose consumers run on both, against its PostgreSQL service.
+  It runs the `test` script on Bun, the `test:node` script on Node.js, and the `test:package` script, against its PostgreSQL service.
+  The consumers of the package tests run on Node.js, and some also on Bun.
 
 ## TypeScript
 
-- State the minimum TypeScript version for consumers in the install section of the Getting Started page of each package, and keep it in `devDependencies` of `kern-orm` as `typescript-6`, renamed after its major version: the package test type-checks its consumer with it and with the pinned `typescript`.
+- State the minimum TypeScript version for consumers in the install section of the Getting Started page of each package, and keep it in `devDependencies` of the root `package.json` as `typescript-6`, renamed after its major version: the package tests type-check their consumers with it and with the pinned `typescript`.
   Consumers also need `strictNullChecks`; state it beside the minimum version.
   The `types:ts6` script type-checks the repository with the minimum version.

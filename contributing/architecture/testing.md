@@ -25,32 +25,28 @@
 - **Test harness** (`testing/` of the repository): the private workspace `@kern-orm/test-harness`, which holds the helpers of PostgreSQL, the recording driver, and `getThrownError` that the tests of the packages share: `describePostgres` and `describePooledPostgres` give a block of tests a `Database` in PostgreSQL at `DATABASE_URL`.
   It is not published; the tests import it by name, so that no workspace imports a module of another by a relative path.
 
-## Package test
+## Package tests
 
-The package test (`packages/orm/tests/package/`) checks the packed packages as consumer projects outside the workspace install them, without the `paths` of the repository and the overrides of its workspace:
+Each published package has a package test, `packages/*/tests/package/consumer.package-test.ts`, which checks the package as its users install it.
+With [npm-consumer](https://github.com/IlyaSemenov/npm-consumer), it packs the built package and installs the tarball in a temporary consumer project outside the workspace, without the `paths` of the repository.
+The consumer links the other packages that it needs from the installation of the workspace, including the builds of the packages of the repository.
+So the test needs no network, and no package published first.
+npm-consumer rejects a linked package whose version does not satisfy the range that the packed package declares.
 
-- It packs each published package at the version that the release of the pending changesets gives it, serves the tarballs from a registry of its own, and installs them with npm, so that no step needs a package published first, and a range that the version of the release plan does not satisfy fails it.
-  It requires a package of the repository that the release gives a new version by the range that `changeset version` writes.
-  A dependency takes the new version; a peer dependency takes it only when its range rejects it, such as `^0.1.0` of a new minor version.
-  A range of a protocol, such as `workspace:*`, stays as it is, so that the test rejects it.
-- It checks that the dependencies, peer dependencies, and optional dependencies of the published manifests have no `catalog:` or `workspace:` protocol, and that `kern-db` and `kern-migrations` depend on nothing of `kern-orm`, also in their code and declarations.
-- A consumer of `kern-orm` and `kern-migrations`, and a consumer of `kern-db` and `kern-migrations` without `kern-orm` and `pg`, type-check under the pinned TypeScript and the minimum version, and run on Node.js and Bun, also in PostgreSQL at `DATABASE_URL`.
-- The consumer of `kern-db` includes a query builder of another author, which compiles fragments of the layer with `kern-db/builder` alone.
-- Only the consumer that checks the Bun SQL entry point installs `@types/bun`.
-  The standalone `kern-db` consumer and the nested `kern-orm` consumer check their declarations without it.
-- The consumers emit the declarations of modules that export values, under both versions of TypeScript, also of a module that imports only `kern-orm/types`, `kern-orm/db/types`, `kern-db/types`, `kern-db/builder`, or `kern-db/builder` with `kern-db/types`, in a program of its own, since a module of another entry point in the program would name the types that the entry point fails to export.
-  The test rejects an emitted declaration of any of these consumers that names a type by the path of a file of a build in `node_modules`, which TypeScript writes for a type that no loaded entry point exports.
-- A third consumer of `kern-orm`, which npm installs with `--install-strategy=nested`, cannot resolve `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`, also from a module that imports only its root.
-- esbuild and Rolldown drop unused types, query functions, and execution code from a consumer of `kern-orm` that only compiles queries.
-- A bundled consumer of `kern-db` includes no module but its own and those of `kern-db`.
-- The Orchid adapter consumer installs the packed `@kern-orm/orchid-interop` and the installed Orchid dependency tree from the local registry, emits declarations, and checks shared transactions under Bun and Node.js.
-  It uses `skipLibCheck: true` for the declarations of Orchid ORM; the Kern-only consumers retain library checking.
-- The Knex adapter consumer installs the packed `@kern-orm/knex-interop` with Knex 2.5.1, Objection, and `pg`, emits declarations, and checks shared transactions under Bun and Node.js.
-  It uses `skipLibCheck: true` for the declarations of Knex and Objection.
-  Knex requires another version of `pg-connection-string` than `pg` does, so the registry serves several versions of a package.
-- The pagination consumer installs `@kern-orm/pagination` with its peer `kern-orm`, checks its declarations under both versions of TypeScript, and compiles a nested backward page with the application's query on Node.js and Bun.
-  Both bundlers drop cursor pagination from a consumer of numbered pages.
-- The extension consumer installs the packed `@kern-orm/reorder` with its peer dependency `kern-orm`, so that the extension is tested separately from the consumer of `kern-orm`, and checks the declarations of a module that calls `reorder` under both versions of TypeScript.
+The test of each package checks what its build, manifest, and entry points can break:
+
+- **Declarations**: the consumer emits the declarations of the fixtures, whose exports have inferred types, and checks the emitted declarations, so that a type that no entry point exports fails.
+  The consumer of `@kern-orm/orchid-interop` only type-checks its fixtures, since Orchid ORM declares types that the declaration of a table cannot name.
+  Library checking stays enabled; a test names the dependencies whose own declarations have errors, such as Orchid ORM, Knex, and `postgres`.
+- **Entry points**: modules that import only some entry points of `kern-orm` or `kern-db`, such as only `kern-orm/types`, are each checked in a separate program, since a module of another entry point in the program would name the types that the entry point fails to export.
+- **Hidden dependencies**: the consumer of `kern-orm` cannot import `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`.
+  Another consumer requires `kern-db` too, and checks that both packages share its types.
+- **Optional peer dependencies**: the consumer of `kern-db` installs neither `pg` nor the types of Node.js and Bun.
+- **Minimum TypeScript**: the main fixtures of each package are also checked with the minimum version, which emits declarations only for `kern-orm`, `kern-db`, `@kern-orm/pagination`, and `@kern-orm/reorder`.
+  The checks of separate entry points, of the Bun SQL driver, of the ES2022 library, and of `strictNullChecks` alone or disabled use only the pinned version.
+- **Runtimes**: the fixtures run on Node.js; one fixture of each of `kern-orm`, `kern-db`, and `kern-migrations` also runs on Bun, and that of the driver for Bun SQL runs only there.
+  The fixtures of the adapters and of migrations share real transactions in PostgreSQL at `DATABASE_URL`.
+- **Bundling**: Rolldown drops unused types, query functions, and execution code from a consumer of `kern-orm` that only compiles queries, and cursor pagination from a consumer of numbered pages.
 
 ## Test transactions
 

@@ -47,6 +47,6 @@
     "testing/**/*.ts",
     "benchmarks/**/*.ts"
   ],
-  // The package test type-checks its consumer fixtures against the packed packages.
+  // The package tests type-check the fixtures of their consumers against the packed packages.
   "exclude": ["packages/*/tests/package/fixtures"]
 }

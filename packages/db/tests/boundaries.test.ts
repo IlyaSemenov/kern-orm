@@ -1,4 +1,5 @@
 // Checks the boundaries of the workspaces of the repository, also for imports of types: kern-db imports no other package of the repository but the test harness in its tests, the production code of kern-migrations imports none but kern-db, a workspace imports another one only by its name, and the other workspaces import kern-db only through its entry points.
+// It also rejects the protocols of workspaces in the dependencies that the packages publish.
 // `paths` of the root `tsconfig.json` resolves every package of the repository in every workspace, so only this check keeps kern-db and kern-migrations from importing them.
 
 import { expect, it } from "bun:test"
@@ -186,6 +187,26 @@ it("the other workspaces import kern-db only through its entry points", () => {
     files,
     (_, specifier) => specifier !== null && /^kern-db\/(?:src|dist)(?:\/|$)/.test(specifier),
   )
+
+  expect(violations).toEqual([])
+})
+
+it("the packages publish no dependency with the workspace: or catalog: protocol", () => {
+  // `changeset publish` publishes with npm, which leaves a protocol such as `workspace:*` or `catalog:` as it is.
+  const fields = ["dependencies", "peerDependencies", "optionalDependencies"] as const
+  const violations: string[] = []
+  for (const dir of workspaces.filter(dir => dir.startsWith("packages/"))) {
+    const manifest = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")) as {
+      [Field in (typeof fields)[number]]?: Record<string, string>
+    }
+    for (const field of fields) {
+      for (const [name, range] of Object.entries(manifest[field] ?? {})) {
+        if (/^(?:workspace|catalog):/.test(range)) {
+          violations.push(`${dir}: ${name}@${range} in ${field}`)
+        }
+      }
+    }
+  }
 
   expect(violations).toEqual([])
 })

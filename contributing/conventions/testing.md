@@ -7,8 +7,9 @@
 - Keep a test of how several modules work together beside the module that combines them, or beside the modules it covers until such a module exists.
 - Keep a test helper that builds or reads internals beside them in `src/<module>/testing.ts`, such as `src/ast/testing.ts`, so that nothing outside `src/` imports from `src/`.
 - Keep in `packages/*/tests/` the tests of behavior that no module owns, such as a scenario across several entry points of the package, and package-boundary tests, importing packages by name: they see only the public API.
-  The test configuration resolves the names to `src/`, and only the package test checks the build; [a decision](../decisions/testing/package-tests-on-sources.md) weighs the alternatives.
-  Add a scenario to the package test only if it can pass on the sources and fail because of how a package is built, published, installed, resolved, or imported.
+  The test configuration resolves the names to `src/`, and only the package tests check the build; [a decision](../decisions/testing/tests-on-sources.md) weighs the alternatives.
+- Keep the package test of each package in `packages/*/tests/package/consumer.package-test.ts`, with the modules of its consumer in `fixtures/` beside it.
+  Add a scenario to it only if it can pass on the sources and fail because of how a package is built, published, installed, resolved, or imported.
   A need for an external service or a fixture of its own does not move a test there.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
@@ -16,7 +17,7 @@
 - Give each kind of test a file suffix that tells which script runs it:
   - `*.test.ts`: runtime tests, which the `test` and `test:node` scripts run.
   - `*.type-test.ts`: compile-only type tests, which only the `types` and `types:ts6` scripts check.
-  - `*.package-test.ts`: the package test, which the `test:package` script runs after the build.
+  - `*.package-test.ts`: package tests, which the `test:package` script runs after the build.
 - Give a new kind of test that needs a run of its own, such as browser tests with a separate runner, a suffix of its own, so that the `test` and `test:node` scripts do not pick it up.
 
 ## Writing tests
