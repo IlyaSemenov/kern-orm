@@ -7,6 +7,7 @@ import { createDatabase } from "kern-db"
 import { describePostgres } from "../../../testing/postgres"
 import { bindSchema } from "../../execution/db"
 import { count } from "../../expression/aggregates"
+import { sql } from "../../expression/sql"
 import { defineSchema } from "../../schema/schema"
 import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
@@ -52,6 +53,14 @@ test("reuses selected columns by position, skipping fixed fields and avoiding al
     { item: "a", sortKeyValues: { label: "A", score: null, id: "5" } },
   ])
   expect(query.toSQL()).toEqual(original)
+})
+
+test("takes a SQL fragment of a nested query that reads only the columns of that query", () => {
+  const query = schema.item.orderBy("id").select(() => ({
+    score: schema.item.take().get(other => sql(t.integer)`abs(${other.id})`),
+  }))
+
+  expect(() => withSortKeyValues(query)).not.toThrow()
 })
 
 test("passes text as parameters with casts from the columns and keeps NULL visible to after", () => {

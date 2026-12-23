@@ -6,56 +6,72 @@ import { isAggregateProjection } from "./aggregate"
 import type { QueryNode, SelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection } from "./node"
 
+/** Statement whose aggregates are looked for. */
+interface AggregateScope {
+  readonly sources: QuerySources
+  /** Whether any SQL fragment that is not `scalar` counts as an aggregate of the rows of `sources`, as `mayAggregate` describes. */
+  readonly anyFragment: boolean
+}
+
 /**
- * Tells whether a statement without groups over `sources` may aggregate its rows into one row: whether its `fields`, the expressions of `orderBy`, or `keys` hold an `aggregate` node or a SQL fragment that is not `scalar`, or a query nested in them holds one that refers to a column of `sources`.
+ * Tells whether a statement without groups over `sources` may aggregate its rows into one row, by its `fields`, the expressions of `orderBy`, and `keys`.
  *
  * PostgreSQL assigns an aggregate whose arguments refer only to `sources` to the statement, also from a nested query, and SQL fragments are not parsed, so it is conservative, as `mayAggregateSources` is.
+ *
+ * What counts are an `aggregate` node and a `raw` node that is not `scalar`, such as of `sql`: any of the statement itself, and one of a nested query that interpolates a column of `sources` or a query.
+ * With `anyFragment`, every such `raw` node of a nested query counts too, since its text may name a column of `sources`, such as `count(name)`, and so does every `fragment` node, such as of `identifier` or `unsafeSql`.
+ * A check that rejects a query leaves `anyFragment` out, so that it takes the queries whose fragments aggregate nothing.
  */
 export function mayAggregate(
   sources: QuerySources,
   fields: readonly SelectedNode[],
   orderBy: readonly OrderNode[],
   keys: readonly ExpressionNode[],
+  anyFragment = false,
 ): boolean {
+  const scope: AggregateScope = { sources, anyFragment }
   return (
-    fields.some(field => fieldMayAggregate(field, sources, true)) ||
-    orderBy.some(order => holdsAggregate(order.expression, sources, true)) ||
-    keys.some(key => holdsAggregate(key, sources, true))
+    fields.some(field => fieldMayAggregate(field, scope, true)) ||
+    orderBy.some(order => holdsAggregate(order.expression, scope, true)) ||
+    keys.some(key => holdsAggregate(key, scope, true))
   )
 }
 
-/** Tells whether `field` may aggregate the rows of `sources`, as `holdsAggregate` tells of an expression, also of a fallback of `coalesce` of an aggregate; nested rows hold a query nested in the statement. */
-function fieldMayAggregate(field: SelectedNode, sources: QuerySources, own: boolean): boolean {
+/** Tells whether `field` may aggregate the rows of the sources of `scope`, as `holdsAggregate` tells of an expression, also of a fallback of `coalesce` of an aggregate; nested rows hold a query nested in the statement. */
+function fieldMayAggregate(field: SelectedNode, scope: AggregateScope, own: boolean): boolean {
   if (isFixedSelection(field)) {
     return false
   }
   if (isNestedSelection(field)) {
-    return queryMayAggregate(field.query, sources)
+    return queryMayAggregate(field.query, scope)
   }
   return (
-    holdsAggregate(field.expression, sources, own) ||
+    holdsAggregate(field.expression, scope, own) ||
     (isAggregateProjection(field) &&
-      field.fallbacks.some(fallback => holdsAggregate(fallback, sources, own)))
+      field.fallbacks.some(fallback => holdsAggregate(fallback, scope, own)))
   )
 }
 
 /**
- * Tells whether `node` may aggregate the rows of `sources`: with `own`, for an expression of the statement over `sources`, whether it holds an `aggregate` node or a SQL fragment, and otherwise, or in a query nested in it, whether it holds one that refers to a column of `sources` or holds a query.
+ * Tells whether `node` holds what may aggregate the rows of the sources of `scope`, by the rules of `mayAggregate`, where `own` tells an expression of the statement itself from one of a query nested in it.
  *
- * A SQL fragment marked `scalar` aggregates nothing itself, so only its values are checked.
+ * A `raw` node marked `scalar` aggregates nothing itself, so only its values are checked.
  */
-function holdsAggregate(node: ExpressionNode, sources: QuerySources, own: boolean): boolean {
+function holdsAggregate(node: ExpressionNode, scope: AggregateScope, own: boolean): boolean {
   let found = false
   visitNodes(node, child => {
     if (found) {
       return
     }
     if (child.kind === "aggregate" || (child.kind === "raw" && child.scalar !== true)) {
-      found = own || refersToSources(child, sources)
+      found =
+        own || (scope.anyFragment && child.kind === "raw") || refersToSources(child, scope.sources)
+    } else if (child.kind === "fragment") {
+      found = scope.anyFragment
     } else if (child.kind === "nestedQuery") {
-      found = queryMayAggregate(child.query, sources)
+      found = queryMayAggregate(child.query, scope)
     } else if (child.kind === "inQuery" && child.query.kind === "nestedQuery") {
-      found = queryMayAggregate(child.query.query, sources)
+      found = queryMayAggregate(child.query.query, scope)
     }
   })
   return found
@@ -73,8 +89,8 @@ function refersToSources(node: ExpressionNode, sources: QuerySources): boolean {
   return found
 }
 
-/** Tells whether `query`, nested in a statement over `sources`, holds in any clause, or in the fields that `distinctFields` keeps, an aggregate or a SQL fragment that may aggregate the rows of `sources`, as `holdsAggregate` tells. */
-function queryMayAggregate(query: QueryNode, sources: QuerySources): boolean {
+/** Tells whether `query`, nested in a statement over the sources of `scope`, holds in any clause, or in the fields that `distinctFields` keeps, an aggregate or a SQL fragment that may aggregate their rows, as `holdsAggregate` tells. */
+function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
   const { filters } = query
   const expressions: (ExpressionNode | undefined)[] = [
     filters.relation,
@@ -85,11 +101,11 @@ function queryMayAggregate(query: QueryNode, sources: QuerySources): boolean {
     query.offset,
   ]
   return (
-    query.projections.some(field => fieldMayAggregate(field, sources, false)) ||
-    (query.distinctFields?.some(field => fieldMayAggregate(field, sources, false)) ?? false) ||
-    expressions.some(node => node !== undefined && holdsAggregate(node, sources, false)) ||
-    query.groupBy.some(key => holdsAggregate(key, sources, false)) ||
-    query.orderBy.some(order => holdsAggregate(order.expression, sources, false)) ||
-    query.distinctOn.some(key => holdsAggregate(key, sources, false))
+    query.projections.some(field => fieldMayAggregate(field, scope, false)) ||
+    (query.distinctFields?.some(field => fieldMayAggregate(field, scope, false)) ?? false) ||
+    expressions.some(node => node !== undefined && holdsAggregate(node, scope, false)) ||
+    query.groupBy.some(key => holdsAggregate(key, scope, false)) ||
+    query.orderBy.some(order => holdsAggregate(order.expression, scope, false)) ||
+    query.distinctOn.some(key => holdsAggregate(key, scope, false))
   )
 }

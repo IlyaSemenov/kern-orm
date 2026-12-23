@@ -47,8 +47,10 @@
 - `$execute` of a query whose filters [`none`](filters.md) marks compiles and checks the statement, such as for a row lock outside a transaction, and decodes the result of no rows without running the statement where the statement returns and changes no row: of a query of rows, of an update, and of a delete (`isNoneStatement` of `query/none.ts`).
   - The statement of an aggregate query and of a query of `exists` returns one row, so it runs, and so does a statement that holds a query of `none`, such as of `$select` or of a parent query.
   - Without groups, a statement aggregates its rows into one row when its select list or order holds an aggregate, also of a query nested in it whose arguments refer only to the statement.
-    It runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds one that refers to a column of its table or holds a query.
-    The check does not parse SQL fragments.
+    It runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds a SQL fragment, also of `identifier` or `unsafeSql`, or an `aggregate` node that reads a column of its table or a query.
+    The check does not parse SQL fragments, and the text of one in a nested query may name a column of its table without interpolating it, such as `count(name)`.
     For [fragments marked `scalar`](../sql/nested-rows.md), such as the comparisons of [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys), built-in calls such as `coalesce`, text operators, sequence functions and `caseWhen`, it checks only their operands.
     A query of groups has no group without rows, so it does not run.
-  - An update or a delete runs when its fields hold such a node: PostgreSQL rejects an aggregate in `RETURNING`, and an update without values compiles to a select, which may aggregate its rows.
+  - An update without values compiles to a select, so it runs in the same cases.
+    An update with values or a delete runs when its fields hold an `aggregate` node or a fragment of `sql` or `joinSql`, or a nested query holds one that interpolates a column of its table or a query, since PostgreSQL rejects an aggregate in `RETURNING`.
+    A fragment of `identifier` or `unsafeSql`, and any other fragment of a nested query, does not count there, since running the statement would fire its triggers.

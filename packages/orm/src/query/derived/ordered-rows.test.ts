@@ -69,3 +69,19 @@ test("accepts scalar expressions in the order and selection but checks their ope
     )
   }
 })
+
+test("accepts a SQL fragment of a nested query that reads only the columns of that query", () => {
+  const schema = defineSchema({
+    form: declareTable("form", {
+      id: t.integer,
+    }),
+    field: declareTable("field", {
+      position: t.integer,
+    }),
+  })
+  const query = schema.form.orderBy("id").select(() => ({
+    position: schema.field.take().get(field => sql(t.integer)`abs(${field.position})`),
+  }))
+
+  expect(requireOrderedRows(query)).toBe(query)
+})

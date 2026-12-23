@@ -93,6 +93,7 @@ const allRowsNode = /* @__PURE__ */ createNode<RawSqlNode>({
   kind: "raw",
   fragments: ["*"],
   values: [],
+  scalar: true,
 })
 
 /** Projection of `count(*)`, which `count` without an argument selects; its value does not depend on the values or the order of the rows. */

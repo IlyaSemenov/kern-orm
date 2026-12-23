@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { count, max, sum } from "../expression/aggregates"
-import { sql } from "../expression/sql"
+import { identifier, sql, unsafeSql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -28,6 +28,29 @@ const schema = defineSchema({ form, field }).$relations({
   form: {
     fields: many(field, { from: "id", to: "formId" }),
   },
+})
+
+/** Selects a query of a field whose SQL fragment counts the names of the forms, which PostgreSQL aggregates over the outer query, since fields have no such column. */
+const selectNameCount = () => ({
+  names: schema.field.take().get(() => sql(t.bigint)`count(name)`),
+})
+
+/** Queries of `none` that aggregate the forms, where a fragment of `identifier` names the argument of the aggregate or one of `unsafeSql` holds the aggregate, the first two in a query of a field. */
+const databaseFragmentQueries = [
+  schema.form.none().select(() => ({
+    names: schema.field.take().get(() => count(identifier("name"))),
+  })),
+  schema.form.none().select(() => ({
+    countIsNull: schema.field.take().get(() => unsafeSql("count(name)").isNull()),
+  })),
+  schema.form.none().select(() => ({
+    countIsNull: unsafeSql("count(*)").isNull(),
+  })),
+]
+
+/** Selects a query of a field whose SQL fragment aggregates nothing. */
+const selectAbsolutePosition = () => ({
+  position: schema.field.take().get(field => sql(t.integer)`abs(${field.position})`),
 })
 
 /** Tells whether a `Db` resolves `query` without running its statement. */
@@ -103,6 +126,22 @@ describe("isNoneStatement", () => {
     expect(queries.map(skips)).toEqual([false, false, false])
   })
 
+  it("rejects a query whose nested query holds a SQL fragment, whose text may aggregate a column of its rows", () => {
+    expect(skips(schema.form.none().select(selectNameCount))).toBe(false)
+    expect(skips(schema.form.none().select(selectAbsolutePosition))).toBe(false)
+    expect(
+      skips(
+        schema.form.none().select(() => ({
+          position: schema.field.take().get(field => field.position.add(1)),
+        })),
+      ),
+    ).toBe(true)
+  })
+
+  it("rejects a query that holds a fragment of identifier or unsafeSql, which may name the argument of an aggregate of its rows or hold the aggregate", () => {
+    expect(databaseFragmentQueries.map(skips)).toEqual([false, false, false])
+  })
+
   it("takes a query whose nested query compares its columns in after, and rejects one whose value of after aggregates a column of its rows or is a SQL fragment of it", () => {
     const fields = schema.field.orderBy("position", "id")
     const queries = [
@@ -145,6 +184,21 @@ describe("isNoneStatement", () => {
       ),
     ).toBe(false)
     expect(skips(schema.form.where({ id: 1 }).delete())).toBe(false)
+  })
+
+  it("rejects an update without values, which is a select, for a SQL fragment of a nested query, and takes an update with values and a delete", () => {
+    const noForms = schema.form.none()
+
+    expect(skips(noForms.update({}).select(selectNameCount))).toBe(false)
+    expect(skips(noForms.update({ name: "Survey" }).select(selectAbsolutePosition))).toBe(true)
+    expect(skips(noForms.delete().select(selectAbsolutePosition))).toBe(true)
+    expect(
+      skips(
+        noForms.delete().select(() => ({
+          isUnnamed: identifier("name").isNull(),
+        })),
+      ),
+    ).toBe(true)
   })
 })
 
@@ -191,6 +245,9 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           .distinct()
           .count(),
       })),
+      schema.form.none().select(selectNameCount),
+      schema.form.none().update({}).select(selectNameCount),
+      ...databaseFragmentQueries,
     ]
 
     for (const query of queries) {

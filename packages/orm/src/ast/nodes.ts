@@ -520,4 +520,5 @@ export const oneNode = /* @__PURE__ */ createNode<RawSqlNode>({
   kind: "raw",
   fragments: ["1"],
   values: [],
+  scalar: true,
 })

@@ -29,7 +29,8 @@
   Their counts are non-negative safe integers, sent as parameters; a later call replaces the earlier one.
 - `requireOrderedRows` checks the input of a list helper and returns it unchanged.
   It requires many rows, an order and no limit, offset or row lock.
-  Without groups it rejects a possible aggregate by the same conservative check as [`none`](execution.md#queries-of-a-db) (`query/may-aggregate.ts`).
+  Without groups it rejects a possible aggregate by the conservative check of `query/may-aggregate.ts`, as `withSortKeyValues` does.
+  Unlike the check of a select of [`none`](execution.md#queries-of-a-db), it takes a fragment of `identifier` or `unsafeSql`, and a SQL fragment of a nested query that interpolates no column of the query and no query, although its text may name such a column, since rejecting them would leave out lists whose fragments aggregate nothing.
   The caller must supply a deterministic order.
 
 ## Rows after the values of sort keys

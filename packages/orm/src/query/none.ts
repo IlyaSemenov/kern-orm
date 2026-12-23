@@ -29,14 +29,22 @@ export function isNoneStatement(node: QueryNode | RecordQueryNode | MutationNode
         !isExistsQuery(node) &&
         // Without rows, a query of groups has no group to aggregate.
         (node.groupBy.length > 0 ||
-          !mayAggregate(node, node.projections, node.orderBy, node.distinctOn))
+          // A statement that runs without need costs less than a result that lacks its row, so any SQL fragment counts, also of a nested query.
+          !mayAggregate(node, node.projections, node.orderBy, node.distinctOn, true))
       )
     case "update":
     case "delete":
       return (
         node.filters.none === true &&
         (node.returning === undefined ||
-          !mayAggregate({ from: node.target, joins: noJoins }, node.returning, [], []))
+          !mayAggregate(
+            { from: node.target, joins: noJoins },
+            node.returning,
+            [],
+            [],
+            // Only the select of an update without values may return an aggregated row, while running another mutation would fire the triggers of its statement.
+            node.kind === "update" && node.set.length === 0,
+          ))
       )
     default:
       return false
