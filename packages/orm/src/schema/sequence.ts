@@ -1,5 +1,7 @@
 // Sequences of schemas: the descriptor of a sequence, and its reference in a schema or a `Db`, which names it in the PostgreSQL schema of the statement and calls its functions.
 
+import { checkIdentifierLength } from "kern-db/builder"
+
 import type { ExpressionNode, NameNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
@@ -34,6 +36,7 @@ export function declareSequence<Name extends string>(name: Name): Sequence<Name>
   if (typeof name !== "string" || name === "") {
     throw new TypeError("declareSequence() takes the name of a sequence as a non-empty string")
   }
+  checkIdentifierLength("a sequence", name)
   return Object.freeze({ kind: "sequence", name })
 }
 

@@ -39,6 +39,12 @@ it("compiles to SQL text and parameters, placing tables in the PostgreSQL schema
   })
 })
 
+it("rejects a schemaName longer than PostgreSQL keeps", () => {
+  expect(() => from(post).toSQL({ schemaName: "s".repeat(64) })).toThrow(
+    `Cannot use "${"s".repeat(64)}" as the name of a PostgreSQL schema: it is longer than 63 bytes`,
+  )
+})
+
 it("leaves the query it derives from unchanged", () => {
   const base = from(post).select("id")
   base.select("title")

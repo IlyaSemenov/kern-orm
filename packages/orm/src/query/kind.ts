@@ -7,6 +7,7 @@ import type { CompileOptions } from "../compiler/postgres/compile"
 import { compileStatement } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import { lowerStatement } from "../lowering/lower"
+import { checkSchemaName } from "../utils/schema-name"
 
 import type { AnyTransformedQuery, TransformedQuery, TransformedQueryState } from "./conversion"
 import type { AnyMutationQuery, MutationQuery, MutationQueryState } from "./mutation"
@@ -181,6 +182,7 @@ export type AnyQuery = AnySelectQuery | AnyTransformedQuery | AnyRecordQuery | A
 export function compileToSQL(query: AnyQuery, options: CompileOptions | undefined): SqlStatement {
   const { db } = query
   if (db === undefined) {
+    checkSchemaName(options?.schemaName)
     const { node } = query
     const { text, parameters } = compileStatement(
       lowerStatement(node),

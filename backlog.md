@@ -14,7 +14,6 @@ It also holds the work of the release itself, which comes last.
 - [`undefined` rejected in filters by types](backlog/undefined-rejected-in-filters-by-types.md): an error for a value of `where` that can be `undefined`, also without `exactOptionalPropertyTypes`, which rejects code that type-checks today, even when the value is never `undefined` at runtime.
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
 - [Statements skipped for a known result](backlog/statements-skipped-for-a-known-result.md): whether a filter of `FALSE`, such as of `in([])`, skips the statement, which drops the statement triggers that an update with values or a delete fires today.
-- [Long names in declarations](backlog/long-names-in-declarations.md): whether `declareTable` rejects a name of more than 63 bytes, which PostgreSQL truncates.
 - [Releasing 1.0](backlog/releasing-1-0.md): the compatibility policy of 1.x, a review of the public contract, and the last 0.x versions run in applications.
 
 ## Next

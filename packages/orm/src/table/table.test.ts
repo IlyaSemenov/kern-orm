@@ -160,6 +160,46 @@ describe("declareTable", () => {
     expect(submission.columns.author.attributes.name).toBe("userId")
   })
 
+  it("rejects a name longer than the 63 bytes that PostgreSQL keeps, counted in UTF-8", () => {
+    const columns = {
+      id: t.uuid,
+    }
+
+    expect(declareTable("x".repeat(63), columns).name).toBe("x".repeat(63))
+    expect(declareTable("я".repeat(31), columns).name).toBe("я".repeat(31))
+    expect(getThrownError(() => declareTable("x".repeat(64), columns))).toEqual(
+      new Error(
+        `Cannot use "${"x".repeat(64)}" as the name of a table: it is longer than 63 bytes in UTF-8, so PostgreSQL would truncate it to "${"x".repeat(63)}"; use a shorter name`,
+      ),
+    )
+    expect(() => declareTable("я".repeat(32), columns)).toThrow(
+      `PostgreSQL would truncate it to "${"я".repeat(31)}"`,
+    )
+  })
+
+  it("rejects a column whose physical name is longer than PostgreSQL keeps, by its key or by columnName", () => {
+    const longKey = "k".repeat(64)
+
+    expect(() =>
+      declareTable("form", {
+        [longKey]: t.text,
+      }),
+    ).toThrow(
+      `Cannot use "${longKey}" as the name of column "${longKey}" of table "form": it is longer than 63 bytes`,
+    )
+    expect(() =>
+      declareTable("form", {
+        title: t.text.columnName(longKey),
+      }),
+    ).toThrow(`Cannot use "${longKey}" as the name of column "title" of table "form"`)
+    // The key itself never reaches PostgreSQL as an identifier of the table.
+    expect(
+      declareTable("form", {
+        [longKey]: t.text.columnName("title"),
+      }).columns[longKey]!.attributes.name,
+    ).toBe("title")
+  })
+
   it("freezes column attributes, so that tables sharing a column cannot change it", () => {
     const id = t.uuid.primaryKey()
     const form = declareTable("form", {
@@ -696,6 +736,18 @@ describe("createTableFactory", () => {
     ).toThrow('The name derived for column "id" of table "form" must be a non-empty string')
   })
 
+  it("rejects a derived name that is longer than PostgreSQL keeps", () => {
+    const { declareTable: definePrefixedTable } = createTableFactory({
+      columnName: key => `${"p".repeat(61)}_${key}`,
+    })
+
+    expect(() =>
+      definePrefixedTable("form", {
+        id: t.uuid,
+      }),
+    ).toThrow(`Cannot use "${"p".repeat(61)}_id" as the name of column "id" of table "form"`)
+  })
+
   it("rejects an option that is not a function", () => {
     // @ts-expect-error The option is a function.
     expect(() => createTableFactory({ columnName: "form_id" })).toThrow(
@@ -725,6 +777,21 @@ describe("declareView", () => {
     expect(view.columns.ownerId.attributes.name).toBe("ownerId")
     expect(view.columns.title.attributes.name).toBe("title")
     expect(view.columns.heading.attributes.name).toBe("form_title")
+  })
+
+  it("rejects a name of the view or of a column that is longer than PostgreSQL keeps", () => {
+    const longName = "v".repeat(64)
+
+    expect(() =>
+      declareView(longName, {
+        id: t.uuid,
+      }),
+    ).toThrow(`Cannot use "${longName}" as the name of a view`)
+    expect(() =>
+      declareView("form_owner", {
+        id: t.uuid.columnName(longName),
+      }),
+    ).toThrow(`Cannot use "${longName}" as the name of column "id" of view "form_owner"`)
   })
 
   it("rejects keys and defaults on view columns", () => {
@@ -813,7 +880,7 @@ describe("declareRows", () => {
     expect(claim.columns.claimId.attributes.name).toBe("claimId")
   })
 
-  it("keeps the checks of the column keys and definitions of declareTable", () => {
+  it("keeps the checks of the column keys, names, and definitions of declareTable", () => {
     expect(
       getThrownError(() =>
         declareRows({
@@ -840,6 +907,11 @@ describe("declareRows", () => {
         }),
       ),
     ).toEqual(new TypeError('Column "id" of declared rows must be a type of kern-orm or a column'))
+    expect(() =>
+      declareRows({
+        id: t.uuid.columnName("i".repeat(64)),
+      }),
+    ).toThrow(`Cannot use "${"i".repeat(64)}" as the name of column "id" of declared rows`)
   })
 })
 

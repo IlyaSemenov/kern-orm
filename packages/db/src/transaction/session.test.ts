@@ -507,6 +507,24 @@ describe("settings", () => {
     expect(acquired).toBe(0)
   })
 
+  it("rejects a search path with a schema name longer than PostgreSQL keeps before acquiring a connection", async () => {
+    let acquired = 0
+    const { driver } = createRecordingDriver({
+      acquire() {
+        acquired++
+      },
+    })
+    const coordinator = new TransactionCoordinator(driver)
+    const searchPath = ["t".repeat(64)]
+    const message = `Cannot use "${searchPath[0]}" as the name of a PostgreSQL schema`
+
+    await expect(coordinator.session(() => Promise.resolve(), { searchPath })).rejects.toThrow(
+      message,
+    )
+    await expect(coordinator.openSession({ searchPath })).rejects.toThrow(message)
+    expect(acquired).toBe(0)
+  })
+
   it("restores the search path after a callback that rejects", async () => {
     const { driver, statements } = createRecordingDriver({ respond: respondWithSetting() })
     const coordinator = new TransactionCoordinator(driver)

@@ -313,6 +313,23 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
     })
   })
 
+  it("rejects a history whose search path has a schema name longer than PostgreSQL keeps before changing anything", async () => {
+    const longSchemaName = "e".repeat(64)
+    const history = defineMigrations(
+      { "0001_create_form": createForm },
+      { searchPath: [longSchemaName] },
+    )
+
+    const tables = await testTransaction(async () => {
+      await expect(migrate(db, history)).rejects.toThrow(
+        `Cannot use "${longSchemaName}" as the name of a PostgreSQL schema: it is longer than 63 bytes`,
+      )
+      return await listTables(database, "migrations_tenant")
+    })
+
+    expect(tables).toEqual([])
+  })
+
   it("resolves unqualified names in the target schema followed by the schemas of the history, and restores the search path of the enclosing transaction", async () => {
     const history = defineMigrations(
       { "0001_create_form": { up: "CREATE TABLE form (id integer DEFAULT next_form_id())" } },

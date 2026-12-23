@@ -718,6 +718,30 @@ it("gives its PostgreSQL schema by $schemaName, calling a schema name function w
   expect(bindSchema(schema, database).$schemaName).toBeUndefined()
 })
 
+it("rejects a schema name longer than PostgreSQL keeps when it is bound or whenever its function returns one", async () => {
+  // Names of two tenants that PostgreSQL would truncate to one schema.
+  const prefix = "t".repeat(63)
+  let tenant = "tenant_1"
+  const { driver, statements } = createRecordingDriver()
+  const database = createDatabase({ driver })
+  const db = bindSchema(schema, database, { schemaName: () => tenant })
+  const message = (name: string) =>
+    `Cannot use "${name}" as the name of a PostgreSQL schema: it is longer than 63 bytes in UTF-8, so PostgreSQL would truncate it to "${prefix}"; use a shorter name`
+
+  expect(getThrownError(() => bindSchema(schema, database, { schemaName: `${prefix}_1` }))).toEqual(
+    new Error(message(`${prefix}_1`)),
+  )
+  expect(db.$schemaName).toBe("tenant_1")
+  tenant = `${prefix}_2`
+  expect(() => db.$schemaName).toThrow(message(tenant))
+  expect(() => db.post.select("id").toSQL()).toThrow(message(tenant))
+  expect(() => db.$query`SELECT id FROM ${db.post}`.toSQL()).toThrow(message(tenant))
+  await expect(db.post.select("id").then()).rejects.toEqual(new Error(message(tenant)))
+  expect(statements).toEqual([])
+  tenant = prefix
+  expect(db.$schemaName).toBe(prefix)
+})
+
 it("keeps the bind options it was bound with", () => {
   const { driver } = createRecordingDriver()
   const options = { schemaName: "app" }

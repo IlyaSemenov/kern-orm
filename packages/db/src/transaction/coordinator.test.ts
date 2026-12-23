@@ -749,6 +749,30 @@ describe("settings", () => {
     ])
   })
 
+  it("rejects a search path with a schema name longer than PostgreSQL keeps before acquiring a connection or starting a savepoint", async () => {
+    let acquired = 0
+    const { driver, statements } = createRecordingDriver({
+      acquire() {
+        acquired++
+      },
+    })
+    const coordinator = new TransactionCoordinator(driver)
+    const searchPath = ["tenant_1", "t".repeat(64)]
+    const message = `Cannot use "${"t".repeat(64)}" as the name of a PostgreSQL schema: it is longer than 63 bytes`
+
+    await expect(coordinator.transaction(() => Promise.resolve(), { searchPath })).rejects.toThrow(
+      message,
+    )
+    expect(acquired).toBe(0)
+
+    await coordinator.transaction(async () => {
+      await expect(
+        coordinator.transaction(() => Promise.resolve(), { searchPath }),
+      ).rejects.toThrow(message)
+    })
+    expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "COMMIT"])
+  })
+
   it("sets the lock timeout of a transaction in milliseconds with its search path in one statement", async () => {
     const { driver, statements } = createRecordingDriver()
     const coordinator = new TransactionCoordinator(driver)

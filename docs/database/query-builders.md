@@ -92,6 +92,9 @@ To tell a query of SQL text, such as of `database.query`, from the other values 
 Compile the parts of a statement by the rules of kern-db:
 
 - Quote names with `quoteIdentifier`, as [`identifier`](./sql#names-known-at-runtime) quotes them.
+  Call `checkIdentifierLength("a table", name)` to reject table names longer than 63 bytes in UTF-8, which PostgreSQL would truncate.
+  The first argument describes the object in the error message.
+  `truncateIdentifier(name)` returns the longest prefix that fits that limit.
 - Add each parameter with `bindParameter`, which appends its value to the parameters of the statement and returns its placeholder, such as `$1`, and rejects more parameters than the 65535 that PostgreSQL takes.
 - Encode a value with `encodeParameter`: with a type of kern-db, as the type encodes it, such as an array or JSON, and with `undefined` instead of a type, as `sql` encodes an interpolated value.
   It encodes `null` as `NULL`, or as the value of a type of [`transformWithNull`](./types#values-that-stand-for-null) for `null`, and rejects `undefined`.

@@ -1,4 +1,4 @@
-import { isRecordKey } from "kern-db/builder"
+import { checkIdentifierLength, isRecordKey } from "kern-db/builder"
 
 import type { AnyType, TypeInput, TypeOperators, TypeOutput } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
@@ -491,7 +491,7 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
   }
 }
 
-/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting keys and defaults on view columns. */
+/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, and keys and defaults on view columns. */
 function createRowSource(
   kind: "table" | "view",
   name: string,
@@ -499,6 +499,7 @@ function createRowSource(
   options: TableOptions | undefined,
   deriveColumnName: ((key: string) => string) | undefined,
 ): AnyRowSource {
+  checkIdentifierLength(`a ${kind}`, name)
   const columns = createColumns(kind, `${kind} "${name}"`, definitions, deriveColumnName)
   const singleton = options?.singleton
   if (singleton !== undefined && typeof singleton !== "boolean") {
@@ -582,6 +583,7 @@ function createColumns(
  * A column of declared rows keeps any name that it has, also one of another declaration, takes a name from its key only without one, and loses its key and defaults.
  * A name from a key is the key itself without `deriveColumnName`, and otherwise what `deriveColumnName`, which an application gives, returns for the key; it is called once for each such column.
  * It rejects a result of `deriveColumnName` that is not a non-empty string, and one that another column has as its name, since two keys would silently read one column.
+ * It also rejects a name that PostgreSQL would truncate, wherever it comes from.
  * Two columns may have one name that `deriveColumnName` returned for neither: names that the columns keep, and such a name that is the key of another column of a declaration without `deriveColumnName`.
  */
 function nameColumns(
@@ -607,6 +609,7 @@ function nameColumns(
       }
       derivedKeys.push(key)
     }
+    checkIdentifierLength(`column "${key}" of ${subject}`, columnName)
     if (kind === "rows") {
       columns[key] = new Column(column.type, {
         name: columnName,

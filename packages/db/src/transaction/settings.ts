@@ -3,7 +3,7 @@
 import type { TransactionOptions } from "../database"
 import type { SqlStatement, TextValue } from "../driver"
 import { createStatement } from "../driver"
-import { quoteIdentifier } from "../identifier"
+import { checkIdentifierLength, quoteIdentifier } from "../identifier"
 
 import type { TransactionLevel } from "./level"
 
@@ -19,7 +19,7 @@ const maxLockTimeout = 2 ** 31 - 1
 /**
  * Settings of a level of `transaction` or of `session` with `options`, or `undefined` when it has none.
  *
- * It throws for an invalid `lockTimeout`, so that the level sends no statement.
+ * It throws for an invalid `lockTimeout` and for a schema of `searchPath` whose name PostgreSQL would truncate, so that the level sends no statement.
  */
 export function getLevelSettings(
   options: Pick<TransactionOptions, "searchPath" | "lockTimeout"> | undefined,
@@ -32,13 +32,19 @@ export function getLevelSettings(
     // The value of `search_path` is a list of identifiers, so each schema is quoted, as the PostgreSQL schema of a Db is, which keeps the case of its name and lets it contain commas and quotes.
     settings.push({
       name: "search_path",
-      value: options.searchPath.map(quoteIdentifier).join(", "),
+      value: options.searchPath.map(quoteSearchPathSchema).join(", "),
     })
   }
   if (options.lockTimeout !== undefined) {
     settings.push({ name: "lock_timeout", value: formatLockTimeout(options.lockTimeout) })
   }
   return settings.length > 0 ? settings : undefined
+}
+
+/** Quotes the name of a schema of a search path, rejecting one that PostgreSQL would truncate, which it does in `search_path` without a notice. */
+function quoteSearchPathSchema(name: string): string {
+  checkIdentifierLength("a PostgreSQL schema", name)
+  return quoteIdentifier(name)
 }
 
 /**

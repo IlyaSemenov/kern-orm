@@ -1,6 +1,13 @@
 // API for authors of query builders on top of kern-db.
 
-export { cutIdentifier, maxCharacterBytes, maxIdentifierBytes, quoteIdentifier } from "./identifier"
+export {
+  checkIdentifierLength,
+  cutIdentifier,
+  maxCharacterBytes,
+  maxIdentifierBytes,
+  quoteIdentifier,
+  truncateIdentifier,
+} from "./identifier"
 export type { ResultMode } from "./result"
 export {
   createFieldDecodeError,

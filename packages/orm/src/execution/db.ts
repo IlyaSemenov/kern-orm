@@ -43,6 +43,7 @@ import type { AnySchema, Schema, SchemaObject, SequenceEntries, Tables } from ".
 import { defineEntries, schemaRelations } from "../schema/schema"
 import type { Sequences } from "../schema/sequence"
 import type { AnyRowSource, AnyTable } from "../table/table"
+import { checkSchemaName } from "../utils/schema-name"
 
 /** Physical placement of the tables and sequences of a schema bound to a database. */
 export interface BindOptions {
@@ -241,7 +242,18 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
   const definitions = collectDefinitions(relations)
   // Changing the options object after binding does not change the Db.
   const { schemaName } = options
-  const resolveSchemaName = () => (typeof schemaName === "function" ? schemaName() : schemaName)
+  if (typeof schemaName !== "function") {
+    checkSchemaName(schemaName)
+  }
+  /** Resolves the PostgreSQL schema of the Db, checking each name that the function of `schemaName` returns. */
+  function resolveSchemaName(): string | undefined {
+    if (typeof schemaName !== "function") {
+      return schemaName
+    }
+    const name = schemaName()
+    checkSchemaName(name)
+    return name
+  }
   const { resolveDatabase, executor, track } = createDatabaseResolver(database)
 
   function compile(query: DbQuery<T, R>): CompiledQuery {

@@ -37,6 +37,12 @@ it("rejects an empty name", () => {
   )
 })
 
+it("rejects a name longer than PostgreSQL keeps", () => {
+  expect(() => declareSequence("s".repeat(64))).toThrow(
+    `Cannot use "${"s".repeat(64)}" as the name of a sequence: it is longer than 63 bytes`,
+  )
+})
+
 describe("names", () => {
   it("names the sequence in the PostgreSQL schema of the Db", () => {
     const { db } = bindRecorded("tenant")

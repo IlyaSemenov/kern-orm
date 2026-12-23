@@ -1,4 +1,5 @@
 import { identifier, sql, sqlText, unsafeSql } from "kern-db"
+import { maxIdentifierBytes, truncateIdentifier } from "kern-db/builder"
 
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
 import { endLineComment, type SqlInput, toSqlText } from "../sql"
@@ -125,9 +126,9 @@ export function createSingletonIndex(
   let name = options.name
   if (name === undefined) {
     name = `${table}_singleton_idx`
-    if (!fitsIndexName(name)) {
+    if (truncateIdentifier(name) !== name) {
       throw new Error(
-        `Cannot name the singleton index of table ${table}: ${name} is longer than ${maxNameBytes} bytes, so pass name to createSingletonIndex`,
+        `Cannot name the singleton index of table ${table}: ${name} is longer than ${maxIdentifierBytes} bytes, so pass name to createSingletonIndex`,
       )
     }
   }
@@ -223,9 +224,6 @@ const plainColumn = /^[a-z_][a-z0-9_$]*$/
 const orderedColumn =
   /^[ \t\n\r\f\v]*([A-Za-z_][\w$]*)(?:[ \t\n\r\f\v]+(?:ASC|DESC))?(?:[ \t\n\r\f\v]+NULLS[ \t\n\r\f\v]+(?:FIRST|LAST))?[ \t\n\r\f\v]*$/i
 
-// The default `max_identifier_length` of PostgreSQL, which truncates longer names.
-const maxNameBytes = 63
-
 /**
  * Returns the name that PostgreSQL gives an index of `columns` and `include` without a name, `<table>_<columns>_idx`.
  *
@@ -261,15 +259,10 @@ function getIndexName(
     throw describe(`column ${repeated} repeats, so pass name`)
   }
   const name = `${table}_${names.join("_")}_idx`
-  if (!fitsIndexName(name)) {
-    throw describe(`${name} is longer than ${maxNameBytes} bytes, so pass a shorter name`)
+  if (truncateIdentifier(name) !== name) {
+    throw describe(`${name} is longer than ${maxIdentifierBytes} bytes, so pass a shorter name`)
   }
   return name
-}
-
-/** Returns whether PostgreSQL keeps `name` whole, without truncating it to `maxNameBytes`. */
-function fitsIndexName(name: string): boolean {
-  return new TextEncoder().encode(name).length <= maxNameBytes
 }
 
 /** Returns the column of an element of an index that is a plain column with an optional ordering, such as `position DESC`, or `undefined` for another element. */

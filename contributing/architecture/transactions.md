@@ -167,7 +167,7 @@
 - `transaction` of a `Database` and `$transaction` of a `Db` take the settings in options after the callback, as `testTransaction` takes its options:
   - `searchPath`, the search path as a list of schemas, which they quote, such as the target schema and the schema of extensions of [migrations](migrations/applying.md);
   - `lockTimeout`, `lock_timeout` as an integer number of milliseconds from `0`, which disables the timeout, to `2147483647`, the largest that PostgreSQL accepts, since PostgreSQL would reject or round another number.
-- An invalid `lockTimeout` rejects the call before it sends a statement or acquires a connection, also of a session.
+- An invalid `lockTimeout`, or a schema of `searchPath` whose name is longer than the 63 bytes that PostgreSQL keeps, which it would truncate in `search_path` without a notice, rejects the call before it sends a statement or acquires a connection, also of a session.
 - A level of code under test runs as a savepoint of a test level, so its settings follow the rules of a nested level, and it gets them as in production.
 - A nested level restores the settings of its options when it is released, since PostgreSQL keeps a setting of `SET LOCAL` or `set_config(..., true)` of a released savepoint until the transaction ends.
   It reads their values in a statement of its own before it changes them, since PostgreSQL does not define the order in which it evaluates the expressions of one statement, and restores them before its `RELEASE`.
