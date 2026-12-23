@@ -551,14 +551,14 @@ bench("map of records", async () => {
     .where({ published: true })
     .select("id", "name")
     .map(form => form.name)
-}).types([602, "instantiations"])
+}).types([605, "instantiations"])
 
 bench("filter after map of records", async () => {
   await tenantDb.form
     .select("id", "name")
     .map(form => form.name)
     .where({ published: true })
-}).types([711, "instantiations"])
+}).types([714, "instantiations"])
 
 bench("transform of values", async () => {
   await tenantDb.form
@@ -571,7 +571,7 @@ bench("relation many of map", async () => {
   await tenantDb.form.where({ id: "x" }).select(form => ({
     fields: form.fields.pluck("label").map(label => label.length),
   }))
-}).types([770, "instantiations"])
+}).types([773, "instantiations"])
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)

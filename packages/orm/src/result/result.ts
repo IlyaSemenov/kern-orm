@@ -38,7 +38,10 @@ export interface RecordTemplateField {
   readonly value: unknown
 }
 
-/** How code converts the decoded result of a query, by `map` of each item, attaching extra values to it, and `transform` of the whole result. */
+/** Converts a record or value of a result; like a callback of `Array.map`, it receives the row, its index, and the array of rows, which holds only that row for a query of one row. */
+export type RowConversion = (row: unknown, index: number, rows: unknown[]) => unknown
+
+/** How code converts the decoded result of a query, by `maps` of each item, attaching extra values to it, and `transform` of the whole result. */
 export interface ResultConversion {
   /** Reads extra values from the original row of a query of many rows, after mapping the item decoded without the last `extra` fields. */
   readonly attach?:
@@ -47,8 +50,13 @@ export interface ResultConversion {
         readonly apply: (item: unknown, row: readonly unknown[]) => unknown
       }
     | undefined
-  /** Converts each record or value, also what a `NULL` value decodes to, such as `null`, and is not called for a missing row. */
-  readonly map: ((row: unknown) => unknown) | undefined
+  /**
+   * Convert each record or value, also what a `NULL` value decodes to, such as `null`, and are not called for a missing row.
+   *
+   * Each mapping processes all rows before the next one starts.
+   * The next mapping receives the array of converted rows.
+   */
+  readonly maps: readonly RowConversion[] | undefined
   /** Converts the whole result, once: an array of rows, one row, or `null` or `undefined` of a missing row. */
   readonly transform: ((result: unknown) => unknown) | undefined
 }
@@ -182,7 +190,7 @@ function convertTopResult(
  * Converts `result`, which `plan` decoded, by `conversion`.
  *
  * It tells a missing row by `missing` rather than by the value, since a row may decode to `null` or `undefined`.
- * A failure of `map` or `attach` of rows `many` is a `NestedFailure` of the index of its row; any other failure is the error of the callback, which the enclosing field adds its path to.
+ * A failure of `maps` or `attach` of rows `many` is a `NestedFailure` with the row index; any other failure is the error of the callback, which the enclosing field adds its path to.
  */
 function convertResult(
   plan: ResultPlan,
@@ -191,26 +199,43 @@ function convertResult(
   missing: boolean,
   raw?: readonly (readonly unknown[])[],
 ): unknown {
-  const { map, transform, attach } = conversion
+  const { maps, transform, attach } = conversion
+  const many = plan.rows === "many"
   let converted = result
-  if (map !== undefined || attach !== undefined) {
-    if (plan.rows === "many") {
-      // Decoding creates the array of rows, so it is converted in place.
-      const rows = result as unknown[]
-      let index = 0
-      try {
-        for (; index < rows.length; index++) {
-          const item = map === undefined ? rows[index] : map(rows[index])
-          rows[index] = attach === undefined ? item : attach.apply(item, raw![index]!)
-        }
-      } catch (error) {
-        throw new NestedFailure(`[${index}]`, error)
+  if (maps !== undefined && !missing) {
+    for (const map of maps) {
+      converted = many ? mapRows(converted as unknown[], map) : map(converted, 0, [converted])
+    }
+  }
+  if (attach !== undefined && many) {
+    // Decoding or `mapRows` creates the array, which no callback has received, so it is converted in place.
+    const rows = converted as unknown[]
+    let index = 0
+    try {
+      for (; index < rows.length; index++) {
+        rows[index] = attach.apply(rows[index], raw![index]!)
       }
-    } else if (map !== undefined && !missing) {
-      converted = map(result)
+    } catch (error) {
+      throw new NestedFailure(`[${index}]`, error)
     }
   }
   return transform === undefined ? converted : transform(converted)
+}
+
+/** Converts each of `rows` by `map` into a new array, since `map` receives `rows` with every call; a failure is a `NestedFailure` with the row index. */
+function mapRows(rows: unknown[], map: RowConversion): unknown[] {
+  // Why each `map` creates an array, and does it without `Array.map`: contributing/decisions/results/arguments-of-map.md.
+  // A copy to overwrite is faster than an array that grows, and it keeps the number of the rows when a callback adds elements to `rows`.
+  const converted = rows.slice()
+  let index = 0
+  try {
+    for (; index < converted.length; index++) {
+      converted[index] = map(rows[index], index, rows)
+    }
+  } catch (error) {
+    throw new NestedFailure(`[${index}]`, error)
+  }
+  return converted
 }
 
 /**

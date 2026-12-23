@@ -181,6 +181,8 @@ In that case, await `paginateByPage` directly.
 ::: info Row mappings and concurrent changes
 For cursor pages and numbered pages without totals, [`map`](../queries/selecting#results-converted-in-code) can run on one item beyond the page.
 Keep side effects out of the callback.
+The array that it receives includes that item, and on a cursor page requested by `prevCursor`, the index counts from the end of the page.
+To number the items, use the `items` of the page instead.
 
 Inserts and deletions can shift items between numbered pages.
 With `clampPage: true`, use a [transaction](../transactions) with repeatable read isolation if the items and totals must reflect the same snapshot during concurrent writes.

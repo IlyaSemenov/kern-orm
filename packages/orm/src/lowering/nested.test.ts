@@ -369,7 +369,7 @@ describe("packRows", () => {
 
   it("attaches the conversion of the query to its result plan", () => {
     const labels = lower(allFields.pluck("label"))
-    const conversion = { map: String, transform: undefined }
+    const conversion = { maps: [String], transform: undefined }
 
     expect(packRows({ ...labels, conversion }).projections).toMatchObject([
       { key: "rows", nested: { conversion } },

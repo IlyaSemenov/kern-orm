@@ -22,6 +22,7 @@ import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import { operandNode, toExpression, toValueNode } from "../expression/expression"
 import type { OperandValue } from "../expression/operators/comparison"
+import type { RowConversion } from "../result/result"
 import type { SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
 import { findKey, requireColumn } from "../table/table"
@@ -392,14 +393,17 @@ export class MutationQuery<
   /**
    * Converts each record or value that the mutation returns in code, after decoding, such as to add a field that SQL cannot compute; select the fields before it, since the number of the rows has no rows to convert, which `transform` converts instead.
    *
-   * `callback` receives one record or value, also what a `NULL` value decodes to, such as `null`, and is not called for a missing row; it returns its result synchronously.
+   * Like a callback of `Array.map`, `callback` receives the record or value, its index, and the array of records or values.
+   * A mutation of one row gives the index 0 and an array of only that row.
+   * `callback` also receives what a `NULL` value decodes to, such as `null`.
+   * It is not called for a missing row; it returns its result synchronously.
    * A failure of `callback` rejects with `ResultDecodeError`, after the mutation has changed its rows.
    */
   map<S extends ReturningMutationState, Kind extends SelectQueryKind, R>(
     this: MutationQuery<S, Kind>,
-    callback: (row: S["result"]) => R & SynchronousResult<R>,
+    callback: (row: S["result"], index: number, rows: S["result"][]) => R & SynchronousResult<R>,
   ): MutationQuery<ChangeMutationState<S, { result: R; value: "mapped" }>, Kind>
-  map(callback: (row: unknown) => unknown): unknown {
+  map(callback: RowConversion): unknown {
     const { node } = this
     if (node.returning === undefined) {
       throw new Error(

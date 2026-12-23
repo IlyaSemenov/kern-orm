@@ -97,7 +97,7 @@ it("packs a nested aggregate query and a query of exists that code converts, who
     {
       key: "fieldCount",
       expression: { kind: "subquery" },
-      nested: { rows: "one", value: true, conversion: { map: expect.any(Function) } },
+      nested: { rows: "one", value: true, conversion: { maps: [expect.any(Function)] } },
     },
     {
       key: "hasFields",

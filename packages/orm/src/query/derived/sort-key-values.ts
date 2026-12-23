@@ -94,7 +94,7 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
 
   const projections = extended ?? node.projections
   const conversion: ResultConversion = Object.freeze({
-    map: node.conversion?.map,
+    maps: node.conversion?.maps,
     transform: undefined,
     attach: Object.freeze({
       extra: projections.length - node.projections.length,

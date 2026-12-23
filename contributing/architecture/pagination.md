@@ -18,6 +18,7 @@ The package uses the public select and transformed query types, with the origina
   Page numbers and sizes must be positive safe integers and the effective size must allow one more row.
 - A cursor page or a numbered page without totals is a [query of transform](queries/results.md#converting-results), bound or unbound like the input, with the finalizer applied on each execution, including a nested one.
   It fetches up to one more row than the limit, including its mappings and nested selections.
+  The callback of `map` of the list receives the rows as they are fetched, so its array holds the extra row, and for a previous cursor its index follows the reversed order.
   A new request must use the same list and order ([decision](../decisions/queries/pages-of-a-list.md)).
 
 ## Cursor pages

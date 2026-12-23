@@ -6,7 +6,7 @@ import { createComment, rejectThenable } from "kern-db/builder"
 import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import { operandNode } from "../expression/expression"
-import type { ResultConversion } from "../result/result"
+import type { ResultConversion, RowConversion } from "../result/result"
 import type { UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 
@@ -158,59 +158,57 @@ export function transformQuery(
 }
 
 /**
- * Returns `conversion` of a query with `callback` of `map` after its earlier one.
+ * Appends `callback` of `map`, which converts each row, to `conversion` of a query.
  *
  * It rejects a conversion of `transform`, whose result has no rows to convert.
  */
 export function addMap(
   conversion: ResultConversion | undefined,
-  callback: (row: unknown) => unknown,
+  callback: RowConversion,
 ): ResultConversion {
   if (conversion?.transform !== undefined) {
     throw new Error("map cannot be used after transform; convert the rows in its callback instead")
   }
+  checkCallback(callback, "map")
+  const message = describeThenable("map")
+  const map: RowConversion = (row, index, rows) => {
+    const result = callback(row, index, rows)
+    rejectThenable(result, message)
+    return result
+  }
   return Object.freeze({
-    map: chainConversions(conversion?.map, createConversion(callback, "map")),
+    maps: Object.freeze(conversion?.maps === undefined ? [map] : [...conversion.maps, map]),
     transform: undefined,
   })
 }
 
-/** Returns `conversion` of a query with `callback` of `transform` after its earlier one. */
+/** Appends `callback` of `transform`, which converts the whole result, to `conversion` of a query. */
 export function addTransform(
   conversion: ResultConversion | undefined,
   callback: (result: unknown) => unknown,
 ): ResultConversion {
+  checkCallback(callback, "transform")
+  const message = describeThenable("transform")
+  const previous = conversion?.transform
   return Object.freeze({
     attach: conversion?.attach,
-    map: conversion?.map,
-    transform: chainConversions(conversion?.transform, createConversion(callback, "transform")),
+    maps: conversion?.maps,
+    transform: (value: unknown) => {
+      const result = callback(previous === undefined ? value : previous(value))
+      rejectThenable(result, message)
+      return result
+    },
   })
 }
 
-/** Returns the conversion that applies `next` after `previous`, if any. */
-function chainConversions(
-  previous: ((value: unknown) => unknown) | undefined,
-  next: (value: unknown) => unknown,
-): (value: unknown) => unknown {
-  return previous === undefined ? next : value => next(previous(value))
-}
-
-/**
- * Creates the conversion of `callback` of `method`, which rejects a Promise or another thenable returned by the callback: `SynchronousResult` rejects it in types, and a callback may still return one through `any`.
- *
- * It rejects a `callback` that is not a function when it is called, since decoding calls it long after, where its error would read as a failure of a row.
- */
-function createConversion(
-  callback: (value: unknown) => unknown,
-  method: string,
-): (value: unknown) => unknown {
+/** Rejects a `callback` of `method` that is not a function when `method` is called, since decoding calls it long after, where its error would read as a failure of a row. */
+function checkCallback(callback: unknown, method: string): void {
   if (typeof callback !== "function") {
     throw new TypeError(`${method} takes a callback`)
   }
-  const message = `The callback of ${method} must return its result synchronously, not a Promise or a query`
-  return value => {
-    const result = callback(value)
-    rejectThenable(result, message)
-    return result
-  }
+}
+
+/** Returns the message that rejects a Promise or another thenable returned by the callback of `method`: `SynchronousResult` rejects it in types, and a callback may still return one through `any`. */
+function describeThenable(method: string): string {
+  return `The callback of ${method} must return its result synchronously, not a Promise or a query`
 }

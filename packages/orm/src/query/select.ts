@@ -18,6 +18,7 @@ import type { AnyExpression, Expression, sqlValue } from "../expression/expressi
 import { operandNode, toExpression } from "../expression/expression"
 import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
+import type { RowConversion } from "../result/result"
 import type { SchemaContext } from "../schema/relation"
 import type {
   AnyRowSource,
@@ -1346,14 +1347,17 @@ export class SelectQuery<
   /**
    * Converts each record or value of the result in code, after decoding, executed or nested, such as to add a field that SQL cannot compute.
    *
-   * `callback` receives one record or value, also what a `NULL` value decodes to, such as `null`, and is not called for a missing row, so an optional query still resolves to `undefined` without a row; it returns its result synchronously.
+   * Like a callback of `Array.map`, `callback` receives the record or value, its index, and the array of records or values.
+   * A query of one row gives the index 0 and an array of only that row.
+   * `callback` also receives what a `NULL` value decodes to, such as `null`.
+   * It is not called for a missing row, so an optional query still resolves to `undefined` without a row; it returns its result synchronously.
    * The SQL stays as it is, so the methods that read the fields, such as `select` and `get`, and expressions reject the query after it, whereas `where`, `orderBy`, `limit`, `take`, and further `map` apply.
    * The aggregate methods, such as `count`, and `exists` apply too, without `callback`, since they return no rows to convert.
    * A failure of `callback` rejects with `ResultDecodeError`, whose cause is the error.
    */
   map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
     this: SelectQuery<S, Kind>,
-    callback: (row: S["result"]) => R & SynchronousResult<R>,
+    callback: (row: S["result"], index: number, rows: S["result"][]) => R & SynchronousResult<R>,
   ): SelectQuery<
     ChangeState<
       S,
@@ -1365,7 +1369,7 @@ export class SelectQuery<
     >,
     Kind
   >
-  map(callback: (row: unknown) => unknown): unknown {
+  map(callback: RowConversion): unknown {
     return derive(this, { conversion: addMap(this.node.conversion, callback) })
   }
 

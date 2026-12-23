@@ -104,11 +104,30 @@ describe("map", () => {
     ).toEqualTypeOf<number>()
   })
 
-  test("takes the callback with one parameter", () => {
-    void db.form.pluck("name").map(
-      // @ts-expect-error The callback has no index of the row.
-      (name: string, index: number) => `${index}: ${name}`,
-    )
+  test("passes the index and row array even for a single row", async () => {
+    expectTypeOf(
+      await db.form.select("name").map((row, index, rows) => {
+        expectTypeOf(index).toEqualTypeOf<number>()
+        expectTypeOf(rows).toEqualTypeOf<{ name: string }[]>()
+        return `${index + 1} of ${rows.length}: ${row.name}`
+      }),
+    ).toEqualTypeOf<string[]>()
+    expectTypeOf(
+      await db.form
+        .find(1)
+        .get("name")
+        .map((name, index, names) => {
+          expectTypeOf(index).toEqualTypeOf<number>()
+          expectTypeOf(names).toEqualTypeOf<string[]>()
+          return name.length
+        }),
+    ).toEqualTypeOf<number>()
+  })
+
+  test("rejects a function whose second parameter does not take the index", () => {
+    const format = (name: string, prefix?: string) => `${prefix}${name}`
+    // @ts-expect-error The index is not a prefix.
+    void db.form.pluck("name").map(format)
   })
 
   test("takes the result of the earlier map", async () => {
@@ -608,7 +627,11 @@ describe("mutations", () => {
         .where({ id: 1 })
         .delete()
         .pluck("id")
-        .map(id => String(id)),
+        .map((id, index, ids) => {
+          expectTypeOf(index).toEqualTypeOf<number>()
+          expectTypeOf(ids).toEqualTypeOf<number[]>()
+          return String(id)
+        }),
     ).toEqualTypeOf<string[]>()
   })
 

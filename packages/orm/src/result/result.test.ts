@@ -409,7 +409,7 @@ describe("conversion", () => {
       fields: value,
       rows,
       value: true,
-      conversion: { map: undefined, transform: undefined, ...conversion },
+      conversion: { maps: undefined, transform: undefined, ...conversion },
     }
   }
 
@@ -425,23 +425,82 @@ describe("conversion", () => {
   }
 
   it("maps each row, and transforms the whole result after it", () => {
-    expect(decodeResult(createValuePlan("many", { map: increment }), [["1"], ["2"]])).toEqual([
+    expect(decodeResult(createValuePlan("many", { maps: [increment] }), [["1"], ["2"]])).toEqual([
       2, 3,
     ])
     expect(decodeResult(createValuePlan("many", { transform: count }), [["1"], ["2"]])).toBe(2)
-    expect(decodeResult(createValuePlan("one", { map: increment }), [["1"]])).toBe(2)
+    expect(decodeResult(createValuePlan("one", { maps: [increment] }), [["1"]])).toBe(2)
     expect(
-      decodeResult(createValuePlan("many", { map: increment, transform: result => [result] }), [
+      decodeResult(createValuePlan("many", { maps: [increment], transform: result => [result] }), [
         ["1"],
       ]),
     ).toEqual([[2]])
+  })
+
+  it("gives each map the arguments of Array.map, with the rows that the previous one returned", () => {
+    const calls: unknown[][] = []
+    const record = (row: unknown, index: number, rows: unknown[]) => {
+      calls.push([row, index, [...rows]])
+      return (row as number) * 10
+    }
+    const conversion = { maps: [record, record] }
+
+    expect(decodeResult(createValuePlan("many", conversion), [["1"], ["2"]])).toEqual([100, 200])
+    expect(calls.splice(0)).toEqual([
+      [1, 0, [1, 2]],
+      [2, 1, [1, 2]],
+      [10, 0, [10, 20]],
+      [20, 1, [10, 20]],
+    ])
+
+    expect(decodeResult(createValuePlan("one", conversion), [["1"]])).toBe(100)
+    expect(calls.splice(0)).toEqual([
+      [1, 0, [1]],
+      [10, 0, [10]],
+    ])
+
+    const nested = createNestedPlan(createValuePlan("many", { maps: [record] }))
+    expect(decodeResult({ ...nested, rows: "many" }, [['[["1"],["2"]]'], ['[["3"]]']])).toEqual([
+      { items: [10, 20] },
+      { items: [30] },
+    ])
+    expect(calls).toEqual([
+      [1, 0, [1, 2]],
+      [2, 1, [1, 2]],
+      [3, 0, [3]],
+    ])
+  })
+
+  it("visits replaced elements and ignores appended elements", () => {
+    const change = (row: unknown, index: number, rows: unknown[]) => {
+      if (index === 0) {
+        rows[1] = 20
+        rows.push(30)
+      }
+      return row
+    }
+
+    expect(decodeResult(createValuePlan("many", { maps: [change] }), [["1"], ["2"]])).toEqual([
+      1, 20,
+    ])
+  })
+
+  it("visits a removed element as undefined, keeping the number of rows", () => {
+    const describeAndClear = (row: unknown, _index: number, rows: unknown[]) => {
+      rows.length = 0
+      return `value ${String(row)}`
+    }
+
+    expect(
+      decodeResult(createValuePlan("many", { maps: [describeAndClear] }), [["1"], ["2"]]),
+    ).toEqual(["value 1", "value undefined"])
   })
 
   it("checks the full row width but keeps extra fields out of driver and nested records", () => {
     const plan: ResultPlan = {
       ...createRecordsPlan([...fields, { key: "rank", type: t.integer }]),
       conversion: {
-        map: undefined,
+        maps: undefined,
         transform: undefined,
         attach: { extra: 1, apply: (item, row) => ({ item, rank: row[2] }) },
       },
@@ -475,23 +534,26 @@ describe("conversion", () => {
     for (const rows of ["optional", "nullable"] as const) {
       const missing = rows === "optional" ? undefined : null
 
-      expect(decodeResult(createValuePlan(rows, { map: failOnCall }), [])).toBe(missing)
+      expect(decodeResult(createValuePlan(rows, { maps: [failOnCall] }), [])).toBe(missing)
       expect(
-        decodeResult(createValuePlan(rows, { map: failOnCall, transform: result => [result] }), []),
+        decodeResult(
+          createValuePlan(rows, { maps: [failOnCall], transform: result => [result] }),
+          [],
+        ),
       ).toEqual([missing])
     }
   })
 
   it("maps a row that decodes to null or undefined, which is not a missing row", () => {
     const describeValue = (row: unknown) => `value ${String(row)}`
-    const plan = createValuePlan("optional", { map: describeValue })
+    const plan = createValuePlan("optional", { maps: [describeValue] })
     const empty: ResultField[] = [
       { key: "value", type: t.text.transform({ decode: () => undefined }) },
     ]
 
     expect(decodeResult(plan, [[null]])).toBe("value null")
     expect(decodeResult({ ...plan, fields: empty }, [["text"]])).toBe("value undefined")
-    expect(decodeResult(createValuePlan("many", { map: describeValue }), [[null]])).toEqual([
+    expect(decodeResult(createValuePlan("many", { maps: [describeValue] }), [[null]])).toEqual([
       "value null",
     ])
   })
@@ -499,7 +561,7 @@ describe("conversion", () => {
   it("rejects a missing row of rows one before it converts", () => {
     expect(
       getThrownError(() =>
-        decodeResult(createValuePlan("one", { map: failOnCall, transform: failOnCall }), []),
+        decodeResult(createValuePlan("one", { maps: [failOnCall], transform: failOnCall }), []),
       ),
     ).toEqual(new NotFoundError("Query returned no rows"))
   })
@@ -508,21 +570,26 @@ describe("conversion", () => {
     const decodeNested = (plan: ResultPlan, json: string | null) =>
       decodeResult(createNestedPlan(plan), [[json]])
 
-    expect(decodeNested(createValuePlan("many", { map: increment }), '[["1"],["2"]]')).toEqual({
+    expect(decodeNested(createValuePlan("many", { maps: [increment] }), '[["1"],["2"]]')).toEqual({
       items: [2, 3],
     })
     expect(decodeNested(createValuePlan("many", { transform: count }), "[]")).toEqual({ items: 0 })
-    expect(decodeNested(createValuePlan("one", { map: increment }), '["1"]')).toEqual({ items: 2 })
-    expect(decodeNested(createValuePlan("optional", { map: increment }), null)).toStrictEqual({
+    expect(decodeNested(createValuePlan("one", { maps: [increment] }), '["1"]')).toEqual({
+      items: 2,
+    })
+    expect(decodeNested(createValuePlan("optional", { maps: [increment] }), null)).toStrictEqual({
       items: undefined,
     })
     expect(decodeNested(createValuePlan("nullable", { transform: () => "none" }), null)).toEqual({
       items: "none",
     })
     expect(
-      decodeNested(createValuePlan("optional", { map: row => `value ${String(row)}` }), "[null]"),
+      decodeNested(
+        createValuePlan("optional", { maps: [row => `value ${String(row)}`] }),
+        "[null]",
+      ),
     ).toEqual({ items: "value null" })
-    expect(() => decodeNested(createValuePlan("one", { map: failOnCall }), null)).toThrow(
+    expect(() => decodeNested(createValuePlan("one", { maps: [failOnCall] }), null)).toThrow(
       NotFoundError,
     )
   })
@@ -548,7 +615,7 @@ describe("conversion", () => {
     }
 
     it("names the index of a row of an executed query that map fails on", () => {
-      const error = captureDecodeError(createValuePlan("many", { map: failOnSecond }), [
+      const error = captureDecodeError(createValuePlan("many", { maps: [failOnSecond] }), [
         ["1"],
         ["2"],
       ])
@@ -559,7 +626,7 @@ describe("conversion", () => {
 
     it("has no path for the only row and the whole result of an executed query", () => {
       for (const plan of [
-        createValuePlan("one", { map: fail }),
+        createValuePlan("one", { maps: [fail] }),
         createValuePlan("one", { transform: fail }),
         createValuePlan("many", { transform: fail }),
       ]) {
@@ -571,17 +638,17 @@ describe("conversion", () => {
     })
 
     it("names the field of nested rows that a conversion fails on, with the index of a row of map", () => {
-      const nested = createNestedPlan(createValuePlan("many", { map: failOnSecond }))
+      const nested = createNestedPlan(createValuePlan("many", { maps: [failOnSecond] }))
       expect(captureDecodeError(nested, [['[["1"],["2"]]']]).path).toBe("items[1]")
 
       const transformed = createNestedPlan(createValuePlan("many", { transform: fail }))
       expect(captureDecodeError(transformed, [["[]"]]).path).toBe("items")
 
-      const mapped = createNestedPlan(createValuePlan("one", { map: fail }))
+      const mapped = createNestedPlan(createValuePlan("one", { maps: [fail] }))
       expect(captureDecodeError(mapped, [['["1"]']]).path).toBe("items")
 
       const deep = createNestedPlan({
-        fields: [{ key: "children", nested: createValuePlan("many", { map: failOnSecond }) }],
+        fields: [{ key: "children", nested: createValuePlan("many", { maps: [failOnSecond] }) }],
         rows: "many",
         value: false,
       })
@@ -604,10 +671,12 @@ describe("conversion", () => {
       const error = getThrownError(() =>
         decodeResult(
           createValuePlan("one", {
-            map: () => {
-              // oxlint-disable-next-line no-throw-literal -- a callback may throw anything
-              throw "failure"
-            },
+            maps: [
+              () => {
+                // oxlint-disable-next-line no-throw-literal -- a callback may throw anything
+                throw "failure"
+              },
+            ],
           }),
           [["1"]],
         ),

@@ -51,6 +51,13 @@ Kern returns `count: 0` when a command has no count, including DDL and empty SQL
 
 - Orchid ORM 1.78.60 with pqb 0.73.49 and postgres.js 4.1.0, differs: the adapter passes through postgres.js's `count`, which is `null` for those commands and zero for a zero-row mutation, despite Orchid declaring `rowCount` as a number ([adapter source](https://github.com/romeerez/orchid-orm/blob/381b51ffbb85efd6e4defd4170ba79f360f2a9f1/packages/pqb/src/adapters/postgres-js.ts), [command tag parsing](https://github.com/porsager/postgres/blob/v4.1.0/src/protocol.js)).
 
+## Arguments of the callback of `map`
+
+Like a callback of `Array.map`, the callback of `map` receives the row, its index, and the array of rows.
+A query of one row gives the index 0 and an array of only that row.
+
+- Orchid ORM, differs: for a query of one row, it passes the result itself as the third argument instead of an array of that result ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#map)).
+
 ## `map` of a `NULL` value
 
 `map` converts each row that a query returns, so it calls its callback with `null` for a `NULL` value, such as of an aggregate without rows, and not for a missing row.

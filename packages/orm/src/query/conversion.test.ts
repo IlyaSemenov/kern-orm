@@ -312,6 +312,23 @@ describe("decoding by a recording driver", () => {
     ).toBe("[A!,B!]")
   })
 
+  it("gives the callback of map the index and the array of the rows", async () => {
+    const formatName = (name: string, index: number, names: string[]) =>
+      `${index + 1} of ${names.length}: ${name}`
+
+    expect(
+      await connect([["a"], ["b"]])
+        .db.form.pluck("name")
+        .map(formatName),
+    ).toEqual(["1 of 2: a", "2 of 2: b"])
+    expect(
+      await connect([["a"]])
+        .db.form.find(1)
+        .get("name")
+        .map(formatName),
+    ).toBe("1 of 1: a")
+  })
+
   it("executes with $execute of a Db", async () => {
     const { db } = connect([["a"]])
 
@@ -410,9 +427,9 @@ describe("mutations", () => {
         .db.form.where({ id: 1 })
         .delete()
         .pluck("id")
-        .map(id => id + 1)
+        .map((id, index, ids) => id + index + ids.length)
         .map(String),
-    ).toEqual(["2", "3"])
+    ).toEqual(["3", "5"])
   })
 
   it("transform the number of the rows, in every rows mode, whose checks come first", async () => {

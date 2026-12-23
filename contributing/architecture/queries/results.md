@@ -29,7 +29,10 @@
   Conversions run in their order, and the earlier ones feed the later ones; every `map` runs before every `transform`, since `map` does not apply after `transform`.
   - `map` does not call its callback for a missing row, which it tells from the absence of the row rather than from the value, since a row may decode to `null` or `undefined`.
   - `map` calls its callback with what a `NULL` value decodes to, `null` unless its type [decodes `NULL` to a value](../types.md#values-of-null), such as of an aggregate without rows, since it is a value of its row rather than a missing row ([result modes](#result-modes)), and types tell the callback to handle it.
-  - The callback of `map` takes one argument, and `transform` of the array gives the index ([backlog](../../../backlog/index-in-the-callback-of-map.md)).
+  - Like a callback of `Array.map`, the callback of `map` receives the row, its index, and the array of rows ([decision](../../decisions/results/arguments-of-map.md)).
+    A query of one row gives the index 0 and an array of that row, so that `take` after a helper that maps the records does not change what its callback can read, and nested rows give the index and the array of their own rows.
+    Each `map` converts every row before the next one starts, and the next one receives the array of what it returned.
+    A `map` calls its callback as many times as the array has rows at its start: an element that the callback replaces in the array arrives replaced, one that it adds is ignored, and one that it removes before its turn arrives as `undefined`, where `Array.map` skips it.
   - A callback must return its result synchronously, since decoding is synchronous.
     Nothing would wait for a Promise in a field of nested rows, and `then` and `$execute` would need to type each result by what `await` makes of it, on every query.
     Types reject a result of which a member of the union has a method `then`, such as a Promise or a bound query, through `SynchronousResult`, which `any`, `unknown`, and a `then` that may be `undefined` pass.

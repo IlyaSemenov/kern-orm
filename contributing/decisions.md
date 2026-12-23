@@ -68,6 +68,7 @@ Filters, queries in expressions, and SQL fragments.
 ## Converting results
 
 - [Record width for decoding](decisions/results/record-width.md): compute it once per result and pass it to the row decoder.
+- [Arguments of the callback of `map`](decisions/results/arguments-of-map.md): those of `Array.map`, rather than the row alone or the row with its index.
 - [`map` without a part of the state of its own](decisions/results/map-state.md).
 - [The `transformed` member of a query of `transform`](decisions/results/transformed-member.md).
 - [Fields kept by `map` of a helper](decisions/results/fields-kept-by-map-of-a-helper.md): told by the type of what its callback returns, rather than by a method that adds fields.

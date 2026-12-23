@@ -326,7 +326,22 @@ const forms = await db.form.select("id", "name").map(form => ({
 // forms: { id: string; name: string; slug: string }[]
 ```
 
-On a query of one row, `map` converts that row, and a missing row stays missing without a call:
+Like a callback of `Array.map`, the function receives the record, its index, and the array of records, such as to number the records:
+
+```ts
+const forms = await db.form
+  .orderBy("name", "id")
+  .select("name")
+  .map((form, index) => ({ ...form, number: index + 1 }))
+// forms: { name: string; number: number }[]
+```
+
+Each `map` finishes processing all rows before the next `map` starts, and the next function receives the array of converted rows.
+
+As with `Array.map`, wrap a function that takes something else as its second parameter, such as `map(value => parseInt(value))`.
+
+On a query of one row, `map` converts that row, with the index 0 and an array of only that row.
+A missing row stays missing without a call:
 
 ```ts
 const slug = await db.form.where({ name: "Survey" }).take().get("name").optional().map(slugify)
