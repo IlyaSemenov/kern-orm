@@ -51,7 +51,7 @@ export default defineMigration([
 Pass `down: null` when rolling back has nothing to undo, such as here, where it drops the filled column: rolling back skips the step.
 
 Leave out `down` when the change cannot be undone, such as a deletion of rows.
-[`rollback` and `redo`](./applying#roll-back) that would undo the migration then reject before they undo anything, and [`verifyMigrations`](./testing) rejects when it checks the migration.
+[`rollback` and `redo`](./applying#roll-back) that would undo the migration then reject before they undo anything, and [`verifyMigrations`](./testing#migrations-that-cannot-be-undone) applies the migration without rolling it back.
 
 To put a value or a name from your code into the SQL of a step or of a helper, write the SQL with `sqlText`, as [Schema Helpers](./helpers/#values-and-names-from-code) shows.
 

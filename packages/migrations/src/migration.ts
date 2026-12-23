@@ -21,7 +21,7 @@ export interface MigrationStep {
   /**
    * Change that undoes `up`, or `null` when a rollback has nothing to undo, such as the values of a column that another step of the migration adds.
    *
-   * Without `down`, the migration cannot be undone: `rollback` and `redo` reject before they change anything, and `verifyMigrations` rejects too.
+   * Without `down`, the migration cannot be undone: `rollback` and `redo` reject before they change anything, and `verifyMigrations` applies it without rolling it back.
    */
   readonly down?: MigrationChange | null
   /**
@@ -110,6 +110,16 @@ export async function runChange(
   await (typeof change === "string" ? database.script(change) : change(database))
 }
 
+/** Returns the index of the last step without `down`, which keeps a migration or a baseline of `steps` from being undone, or -1; a step whose `down` is `null` has nothing to undo. */
+function findIrreversibleStep(steps: readonly MigrationStep[]): number {
+  return steps.findLastIndex(step => step.down === undefined)
+}
+
+/** Checks whether a migration or a baseline of `steps` cannot be undone, since a step has no `down`. */
+export function isIrreversible(steps: readonly MigrationStep[]): boolean {
+  return findIrreversibleStep(steps) !== -1
+}
+
 /**
  * Throws a `MigrationError` that names the last step without `down` of migration `key`, or of the baseline of a history without `key`, which cannot be undone; a step whose `down` is `null` can.
  *
@@ -121,21 +131,20 @@ export function requireDown(
   steps: readonly MigrationStep[],
   action: string,
 ): void {
-  for (let index = steps.length - 1; index >= 0; index--) {
-    // Skipping the step would mark the migration as undone while leaving its change in place: contributing/decisions/migrations/steps-without-down.md.
-    if (steps[index]!.down === undefined) {
-      throw new MigrationError(
-        `Cannot ${action}: step ${index + 1} of ${nameMigration(key)} has no down; add down, or down: null when there is nothing to undo`,
-        { key, step: index + 1, direction: "down" },
-      )
-    }
+  const index = findIrreversibleStep(steps)
+  // Skipping the step would mark the migration as undone while leaving its change in place: contributing/decisions/migrations/steps-without-down.md.
+  if (index !== -1) {
+    throw new MigrationError(
+      `Cannot ${action}: step ${index + 1} of ${nameMigration(key)} has no down; add down, or down: null when there is nothing to undo`,
+      { key, step: index + 1, direction: "down" },
+    )
   }
 }
 
 /**
  * Runs the changes of `direction` of the steps of migration `key`, or of the baseline of a history without `key`, in a transaction: `up` in the order of the steps, and `down` in reverse order.
  *
- * Check the steps with `requireDown` before running `down`.
+ * Run `down` only of steps that `requireDown` accepts, or for which `isIrreversible` returns `false`.
  * It rejects with a `MigrationError` that names the step and the direction of a change that fails.
  */
 export async function runMigrationSteps(
@@ -147,7 +156,7 @@ export async function runMigrationSteps(
   for (let position = 0; position < steps.length; position++) {
     const index = direction === "up" ? position : steps.length - 1 - position
     const change = steps[index]![direction]
-    // `requireDown` has rejected a step without `down`, so only `null` gets here.
+    // Callers never run `down` of a migration that has a step without it, so only `null` gets here.
     if (change === undefined || change === null) {
       continue
     }

@@ -2,6 +2,9 @@
 
 Helpers that change enum types: PostgreSQL cannot drop a value of an enum, so undoing an added value creates the type again with the columns that use it.
 
+- PostgreSQL rejects a value that the same transaction added with `ALTER TYPE ... ADD VALUE`, unless the transaction also created the type and did both at its top level.
+  So a history whose later migrations use the value fails in an enclosing transaction, such as a test transaction or one that creates a tenant, where `migrate` runs in a savepoint; decide whether the helper creates the type again also when it adds a value, which avoids that.
+
 ## Other projects
 
 - rake-db, has: `changeEnumValues` takes the values before and after the change, and changes them back on rollback ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.ts#L1127-L1156)).

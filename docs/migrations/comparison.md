@@ -20,7 +20,7 @@ Key capabilities:
 - [Helpers that build their rollback](./helpers/), such as `createTable` and `dropColumn`, so that a migration of helpers needs no `down`.
 - [Steps of SQL and TypeScript code](./writing#sql-steps) beside the helpers of a migration, such as to fill a new column.
 - [Migrating from your application](./applying), such as when it starts, in one transaction, with each migration applied once when several instances start together.
-- [Tests that every migration rolls back](./testing) to the previous structure of the schema, and tests of how a migration changes data.
+- [Tests that migrations roll back](./testing) to the previous structure of the schema, and tests of how a migration changes data.
 - [The same migrations for every tenant](./applying#tenants), each in a schema of its own, also in the transaction that creates the tenant.
 - [Migrations shipped in a package](./package-migrations), with a history of their own beside that of the application.
 

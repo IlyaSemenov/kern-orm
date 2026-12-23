@@ -26,7 +26,7 @@ The remaining tasks are to write the first migration from a large existing schem
   Decide how the guide tells to check the functions and triggers on a new database, such as by tests that run them.
 - PostgreSQL checks a body of a SQL function given as a string, such as `AS $$SELECT ... FROM post$$`, when it creates the function, unless `check_function_bodies` is off, which `SET LOCAL` keeps off for the later migrations in the transaction of the call; a body of `RETURN` or `BEGIN ATOMIC` records its dependencies and needs its tables first whatever the setting.
   Decide whether the recipe orders functions after tables or restores the setting.
-- Decide what `down` of the first migration is: `verifyMigrations` requires it to restore the empty structure, which takes the drops of hundreds of objects in reverse order, while [irreversible migrations in verification](irreversible-migrations-in-verification.md) would let it have none.
+- Decide what `down` of the first migration is: `verifyMigrations` requires it to restore the empty structure, which takes the drops of hundreds of objects in reverse order, unless the migration [has none](../docs/migrations/testing.md#migrations-that-cannot-be-undone), which gives up its rollback.
 - `verifyMigrations` checks the first migration as any migration, and the comparison checks it against production; neither checks rows that a new database needs, such as reference data.
 
 ## Checking the structure

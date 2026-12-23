@@ -11,9 +11,10 @@ defineMigration([
 ```
 
 A step without `down` makes its migration irreversible: `migrate` applies it, and `rollback` and `redo` reject before they change anything when they reach it.
-`verifyMigrations` rejects it too, so that a forgotten `down` fails in a test rather than at the first rollback.
+`verifyMigrations` applies it without rolling it back.
 
 The design gives up the short form of a data change with nothing to undo, which needs an explicit `down: null`, and a rollback of every migration when one that it must undo has a step without `down`.
+The verification may miss a forgotten `down`; the first rollback that must undo the migration then rejects with the step that lacks `down` and leaves the target as it was.
 
 ## Skipping a step without `down`
 
@@ -35,3 +36,8 @@ node-pg-migrate gives `down = false` the opposite meaning, a migration whose rol
 
 `down: async () => {}` skips a step without a value of its own, and works as any function.
 It does not read as a statement that there is nothing to undo, and `combineSteps` would turn the scripts beside it into a function.
+
+## Rejecting a step without `down` in the verification
+
+`verifyMigrations` could reject a step without `down`, so that a forgotten `down` fails in a test, and take the keys of the migrations that cannot be undone in an option.
+The option would repeat what the migration already tells, since `down: null` marks the other case.

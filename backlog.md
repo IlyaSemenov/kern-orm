@@ -32,7 +32,6 @@ It also holds the work of the release itself, which comes last.
 ## Later
 
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
-- [Irreversible migrations in verification](backlog/irreversible-migrations-in-verification.md): verifying a history that has migrations without `down`, such as of an added enum value.
 - [Upsert](backlog/upsert.md): telling an inserted row from an updated one, partial unique indexes, and a condition of the update.
 - [Keys unique among the records that are not deleted](backlog/keys-of-records-not-deleted.md): keys of a table with soft delete backed by partial indexes, so that a deleted record does not reserve its value.
 - [Default scopes](backlog/default-scopes.md): a condition that a table declares and applies to its queries by default, such as that a record is not archived.

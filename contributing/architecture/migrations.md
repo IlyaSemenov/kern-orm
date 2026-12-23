@@ -29,7 +29,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
   Blank SQL text rejects too, so that a migration left blank is never recorded as applied.
   - Applying runs `up` of the steps in their order, unless it adopts the schema instead, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
   - A step with `down: null` has nothing to undo, such as a change of data in a column that another step adds, and rolling back skips it.
-  - A step without `down` makes its migration irreversible: `migrate` applies it, while `rollback`, `redo`, and `verifyMigrations` reject it by `requireDown` before they change anything ([decision](../decisions/migrations/steps-without-down.md)).
+  - A step without `down` makes its migration irreversible: `migrate` applies it, `rollback` and `redo` reject it by `requireDown` before they change anything, and [`verifyMigrations`](migrations/verification.md#irreversible-migrations) applies it without rolling it back ([decision](../decisions/migrations/steps-without-down.md)).
 - The database of a migration is `Pick<Database, "query" | "script" | "execute">` of the target: its statements run in the transaction of the migration, or, for a change outside a transaction, each in a transaction of its own on the connection of the session, and its unqualified names resolve in the target schema through the search path.
   It lacks the other members of `Database`, such as `close`, which a migration must not use.
   Its `query` and `script` are of the [database layer](../architecture.md#layers): their templates take the SQL fragments of `kern-db`, and `query` decodes rows by types, such as of `kern-db/types`.

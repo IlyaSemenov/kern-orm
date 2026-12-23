@@ -3,17 +3,17 @@
 - `verifyMigrations(target, history, options)` (`src/verification/`) checks a history in a temporary schema of the database of its target, whose schema it ignores, in a transaction that rolls back, nested in the enclosing transaction of a `Database` or a `Db`, such as a test transaction; on a `Driver`, it runs in a transaction of its own.
   - The temporary schema is `kern_verify_` with 12 random hexadecimal digits, so that verifications in parallel test processes do not wait for each other on the unique index of `pg_namespace`.
   - Its search path is the temporary schema, the schemas of the history, and `pg_temp`, as [`migrate`](applying.md) gives a target.
-  - In the transaction, every step runs its `up` and `down`; [`outsideTransaction` of the options](#changes-outside-a-transaction) also checks the changes outside a transaction.
+  - In the transaction, the steps run their `up` and `down`; [`outsideTransaction` of the options](#changes-outside-a-transaction) also checks the changes outside a transaction.
   - It runs at the isolation level of the enclosing transaction, or at the default of the database in a transaction of its own, since no other process changes its temporary schema.
     At `REPEATABLE READ` or `SERIALIZABLE`, [`createExtension`](helpers/extensions.md) of a migration fails when another transaction creates the extension and commits while the verification waits for the lock of extensions.
 - Before any statement, it checks the history and loads what it runs:
   - It rejects a history without migrations and without a baseline, which more likely comes from a pattern that matches no file than from a project without migrations.
   - It loads the migration tests, rejecting a file of tests that matches no migration.
-  - It loads every migration that it verifies, rejecting a step without `down`, whose rollback it cannot check ([backlog](../../../backlog/irreversible-migrations-in-verification.md)).
-- It verifies a [baseline](../migrations.md#histories) as any migration, on the empty schema: it applies it, rolls it back to the empty structure, and applies it again; then it verifies the migrations after the last replaced key.
+  - It loads every migration that it verifies, rejecting a migration test with `assertDown` of an [irreversible](#irreversible-migrations) one.
+- It verifies a [baseline](../migrations.md#histories) as any migration, on an empty schema; then it verifies the migrations after the last replaced key.
   - It skips the replaced migrations that the history keeps without loading them, and does not run their migration tests, whose files it loads and checks as those of the other migrations: they were verified before the baseline replaced them and do not change, and a history cannot tell whether the first of them starts from an empty schema.
   - A baseline has no migration tests, whose files are named by the key of their migration.
-- It verifies the migrations in the order of the history, each on the schema that the migrations before it leave:
+- It verifies the migrations in the order of the history, each on the schema that the migrations before it leave, and rolls back those that [can be undone](#irreversible-migrations):
   1. It applies the migration and describes the structure of the schema.
   2. In a nested level that rolls back, it rolls the migration back and requires the structure that the migration found; runs each migration test of the migration in a nested level of its own that rolls back; and applies the migration again.
   - The structure after the second `up` goes unchecked: from the structure that the first `up` found, `up` builds the same one unless it depends on something else, such as data, so the verification describes the schema twice for each migration rather than three times.
@@ -59,6 +59,18 @@
   - It imports the files of a directory by their `file:` URLs with the loader of the runtime, such as of Node.js or Bun; under Vitest, the loaders of `import.meta.glob` let Vite transform the files as it transforms test files, such as with the aliases of its configuration.
   - The suffix `.migration-test` keeps the default patterns of `bun test` and Vitest from running such a file as a test file; `node --test` without patterns runs it as a file without tests.
 
+## Irreversible migrations
+
+- The verification applies a migration or a baseline that has a step without `down`, which cannot be undone, once, without rolling it back ([decision](../../decisions/migrations/steps-without-down.md)).
+  - It runs the migration tests before that, each in a nested level that rolls back.
+    A test ends after `assertUp` or `assertUpError`, and one with `assertDown`, which would never run, rejects before any statement.
+  - With `outsideTransaction`, the session runs the change of `up` outside a transaction twice in a row and requires the structure of `up`, without the rollback and the second application.
+- PostgreSQL 17 and later let a transaction use a value that it has added to an enum type only when it also created the type, and did both at its top level rather than in a savepoint.
+  - A verification in a transaction of its own runs the first `up` of each migration at the top level, so later migrations can use a value added to a type of the history.
+  - In a test transaction, which nests the verification, they cannot, as in `migrate` of the whole history in an enclosing transaction.
+  - A value added to a type that existed before, such as of another schema, stays unusable in both.
+  - `assertUp` of the migration that adds the value cannot use it, since the test adds it in a nested level.
+
 ## Changes outside a transaction
 
 - With `outsideTransaction: true`, `verifyMigrations` also verifies the [changes outside a transaction](../migrations.md#changes-outside-a-transaction) ([decision](../../decisions/migrations/verifying-changes-outside-a-transaction.md)).
@@ -68,11 +80,11 @@
   - Both schemas have one name, since definitions that name the schema compare only then.
 - In the session, each sequence of migrations without changes outside a transaction applies in one transaction at `READ COMMITTED`, as in [`migrate`](applying.md).
   It stops after the last migration with such changes, and starts no session for a history without them.
-- It runs `up`, `down`, and `up` again of a migration with such changes, leaving the schema to the next migration.
+- It runs `up`, `down`, and `up` again of a migration with such changes, or only `up` of an [irreversible](#irreversible-migrations) one, leaving the schema to the next migration.
   - It runs each change outside a transaction twice in a row, since the change must be safe to run again after it succeeds but its record fails, and requires after each run the structure that `up`, or the rollback by `down`, gave in the transaction.
   - It requires the same after a direction without a change outside a transaction, since a `down` that undoes `up` in one transaction may not undo `outsideTransaction.up`.
     That direction runs in a transaction of its own, also `up`, which `migrate` runs with the migrations beside it, so the session rejects a migration that needs the state of the transaction of another one, such as its temporary table, which `migrate` of one migration at a time rejects too.
   - Both runs are in one session, and it does not check that a change is safe to run again after it fails halfway, such as after a failed `CREATE INDEX CONCURRENTLY`.
 - It drops the schema through the pool after the session ends, since the connection of the session may be lost, as the role that created it, since a migration may leave another role on the connection.
   A session that cannot start leaves nothing to drop, and a failure to drop suppresses the error of the verification in a `SuppressedError`.
-- Migration tests run only in the first verification, by `up` and `down`, since each needs a nested level that rolls back ([backlog](../../../backlog/migration-tests-of-changes-outside-a-transaction.md)).
+- Migration tests run only in the first verification, by the changes in a transaction, since each needs a nested level that rolls back ([backlog](../../../backlog/migration-tests-of-changes-outside-a-transaction.md)).

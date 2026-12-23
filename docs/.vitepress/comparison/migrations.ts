@@ -2618,7 +2618,7 @@ export const migrationsMatrix = defineMatrix({
           id: "verifying-rollbacks",
           title: "Rollbacks checked against the structure",
           description:
-            "Apply each migration, roll it back, check that the structure of the schema is the same as before it, and apply it again.",
+            "Apply each migration that can be undone, roll it back, check that the structure of the schema is the same as before it, and apply it again.",
           research: research("migrations/verification.md#verifying-a-history"),
           cells: {
             kern: { status: "supported", href: "/migrations/testing" },
@@ -2763,13 +2763,12 @@ export const migrationsMatrix = defineMatrix({
           id: "irreversible-migrations",
           title: "Verifying irreversible migrations",
           description:
-            "Verify a history with migrations whose rollback cannot restore the structure, such as one that adds a value to an enum type.",
+            "Verify a history with migrations that cannot be undone, such as one that adds a value to an enum type, by applying them without rolling them back.",
+          research: research("migrations/verification.md#verifying-irreversible-migrations"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "`verifyMigrations` fails on such a migration.",
-              href: "/migrations/testing",
-              plan: backlog("irreversible-migrations-in-verification.md"),
+              status: "supported",
+              href: "/migrations/testing#migrations-that-cannot-be-undone",
             },
             drizzle: {
               status: "unsupported",
@@ -2782,7 +2781,7 @@ export const migrationsMatrix = defineMatrix({
               href: `${kysely}/src/migration/migrator.ts#L154-L241`,
             },
             prisma: {
-              status: "limited",
+              status: "supported",
               note: "`migrate dev` applies the history to a shadow database, which needs no rollback.",
               href: `${prismaDocs}/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48`,
             },

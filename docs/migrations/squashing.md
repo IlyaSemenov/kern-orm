@@ -32,7 +32,8 @@ Since a schema that the baseline built has the replaced migrations recorded, ins
 
 Build in the baseline the same schema and data as the replaced migrations, including the rows that they insert: the migrations after the baseline also run on schemas that the replaced migrations built.
 
-Its `down` must undo everything that it builds: rolling back every migration runs it instead of the `down` of the replaced migrations.
+Give it a `down` that undoes everything that it builds: rolling back every migration runs it instead of the `down` of the replaced migrations.
+Without `down`, the baseline cannot be undone, and `verifyMigrations` applies it [without rolling it back](./testing#migrations-that-cannot-be-undone).
 
 A baseline cannot have changes [outside a transaction](./outside-transaction).
 

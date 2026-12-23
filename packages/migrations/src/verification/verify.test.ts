@@ -512,6 +512,39 @@ describePostgres("verifyMigrations", context => {
       },
     )
 
+    itWithCommits(
+      "runs outsideTransaction.up twice for an irreversible migration after verifying that later migrations can use its enum value",
+      async () => {
+        const { calls, record } = createCallRecorder()
+        const history = defineMigrations({
+          "0001_create_status": {
+            up: "CREATE TYPE form_status AS ENUM ('draft')",
+            down: "DROP TYPE form_status",
+          },
+          "0002_add_status": {
+            up: record("ALTER TYPE form_status ADD VALUE 'archived'"),
+            outsideTransaction: {
+              up: record("ALTER TYPE form_status ADD VALUE IF NOT EXISTS 'archived'"),
+            },
+          },
+          "0003_create_form": {
+            up: "CREATE TABLE form (status form_status DEFAULT 'archived')",
+            down: "DROP TABLE form",
+          },
+        })
+
+        await verifyMigrations(database, history, {
+          outsideTransaction: true,
+        })
+
+        expect(calls).toEqual([
+          "transaction: ALTER TYPE form_status ADD VALUE 'archived'",
+          "session: ALTER TYPE form_status ADD VALUE IF NOT EXISTS 'archived'",
+          "session: ALTER TYPE form_status ADD VALUE IF NOT EXISTS 'archived'",
+        ])
+      },
+    )
+
     itWithCommits("accepts createIndex with concurrently", async () => {
       const history = defineMigrations({
         "0001_create_form": createForm,
@@ -809,27 +842,109 @@ describePostgres("verifyMigrations", context => {
     })
   })
 
-  it("rejects a step without down, whose rollback it cannot check, before it executes any statement", async () => {
-    const history = defineMigrations({
-      "0001_create_form": createForm,
-      "0002_name_forms": { up: "UPDATE form SET name = 'Untitled'" },
+  describe("a migration that has a step without down", () => {
+    const createStatus = {
+      up: "CREATE TYPE form_status AS ENUM ('draft'); CREATE TABLE form (status form_status)",
+      down: "DROP TABLE form; DROP TYPE form_status",
+    }
+    const addStatus = { up: "ALTER TYPE form_status ADD VALUE 'archived'" }
+
+    it("applies all its steps once without rolling back any, and verifies the migrations around it", async () => {
+      const history = defineMigrations({
+        "0001_create_status": createStatus,
+        "0002_add_status": [{ up: "CREATE TABLE tag ()", down: "DROP TABLE tag" }, addStatus],
+        "0003_name_tags": {
+          up: "ALTER TABLE tag ADD COLUMN name text",
+          down: "ALTER TABLE tag DROP COLUMN name",
+        },
+      })
+
+      const statements = await testTransaction(() =>
+        recordStatements(() => verifyMigrations(database, history)),
+      )
+
+      expect(statements.filter(text => text === "CREATE TABLE tag ()")).toHaveLength(1)
+      expect(statements.filter(text => text === addStatus.up)).toHaveLength(1)
+      expect(statements).not.toContain("DROP TABLE tag")
+      expect(statements).toContain("DROP TABLE form; DROP TYPE form_status")
+      expect(statements).toContain("ALTER TABLE tag DROP COLUMN name")
     })
-    let error: unknown
 
-    const statements = await testTransaction(() =>
-      recordStatements(async () => {
-        error = await verifyMigrations(database, history).catch((error: unknown) => error)
-      }),
-    )
+    it("runs setup, up, and assertUp of its migration tests from the schema before it", async () => {
+      const calls: string[] = []
+      // Reads the catalog, since PostgreSQL rejects the use of a new value in the nested transaction that adds it.
+      const recordStatuses = (call: string) => async (database: MigrationDatabase) => {
+        const statuses = await database.query`
+          SELECT enumlabel::text FROM pg_enum WHERE enumtypid = 'form_status'::regtype ORDER BY enumsortorder
+        `.pluck(t.text)
+        calls.push(`${call}: ${statuses.join()}`)
+      }
 
-    expect(statements).toEqual([])
-    expect(error).toBeInstanceOf(MigrationError)
-    expect(error).toMatchObject({
-      message:
-        "Cannot verify the migrations: step 1 of migration 0002_name_forms has no down; add down, or down: null when there is nothing to undo",
-      key: "0002_name_forms",
-      step: 1,
-      direction: "down",
+      await testTransaction(() =>
+        verifyMigrations(
+          database,
+          defineMigrations({ "0001_create_status": createStatus, "0002_add_status": addStatus }),
+          {
+            tests: {
+              "./0002_add_status.migration-test.ts": {
+                default: ["1", "2"].map(name =>
+                  defineMigrationTest(name, {
+                    setup: recordStatuses(`setup ${name}`),
+                    assertUp: recordStatuses(`assertUp ${name}`),
+                  }),
+                ),
+              },
+            },
+          },
+        ),
+      )
+
+      expect(calls).toEqual([
+        "setup 1: draft",
+        "assertUp 1: draft,archived",
+        "setup 2: draft",
+        "assertUp 2: draft,archived",
+      ])
+    })
+
+    it("applies a baseline that has a step without down", async () => {
+      const history = defineMigrations(
+        { "0002_add_status": addStatus },
+        {
+          baseline: {
+            migration: { up: createStatus.up },
+            replaces: ["0001_create_status"],
+          },
+        },
+      )
+
+      await testTransaction(() => verifyMigrations(database, history))
+    })
+
+    it("rejects assertDown of its migration test, which would never run, before it executes any statement", async () => {
+      const history = defineMigrations({
+        "0001_create_status": createStatus,
+        "0002_add_status": addStatus,
+      })
+      const tests = {
+        "./0002_add_status.migration-test.ts": {
+          default: defineMigrationTest("keeps forms", { assertDown: () => {} }),
+        },
+      }
+      let error: unknown
+
+      const statements = await testTransaction(() =>
+        recordStatements(async () => {
+          error = await getRejection(verifyMigrations(database, history, { tests }))
+        }),
+      )
+
+      expect(statements).toEqual([])
+      expect(error).toEqual(
+        new Error(
+          'Migration test "keeps forms" in ./0002_add_status.migration-test.ts has assertDown, but its migration has a step without down, so it never rolls back',
+        ),
+      )
     })
   })
 
