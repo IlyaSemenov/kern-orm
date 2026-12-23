@@ -6,6 +6,7 @@ How to add workspace packages and subpath exports, and how to declare the depend
 
 - Name a workspace directory by the responsibility of its package rather than by its npm name, such as `packages/db` for `kern-db`.
 - Register every workspace package and its subpath exports in `paths` of the root `tsconfig.json`; tests, examples, and typecheck resolve packages to their sources through it.
+- Copy the root `LICENSE` into the directory of every published package: npm packs only the license file of the package directory.
 
 ## Dependencies
 
