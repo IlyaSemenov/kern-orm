@@ -177,9 +177,6 @@
   "patchedDependencies": {
     "typescript@6.0.3": "patches/typescript@6.0.3.patch",
   },
-  "overrides": {
-    "kern-db": "workspace:*",
-  },
   "catalog": {
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",

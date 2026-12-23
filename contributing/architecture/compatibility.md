@@ -11,8 +11,8 @@ Until 1.0, a new minor version of a package may break its contract, so a publish
 - A change does not keep published versions of other packages working: a published version that a change breaks gets no fix and no deprecated alias.
 - A range may widen once a pair of versions is tested together and the contract settles.
 
-The root `package.json` overrides `kern-db` with `workspace:*`, so that every workspace links the workspace package whatever its range: Bun links a workspace package for a plain range only when its version satisfies the range, and otherwise installs the range from the registry.
-The [package tests](testing.md#package-tests) reject a range that the version of the workspace package does not satisfy.
+Every workspace links the packages of the repository that it requires: Bun links a workspace package for a range that its version satisfies.
+For another range, Bun would install a published version from the registry.
 
 A peer dependency does not ensure one copy of a package in an application.
 Only the errors of drivers and transactions and `isDatabase` recognize the values of another copy, by brands of `Symbol.for`, and `jsonNull` is one symbol of `Symbol.for` in every copy, so that a type of one copy takes and returns the marker of another; other values that a module of one copy brands, such as types and SQL fragments, are not values of another copy.
