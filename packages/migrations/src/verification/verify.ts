@@ -2,20 +2,32 @@
 
 import type { Database } from "kern-db"
 
+import type { MigrationDirection } from "../error"
 import { getErrorMessage, MigrationError, nameMigration } from "../error"
 import type { MigrationHistory } from "../history"
 import { listKeysAfterBaseline } from "../history"
+import { sessionTransactionOptions } from "../migrate"
 import type { MigrationDatabase, MigrationStep } from "../migration"
-import { runMigrationSteps, toMigrationDatabase } from "../migration"
+import {
+  getOutsideTransactionChange,
+  runMigrationSteps,
+  runOutsideTransaction,
+  toMigrationDatabase,
+} from "../migration"
 import type { MigrationTarget } from "../target"
 import { checkMigrationTarget, getTargetDatabase } from "../target"
 
 import type { MigrationTest, MigrationTestCallback } from "./migration-test"
 import type { StructureObject } from "./structure"
-import { describeSchema } from "./structure"
+import { describeVerifiedSchema } from "./structure"
 import { diffStructures, formatStructureDifferences } from "./structure-check"
 import type { TemporarySchema } from "./temporary-schema"
-import { runInTemporarySchema, runRolledBack } from "./temporary-schema"
+import {
+  createTemporarySchemaName,
+  runInCommittedTemporarySchema,
+  runInTemporarySchema,
+  runRolledBack,
+} from "./temporary-schema"
 import type { MigrationTestFile, MigrationTestFiles } from "./test-files"
 import { loadMigrationTests } from "./test-files"
 
@@ -23,6 +35,14 @@ import { loadMigrationTests } from "./test-files"
 export interface VerifyMigrationsOptions {
   /** Files of migration tests: their directory, or their modules by path, as `import.meta.glob` returns them. */
   readonly tests?: MigrationTestFiles
+  /**
+   * Also verifies `outsideTransaction` of the steps, such as of `createIndex` with `concurrently`: that these changes build and undo the same structure as `up` and `down`, and can run again after they succeed.
+   *
+   * After the verification that rolls back, it applies the migrations again, up to the last one with such changes, and commits them to a schema that it drops at the end.
+   * What they change outside the schema stays, so call it outside a transaction on a database that you discard, such as in a test of `wrapTestWithCommits`; a role that they create stays on the server.
+   * Migration tests still run `up` and `down`.
+   */
+  readonly outsideTransaction?: boolean
 }
 
 /** Callbacks of a migration test as `runMigrationTest` calls them; loading a test checks that it has one of the forms of `MigrationTestOptions`. */
@@ -49,6 +69,8 @@ interface VerifiedMigration {
  * It loads the migrations and the migration tests before it runs any, rejecting a file of migration tests that matches no migration.
  *
  * It verifies the baseline of a history as its first migration, on the empty schema, and then the migrations after those that the baseline replaces, skipping the replaced ones that the history keeps, with their migration tests.
+ *
+ * With `outsideTransaction`, it then verifies the changes that steps make outside a transaction in a session, which commits, and rejects inside a transaction.
  */
 export async function verifyMigrations(
   target: MigrationTarget,
@@ -72,12 +94,142 @@ export async function verifyMigrations(
     migrations.push({ key, steps: await history.load(key), testFiles: testFiles?.get(key) ?? [] })
   }
   const database = getTargetDatabase(target)
-  await runInTemporarySchema(database, history.searchPath, async schema => {
-    let before = await describeSchema(database, schema.name, schema.ownerName)
+  if (options.outsideTransaction && database.isInTransactionBlock()) {
+    throw new Error(
+      "Cannot verify changes outside a transaction inside one; call verifyMigrations with outsideTransaction outside a transaction, such as in a test of wrapTestWithCommits",
+    )
+  }
+  const schemaName = createTemporarySchemaName()
+  // Only for the migrations that need them, since the structures of every migration of a long history take much memory.
+  const transitions = new Map<VerifiedMigration, StructureTransition>()
+  await runInTemporarySchema(database, schemaName, history.searchPath, async schema => {
+    let before = await describeVerifiedSchema(database, schema.name, schema.ownerName)
     for (const migration of migrations) {
-      before = await verifyMigration(database, schema, migration, before)
+      const after = await verifyMigration(database, schema, migration, before)
+      if (options.outsideTransaction && migration.steps[0]!.outsideTransaction !== undefined) {
+        transitions.set(migration, { before, after })
+      }
+      before = after
     }
   })
+  // A second pass rather than one that commits: contributing/decisions/migrations/verifying-changes-outside-a-transaction.md.
+  if (transitions.size > 0) {
+    await verifyOutsideTransaction(
+      database,
+      schemaName,
+      history.searchPath,
+      migrations,
+      transitions,
+    )
+  }
+}
+
+/** Structures of the schema before and after a migration. */
+interface StructureTransition {
+  readonly before: readonly StructureObject[]
+  readonly after: readonly StructureObject[]
+}
+
+/**
+ * Applies `migrations` in a session to a new schema `schemaName`, which it drops, and verifies the changes outside a transaction of those in `transitions`, which gives the structures before and after each of them in a transaction.
+ *
+ * It runs each sequence of the other migrations in one transaction, as a call of `migrate` does.
+ * It stops after the last migration of `transitions`.
+ */
+async function verifyOutsideTransaction(
+  database: Database,
+  // Definitions may name the schema, so they compare only with those of a schema of the same name.
+  schemaName: string,
+  laterSchemas: readonly string[],
+  migrations: readonly VerifiedMigration[],
+  transitions: ReadonlyMap<VerifiedMigration, StructureTransition>,
+): Promise<void> {
+  await runInCommittedTemporarySchema(database, schemaName, laterSchemas, async schema => {
+    let batch: VerifiedMigration[] = []
+    for (const migration of migrations) {
+      const transition = transitions.get(migration)
+      if (transition === undefined) {
+        batch.push(migration)
+        continue
+      }
+      if (batch.length > 0) {
+        await runInOneTransaction(database, batch, "up")
+        batch = []
+      }
+      await verifyOutsideChanges(database, schema, migration, transition)
+    }
+  })
+}
+
+/** Runs the changes of `direction` of `migrations` in order in one transaction of a session. */
+async function runInOneTransaction(
+  database: Database,
+  migrations: readonly VerifiedMigration[],
+  direction: MigrationDirection,
+): Promise<void> {
+  const migrationDatabase = toMigrationDatabase(database)
+  await database.transaction(async () => {
+    for (const { key, steps } of migrations) {
+      await runMigrationSteps(migrationDatabase, key, steps, direction)
+    }
+  }, sessionTransactionOptions)
+}
+
+/**
+ * Applies a migration with changes outside a transaction to the schema in a session, rolls it back, and applies it again, requiring after each direction the structure of `transition`, which its `up` and `down` give in one transaction.
+ *
+ * It runs each change outside a transaction twice in a row, as `migrate` and `rollback` do after a failure to record the migration, and requires the second run to keep the structure.
+ */
+async function verifyOutsideChanges(
+  database: Database,
+  schema: TemporarySchema,
+  migration: VerifiedMigration,
+  { before, after }: StructureTransition,
+): Promise<void> {
+  const { key, steps } = migration
+  const migrationDatabase = toMigrationDatabase(database)
+  const requireStructure = async (expected: readonly StructureObject[], problem: string) =>
+    requireSameStructure(
+      `${nameMigration(key, true)} ${problem}`,
+      expected,
+      await describeVerifiedSchema(database, schema.name, schema.ownerName),
+    )
+  const verifyDirection = async (
+    direction: MigrationDirection,
+    expected: readonly StructureObject[],
+  ) => {
+    const change = getOutsideTransactionChange(steps, direction)
+    if (change === undefined) {
+      await runInOneTransaction(database, [migration], direction)
+      await requireStructure(
+        expected,
+        `gives different structures in ${direction} in the session and in the verification transaction (- verification transaction, + session)`,
+      )
+      return
+    }
+    const name = `outsideTransaction.${direction}`
+    const run = () => runOutsideTransaction(migrationDatabase, key, direction, change)
+    await run()
+    await requireStructure(
+      expected,
+      `gives another structure in ${name} than in ${direction} (- ${direction}, + ${name})`,
+    )
+    try {
+      await run()
+    } catch (error) {
+      throw new Error(
+        `${nameMigration(key, true)} fails to run ${name} again after it succeeds, which a failure to record the migration requires: ${getErrorMessage(error)}`,
+        { cause: error },
+      )
+    }
+    await requireStructure(
+      expected,
+      `gives another structure when ${name} runs again after it succeeds (- first run, + second run)`,
+    )
+  }
+  await verifyDirection("up", after)
+  await verifyDirection("down", before)
+  await verifyDirection("up", after)
 }
 
 /**
@@ -94,13 +246,13 @@ async function verifyMigration(
   const { key, steps } = migration
   const migrationDatabase = toMigrationDatabase(database)
   await runMigrationSteps(migrationDatabase, key, steps, "up")
-  const after = await describeSchema(database, schema.name, schema.ownerName)
+  const after = await describeVerifiedSchema(database, schema.name, schema.ownerName)
   await runRolledBack(database, async () => {
     await runMigrationSteps(migrationDatabase, key, steps, "down")
-    checkRollbackStructure(
-      key,
+    requireSameStructure(
+      `Rolling back ${nameMigration(key)} does not restore the structure of the schema (- before the migration, + after its rollback)`,
       before,
-      await describeSchema(database, schema.name, schema.ownerName),
+      await describeVerifiedSchema(database, schema.name, schema.ownerName),
     )
     for (const file of migration.testFiles) {
       for (const test of file.tests) {
@@ -119,19 +271,17 @@ async function verifyMigration(
   return after
 }
 
-/** Rejects a structure after the rollback of migration `key`, or of the baseline without `key`, that differs from the structure before the migration, listing the objects that differ. */
-function checkRollbackStructure(
-  key: string | undefined,
-  before: readonly StructureObject[],
-  after: readonly StructureObject[],
+/** Throws an error of `problem` that lists the objects that differ, unless structure `actual` is the same as `expected`. */
+function requireSameStructure(
+  problem: string,
+  expected: readonly StructureObject[],
+  actual: readonly StructureObject[],
 ): void {
-  const differences = diffStructures(before, after)
+  const differences = diffStructures(expected, actual)
   if (differences.length === 0) {
     return
   }
-  throw new Error(
-    `Rolling back ${nameMigration(key)} does not restore the structure of the schema (- before the migration, + after its rollback):\n${formatStructureDifferences(differences)}`,
-  )
+  throw new Error(`${problem}:\n${formatStructureDifferences(differences)}`)
 }
 
 /**

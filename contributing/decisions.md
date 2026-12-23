@@ -191,6 +191,7 @@ The SQL that loads nested queries and relations.
 
 - [Capabilities the migrator does not add](decisions/migrations/migrator-scope.md).
 - [Changes in a transaction beside those outside one](decisions/migrations/transactional-form.md): a step keeps `up` and `down` for a transaction block, rather than a call there rejecting the migration.
+- [An option that verifies changes outside a transaction](decisions/migrations/verifying-changes-outside-a-transaction.md): rather than choosing by the context of the call, leaving the check to the tests of a project, or committing each migration in a single pass.
 - [One step outside a transaction without records of progress](decisions/migrations/outside-transaction-step.md): a change that is safe to run again, rather than several steps or a record of the steps done.
 - [Polling for the lock of a target outside a transaction](decisions/migrations/polling-for-the-lock.md): rather than waiting in `pg_advisory_lock` or rejecting.
 - [Rejecting a call in a transaction at a stricter isolation level](decisions/migrations/strict-isolation-in-a-transaction.md): when it has migrations to run, rather than running from the snapshot, detecting a change since it, or rejecting also a target that is up to date.

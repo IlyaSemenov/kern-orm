@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import { AsyncLocalStorage } from "node:async_hooks"
 
-import type { Database } from "kern-db"
+import { getRejection } from "@kern-orm/test-harness/errors"
+import type { Database, Driver } from "kern-db"
+import { postgresJsDriver } from "kern-db/postgres-js"
 import * as t from "kern-db/types"
 import { bindSchema, defineSchema } from "kern-orm"
 import postgres from "postgres"
@@ -9,8 +11,9 @@ import postgres from "postgres"
 import { describePostgres } from "../../testing/postgres"
 import { MigrationError } from "../error"
 import { createExtension } from "../helpers/extensions"
+import { createIndex } from "../helpers/indexes"
 import { defineMigrations } from "../history"
-import type { MigrationDatabase } from "../migration"
+import type { MigrationDatabase, MigrationStep } from "../migration"
 
 import type { MigrationTest } from "./migration-test"
 import { defineMigrationTest } from "./migration-test"
@@ -51,7 +54,9 @@ it("rejects a value that is not a target, such as a client of PostgreSQL, with T
   expect(loaded).toBe(false)
 })
 
-describePostgres("verifyMigrations", ({ database, driver, testTransaction, recordStatements }) => {
+describePostgres("verifyMigrations", context => {
+  const { database, driver, testTransaction, recordStatements, wrapTestWithCommits } = context
+
   it("applies, rolls back, and applies again each migration in a temporary schema in a nested transaction that rolls back", async () => {
     const calls: string[] = []
     const record = (call: string) => async (database: MigrationDatabase) => {
@@ -217,6 +222,18 @@ describePostgres("verifyMigrations", ({ database, driver, testTransaction, recor
       "  - table form",
       "  + table form OWNER pg_database_owner",
     ])
+  })
+
+  it("accepts a rollback that restores the structure even when a migration changes how PostgreSQL prints definitions", async () => {
+    const history = defineMigrations({
+      "0001_create_form": {
+        up: "CREATE TABLE form (id integer, opens_at timestamptz DEFAULT '2026-01-01 00:00+00')",
+        down: "DROP TABLE form",
+      },
+      "0002_set_time_zone": { up: "SET LOCAL TimeZone = 'Asia/Tokyo'" },
+    })
+
+    await testTransaction(() => verifyMigrations(database, history))
   })
 
   it("indents the continuation lines of a definition in the lines that differ", async () => {
@@ -393,6 +410,357 @@ describePostgres("verifyMigrations", ({ database, driver, testTransaction, recor
       expect(errors[1]).toStartWith(
         "Rolling back the baseline does not restore the structure of the schema",
       )
+    })
+  })
+
+  describe("with outsideTransaction", () => {
+    /** Error that the driver of the tests rejects the drop of a schema with, for a test that sets it. */
+    let dropError: Error | undefined
+
+    const itWithCommits = wrapTestWithCommits(it, {
+      connect: name => {
+        const driver = postgresJsDriver(
+          postgres(process.env.DATABASE_URL!, {
+            database: name,
+            // The schema drops on the connection that the session used.
+            max: 1,
+            // The second runs of changes with `IF [NOT] EXISTS` send notices.
+            onnotice: () => {},
+          }),
+        )
+        const executeScript = (executor: Pick<Driver, "executeScript">) => (text: string) =>
+          dropError !== undefined && text.includes("DROP SCHEMA")
+            ? Promise.reject(dropError)
+            : executor.executeScript(text)
+        return {
+          ...driver,
+          executeScript: executeScript(driver),
+          async acquire() {
+            const connection = await driver.acquire()
+            return { ...connection, executeScript: executeScript(connection) }
+          },
+        }
+      },
+      prepare: async () => {},
+    })
+
+    const createFormIndex = "CREATE INDEX form_name_idx ON form (name)"
+    const dropFormIndex = "DROP INDEX form_name_idx"
+
+    /** Defines a history that creates table `form` and then its index, with `outsideTransaction` of the step of the index. */
+    const defineIndexHistory = (outsideTransaction: MigrationStep["outsideTransaction"]) =>
+      defineMigrations({
+        "0001_create_form": createForm,
+        "0002_index_form": { up: createFormIndex, down: dropFormIndex, outsideTransaction },
+      })
+
+    /** Creates a recorder of changes: `record` gives the change that runs a script, and `calls` tells for each run whether it was in a transaction or in the session outside one. */
+    const createCallRecorder = () => {
+      const calls: string[] = []
+      const record = (sql: string) => async (migrationDatabase: MigrationDatabase) => {
+        calls.push(`${database.isInTransactionBlock() ? "transaction" : "session"}: ${sql}`)
+        await migrationDatabase.script(sql)
+      }
+      return { calls, record }
+    }
+
+    // rake-db-testing verifies migrations only in a transaction: https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69
+    itWithCommits(
+      "verifies up and down of every migration, then runs each change outside a transaction twice in a schema that it drops",
+      async () => {
+        const { calls, record } = createCallRecorder()
+        const createConcurrently =
+          "CREATE INDEX CONCURRENTLY IF NOT EXISTS form_name_idx ON form (name)"
+        const dropConcurrently = "DROP INDEX CONCURRENTLY IF EXISTS form_name_idx"
+        const rename = "ALTER INDEX form_name_idx RENAME TO form_name_key"
+        const renameBack = "ALTER INDEX form_name_key RENAME TO form_name_idx"
+        const history = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: record(createFormIndex),
+            down: record(dropFormIndex),
+            outsideTransaction: { up: record(createConcurrently), down: record(dropConcurrently) },
+          },
+          "0003_rename_form_index": { up: record(rename), down: record(renameBack) },
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+
+        expect(calls).toEqual([
+          `transaction: ${createFormIndex}`,
+          `transaction: ${dropFormIndex}`,
+          `transaction: ${createFormIndex}`,
+          `transaction: ${rename}`,
+          `transaction: ${renameBack}`,
+          `transaction: ${rename}`,
+          `session: ${createConcurrently}`,
+          `session: ${createConcurrently}`,
+          `session: ${dropConcurrently}`,
+          `session: ${dropConcurrently}`,
+          `session: ${createConcurrently}`,
+          `session: ${createConcurrently}`,
+        ])
+        expect(await countTemporarySchemas(database)).toBe(0)
+      },
+    )
+
+    itWithCommits("accepts createIndex with concurrently", async () => {
+      const history = defineMigrations({
+        "0001_create_form": createForm,
+        "0002_index_form": createIndex("form", ["name"], { concurrently: true }),
+      })
+
+      await verifyMigrations(database, history, { outsideTransaction: true })
+    })
+
+    itWithCommits(
+      "runs up or down in a transaction for a direction without a change outside one",
+      async () => {
+        const { calls, record } = createCallRecorder()
+        const withUp = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: createFormIndex,
+            down: record(dropFormIndex),
+            outsideTransaction: {
+              up: "CREATE INDEX CONCURRENTLY IF NOT EXISTS form_name_idx ON form (name)",
+            },
+          },
+        })
+        const withDown = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: record(createFormIndex),
+            down: dropFormIndex,
+            outsideTransaction: { down: "DROP INDEX CONCURRENTLY IF EXISTS form_name_idx" },
+          },
+        })
+
+        await verifyMigrations(database, withUp, { outsideTransaction: true })
+        await verifyMigrations(database, withDown, { outsideTransaction: true })
+
+        // The verification that rolls back and the session each run `down` once and `up` twice.
+        expect(calls).toEqual([
+          `transaction: ${dropFormIndex}`,
+          `transaction: ${dropFormIndex}`,
+          `transaction: ${createFormIndex}`,
+          `transaction: ${createFormIndex}`,
+          `transaction: ${createFormIndex}`,
+          `transaction: ${createFormIndex}`,
+        ])
+      },
+    )
+
+    itWithCommits(
+      "runs each sequence of migrations without outsideTransaction in one transaction, as migrate does",
+      async () => {
+        const transactions: { form: string[]; column: string[] } = { form: [], column: [] }
+        const record =
+          (name: "form" | "column", sql: string) =>
+          async (migrationDatabase: MigrationDatabase) => {
+            await migrationDatabase.script(sql)
+            transactions[name].push(
+              await migrationDatabase.query`SELECT pg_current_xact_id()::text`.get(t.text),
+            )
+          }
+        const history = defineMigrations({
+          "0001_create_form": { up: record("form", createForm.up), down: createForm.down },
+          "0002_add_form_slug": {
+            up: record("column", "ALTER TABLE form ADD COLUMN slug text"),
+            down: "ALTER TABLE form DROP COLUMN slug",
+          },
+          "0003_index_form": createIndex("form", ["slug"], { concurrently: true }),
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+
+        // The verification that rolls back applies each migration twice in its transaction, and the session once.
+        expect(transactions.form).toHaveLength(3)
+        expect(transactions.column).toEqual(transactions.form)
+        expect(new Set(transactions.form).size).toBe(2)
+      },
+    )
+
+    itWithCommits(
+      "accepts the same structure from changes that set how PostgreSQL prints definitions",
+      async () => {
+        const up = "CREATE INDEX CONCURRENTLY IF NOT EXISTS form_name_idx ON form (name)"
+        const history = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: `SET LOCAL quote_all_identifiers = on; ${createFormIndex}`,
+            down: dropFormIndex,
+            outsideTransaction: { up },
+          },
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+      },
+    )
+
+    itWithCommits(
+      "rejects a change outside a transaction that gives another structure than up or down, and drops its schema",
+      async () => {
+        const otherUp = defineIndexHistory({
+          up: "CREATE INDEX CONCURRENTLY IF NOT EXISTS form_name_idx ON form (name DESC)",
+        })
+        // `down` that only checks for the index leaves it.
+        const otherDown = defineIndexHistory({ down: "SELECT 'form_name_idx'::regclass" })
+
+        const upError = (await getRejection(
+          verifyMigrations(database, otherUp, { outsideTransaction: true }),
+        )) as Error
+        const downError = (await getRejection(
+          verifyMigrations(database, otherDown, { outsideTransaction: true }),
+        )) as Error
+
+        expect(upError.message).toStartWith(
+          "Migration 0002_index_form gives another structure in outsideTransaction.up than in up (- up, + outsideTransaction.up):\n",
+        )
+        expect(upError.message).toContain("(name DESC)")
+        expect(downError.message).toStartWith(
+          "Migration 0002_index_form gives another structure in outsideTransaction.down than in down (- down, + outsideTransaction.down):\n",
+        )
+        expect(await countTemporarySchemas(database)).toBe(0)
+      },
+    )
+
+    itWithCommits(
+      "rejects a down that undoes up in one transaction but not outsideTransaction.up",
+      async () => {
+        const history = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: `${createFormIndex}; SET LOCAL app.indexed = 'yes'`,
+            down: `DO $$ BEGIN IF current_setting('app.indexed', true) = 'yes' THEN ${dropFormIndex}; END IF; END $$`,
+            outsideTransaction: {
+              up: "CREATE INDEX CONCURRENTLY IF NOT EXISTS form_name_idx ON form (name)",
+            },
+          },
+        })
+
+        await expect(
+          verifyMigrations(database, history, { outsideTransaction: true }),
+        ).rejects.toThrow(
+          "Migration 0002_index_form gives different structures in down in the session and in the verification transaction (- verification transaction, + session):\n",
+        )
+      },
+    )
+
+    itWithCommits(
+      "rejects a change outside a transaction that cannot run again after it succeeds",
+      async () => {
+        const failing = defineIndexHistory({
+          up: "CREATE INDEX CONCURRENTLY form_name_idx ON form (name)",
+        })
+        // Without a name, each run builds one more index.
+        const repeating = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: createFormIndex,
+            down: dropFormIndex,
+            outsideTransaction: { up: "CREATE INDEX CONCURRENTLY ON form (name)" },
+          },
+        })
+
+        const error = (await getRejection(
+          verifyMigrations(database, failing, { outsideTransaction: true }),
+        )) as Error
+
+        expect(error.message).toBe(
+          'Migration 0002_index_form fails to run outsideTransaction.up again after it succeeds, which a failure to record the migration requires: Migration 0002_index_form failed in up of step 1 outside a transaction: relation "form_name_idx" already exists',
+        )
+        expect(error.cause).toBeInstanceOf(MigrationError)
+        await expect(
+          verifyMigrations(database, repeating, { outsideTransaction: true }),
+        ).rejects.toThrow(
+          "Migration 0002_index_form gives another structure when outsideTransaction.up runs again after it succeeds (- first run, + second run):\n",
+        )
+      },
+    )
+
+    describe("cleanup", () => {
+      itWithCommits("drops its schema after a migration that sets another role", async () => {
+        const history = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": {
+            up: createFormIndex,
+            down: dropFormIndex,
+            outsideTransaction: { up: "SET ROLE pg_monitor" },
+          },
+        })
+
+        await expect(
+          verifyMigrations(database, history, { outsideTransaction: true }),
+        ).rejects.toThrow("gives another structure in outsideTransaction.up than in up")
+        expect(await countTemporarySchemas(database)).toBe(0)
+      })
+
+      itWithCommits("drops its schema after a change that loses the connection", async () => {
+        const history = defineIndexHistory({
+          up: "SELECT pg_terminate_backend(pg_backend_pid())",
+        })
+
+        const error = await getRejection(
+          verifyMigrations(database, history, { outsideTransaction: true }),
+        )
+
+        expect(error).toBeInstanceOf(MigrationError)
+        expect(error).toMatchObject({ key: "0002_index_form", direction: "up" })
+        expect(await countTemporarySchemas(database)).toBe(0)
+      })
+
+      itWithCommits(
+        "keeps the error of a migration in a SuppressedError when dropping the schema fails too",
+        async () => {
+          const history = defineIndexHistory({ up: "SELECT 1 / 0" })
+          dropError = new Error("Cannot drop the schema")
+
+          try {
+            const error = await getRejection(
+              verifyMigrations(database, history, { outsideTransaction: true }),
+            )
+
+            expect(error).toBeInstanceOf(SuppressedError)
+            expect((error as SuppressedError).error).toBe(dropError)
+            expect((error as SuppressedError).suppressed).toBeInstanceOf(MigrationError)
+          } finally {
+            dropError = undefined
+          }
+        },
+      )
+
+      itWithCommits("drops nothing when its session cannot start", async () => {
+        const history = defineIndexHistory({ up: createFormIndex })
+        dropError = new Error("Cannot drop the schema")
+
+        try {
+          await expect(
+            database.session(() =>
+              verifyMigrations(database, history, { outsideTransaction: true }),
+            ),
+          ).rejects.toThrow("Cannot start a session")
+        } finally {
+          dropError = undefined
+        }
+      })
+    })
+
+    it("rejects inside a transaction before executing any statement", async () => {
+      const history = defineIndexHistory({ up: createFormIndex })
+      let statements: string[] = []
+
+      await testTransaction(async () => {
+        statements = await recordStatements(() =>
+          expect(verifyMigrations(database, history, { outsideTransaction: true })).rejects.toEqual(
+            new Error(
+              "Cannot verify changes outside a transaction inside one; call verifyMigrations with outsideTransaction outside a transaction, such as in a test of wrapTestWithCommits",
+            ),
+          ),
+        )
+      })
+
+      expect(statements).toEqual([])
     })
   })
 

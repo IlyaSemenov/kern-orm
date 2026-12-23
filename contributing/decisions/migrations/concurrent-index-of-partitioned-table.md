@@ -2,7 +2,7 @@
 
 `createIndex` and `dropIndex` with `concurrently` run `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY` whatever the table, and PostgreSQL rejects them for a partitioned table and its index before they change anything, so a migration indexes such a table with a step of its own, as the documentation shows.
 
-The helpers learn of a partitioned table only when they run, so the design gives up failing early: `up` and `down`, which index a partitioned table in a transaction, pass the verification and the tests, and the first call outside a transaction fails.
+The helpers learn of a partitioned table only when they run, so the design gives up failing early: `up` and `down`, which index a partitioned table in a transaction, pass the tests in transactions and the verification without `outsideTransaction`, and the first call outside a transaction fails.
 
 ## Indexing each partition
 

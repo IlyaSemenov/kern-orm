@@ -88,7 +88,7 @@ It also holds the work of the release itself, which comes last.
 - [Listening through `sql.listen` of postgres.js](backlog/listening-through-sql-listen-of-postgres-js.md): once postgres.js fixes the issues that made the driver listen on a client of its own.
 - [Migration helpers of enums](backlog/migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](backlog/recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
-- [Changes outside a transaction in verification](backlog/changes-outside-a-transaction-in-verification.md): checking the changes that run outside a transaction block.
+- [Migration tests of changes outside a transaction](backlog/migration-tests-of-changes-outside-a-transaction.md): checking how the changes that run outside a transaction block treat existing rows.
 - [Narrowing returned and accepted values apart](backlog/narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.
 - [Branded types of columns](backlog/branded-types-of-columns.md): an opt-in `brand()` that rejects a mixed-up identifier.
 - [Singleton tables whose row always exists](backlog/singleton-tables-whose-row-always-exists.md): an option of the table whose queries start in rows `one`.

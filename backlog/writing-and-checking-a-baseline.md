@@ -39,7 +39,7 @@ Other projects:
 - After squashing again, the history keeps at most the migrations between the two states, which have no schema to start from.
   Decide whether the verification takes the previous baseline to start them from, and compares what they build with the new baseline.
 - The documentation must list what the comparison covers rather than claim that the databases are equal.
-  It does not cover the [changes outside a transaction](changes-outside-a-transaction-in-verification.md) of the replaced migrations, whose `up` it runs instead, or objects outside the schema, such as roles.
+  It does not cover the [changes outside a transaction](../contributing/architecture/migrations.md#changes-outside-a-transaction) of the replaced migrations, whose `up` it runs instead, or objects outside the schema, such as roles.
   Comparing two databases that the project gives would cover them, at the cost of a setup that `verifyMigrations` does not need.
 
 Other projects:

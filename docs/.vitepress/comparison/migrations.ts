@@ -2799,12 +2799,11 @@ export const migrationsMatrix = defineMatrix({
           title: "Verification that runs the changes outside a transaction",
           description:
             "Verify the changes that a migration makes outside a transaction as they run in production.",
+          research: research("migrations/verification.md#verifying-changes-outside-a-transaction"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "`verifyMigrations` runs `up` and `down` of such a step instead; test the changes on a database of your own.",
-              href: "/migrations/testing",
-              plan: backlog("changes-outside-a-transaction-in-verification.md"),
+              status: "supported",
+              href: "/migrations/testing#verify-changes-outside-a-transaction",
             },
             drizzle: {
               status: "unsupported",

@@ -18,10 +18,10 @@ test("migrations", { timeout: 60_000 }, () =>
 
 `verifyMigrations` applies the migrations one by one to an empty schema of its own.
 It rolls back each migration, checks that the structure of the schema is the same as before the migration, such as that no index or `NOT NULL` of the migration is left, and applies the migration again.
-It runs `up` and `down` of a step with [`outsideTransaction`](./outside-transaction), so test the changes outside a transaction on a [database of their own](../database/testing#tests-that-commit).
+For migrations that run [outside a transaction](./outside-transaction), also [verify those changes](#verify-changes-outside-a-transaction).
 `tests` is the directory of your [migration tests](#check-how-a-migration-changes-data).
 
-It rolls back all its changes.
+Without [`outsideTransaction`](#verify-changes-outside-a-transaction), it rolls back all its changes.
 Call it in a [test transaction](../database/testing).
 Give the test a longer timeout: verifying a long history takes seconds.
 
@@ -39,6 +39,28 @@ test(
 ```
 
 Since the migrations apply to another schema, create extensions in a schema of their own, as [Extensions](./helpers/extensions) describes, even when your application has one schema.
+
+## Verify changes outside a transaction
+
+In a test transaction, `verifyMigrations` runs `up` and `down` of a step with [`outsideTransaction`](./outside-transaction#your-own-changes-outside-a-transaction).
+To also check the changes that production runs instead, call it with `outsideTransaction: true` in a [test that commits](../database/testing#tests-that-commit):
+
+```ts
+testWithCommits("migrations", { timeout: 60_000 }, () =>
+  verifyMigrations(db, migrations, {
+    tests: new URL("./migrations/", import.meta.url),
+    outsideTransaction: true,
+  }),
+)
+```
+
+This call checks all that a call in a test transaction does, so it can replace that call.
+It also checks that the changes outside a transaction build and undo the same structure as `up` and `down`, and that each can run again after it succeeds.
+It does not make a change fail halfway, so check yourself what a failed attempt leaves.
+
+It drops its schema at the end but keeps what the migrations change outside it.
+A test that commits discards changes of its database, such as an extension, but a role stays on the server: verify migrations that create roles on a [temporary server](../database/testing#without-a-test-database).
+[Migration tests](#check-how-a-migration-changes-data) still run `up` and `down`.
 
 ## Check how a migration changes data
 

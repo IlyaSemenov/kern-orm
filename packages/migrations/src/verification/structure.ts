@@ -1,6 +1,6 @@
 // Structure of a PostgreSQL schema as its objects with their definitions, which the verification compares before a migration and after its rollback, and `describeStructure` gives for comparing databases.
 
-import type { Database, SqlStatement } from "kern-db"
+import type { Database, SqlStatement, TransactionOptions } from "kern-db"
 
 import type { MigrationTarget, MigrationTargetOptions } from "../target"
 import { checkTargetArguments, getTargetDatabase, isMigrationTargetDb } from "../target"
@@ -464,7 +464,7 @@ export interface DescribeStructureOptions extends MigrationTargetOptions {
   owner?: string
 }
 
-/** Settings of the session that change how definitions print, such as the time zone of a `timestamptz` default, with the values that `describeComparableSchema` gives them, so that databases described by sessions with different settings compare equal. */
+/** Settings of the session that change how definitions print, such as the time zone of a `timestamptz` default, with the values that `runWithDescriptionSettings` gives them, so that schemas described under different settings compare equal. */
 const descriptionSettings: readonly (readonly [name: string, value: string])[] = [
   ["TimeZone", "UTC"],
   ["DateStyle", "ISO, MDY"],
@@ -532,16 +532,41 @@ export async function describeComparableSchema(
   schemaName: string,
   ownerName: string,
 ): Promise<StructureObject[]> {
-  return await database.transaction(
-    async () => {
-      const restore = await setDescriptionSettings(database)
-      const objects = await describeSchema(database, schemaName, ownerName, true)
-      // A released savepoint keeps its settings until the transaction ends, so restore those of the enclosing transaction; an error rolls them back with the savepoint.
-      await database.execute(restore)
-      return objects
-    },
+  return await runWithDescriptionSettings(
+    database,
+    () => describeSchema(database, schemaName, ownerName, true),
     { searchPath: ["pg_catalog", "pg_temp"] },
   )
+}
+
+/**
+ * Describes the structure of the temporary schema `schemaName` of a verification as `describeSchema` does, under the current search path and with fixed settings that change how definitions print, so that a setting of a migration, such as `SET LOCAL TimeZone`, makes no difference between two descriptions.
+ *
+ * It restores the settings after the description.
+ */
+export async function describeVerifiedSchema(
+  database: Database,
+  schemaName: string,
+  ownerName: string,
+): Promise<StructureObject[]> {
+  return await runWithDescriptionSettings(database, () =>
+    describeSchema(database, schemaName, ownerName),
+  )
+}
+
+/** Runs `describe` in a transaction, nested in the enclosing one, if any, with the settings of `descriptionSettings`, and restores the previous settings. */
+async function runWithDescriptionSettings(
+  database: Database,
+  describe: () => Promise<StructureObject[]>,
+  options?: TransactionOptions,
+): Promise<StructureObject[]> {
+  return await database.transaction(async () => {
+    const restore = await setDescriptionSettings(database)
+    const objects = await describe()
+    // A released savepoint keeps its settings until the transaction ends, so restore those of the enclosing transaction; an error rolls them back with the savepoint.
+    await database.execute(restore)
+    return objects
+  }, options)
 }
 
 /** Gives the settings of `descriptionSettings` their values until the transaction ends, and returns the statement that restores their previous values. */

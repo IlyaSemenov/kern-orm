@@ -15,7 +15,7 @@ import {
   isAcceptedDifference,
   StructureMismatchError,
 } from "./verification/structure-check"
-import { runInTemporarySchema } from "./verification/temporary-schema"
+import { createTemporarySchemaName, runInTemporarySchema } from "./verification/temporary-schema"
 
 /**
  * Adopts the target schema when `adopt.when` returns `true`, so that migration `key` only needs recording.
@@ -166,7 +166,7 @@ async function describeExpectedStructure(
     ? target.searchPath
     : target.searchPath.filter(name => name !== schemaName)
   const expected: StructureObject[] = []
-  await runInTemporarySchema(database, laterSchemas, async schema => {
+  await runInTemporarySchema(database, createTemporarySchemaName(), laterSchemas, async schema => {
     const extensions = new Set(await readExtensions(database))
     const migrationDatabase = toMigrationDatabase(database)
     try {

@@ -12,13 +12,23 @@ Verification applies each migration, rolls it back and requires the structure th
 
 ## Verification without lasting changes
 
-`verifyMigrations` applies the migrations to a schema of its own and rolls back all its changes, also in a test transaction.
+`verifyMigrations` without `outsideTransaction` applies the migrations to a schema of its own and rolls back all its changes, also in a test transaction.
 
 - rake-db-testing, same: it applies the history to a temporary schema in a transaction that it rolls back ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69)).
 - Kysely, differs: a `Migrator` given a transaction applies the migrations in it, which the caller can roll back ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L502-L580)).
 - Drizzle ORM, differs: `migrate` given a transaction applies the migrations in a savepoint of it, which the caller can roll back ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg.ts#L11-L20)).
 - Prisma ORM, differs: `migrate dev` applies the history to a shadow database, which it creates again for each run ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48)).
 - node-pg-migrate, lacks: the runner applies the migrations to the database of its connection, on which it begins and commits its transactions ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/runner.ts#L492-L507)).
+
+## Verifying changes outside a transaction
+
+`verifyMigrations` with `outsideTransaction` also runs the changes that a step makes outside a transaction, twice in a row, and compares the structure that they give with that of `up` and `down`.
+
+- Prisma ORM, differs: `migrate dev` applies the history to a shadow database as `migrate deploy` applies it, without a transaction of its own ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres.rs#L698-L710), [source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/flavour/postgres/connector/native/mod.rs#L150-L161)).
+- rake-db-testing, lacks: its verification runs in a transaction ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69)), as rake-db runs every migration.
+- Drizzle ORM, lacks: it has no verification of migrations, and `migrate` runs them in a transaction ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L207-L228)).
+- Kysely, lacks: its `Migrator` has no verification of migrations ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/migrations.mdx)).
+- node-pg-migrate, lacks: it has no verification of migrations ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/bin/node-pg-migrate.ts#L655-L659)).
 
 ## Tables in migration tests
 

@@ -15,7 +15,7 @@ Export a step that runs outside a transaction, such as this one, as the only ste
 
 When the build fails, such as of a unique index on duplicate values, fix the cause and call `migrate` again: it drops the index that is not valid, which the failed build leaves, and builds it again.
 
-Inside a transaction, such as the one that [creates a tenant](./applying#tenants), a [test transaction](../database/testing), or [`verifyMigrations`](./testing), `migrate` builds the index as without `concurrently`, which is quick on the empty tables of a new schema.
+Inside a transaction, such as the one that [creates a tenant](./applying#tenants) or a [test transaction](../database/testing), `migrate` builds the index as without `concurrently`, which is quick on the empty tables of a new schema.
 Migrate existing schemas outside a transaction, such as tenants at their first request when your requests run in transactions: inside one, `migrate` builds the index while it blocks writes to the table.
 
 `concurrently` cannot index a partitioned table, which PostgreSQL indexes concurrently only partition by partition: index it with a [step of your own](#your-own-changes-outside-a-transaction).
@@ -31,6 +31,8 @@ Send each statement that PostgreSQL rejects in a transaction in a call of its ow
 
 Write the changes so that they can run again: when a change fails, or when the connection breaks after it succeeds and before the migration is recorded, the next `migrate`, or `rollback` for `outsideTransaction.down`, runs it again.
 Check what an earlier attempt left: a failed `CREATE INDEX CONCURRENTLY` leaves an index that is not valid, which `IF NOT EXISTS` would keep.
+
+To check that both forms build the same objects and that each change can run again after it succeeds, [verify them](./testing#verify-changes-outside-a-transaction) in a test.
 
 ::: details Example: an index of a partitioned table
 

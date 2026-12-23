@@ -57,7 +57,7 @@ A step with `outsideTransaction` runs alone outside a transaction: the migration
 
 ## Migrations outside a transaction inside a transaction
 
-In a transaction block, such as a transaction that creates a tenant, a test transaction, or the verification, a step with `outsideTransaction` runs its `up` and `down` instead, so that its history applies there.
+In a transaction block, such as a transaction that creates a tenant, a test transaction, or the transaction of the verification, a step with `outsideTransaction` runs its `up` and `down` instead, so that its history applies there.
 
 - Django, differs: `AddIndexConcurrently` rejects in an atomic block, such as of an atomic migration or an enclosing `atomic` ([source](https://github.com/django/django/blob/6.0.10/django/contrib/postgres/operations.py#L114-L120)).
 - Kysely, differs: a migrator given a transaction rejects `disableTransactions` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L555-L569)), and a migration can check `db.isTransaction` to choose its statements ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/kysely.ts#L622-L629)), but runs outside a transaction only when `disableTransactions` applies to the whole call ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L552-L579)).

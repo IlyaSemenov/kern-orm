@@ -22,7 +22,7 @@ export interface MigrationStep {
   /**
    * Changes that `migrate`, `rollback`, and `redo` run instead of `up` and `down` outside a transaction, such as `CREATE INDEX CONCURRENTLY`, which PostgreSQL rejects in a transaction block.
    *
-   * Inside a transaction, such as one that creates a tenant, a test transaction, or `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires `down`.
+   * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires `down`.
    * A direction without a change here runs in a transaction.
    * A step with these changes must be the only step of its migration.
    * Each change must be safe to run again: after it fails, and after it succeeds but the record of the migration fails to change.

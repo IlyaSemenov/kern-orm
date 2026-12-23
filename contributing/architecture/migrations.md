@@ -38,7 +38,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - `outsideTransaction` of a step has `up`, `down`, or both: the changes that a call outside a transaction block runs instead of `up` and `down` of the step, for statements that PostgreSQL rejects in a transaction block, such as `CREATE INDEX CONCURRENTLY`.
   A direction without a change there runs in a transaction, as the changes of other steps do.
   - Such a change sends each statement that PostgreSQL rejects in a transaction block in a call of its own, since PostgreSQL runs a script of several statements in one transaction.
-- In a transaction block, the step runs `up` and `down`, so that every migration applies inside an enclosing transaction, such as one that creates a tenant, in a test transaction, and in the [verification](migrations/verification.md) ([decision](../decisions/migrations/transactional-form.md)).
+- In a transaction block, the step runs `up` and `down`, so that every migration applies inside an enclosing transaction, such as one that creates a tenant, in a test transaction, and in the [verification](migrations/verification.md), whose option also checks the changes outside a transaction ([decision](../decisions/migrations/transactional-form.md)).
   So the step requires `up` as every step does, and `outsideTransaction.down` requires `down`, which undoes the step in a transaction block.
   `up` and `down` must build the same objects, with the same names, as the changes outside a transaction, since later migrations rely on them whichever form ran.
 - A step with `outsideTransaction` must be the only step of its migration, and the migrator records no progress of the steps of a migration ([decision](../decisions/migrations/outside-transaction-step.md)).

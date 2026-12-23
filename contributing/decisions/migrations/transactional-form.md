@@ -15,13 +15,13 @@ export default defineMigration({
 })
 ```
 
-A history then applies wherever the migrator runs in a transaction block: in the transaction that creates a tenant with its schema, in test transactions and the seeds of test fixtures, which a database created with `test: true` requires of every statement, and in `verifyMigrations`, which rolls back.
+A history then applies wherever the migrator runs in a transaction block: in the transaction that creates a tenant with its schema, in test transactions and the seeds of test fixtures, which a database created with `test: true` requires of every statement, and in the transaction of `verifyMigrations`, which rolls back.
 On the empty tables of a new schema, building an index in a transaction costs little.
 
 The design gives up:
 
 - One form of each change: a step written by hand repeats its change, which helpers build in both forms.
-- Checking what production runs: the verification and migration tests run `up` and `down`, and the changes outside a transaction go unchecked.
+- Checking what production runs in every test: a test transaction, migration tests, and the verification by default run `up` and `down`, so checking the changes outside a transaction takes a verification that commits.
 - A guard against a call in a transaction on a populated table, such as of a tenant at its first request in a transaction of the request: `up` builds the index while it blocks writes to the table, so the documentation requires migrating existing schemas outside a transaction.
 
 ## Rejecting a call in a transaction block

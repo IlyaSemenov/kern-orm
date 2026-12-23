@@ -438,11 +438,11 @@ async function runLocked(
 const snapshotIsolationLevels: ReadonlySet<string> = new Set(["repeatable read", "serializable"])
 
 /**
- * Options of the transactions of a call in a session, whatever the default isolation level of the database.
+ * Options of the transactions of migrations in a session, of a call or of the verification, whatever the default isolation level of the database.
  *
  * Creating the target schema and `createExtension` check again under a lock what another transaction has committed meanwhile, which a transaction at `read committed` sees, since each statement takes a new snapshot there.
  */
-const sessionTransactionOptions: TransactionOptions = { isolation: "read committed" }
+export const sessionTransactionOptions: TransactionOptions = { isolation: "read committed" }
 
 /** Runs `runs` in order in the transaction of a call, creating the schema and the table of versions that `versions` lacks before them. */
 async function runInTransaction(
