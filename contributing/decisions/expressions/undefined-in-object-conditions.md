@@ -18,4 +18,22 @@ A search without a `status` should not filter by it, but a missing `tenantId` sh
 - An option of the `Db` would hide from a call how it treats `undefined`, and helpers shared by several Dbs could rely on neither.
 - A function, such as in `where(omitUndefined(params))`, would also work in `and`, `or`, and `not`, but is longer in the common case, and would turn an alternative of `or` without values into `TRUE`, which matches every record.
 
-Types accept `undefined` in `where` unless the application sets `exactOptionalPropertyTypes`, since the columns of an object condition are optional properties; [rejecting it without the option](../../../backlog/undefined-rejected-in-filters-by-types.md) needs a type parameter of the filter, which [`where` avoids](where-filter-type.md).
+## Check by types
+
+Types accept `undefined` in `where` unless the application sets `exactOptionalPropertyTypes`, since the columns of an object condition are optional properties.
+With the option, they reject it in an object passed to `where`, in the objects of relations, `and`, `or`, and `not`, and in the result of a callback.
+
+- Alternative: a check of the object by its own keys, as `matches` does, which needs no option.
+  It would reject a required property that can be `undefined` and still take an object whose properties are optional:
+
+  ```ts
+  db.form.where({ id: params.id }) // params.id: string | undefined, a type error
+  db.form.where(filter) // filter: { id?: string }
+  ```
+
+  - It needs a type parameter of the filter, which [loses the columns of the conditions of `or` and `and`](where-filter-type.md).
+    No form that keeps them is known: with TypeScript 7.1, an intersection of the filter with the parameter, a union with it, and mapped types that infer it all reject `where(or({ status: "live" }, { status: "draft" }))`.
+  - Objects in `and`, `or`, and `not` have no table to check against until `where`, so it would leave them out.
+  - It would reject code that works, whose value is never `undefined` at runtime although its type includes it.
+
+Revisit the choice when a form of the check keeps the columns of `or` and `and`.
