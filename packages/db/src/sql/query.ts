@@ -120,6 +120,11 @@ const countPlan: FlatResultPlan = /* @__PURE__ */ Object.freeze({
   value: false,
 })
 
+let _startSqlQuery: (
+  source: StatementSource,
+  executor: StatementExecutor,
+) => SqlQuery<InitialSqlQueryState>
+
 /**
  * Immutable query of a statement of SQL text, which executes on its executor, such as a database, when awaited.
  *
@@ -129,7 +134,12 @@ const countPlan: FlatResultPlan = /* @__PURE__ */ Object.freeze({
 export class SqlQuery<out S extends SqlQueryState> {
   declare readonly [sqlQueryState]: S
 
-  constructor(
+  // Define the factory inside the class so only the class can pair a result plan with a query state.
+  static {
+    _startSqlQuery = (source, executor) => new SqlQuery(source, executor, countPlan)
+  }
+
+  private constructor(
     /** Compiles the statement of the query. */
     private readonly source: StatementSource,
     /** Executes the statement. */
@@ -373,16 +383,11 @@ export class SqlQuery<out S extends SqlQueryState> {
 export type AnySqlQuery = SqlQuery<any>
 
 /**
- * Starts the query that compiles its statement with `source` and executes it on `executor`, such as a database, when awaited.
+ * Creates a query that calls `source` to compile the statement each time it runs on `executor`.
  *
- * The query resolves to the number of the rows of the command tag of its statement.
+ * Awaiting the query returns the row count from the command tag.
  */
-export function startSqlQuery(
-  source: StatementSource,
-  executor: StatementExecutor,
-): SqlQuery<InitialSqlQueryState> {
-  return new SqlQuery(source, executor, countPlan)
-}
+export const startSqlQuery = _startSqlQuery
 
 /**
  * Returns the template that starts a query of a SQL statement on `executor`, such as a `Driver`, a `Connection`, or an object with `execute` of its own, as `query` of a `Database` starts it on the database: `` queryOn(connection)`SELECT 1` ``.

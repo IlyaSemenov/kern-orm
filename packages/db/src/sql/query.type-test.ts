@@ -9,10 +9,24 @@ import { bigint, integer } from "../type/builtins/numeric"
 import { text } from "../type/builtins/text"
 
 import { createSqlColumns } from "./columns"
-import type { InitialSqlQueryState, SqlQuery, SqlQueryTemplate } from "./query"
-import { queryOn } from "./query"
+import type { InitialSqlQueryState, SqlQueryTemplate } from "./query"
+import { queryOn, SqlQuery, startSqlQuery } from "./query"
 
 const database = createDatabase({ driver: createRecordingDriver().driver })
+
+test("builders create queries with startSqlQuery and recognize them with instanceof", () => {
+  const source = () => ({ text: "SELECT 1", parameters: [] })
+  const query = startSqlQuery(source, database)
+  expectTypeOf(query).toEqualTypeOf<SqlQuery<InitialSqlQueryState>>()
+
+  const value: unknown = query
+  if (value instanceof SqlQuery) {
+    expectTypeOf(value.toSQL()).toEqualTypeOf<SqlStatement>()
+  }
+
+  // @ts-expect-error A builder cannot pair the row count type with a plan that returns records.
+  new SqlQuery<InitialSqlQueryState>(source, database, { fields: [], rows: "many", value: false })
+})
 
 test("a query does not expose its state as a runtime property", () => {
   const query = database.query`SELECT 1`.get(integer)

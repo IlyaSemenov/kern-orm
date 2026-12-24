@@ -2,6 +2,8 @@
 
 - **Query of SQL text** (`sql/query.ts`): immutable query of a statement of the database layer, a `SqlQuery`, which `query` of a `Database`, the template of `queryOn`, and `$query` and the template of `$queryOn` of a `Db` start.
   It holds the source of its statement, the executor of the statement, the plan of its result, which `select`, `get`, `pluck`, `take`, `optional`, and `nullable` change, and the label of its [comment](#comments).
+  Builders create queries through `startSqlQuery`, which pairs `InitialSqlQueryState` with the row count plan.
+  The private constructor keeps builders from choosing a result type independently of the plan while the exported class supports `instanceof`.
   Its state in types is keyed by a local `unique symbol`, `sqlQueryState`, so that it cannot be read as a runtime property.
   `ResultOf` of the ORM infers the state from the type parameter of `SqlQuery`.
   - The source compiles the statement each time the query executes or `toSQL` compiles it; awaiting the query executes the statement with `execute` of its executor, called as its method, and decodes the result by the plan.
