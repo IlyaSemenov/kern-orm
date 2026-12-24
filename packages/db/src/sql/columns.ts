@@ -120,6 +120,9 @@ export type NullableColumnsArguments<R, HasKey extends boolean> = HasKey extends
   ? [options?: NullableColumnsOptions<R>]
   : [options: NullableColumnsOptions<R>]
 
+/** Key of the type-only flag that determines the arguments of `nullable`. */
+declare const hasKey: unique symbol
+
 /**
  * Columns of a record in SQL text, such as of a row of a table: a SQL fragment of the list of its result columns, which a template interpolates, such as after `SELECT` or `RETURNING`, and which `select` of a query of SQL text takes as a field, to read the record of type `R` from these columns.
  *
@@ -133,7 +136,7 @@ export class SqlColumns<out R, out HasKey extends boolean = boolean> extends Sql
   /** Record that a selection reads from the columns, for type inference, as the values of a type; absent at runtime. */
   declare readonly [typeValues]: { output: R; input: never }
   /** Whether the columns include their key, for types only; absent at runtime. */
-  declare readonly hasKey: HasKey
+  declare readonly [hasKey]: HasKey
 
   constructor(
     text: string,

@@ -18,7 +18,7 @@ import type { QueryResult } from "./rows"
 import type { AnySelectQuery, ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
 import type { NestedQuery } from "./selection"
-import type { EmptyRecord, InitialQueryState, QueryStateOf } from "./state"
+import type { EmptyRecord, InitialQueryState, QueryStateOf, StateOf } from "./state"
 
 declare const flag: boolean
 
@@ -36,7 +36,7 @@ const schema = defineSchema({ form, field })
 const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 const withName = defineHelper(schema.form, form => form.where({ published: true }).select("name"))
 const first = defineHelper(schema.form, form => form.where({ published: true }).take())
@@ -674,8 +674,9 @@ describe("queries of relations", () => {
   test("makes a value of a query of any result of a required relation optional when the helper filters", () => {
     const query = forms.field.select(field => {
       // oxlint-disable-next-line typescript/no-explicit-any -- a query of any result
-      const form: SelectQuery<Omit<typeof field.form.types, "result"> & { readonly result: any }> =
-        field.form
+      const form: SelectQuery<
+        Omit<StateOf<typeof field.form>, "result"> & { readonly result: any }
+      > = field.form
       return {
         name: form.use(published).get("name"),
       }
@@ -772,7 +773,7 @@ describe("relations", () => {
 
   test("applies a helper in a function generic over a state of its schema", () => {
     function applyWithFields<
-      S extends QueryStateOf<typeof form, (typeof forms.form)["types"]["schema"]> & {
+      S extends QueryStateOf<typeof form, StateOf<typeof forms.form>["schema"]> & {
         readonly value: false
       },
       Binding extends QueryBinding,

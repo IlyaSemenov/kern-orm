@@ -168,6 +168,8 @@ import type { ResultOf } from "kern-orm"
 type PublishedForm = ResultOf<typeof publishedForms>
 ```
 
+You can also use `ResultOf` for [SQL queries](./sql-statements#rows) built with `db.$query`.
+
 For a reusable condition or value, use [`defineExpression`](./expressions#reusable-expressions).
 
 ## Queries without a Db

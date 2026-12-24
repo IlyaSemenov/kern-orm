@@ -18,7 +18,7 @@ import type { AnyMutationQuery } from "./mutation"
 import type { RequiredScalarQuery } from "./operand"
 import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
-import type { EmptyRecord, FoundKey, QueryStateOf } from "./state"
+import type { EmptyRecord, FoundKey, QueryStateOf, StateOf } from "./state"
 import type { InsertValues, UpdateSet, UpdateValues } from "./values"
 
 declare const flag: boolean
@@ -401,7 +401,7 @@ describe("values", () => {
   })
 
   test("take the values of update as a variable of its argument", () => {
-    const set: UpdateSet<typeof post, (typeof blog.post)["types"]["schema"]> = {
+    const set: UpdateSet<typeof post, StateOf<typeof blog.post>["schema"]> = {
       title: "Hello",
     }
 
@@ -596,9 +596,9 @@ describe("results", () => {
     // @ts-expect-error The schema of the Db lacks the relation.
     other.$execute(plucked)
     // An expression does not carry the relations of its queries, so only the `Db` that runs it rejects them.
-    expectTypeOf<(typeof byExpression)["types"]["uses"]>().toBeNever()
+    expectTypeOf<StateOf<typeof byExpression>["uses"]>().toBeNever()
 
-    type PostRefs = ColumnRefs<typeof post> & RelationRefs<(typeof blog.post)["types"]["schema"]>
+    type PostRefs = ColumnRefs<typeof post> & RelationRefs<StateOf<typeof blog.post>["schema"]>
     const withCount = (columns: PostRefs) => ({
       commentCount: columns.comments.count(),
     })
@@ -623,7 +623,7 @@ describe("results", () => {
     // @ts-expect-error The annotation tells no relations.
     other.$execute(required)
 
-    // An object of JSON whose `types` is `any` is no query, and does not hide the relations used by queries in the same update.
+    // A JSON object contributes no relations and must not hide those of a query in the same update.
     const event = declareTable("event", {
       postId: t.uuid,
       payload: t.jsonb,
@@ -642,9 +642,9 @@ describe("results", () => {
       }),
       createDatabase({ driver: createRecordingDriver().driver }),
     )
-    const payload = { types: JSON.parse("[]"), exists: false }
+    const payload = { exists: false }
     const withoutRelation = events.all().update(() => ({ payload }))
-    expectTypeOf<(typeof withoutRelation)["types"]["uses"]>().toBeNever()
+    expectTypeOf<StateOf<typeof withoutRelation>["uses"]>().toBeNever()
     // @ts-expect-error A UUID column rejects a plain JSON object.
     events.all().update({ postId: payload })
     const withRelation = events.all().update(({ post }) => ({ payload, postId: post.get("id") }))
@@ -737,7 +737,7 @@ describe("conflicts", () => {
     // @ts-expect-error The schema of the Db lacks the relation.
     other.$execute(updated)
 
-    type PostRefs = ColumnRefs<typeof post> & RelationRefs<(typeof blog.post)["types"]["schema"]>
+    type PostRefs = ColumnRefs<typeof post> & RelationRefs<StateOf<typeof blog.post>["schema"]>
     const withCount = (existing: PostRefs) => ({
       commentCount: existing.comments.count(),
     })

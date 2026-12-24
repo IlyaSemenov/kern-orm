@@ -7,6 +7,7 @@ import { isColumnValues, toConditionNode } from "../expression/predicates"
 import type { NoRelations, SchemaContext, TableContext } from "../schema/relation"
 import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
 import { requireColumn } from "../table/table"
+import type { ColumnTypesOf } from "../type/type"
 import type { IsAny } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
@@ -20,7 +21,7 @@ import type { SelectQueryState } from "./state"
  * For a mapped type with a custom `eq`, the operator receives its own operand including any null it accepts.
  */
 export type WhereValues<T extends AnyRowSource> = {
-  [K in keyof T["columns"]]?: EqValue<T, K> | T["columns"][K]["type"]["types"]["nullInput"]
+  [K in keyof T["columns"]]?: EqValue<T, K> | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]
 }
 
 /** Object condition of `where` over table `T` with schema context `C`: values of the columns, and object conditions on the related tables under the names of the relations. */
@@ -63,7 +64,7 @@ export type EqValue<T extends AnyRowSource, K extends keyof T["columns"]> =
     ? ColumnValues<T>[K]
     : // The operand of the `eq` of `equalityOperators` is read from the type of the column, which costs less than inferring it from the method with the check of `EqOperand`, since that evaluates the result type of the operator.
       ColumnOperators<T, K> extends { readonly eq: EqualityOperators["eq"] }
-      ? T["columns"][K]["type"]["types"]["operand"]
+      ? ColumnTypesOf<T["columns"][K]["type"]>["operand"]
       : EqOperand<ColumnRefs<T>[K]>
 
 /** Operand of the `eq` operator of an expression, if it has one taking a single operand and returning a predicate. */

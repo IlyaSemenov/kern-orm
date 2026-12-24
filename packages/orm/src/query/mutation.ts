@@ -60,7 +60,7 @@ import type {
   SelectionResult,
   SelectionUses,
 } from "./selection"
-import type { EmptyRecord, QueryState } from "./state"
+import type { EmptyRecord, QueryState, queryState } from "./state"
 import { addTableScope } from "./table-scope"
 import type { ConflictUpdateSet, UpdateValues } from "./values"
 import { toAssignments, toInsertRows } from "./values"
@@ -232,7 +232,7 @@ export class MutationQuery<
   out S extends MutationQueryState,
   out Binding extends QueryBinding = "unbound",
 > {
-  declare readonly types: S
+  declare readonly [queryState]: S
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
   readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */

@@ -2,7 +2,7 @@ import type { AcceptedNull } from "kern-db/builder"
 
 import type { AnyExpression, SqlValueSource, UntypedExpression } from "../expression/expression"
 import type { ConvertedScalarQuery, RequiredScalarQuery, ScalarQuery } from "../query/operand"
-import type { AnyType, DecodedValue, NotNull, SqlValue } from "../type/type"
+import type { AnyType, ColumnTypesOf, DecodedValue, NotNull, SqlValue } from "../type/type"
 
 /** Kind of a key of a table: its primary key, or a unique key. */
 export type KeyKind = "primaryKey" | "unique"
@@ -89,7 +89,9 @@ export class Column<
 
   /** Marks the column as the primary key; the type must not be nullable. */
   primaryKey(
-    this: null extends T["types"]["storage"] ? NullablePrimaryKey : Column<T, undefined, Default>,
+    this: null extends ColumnTypesOf<T>["storage"]
+      ? NullablePrimaryKey
+      : Column<T, undefined, Default>,
   ): Column<T, "primaryKey", Default> {
     // `NullablePrimaryKey` only names why the types reject the call; `this` is always a column.
     return markKey(this as Column<T, undefined, Default>, "primaryKey")
@@ -112,7 +114,7 @@ export class Column<
    * An insert calls the function for each record that omits the column, each time it runs.
    * The default is inserted as a value of the record, so the database needs no default of its own.
    */
-  default(value: ColumnDefault<T["types"]["assignment"]>): Column<T, Key, true> {
+  default(value: ColumnDefault<ColumnTypesOf<T>["assignment"]>): Column<T, Key, true> {
     return new Column(this.type, { ...this.attributes, default: checkDefault(value, "default") })
   }
 
@@ -125,7 +127,7 @@ export class Column<
    * An update without values to set, which changes no row, does not set it.
    * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
    */
-  defaultOnUpdate(value: ColumnDefault<T["types"]["assignment"]>): Column<T, Key, Default> {
+  defaultOnUpdate(value: ColumnDefault<ColumnTypesOf<T>["assignment"]>): Column<T, Key, Default> {
     return new Column(this.type, {
       ...this.attributes,
       defaultOnUpdate: checkDefault(value, "defaultOnUpdate"),

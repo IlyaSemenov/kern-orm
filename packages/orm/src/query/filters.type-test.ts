@@ -9,6 +9,7 @@ import * as t from "../types"
 import type { WhereCondition, WhereDefinedValues, WhereFilter, WhereValues } from "./filters"
 import { defineHelper } from "./helper"
 import { from } from "./select"
+import type { StateOf } from "./state"
 
 const form = declareTable("form", {
   name: t.text,
@@ -35,7 +36,7 @@ test("a function generic over its query keeps its type", () => {
   }
   function filterBy<Q extends typeof forms>(
     query: Q,
-    filter: WhereFilter<Q["types"]["table"], Q["types"]["schema"]>,
+    filter: WhereFilter<StateOf<Q>["table"], StateOf<Q>["schema"]>,
   ): Q {
     return query.where(filter)
   }
@@ -86,7 +87,7 @@ describe("whereDefined", () => {
 
     function filterBy<Q extends typeof forms>(
       query: Q,
-      values: WhereDefinedValues<Q["types"]["table"]>,
+      values: WhereDefinedValues<StateOf<Q>["table"]>,
     ): Q {
       return query.whereDefined(values)
     }

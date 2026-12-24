@@ -30,7 +30,7 @@ import type { QueryResult } from "../query/rows"
 import type { BoundSelectQuery, QueryOf } from "../query/select"
 import { bindQuery, startQuery } from "../query/select"
 import type { Selection } from "../query/selection"
-import type { EmptyRecord, QueryStateOf, TableQueryState } from "../query/state"
+import type { EmptyRecord, QueryStateOf, StateOf, TableQueryState } from "../query/state"
 import { decodeStatement } from "../result/result"
 import type {
   SchemaRelations,
@@ -118,7 +118,7 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
    *
    * A query bound to another `Db`, and a query of a relation that the schema does not have, at any depth, are rejected.
    */
-  $execute<Q extends DbQuery<T, R>>(query: Q): Promise<QueryResult<Q["types"]>>
+  $execute<Q extends DbQuery<T, R>>(query: Q): Promise<QueryResult<StateOf<Q>>>
   // Independent of `T` and `R`, so that it is the same in every `Db`; like an awaited query, its query is checked when it runs.
   /**
    * Starts a query of one record whose fields are the values of the expressions and of the fixed fields and the results of the queries of `selection`, selected in one statement when awaited.
@@ -334,7 +334,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
       const database = resolveStatementDatabase(compiled)
       // Also a query whose statement is skipped is compiled and checked before, so that its row lock still requires a transaction.
       const result = canSkipStatement(query.node) ? noRows : await database.execute(compiled)
-      return decodeStatement(compiled, result) as QueryResult<Q["types"]>
+      return decodeStatement(compiled, result) as QueryResult<StateOf<Q>>
     },
     $select: selection => startRecordQuery(selection, db),
     $query: (strings, ...values) => startTextQuery(strings, values, executor),

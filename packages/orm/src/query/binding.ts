@@ -14,7 +14,7 @@ import type { AnyMutationQuery, MutationQuery, MutationQueryState } from "./muta
 import type { AnyRecordQuery, RecordQuery, RecordQueryState } from "./record"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
-import type { QueryState, SelectQueryState } from "./state"
+import type { QueryState, queryState, SelectQueryState } from "./state"
 
 /** Whether a query is bound to a `Db` that executes it when awaited. */
 export type QueryBinding = "unbound" | "bound"
@@ -150,7 +150,7 @@ function executeOnFinally(this: BoundQuery, onFinally?: (() => void) | null): Pr
 
 /** Returns `catch` of `query`, which only a bound query has, as it has `then`. */
 export function getQueryCatch<S extends QueryState, Binding extends QueryBinding>(query: {
-  readonly types: S
+  readonly [queryState]: S
   readonly db: QueryDb<Binding>
 }): QueryCatch<S, Binding> {
   return (query.db === undefined ? undefined : executeOnCatch) as QueryCatch<S, Binding>
@@ -162,7 +162,7 @@ export const recoverKey: unique symbol = /* @__PURE__ */ Symbol("recover")
 
 /** Returns `recover` of `query`, which only a bound query has, as it has `then`. */
 export function getQueryRecover<S extends QueryState, Binding extends QueryBinding>(query: {
-  readonly types: S
+  readonly [queryState]: S
   readonly db: QueryDb<Binding>
 }): QueryRecover<S, Binding> {
   const db = query.db as (AnyDb & { readonly [recoverKey]: QueryRecover<S, Binding> }) | undefined
@@ -171,7 +171,7 @@ export function getQueryRecover<S extends QueryState, Binding extends QueryBindi
 
 /** Returns `finally` of `query`, which only a bound query has, as it has `then`. */
 export function getQueryFinally<S extends QueryState, Binding extends QueryBinding>(query: {
-  readonly types: S
+  readonly [queryState]: S
   readonly db: QueryDb<Binding>
 }): QueryFinally<S, Binding> {
   return (query.db === undefined ? undefined : executeOnFinally) as QueryFinally<S, Binding>

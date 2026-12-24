@@ -27,7 +27,7 @@ import {
 import type { RecordQueryNode, SelectedNode } from "./node"
 import { addSelection } from "./projections"
 import type { MergeSelection, Selection, SelectionResult, SelectionUses } from "./selection"
-import type { EmptyRecord, QueryState } from "./state"
+import type { EmptyRecord, QueryState, queryState } from "./state"
 
 /** State of a query of `$select` in types: one record `R`, whose nested queries select records of relations `U`. */
 export interface RecordQueryState<
@@ -57,7 +57,7 @@ export class RecordQuery<
   out S extends RecordQueryState,
   out Binding extends QueryBinding = "unbound",
 > {
-  declare readonly types: S
+  declare readonly [queryState]: S
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
   readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */

@@ -42,7 +42,7 @@ export type {
 } from "./expression/operators/vector"
 export type { Column } from "./table/column"
 export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
-export type { BaseType, Type, ValueMapping } from "./type/type"
+export type { BaseType, ColumnTypesOf, Type, UnmappedType, ValueMapping } from "./type/type"
 export type {
   BaseDerivableType,
   DerivableType,

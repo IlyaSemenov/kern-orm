@@ -1,4 +1,4 @@
-import type { SqlStatement, SynchronousResult } from "kern-db"
+import type { SqlQuery, SqlStatement, SynchronousResult } from "kern-db"
 import type {
   AnySqlQuery,
   OneRow,
@@ -137,9 +137,11 @@ import type {
   EmptyRecord,
   Grouped,
   InitialQueryState,
+  queryState,
   QueryStateOf,
   SelectQueryState,
   SingletonQueryState,
+  StateOf,
 } from "./state"
 import type { InsertValues, UpdateSet, UpdateValues, UpsertValues } from "./values"
 
@@ -173,7 +175,7 @@ export class SelectQuery<
   out S extends SelectQueryState,
   out Binding extends QueryBinding = "unbound",
 > {
-  declare readonly types: S
+  declare readonly [queryState]: S
   /** Value of the query in an expression, for types only. */
   declare readonly [scalarValue]: ScalarValue<S>
   declare readonly [sqlValue]: SqlValue<ScalarMapping<S>, ScalarValue<S>>
@@ -198,7 +200,7 @@ export class SelectQuery<
 
   // A query whose row no relation guarantees keeps its state, so that a union of such queries takes `where`.
   /** Adds a filter combined with `AND` with the previous ones; a callback receives the columns and the queries of the relations of the table. */
-  where<Q extends QueryOf<UnguaranteedQueryState>>(this: Q, filter: QueryWhereFilter<Q["types"]>): Q
+  where<Q extends QueryOf<UnguaranteedQueryState>>(this: Q, filter: QueryWhereFilter<StateOf<Q>>): Q
   /**
    * Adds a filter combined with `AND` with the previous ones; a callback receives the columns and the queries of the relations of the table.
    *
@@ -219,7 +221,7 @@ export class SelectQuery<
    */
   whereDefined<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    values: WhereDefinedValues<Q["types"]["table"]>,
+    values: WhereDefinedValues<StateOf<Q>["table"]>,
   ): Q
   /**
    * Adds a filter by the values of the columns that are not `undefined`, combined with `AND` with the previous ones, such as by the optional parameters of a search; without them, it filters out no row.
@@ -841,9 +843,9 @@ export class SelectQuery<
     this: Q,
   ): Expression<
     ScalarQueryValue<Q>,
-    Q["types"]["valueType"]["operators"],
-    Q["types"]["valueType"]["input"],
-    ScalarMapping<Q["types"]>
+    StateOf<Q>["valueType"]["operators"],
+    StateOf<Q>["valueType"]["input"],
+    ScalarMapping<StateOf<Q>>
   >
   expr(): unknown {
     // The method of `operandNode` rejects a query other than of one value, whose only projection has the type of the value.
@@ -904,7 +906,7 @@ export class SelectQuery<
    */
   having<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    filter: QueryHavingFilter<Q["types"]>,
+    filter: QueryHavingFilter<StateOf<Q>>,
   ): Q
   /**
    * Filters the groups of a query of `groupBy` by what `where` takes, such as an aggregate of a group, combined with `AND` with the previous conditions of the groups; `where` keeps filtering the rows of the groups.
@@ -935,11 +937,11 @@ export class SelectQuery<
   orderBy<Q extends QueryOf<RecordQueryState>>(
     this: Q,
     ...args: (
-      | OrderKey<Q["types"]["table"]>
+      | OrderKey<StateOf<Q>["table"]>
       | ((
           // An intersection rather than one alias of both, as for the callback of `select`.
-          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-          selected: SelectedRefs<Q["types"]["result"]>,
+          columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
+          selected: SelectedRefs<StateOf<Q>["result"]>,
         ) => OrderTerms)
     )[]
   ): Q
@@ -952,10 +954,10 @@ export class SelectQuery<
   orderBy<Q extends QueryOf<ValueQueryState>>(
     this: Q,
     ...args: (
-      | OrderKey<Q["types"]["table"]>
+      | OrderKey<StateOf<Q>["table"]>
       | ((
-          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-          value: AnyExpression<Q["types"]["result"]>,
+          columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
+          value: AnyExpression<StateOf<Q>["result"]>,
         ) => OrderTerms)
     )[]
   ): Q
@@ -969,9 +971,9 @@ export class SelectQuery<
   orderBy<Q extends AnySelectQuery>(
     this: Q,
     ...args: (
-      | OrderKey<Q["types"]["table"]>
+      | OrderKey<StateOf<Q>["table"]>
       | ((
-          columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
+          columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
         ) => OrderTerms)
     )[]
   ): Q
@@ -1003,7 +1005,7 @@ export class SelectQuery<
    */
   after<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    values: SortKeyValues<Q["types"]["table"]>,
+    values: SortKeyValues<StateOf<Q>["table"]>,
   ): Q
   /**
    * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the columns that the query sorts by when it is called, combined with `AND` with the previous ones.
@@ -1030,7 +1032,7 @@ export class SelectQuery<
    */
   before<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    values: SortKeyValues<Q["types"]["table"]>,
+    values: SortKeyValues<StateOf<Q>["table"]>,
   ): Q
   /**
    * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
@@ -1084,8 +1086,8 @@ export class SelectQuery<
     this: Q,
     callback: (
       // An intersection rather than one alias of both, as for the callback of `select`.
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-      selected: SelectedRefs<Q["types"]["result"]>,
+      columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
+      selected: SelectedRefs<StateOf<Q>["result"]>,
     ) => GroupTerms,
   ): Q
   /**
@@ -1096,8 +1098,8 @@ export class SelectQuery<
   distinctOn<Q extends QueryOf<ValueQueryState & ManyRowsQueryState>>(
     this: Q,
     callback: (
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
-      value: AnyExpression<Q["types"]["result"]>,
+      columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
+      value: AnyExpression<StateOf<Q>["result"]>,
     ) => GroupTerms,
   ): Q
   /**
@@ -1108,7 +1110,7 @@ export class SelectQuery<
   distinctOn<Q extends QueryOf<MappedQueryState & ManyRowsQueryState>>(
     this: Q,
     callback: (
-      columns: ColumnRefs<Q["types"]["table"]> & RelationRefs<Q["types"]["schema"]>,
+      columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,
     ) => GroupTerms,
   ): Q
   /**
@@ -1118,7 +1120,7 @@ export class SelectQuery<
    */
   distinctOn<Q extends QueryOf<ManyRowsQueryState>>(
     this: Q,
-    ...keys: (keyof Q["types"]["table"]["columns"] & string)[]
+    ...keys: (keyof StateOf<Q>["table"]["columns"] & string)[]
   ): Q
   distinctOn(...args: unknown[]): unknown {
     const { node } = this
@@ -1695,13 +1697,13 @@ export function checkSelectQuery(query: AnySelectQuery, name: string): void {
  *
  * Of a helper of `defineHelper`, it is the type of one record of its selected fields, one value of `pluck` or `get`, or what its `map` gives.
  */
-export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends
-  | AnyQuery
-  | AnySqlQuery
-  ? Q["types"]["result"]
-  : Q extends Helper<AnyRowSource, infer E, never>
-    ? HelperResult<E>
-    : never
+export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends AnyQuery
+  ? StateOf<Q>["result"]
+  : Q extends SqlQuery<infer S>
+    ? S["result"]
+    : Q extends Helper<AnyRowSource, infer E, never>
+      ? HelperResult<E>
+      : never
 
 /** Applies the node changes in a query with the same binding, dropping the key of `find` and `findBy` unless the changes give it. */
 export function derive(query: AnySelectQuery, changes: Partial<QueryNode>): AnySelectQuery {

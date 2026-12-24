@@ -8,7 +8,7 @@ import { isOperandSource, toValueNode } from "../expression/expression"
 import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
 import { requireColumn } from "../table/table"
-import type { AnyType } from "../type/type"
+import type { AnyType, ColumnTypesOf } from "../type/type"
 
 import type { QueryNode } from "./node"
 
@@ -22,8 +22,8 @@ import type { QueryNode } from "./node"
  */
 export type SortKeyValues<T extends AnyRowSource> = {
   readonly [K in keyof T["columns"]]?:
-    | T["columns"][K]["type"]["types"]["operand"]
-    | T["columns"][K]["type"]["types"]["nullInput"]
+    | ColumnTypesOf<T["columns"][K]["type"]>["operand"]
+    | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]
 }
 
 /**

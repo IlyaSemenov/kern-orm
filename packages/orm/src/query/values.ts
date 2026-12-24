@@ -7,6 +7,7 @@ import type { AnyColumn, columnDefault } from "../table/column"
 import { getColumnName } from "../table/column"
 import type { AnyRowSource, AnyTable } from "../table/table"
 import { requireColumn } from "../table/table"
+import type { ColumnTypesOf } from "../type/type"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs, noContext } from "./column-refs"
@@ -17,16 +18,15 @@ import { createSelectionRefs, noContext } from "./column-refs"
  * A column that is not nullable takes a query only when the query requires its row, such as one of `get` without `optional`, and the value of the row is never `NULL`.
  * Without the row, the query gives `NULL`, which PostgreSQL rejects for such a column.
  */
-export type ColumnValue<
-  T extends AnyTable,
-  K extends keyof T["columns"],
-> = T["columns"][K]["type"]["types"]["assignment" | "assignmentQuery"]
+export type ColumnValue<T extends AnyTable, K extends keyof T["columns"]> = ColumnTypesOf<
+  T["columns"][K]["type"]
+>["assignment" | "assignmentQuery"]
 
 /** Key of a column of table `T` that an insert may omit, which gets its default: one with a default of the database or of kern-orm, as `hasDefault` and `default` give it, or a nullable one, whose default is `NULL` unless the database declares another. */
 type OptionalColumnKey<T extends AnyTable> = {
   [K in keyof T["columns"]]: T["columns"][K][typeof columnDefault] extends true
     ? K
-    : null extends T["columns"][K]["type"]["types"]["storage"]
+    : null extends ColumnTypesOf<T["columns"][K]["type"]>["storage"]
       ? K
       : never
 }[keyof T["columns"]]

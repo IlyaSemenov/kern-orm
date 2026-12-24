@@ -28,7 +28,7 @@ import {
 } from "./binding"
 import type { QueryNode } from "./node"
 import type { QueryResult } from "./rows"
-import type { QueryState, SelectQueryState } from "./state"
+import type { QueryState, queryState, SelectQueryState } from "./state"
 
 /** State of a query of `transform` of a table in types: over table `T`, whose whole result is `R`, selecting records of relations `U`. */
 export interface TransformedQueryState<
@@ -43,6 +43,9 @@ export interface TransformedQueryState<
   readonly uses: U
 }
 
+/** Key that distinguishes a query of `transform` from a select query in types. */
+declare const transformed: unique symbol
+
 /**
  * Immutable query of a table of state `S` whose whole result `transform` converts after decoding, unbound or bound to a `Db`.
  *
@@ -55,9 +58,9 @@ export class TransformedQuery<
   out S extends TransformedQueryState,
   out Binding extends QueryBinding = "unbound",
 > {
-  declare readonly types: S
+  declare readonly [queryState]: S
   /** Marks a query of `transform`, for types only, so that TypeScript rejects a query of a table as one by this member, without comparing their states. */
-  declare readonly transformed: true
+  declare readonly [transformed]: true
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
   readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */

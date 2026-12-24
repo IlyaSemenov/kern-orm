@@ -2,6 +2,7 @@ import { expectTypeOf, test } from "bun:test"
 
 import { declareTable } from "../../table/table"
 import * as t from "../../types"
+import type { ResultOf } from "../select"
 import { from } from "../select"
 
 import { requireOrderedRows } from "./ordered-rows"
@@ -20,8 +21,9 @@ const query = from(
 test("keeps mapped values and binding and gives operands of both keyset filters", () => {
   const rowsQuery = withSortKeyValues(query.use(requireOrderedRows))
   expectTypeOf(rowsQuery.then).toBeUndefined()
-  expectTypeOf<typeof rowsQuery.types.result>().toEqualTypeOf<RowWithSortKeyValues<string>[]>()
-  const { sortKeyValues } = rowsQuery.types.result[0]!
+  type Rows = ResultOf<typeof rowsQuery>
+  expectTypeOf<Rows>().toEqualTypeOf<RowWithSortKeyValues<string>[]>()
+  const sortKeyValues: Rows[number]["sortKeyValues"] = { id: "1" }
   const anchor = createKeysetAnchor(query, sortKeyValues)
   expectTypeOf(query.after(anchor).before(anchor)).toEqualTypeOf(query)
   // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.

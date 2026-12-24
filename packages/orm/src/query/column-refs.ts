@@ -3,6 +3,7 @@ import { createNode } from "../ast/nodes"
 import { toExpression } from "../expression/expression"
 import type { RelatedContext, SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, ColumnShape } from "../table/table"
+import type { ColumnTypesOf } from "../type/type"
 
 import type { GuaranteesRow, RelationRows } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -10,7 +11,7 @@ import type { InitialQueryState } from "./state"
 
 /** References to columns `Columns` by their keys: an expression of each column, with the operators of its type. */
 export type ColumnShapeRefs<Columns extends ColumnShape> = {
-  readonly [K in keyof Columns]: Columns[K]["type"]["types"]["expression"]
+  readonly [K in keyof Columns]: ColumnTypesOf<Columns[K]["type"]>["expression"]
 }
 
 /** References to the columns of the query source, passed to query callbacks. */

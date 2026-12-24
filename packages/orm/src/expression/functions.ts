@@ -5,6 +5,7 @@ import { createList, createNode } from "../ast/nodes"
 import type { TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput, ExpressionValue } from "../query/selection"
+import type { StateOf } from "../query/state"
 import { array } from "../type/builtins/array"
 import type { ExactNumberTypeOperators } from "../type/number"
 import { getIntegerType } from "../type/number"
@@ -29,12 +30,12 @@ import type { Predicate, PredicateQuery } from "./predicates"
 
 /** Values that the type of the first operand `F` encodes. */
 export type TypedOperandInput<F> = F extends TypedScalarQuery
-  ? F["types"]["valueType"]["input"]
+  ? StateOf<F>["valueType"]["input"]
   : ExpressionInput<F>
 
 /** Operators of the type of the first operand F. */
 export type TypedOperandOperators<F> = F extends TypedScalarQuery
-  ? F["types"]["valueType"]["operators"]
+  ? StateOf<F>["valueType"]["operators"]
   : F extends TypedExpression
     ? ExpressionOperators<F>
     : never

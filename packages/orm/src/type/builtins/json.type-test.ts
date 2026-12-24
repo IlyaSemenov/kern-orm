@@ -9,6 +9,7 @@ import { param } from "../../expression/sql"
 import type { QueryResult } from "../../query/rows"
 import type { AnySelectQuery } from "../../query/select"
 import { from } from "../../query/select"
+import type { StateOf } from "../../query/state"
 import type { InsertValues } from "../../query/values"
 import type { Selectable } from "../../table/table"
 import { declareTable } from "../../table/table"
@@ -16,7 +17,7 @@ import * as t from "../../types"
 import type { Type, TypeInput, TypeOutput } from "../type"
 
 type Payload = { url?: string }
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 describe("jsonWithJsonNull and jsonbWithJsonNull", () => {
   const payloadType = t.jsonbWithJsonNull.of<Payload | JsonNull>()

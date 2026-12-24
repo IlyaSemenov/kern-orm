@@ -16,6 +16,7 @@ import { isFixedSelection, isNestedSelection } from "../node"
 import type { AnySelectQuery, SelectQuery } from "../select"
 import { checkSelectQuery } from "../select"
 import type { ManyRowsQueryState } from "../select-method-state"
+import type { StateOf } from "../state"
 
 // A string index signature alone is assignable to the all-optional column properties of SortKeyValues.
 // One explicit property makes TypeScript check for a shared key, and a symbol cannot be a column key.
@@ -120,7 +121,7 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
 export function createKeysetAnchor<Q extends AnySelectQuery>(
   query: Q,
   values: SortKeyText,
-): SortKeyValues<Q["types"]["table"]> {
+): SortKeyValues<StateOf<Q>["table"]> {
   checkSelectQuery(query, "createKeysetAnchor")
   const columns = getSortColumns(query.node, "createKeysetAnchor")
   if (
@@ -149,7 +150,7 @@ export function createKeysetAnchor<Q extends AnySelectQuery>(
       type,
     )
   }
-  return anchor as SortKeyValues<Q["types"]["table"]>
+  return anchor as SortKeyValues<StateOf<Q>["table"]>
 }
 
 /** Collects each column once, even when the order repeats it or includes its NULL rank. */

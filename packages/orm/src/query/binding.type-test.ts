@@ -12,7 +12,7 @@ import type { QueryBinding } from "./binding"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
-import type { InitialQueryState } from "./state"
+import type { InitialQueryState, StateOf } from "./state"
 
 const post = declareTable("post", {
   id: t.uuid,
@@ -25,7 +25,7 @@ const db = bindSchema(
 )
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 describe("query bindings", () => {
   /** Query of posts that is either unbound or bound. */
@@ -46,7 +46,7 @@ describe("query bindings", () => {
     const pick = (bound: boolean) => (bound ? db.post : from(post))
 
     const ids = pick(true).where({ title: "First" }).select("id").take()
-    expectTypeOf(ids).toEqualTypeOf<SelectQuery<typeof ids.types, QueryBinding>>()
+    expectTypeOf(ids).toEqualTypeOf<SelectQuery<StateOf<typeof ids>, QueryBinding>>()
     expectTypeOf<Executed<typeof ids>>().toEqualTypeOf<{ id: string }>()
   })
 

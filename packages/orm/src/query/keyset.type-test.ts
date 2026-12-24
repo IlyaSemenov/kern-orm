@@ -15,6 +15,7 @@ import type { SortKeyValues } from "./keyset"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery } from "./select"
 import { from } from "./select"
+import type { StateOf } from "./state"
 
 const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -37,7 +38,7 @@ const schema = defineSchema({ form, field }).$relations({
 const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 test("after and before take the values of columns, null of a nullable column, expressions, and queries of one value, and keep the type of the query", () => {
   const sorted = from(form).select("id", "name").orderBy("name", "id")

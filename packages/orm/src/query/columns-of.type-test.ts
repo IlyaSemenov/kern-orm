@@ -217,8 +217,9 @@ describe("columns", () => {
     // @ts-expect-error A key typed as a pattern may leave out the primary key, so `nullable` takes the columns in `by`.
     columnsOf(slot, [slotKey]).nullable()
 
-    expectTypeOf(columnsOf(tenantSlot, ["tenant", "key1", slotKey]).hasKey).toEqualTypeOf<true>()
-    expectTypeOf(columnsOf(tenantSlot, ["tenant", slotKey]).hasKey).toEqualTypeOf<false>()
+    columnsOf(tenantSlot, ["tenant", "key1", slotKey]).nullable()
+    // @ts-expect-error The pattern does not guarantee key1 of the composite primary key.
+    columnsOf(tenantSlot, ["tenant", slotKey]).nullable()
   })
 
   test("of columns named as members of Object.prototype, such as toString, tell their keys as single keys", () => {

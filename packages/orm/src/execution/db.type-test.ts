@@ -5,9 +5,9 @@ import type { Database } from "kern-db"
 import { createDatabase } from "kern-db"
 
 import type { QueryBinding } from "../query/binding"
-import type { SelectQuery } from "../query/select"
+import type { ResultOf, SelectQuery } from "../query/select"
 import { from } from "../query/select"
-import type { InitialQueryState } from "../query/state"
+import type { InitialQueryState, queryState, StateOf } from "../query/state"
 import { many, one } from "../schema/relation"
 import type { Schema } from "../schema/schema"
 import { defineSchema, schemaRelations } from "../schema/schema"
@@ -121,7 +121,7 @@ describe("$execute and $compile", () => {
   })
 
   test("reject an object that is not a query, such as a copy of a query", () => {
-    const imitation = { types: schema.post.types }
+    const imitation: Pick<typeof schema.post, typeof queryState> = schema.post
     const { node, ...withoutNode } = schema.post
     const { db: postDb, ...withoutDb } = db.post
     void [node, postDb]
@@ -148,6 +148,14 @@ describe("$query", () => {
         title: t.text.nullable(),
       }),
     ).toEqualTypeOf<{ id: string; title: string | null }[]>()
+  })
+
+  test("gives ResultOf the row of a statement, also in a union with a query of a table", () => {
+    const ids = db.$query`SELECT id FROM ${db.post}`.select({ id: t.uuid })
+    const titles = db.post.pluck("title")
+
+    expectTypeOf<ResultOf<typeof ids>>().toEqualTypeOf<{ id: string }>()
+    expectTypeOf<ResultOf<typeof ids | typeof titles>>().toEqualTypeOf<{ id: string } | string>()
   })
 })
 
@@ -211,7 +219,7 @@ describe("relations", () => {
   test("give the queries of a table the relations of the schema", () => {
     const blogDb = bindSchema(blog, database)
 
-    expectTypeOf(blogDb.post.types).toEqualTypeOf(blog.post.types)
+    expectTypeOf<StateOf<typeof blogDb.post>>().toEqualTypeOf<StateOf<typeof blog.post>>()
   })
 
   test("execute a query of the relations of the schema, of a schema it includes, or of none", () => {

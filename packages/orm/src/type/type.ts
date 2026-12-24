@@ -49,9 +49,16 @@ export type Type<
     ? TypeWithParameters<Output, Input, Operators, Parameters, Mapping>
     : unknown)
 
+/** Key of the inferred types of a column, its operands and its aggregates, for types only. */
+declare const columnTypes: unique symbol
+
+// Consumer declarations of generic selections can name this alias but not the symbol in a direct indexed access.
+/** Types that a column of type `T` gives its expressions, operands and aggregates. */
+export type ColumnTypesOf<T extends { readonly [columnTypes]: unknown }> = T[typeof columnTypes]
+
 /** A type whose input and output can still be changed by a value conversion. */
-type UnmappedType = {
-  readonly types: { mapping: undefined }
+export interface UnmappedType {
+  readonly [columnTypes]: { mapping: undefined }
 }
 
 /** Members of every type; see `Type`. */
@@ -67,7 +74,7 @@ export interface BaseType<
   /** Value types for type inference; absent at runtime. */
   readonly [typeValues]: { output: Output; input: Input }
   /** Inferred types of a column, its operands and its aggregates, absent at runtime. */
-  readonly types: {
+  readonly [columnTypes]: {
     mapping: Mapping
     expression: Expression<Output, Operators, Input, Mapping>
     storage: NoInfer<StorageValue<Mapping, Input>>
@@ -238,7 +245,7 @@ export interface BaseType<
    * The default is inserted as a value of the record, so the database needs no default of its own.
    */
   default(
-    value: ColumnDefault<this["types"]["assignment"]>,
+    value: ColumnDefault<ColumnTypesOf<this>["assignment"]>,
   ): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, true>
   /**
    * Creates a column of this type with a default of kern-orm for updates, such as the time of the last change, which an update sets when it sets other columns but not this one.
@@ -250,7 +257,7 @@ export interface BaseType<
    * Inserts may omit the column only if it also has a default of `hasDefault` or `default`, or is nullable.
    */
   defaultOnUpdate(
-    value: ColumnDefault<this["types"]["assignment"]>,
+    value: ColumnDefault<ColumnTypesOf<this>["assignment"]>,
   ): Column<Type<Output, Input, Operators, Parameters, Mapping>, undefined, false>
 }
 
@@ -338,7 +345,7 @@ export function defineType<
  * Apply `transformWithNull` to the defined type so its expressions carry the conversions.
  */
 export function defineType<Output, Input, Parameters extends unknown[] | undefined>(
-  dbType: DerivableType<Output, Input, Parameters> & { readonly types?: { mapping: undefined } },
+  dbType: DerivableType<Output, Input, Parameters> & Partial<UnmappedType>,
 ): Type<Output, Input, NoOperators, Parameters>
 /**
  * Defines a type whose values are the PostgreSQL text representations as they are.

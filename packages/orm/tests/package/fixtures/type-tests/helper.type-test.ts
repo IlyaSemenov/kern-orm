@@ -19,6 +19,7 @@ import {
   defineSnakeCaseView,
   deleteForm,
   deleteFormsWithFields,
+  filterSurveys,
   findFormByName,
   firstFormByName,
   firstForms,
@@ -51,6 +52,7 @@ import {
   selectNameWithHelper,
   selectNestedForm,
   snakeCaseField,
+  surveys,
   totalValues,
   unwrapForm,
   upsertForm,
@@ -83,6 +85,12 @@ describe("emitted query declarations", () => {
     expectTypeOf<ResultOf<typeof pluckNames>>().toEqualTypeOf<string>()
     expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
     names.take().expr().ilike("a%")
+  })
+
+  test("preserves the query and its enum values through a generic filter", () => {
+    expectTypeOf(filterSurveys(surveys, { status: "live" })).toEqualTypeOf(surveys)
+    // @ts-expect-error The filter accepts only the values of the enum.
+    filterSurveys(surveys, { status: "archived" })
   })
 
   test("preserves the input fields and selects a column through a generic function", () => {

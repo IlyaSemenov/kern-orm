@@ -5,6 +5,7 @@ import type {
   Expression,
   OperandOf,
   OperatorSignature,
+  ResultOf,
   Selectable,
   SqlValueOf,
   TypeInput,
@@ -40,8 +41,10 @@ test("distinguishes decoded values from SQL nullability in built-in and custom c
   // @ts-expect-error The NOT NULL column has no default.
   forms.insert({ id: 1 })
   forms.insert({ id: 1, slug: null })
-  expectTypeOf(forms.min("name").types.result).toEqualTypeOf<string>()
-  expectTypeOf(forms.get("slug").coalesce("fallback").types.result).toEqualTypeOf<string | null>()
+  const minimum = forms.min("name")
+  expectTypeOf<ResultOf<typeof minimum>>().toEqualTypeOf<string>()
+  const slug = forms.get("slug").coalesce("fallback")
+  expectTypeOf<ResultOf<typeof slug>>().toEqualTypeOf<string | null>()
   expectTypeOf(forms.get("slug").expr().eq(null)).toEqualTypeOf<Expression<boolean | null>>()
   const result = forms
     .pluck(f =>
@@ -53,7 +56,7 @@ test("distinguishes decoded values from SQL nullability in built-in and custom c
       ),
     )
     .groupBy("id")
-  expectTypeOf(result.types.result).toEqualTypeOf<string>()
+  expectTypeOf<ResultOf<typeof result>>().toEqualTypeOf<string>()
   const selected = forms.select(f => {
     expectTypeOf(f.name.eq("")).toEqualTypeOf<Expression<boolean | null>>()
     // @ts-expect-error A null without encodeNull is SQL NULL.
@@ -92,7 +95,7 @@ test("distinguishes decoded values from SQL nullability in built-in and custom c
       name: coalesce(f.name, "fallback"),
     }
   })
-  expectTypeOf(selected.types.result).toEqualTypeOf<{
+  expectTypeOf<ResultOf<typeof selected>>().toEqualTypeOf<{
     minName: string
     slug: string | null
     name: string
@@ -109,12 +112,12 @@ test("assumeNotNull keeps what the conversions decode values other than NULL to"
       slug: assumeNotNull(f.slug),
     }
   })
-  expectTypeOf(forms.types.result).toEqualTypeOf<{ name: string; slug: string | null }>()
+  expectTypeOf<ResultOf<typeof forms>>().toEqualTypeOf<{ name: string; slug: string | null }>()
 
   const fields = from(field).select(f => ({
     settings: assumeNotNull(f.settings),
   }))
-  expectTypeOf(fields.types.result).toEqualTypeOf<{ settings: { label: string } | null }>()
+  expectTypeOf<ResultOf<typeof fields>>().toEqualTypeOf<{ settings: { label: string } | null }>()
 })
 
 test("types a custom signature by the stored values of the expression and its operands", () => {
@@ -255,7 +258,7 @@ test("decodes SQL NULL introduced by an expression over a NOT NULL column", () =
     fallback: coalesce(titles.get("title"), titles.get("title")),
   }))
   type Read = string | { missing: true }
-  expectTypeOf(rows.types.result).toEqualTypeOf<{
+  expectTypeOf<ResultOf<typeof rows>>().toEqualTypeOf<{
     minimum: Read
     missingRow: Read
     noMatch: Read

@@ -1,6 +1,6 @@
 import { checkIdentifierLength, isRecordKey } from "kern-db/builder"
 
-import type { AnyType, TypeInput, TypeOperators, TypeOutput } from "../type/type"
+import type { AnyType, ColumnTypesOf, TypeInput, TypeOperators, TypeOutput } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 import type { IsUnion } from "../utils/type-helpers"
 
@@ -212,7 +212,9 @@ type ColumnKey<C extends ColumnShape> = `${keyof C & (string | number)}`
 
 /** Column key of columns `C` whose type does not accept `null`, as a string like `ColumnKey`. */
 type NonNullableColumnKey<C extends ColumnShape> = {
-  [K in keyof C]: null extends C[K]["type"]["types"]["storage"] ? never : `${K & (string | number)}`
+  [K in keyof C]: null extends ColumnTypesOf<C[K]["type"]>["storage"]
+    ? never
+    : `${K & (string | number)}`
 }[keyof C]
 
 // The keys `K` are inferred apart from the options `O`, so that a function that is generic over the options can declare a table unless its options may name an unsuitable column.
@@ -231,7 +233,7 @@ interface SoftDeleteOption<C extends ColumnShape, O, K> {
 type UnsuitableSoftDeleteKey<C extends ColumnShape, K> = K extends keyof C
   ? string extends K
     ? never
-    : null extends C[K]["type"]["types"]["storage"]
+    : null extends ColumnTypesOf<C[K]["type"]>["storage"]
       ? [C[K][typeof columnDefault]] extends [true]
         ? K
         : never

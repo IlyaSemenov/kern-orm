@@ -21,10 +21,10 @@ import { defineHelper } from "./helper"
 import { matches } from "./matches"
 import { asc, desc } from "./order"
 import type { QueryResult } from "./rows"
-import type { AnySelectQuery, SelectQuery } from "./select"
+import type { AnySelectQuery, ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
 import type { Selection } from "./selection"
-import type { EmptyRecord } from "./state"
+import type { EmptyRecord, queryState, StateOf } from "./state"
 
 declare const flag: boolean
 
@@ -63,7 +63,7 @@ const tenant = defineSchema(forms, { answer }).$relations({
 const tenantDb = bindSchema(tenant, createDatabase({ driver: createRecordingDriver().driver }))
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 /** State `S` with a result of any type. */
 // oxlint-disable-next-line typescript/no-explicit-any -- a query of any result
@@ -186,7 +186,7 @@ describe("select", () => {
         all: field.archive.use(includeDeleted).select("name"),
         required: field.archive.required().select("name"),
       }))
-    expectTypeOf(query.types.result).toEqualTypeOf<{
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
       archive: { name: string } | null
       all: { name: string } | null
       required: { name: string }
@@ -218,7 +218,7 @@ describe("select", () => {
         conditionalName: field.conditional.get("name"),
         unknown: field.unknown.select("name"),
       }))
-    expectTypeOf(query.types.result).toEqualTypeOf<{
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
       conditional: { name: string } | null
       conditionalName: string | undefined
       unknown: { name: string } | null
@@ -486,7 +486,7 @@ describe("select", () => {
 
   test("gives undefined without the record of a required relation that a filter excludes for a query of any result", () => {
     const fields = tenant.field.select(field => {
-      const form: SelectQuery<AnyResult<typeof field.form.types>> = field.form
+      const form: SelectQuery<AnyResult<StateOf<typeof field.form>>> = field.form
       return {
         name: form.where({ name: "Survey" }).get("name"),
       }
@@ -545,8 +545,7 @@ describe("select", () => {
   })
 
   test("adds the relations of each branch of a union of selections to the state, which a Db must have", () => {
-    type FieldRefs = ColumnRefs<typeof field> &
-      RelationRefs<(typeof tenant.field)["types"]["schema"]>
+    type FieldRefs = ColumnRefs<typeof field> & RelationRefs<StateOf<typeof tenant.field>["schema"]>
     const withAnswers = (columns: FieldRefs) => ({
       answers: columns.answers.select("id"),
     })
@@ -605,7 +604,7 @@ describe("select", () => {
     // The callbacks return a `Selection`, so that the errors are reported at the fields rather than at the calls.
     forms.form.select((form): Selection => ({
       // @ts-expect-error Only a query nests its rows.
-      fields: { types: form.fields.types },
+      fields: form.fields as Pick<typeof form.fields, typeof queryState>,
     }))
     forms.form.select((form): Selection => ({
       // @ts-expect-error A copy of a query is not a query.
@@ -638,7 +637,7 @@ describe("where", () => {
       form: field.form.where({ fields: { label: "Email" } }).select("name"),
     }))
     tenant.field.groupBy("formId").having({ form: { name: "Survey" } })
-    const filter: WhereFilter<typeof form, (typeof tenant.form)["types"]["schema"]> = {
+    const filter: WhereFilter<typeof form, StateOf<typeof tenant.form>["schema"]> = {
       fields: { label: "Email" },
     }
     tenant.form.where(filter)
@@ -703,7 +702,7 @@ describe("where", () => {
     const query = tenant.form.where(form => form.fields.exists())
     const short = tenant.form.where({ fields: {} })
 
-    expectTypeOf<(typeof query)["types"]["uses"]>().toBeNever()
+    expectTypeOf<StateOf<typeof query>["uses"]>().toBeNever()
     expectTypeOf(short).toEqualTypeOf(query)
   })
 
@@ -943,7 +942,7 @@ describe("callbacks of values", () => {
     const expression = tenant.field.pluck(field => field.answers.count().expr())
     const shared = bindSchema(forms, createDatabase({ driver: createRecordingDriver().driver }))
 
-    expectTypeOf<(typeof expression)["types"]["uses"]>().toBeNever()
+    expectTypeOf<StateOf<typeof expression>["uses"]>().toBeNever()
     // @ts-expect-error The schema of the Db lacks the relation.
     shared.$compile(query)
     // @ts-expect-error The schema of the Db lacks the relation.

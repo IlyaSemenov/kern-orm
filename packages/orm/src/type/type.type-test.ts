@@ -10,6 +10,7 @@ import { param, sql } from "../expression/sql"
 import type { QueryResult } from "../query/rows"
 import type { AnySelectQuery } from "../query/select"
 import { from } from "../query/select"
+import type { StateOf } from "../query/state"
 import type { InsertValues } from "../query/values"
 import type { Selectable } from "../table/table"
 import { declareTable } from "../table/table"
@@ -27,7 +28,10 @@ describe("defineType", () => {
     .withParameters((dimensions: number) => `vector(${dimensions})`)
 
   test("defines a type of strings without operators", () => {
-    expectTypeOf(defineType({ sqlType: "ltree" })).toEqualTypeOf<Type<string>>()
+    const ltree = defineType({ sqlType: "ltree" })
+    expectTypeOf(ltree).toEqualTypeOf<Type<string>>()
+    // @ts-expect-error Inferred column types are not a property of the type at runtime.
+    void ltree.types
   })
 
   test("keeps the values and the type parameters of a type of kern-db", () => {
@@ -238,7 +242,7 @@ describe("transform", () => {
 
 describe("transformWithNull", () => {
   /** Result of executing query `Q`. */
-  type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+  type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
   const job = declareTable("job", {
     id: t.uuid.primaryKey().hasDefault(),

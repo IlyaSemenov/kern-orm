@@ -73,7 +73,7 @@ Filters, queries in expressions, and SQL fragments.
 - [`map` of a query of values](decisions/results/map-of-values.md): applies as to records, rather than leaving values, or one value, to `transform`.
 - [Arguments of the callback of `map`](decisions/results/arguments-of-map.md): those of `Array.map`, rather than the row alone or the row with its index.
 - [`map` without a part of the state of its own](decisions/results/map-state.md).
-- [The `transformed` member of a query of `transform`](decisions/results/transformed-member.md).
+- [The marker of a query of `transform`](decisions/results/transformed-member.md).
 - [Fields kept by `map` of a helper](decisions/results/fields-kept-by-map-of-a-helper.md): told by the type of what its callback returns, rather than by a method that adds fields.
 - [Records nested by `map` of a helper](decisions/results/records-nested-by-map-of-a-helper.md): without the marker of the helper within a few levels of object literals, arrays, and tuples, where the helper is applied to a query whose records lack it, rather than in its effect or at any depth.
 - [Key of the marker of a helper](decisions/results/key-of-the-marker-of-a-helper.md): a well-known symbol of JavaScript, which declarations name, rather than a symbol that the package declares globally, whose name is clearer, a unique symbol that it does not declare globally, or a string.

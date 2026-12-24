@@ -6,6 +6,7 @@ import type { AnyTable } from "../../table/table"
 import { declareTable } from "../../table/table"
 import * as t from "../../types"
 import { defineHelper } from "../helper"
+import type { ResultOf } from "../select"
 import { from } from "../select"
 
 import type { OnlyDeleted } from "./deleted-records"
@@ -73,7 +74,8 @@ describe("includeDeleted and onlyDeleted", () => {
 
   test("apply in a helper and to a relation", () => {
     const deleted = defineHelper(form, onlyDeleted)
-    expectTypeOf(schema.form.use(deleted).pluck("id").types.result).toEqualTypeOf<number>()
+    const ids = schema.form.use(deleted).pluck("id")
+    expectTypeOf<ResultOf<typeof ids>>().toEqualTypeOf<number>()
 
     schema.field.select(field => ({
       form: field.form.use(includeDeleted).select("name"),
@@ -114,7 +116,9 @@ describe("includeDeleted and onlyDeleted", () => {
     const countDeleted = <T extends typeof form>(table: T) => from(table).use(onlyDeleted).count()
     const countAll = <T extends typeof form>(table: T) => includeDeleted(from(table)).count()
 
-    expectTypeOf(countDeleted(form).types.result).toEqualTypeOf<number>()
-    expectTypeOf(countAll(form).types.result).toEqualTypeOf<number>()
+    const deletedCount = countDeleted(form)
+    expectTypeOf<ResultOf<typeof deletedCount>>().toEqualTypeOf<number>()
+    const totalCount = countAll(form)
+    expectTypeOf<ResultOf<typeof totalCount>>().toEqualTypeOf<number>()
   })
 })

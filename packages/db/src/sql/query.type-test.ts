@@ -14,6 +14,12 @@ import { queryOn } from "./query"
 
 const database = createDatabase({ driver: createRecordingDriver().driver })
 
+test("a query does not expose its state as a runtime property", () => {
+  const query = database.query`SELECT 1`.get(integer)
+  // @ts-expect-error The state of a query exists only in types.
+  void query.types
+})
+
 describe("queryOn", () => {
   test("takes a database, a driver, a connection, and an object with execute, and starts the query of a database", () => {
     const template = (

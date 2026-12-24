@@ -587,7 +587,7 @@ bench("helper of map that nests the record of a query", async () => {
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1127, "instantiations"])
+}).types([1126, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -610,7 +610,7 @@ bench("helper of pluck", async () => {
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1297, "instantiations"])
+}).types([1296, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(

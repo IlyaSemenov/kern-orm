@@ -6,7 +6,7 @@ import * as t from "../types"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
-import type { QueryStateOf } from "./state"
+import type { QueryStateOf, StateOf } from "./state"
 
 const post = declareTable("post", {
   id: t.uuid,
@@ -14,7 +14,7 @@ const post = declareTable("post", {
 })
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 describe("QueryResult", () => {
   test("gives the results of every mode that a state allows", () => {

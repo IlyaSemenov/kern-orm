@@ -10,7 +10,13 @@ import type {
   SqlOperandValue,
 } from "../expression/operators/comparison"
 import type { AnyRowSource } from "../table/table"
-import type { DecodedNull, DecodedValue, SqlValue, WithSqlNullability } from "../type/type"
+import type {
+  ColumnTypesOf,
+  DecodedNull,
+  DecodedValue,
+  SqlValue,
+  WithSqlNullability,
+} from "../type/type"
 
 import type { CountValueType } from "./aggregate"
 import type { OperandUses, QueryMapping, TypedOperand } from "./operand"
@@ -81,10 +87,9 @@ export type UnaggregatedValueQueryState = ValueQueryState & UnaggregatedQuerySta
 
 // A type of literal members rather than parameters of input and operators: an alias instantiates its arguments with each new mapper, also where no call reads them, and the operators of a type are object types that TypeScript instantiates again each time.
 /** Type of the value of a query of column `K` of table `T`. */
-export type ColumnValueType<
-  T extends AnyRowSource,
-  K extends keyof T["columns"],
-> = T["columns"][K]["type"]["types"]["valueType"]
+export type ColumnValueType<T extends AnyRowSource, K extends keyof T["columns"]> = ColumnTypesOf<
+  T["columns"][K]["type"]
+>["valueType"]
 
 /** Type of the value of a query of `E`, an expression or a query of one value that a callback returns. */
 export type OperandValueType<E extends TypedOperand, Aggregate = false> = {
@@ -166,10 +171,10 @@ export interface ColumnAggregateState<
 > extends SelectQueryState {
   readonly table: S["table"]
   readonly schema: S["schema"]
-  readonly result: S["table"]["columns"][K]["type"]["types"]["aggregate"]["output"]
+  readonly result: ColumnTypesOf<S["table"]["columns"][K]["type"]>["aggregate"]["output"]
   readonly rows: "one"
   readonly value: true
-  readonly valueType: S["table"]["columns"][K]["type"]["types"]["aggregate"]
+  readonly valueType: ColumnTypesOf<S["table"]["columns"][K]["type"]>["aggregate"]
   readonly fieldTypes: S["fieldTypes"]
   readonly uses: S["uses"]
   readonly guaranteed: false

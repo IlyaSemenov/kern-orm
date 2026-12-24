@@ -9,7 +9,6 @@ import type {
   QueryStateOf,
   SelectQuery,
   SynchronousResult,
-  WhereFilter,
 } from "kern-orm"
 import {
   caseWhen,
@@ -264,7 +263,8 @@ const survey = declareTable("survey", {
   status: t.enum("survey_status", ["draft", "live"]),
 })
 
-const surveys = from(survey)
+/** Query with an enum column for the generic filter below; see the file header. */
+export const surveys = from(survey)
 
 /** Publishes the draft surveys with literals of an enum column in callbacks, which each supported TypeScript must type by the column; see the file header. */
 export const publishDrafts = surveys
@@ -274,7 +274,8 @@ export const publishDrafts = surveys
 /** Filters a query in a function generic over it, keeping its type; see the file header. */
 export function filterSurveys<Q extends typeof surveys>(
   query: Q,
-  filter: WhereFilter<Q["types"]["table"], Q["types"]["schema"]>,
+  // Supplying Q selects the overload that keeps the query, so the filter knows its columns.
+  filter: Parameters<typeof query.where<Q>>[0],
 ): Q {
   return query.where(filter)
 }

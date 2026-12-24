@@ -13,7 +13,7 @@ import type { TypedOperand } from "./operand"
 import type { QueryResult } from "./rows"
 import type { QueryOf } from "./select"
 import type { ColumnValueType, OperandValueType } from "./select-method-state"
-import type { EmptyRecord, SelectQueryState } from "./state"
+import type { EmptyRecord, SelectQueryState, StateOf } from "./state"
 
 /** Expressions, nested queries, and fixed fields selected under the keys of the result fields; a record has no symbol keys. */
 export interface Selection {
@@ -61,7 +61,7 @@ export type GroupOperandValue<E> = E extends GroupValue<infer T> ? T : OperandVa
 
 /** Value of a selected field: of an expression, of the nested rows of a query as the result of executing it, or of a fixed field, for each member of a union of them. */
 type FieldValue<V> = V extends NestedQuery
-  ? QueryResult<V["types"]>
+  ? QueryResult<StateOf<V>>
   : V extends Fixed<infer T>
     ? T
     : ExpressionValue<V>
@@ -71,7 +71,7 @@ type FieldValue<V> = V extends NestedQuery
 export type SelectionUses<S extends Selection> = S extends unknown
   ? S[keyof S] extends infer V
     ? V extends NestedQuery
-      ? V["types"]["uses"]
+      ? StateOf<V>["uses"]
       : never
     : never
   : never

@@ -6,6 +6,7 @@ import type {
   ScalarQuery,
   ScalarQueryValue,
 } from "../../query/operand"
+import type { StateOf } from "../../query/state"
 import type { AnyType, SqlValue } from "../../type/type"
 import type {
   AnyExpression,
@@ -35,7 +36,7 @@ export type OperandValue<V> =
 export type OperandMapping<V> = V extends { readonly [expressionMapping]: infer M }
   ? M
   : V extends ScalarQuery
-    ? ScalarMapping<V["types"]>
+    ? ScalarMapping<StateOf<V>>
     : undefined
 
 /** SQL value of an operand for nullability inference, after applying the parameter mapping to plain values. */

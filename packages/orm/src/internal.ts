@@ -74,7 +74,7 @@ export type {
   UnfilteredStringAggOptions,
 } from "./expression/aggregates"
 export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
-export type { BaseType, ValueMapping } from "./type/type"
+export type { BaseType, ColumnTypesOf, UnmappedType, ValueMapping } from "./type/type"
 export type {
   ConvertedScalarQuery,
   OperandUses,
@@ -103,6 +103,7 @@ export type {
   QueryValueType,
   SelectQueryState,
   SingletonQueryState,
+  StateOf,
   TableQueryState,
 } from "./query/state"
 export type { CountValueType } from "./query/aggregate"

@@ -68,7 +68,8 @@ A type of either package may convert its values with `transformWithNull`, such a
     A custom signature that reads `this["T"]` instead types the expressions of such a type by their values.
   - A function that makes `NULL` of a value that is not, or a value of `NULL`, such as `coalesce`, `caseWhen`, an aggregate, `in` of a query, and a query of one value, gives its result the stored values of its own nullability and decodes it with the value of `NULL`.
   - `primaryKey`, the keys of a table, and the columns that an insert may omit read nullability from the stored values.
-  - `BaseType` has a member `types`, absent at runtime, of the types that columns, aggregates, and object conditions read for each use, such as the expression of a column, so that they read them rather than instantiate them from the values and the conversions each time.
+  - `BaseType` keeps the inferred types of a column, its operands and its aggregates under the type-only symbol `columnTypes`, so that a query need not instantiate them from the values and the conversions on every use.
+    Read them through `ColumnTypesOf<T>` so that consumers can emit declarations of generic selections ([internal types](compatibility.md#public-and-internal-types)).
   - The signature of `encode` tells only that some of its values pass `NULL`, not which, so a key or a plain fallback that `encode` converts to `NULL` passes types and is rejected when the query is built.
 
 ## Database types, expressions, and SQL fragments

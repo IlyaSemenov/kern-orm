@@ -21,7 +21,14 @@ import type {
   SelectedFieldTypes,
   SelectedFieldTypesOf,
 } from "./selection"
-import type { EmptyRecord, Grouped, HelperGuarantee, QueryStateOf, SelectQueryState } from "./state"
+import type {
+  EmptyRecord,
+  Grouped,
+  HelperGuarantee,
+  QueryStateOf,
+  SelectQueryState,
+  StateOf,
+} from "./state"
 
 /**
  * State of the query that the callback of a helper of table `T` with schema context `C` receives: the fields of the query the helper is applied to, and all its rows.
@@ -293,8 +300,8 @@ export function defineHelper<
   helper: (
     query: SelectQuery<HelperState<T, C>, QueryBinding>,
     ...args: A
-  ) => R & CheckResult<R["types"]>,
-): Helper<T, ReadEffect<R["types"]>, A>
+  ) => R & CheckResult<StateOf<R>>,
+): Helper<T, ReadEffect<StateOf<R>>, A>
 export function defineHelper(
   _table: unknown,
   helper: (query: AnySelectQuery, ...args: unknown[]) => AnySelectQuery,

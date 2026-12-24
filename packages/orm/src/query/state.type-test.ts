@@ -29,6 +29,25 @@ const schema = defineSchema({ form, field }).$relations({
 })
 const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
+test("queries expose neither their state nor the marker of transform as runtime properties", () => {
+  const record = db.$select({
+    name: db.form.get("name"),
+  })
+  const mutation = db.form.delete()
+  const count = db.form.transform(rows => rows.length)
+
+  // @ts-expect-error Select query state exists only in types.
+  void db.form.types
+  // @ts-expect-error Record query state exists only in types.
+  void record.types
+  // @ts-expect-error Mutation state exists only in types.
+  void mutation.types
+  // @ts-expect-error Transformed query state exists only in types.
+  void count.types
+  // @ts-expect-error The marker of transform exists only in types.
+  void count.transformed
+})
+
 describe("ListQueryState", () => {
   function getRowType<S extends ListQueryState, Binding extends QueryBinding>(
     _query: SelectQuery<S, Binding>,

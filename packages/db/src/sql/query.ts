@@ -110,6 +110,9 @@ type ValueState<S extends SqlQueryState, V, Rows extends ResultRows> = ChangeSql
   { result: V; rows: Rows; returned: Rows; value: true; returning: true }
 >
 
+/** Key of the state of a query of SQL text, for type inference only. */
+declare const sqlQueryState: unique symbol
+
 /** Result plan of a query of SQL text that resolves to the number of the rows of its command tag. */
 const countPlan: FlatResultPlan = /* @__PURE__ */ Object.freeze({
   fields: undefined,
@@ -124,7 +127,7 @@ const countPlan: FlatResultPlan = /* @__PURE__ */ Object.freeze({
  */
 // It holds the source of its statement apart from the plan of its result and its comment, so that the methods that change them share the statement, which compiles each time the query executes.
 export class SqlQuery<out S extends SqlQueryState> {
-  declare readonly types: S
+  declare readonly [sqlQueryState]: S
 
   constructor(
     /** Compiles the statement of the query. */

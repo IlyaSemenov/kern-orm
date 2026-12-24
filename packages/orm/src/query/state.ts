@@ -9,6 +9,14 @@ import type { AnyRowSource } from "../table/table"
 /** Records of a query without selected fields. */
 export type EmptyRecord = Record<never, never>
 
+/** Key of the state of a query, for type inference only. */
+declare const queryState: unique symbol
+export type { queryState }
+
+// Consumer declarations of methods such as `db.$execute` can name this alias but not the symbol in a direct indexed access.
+/** State of query `Q`, including a query used as an operand. */
+export type StateOf<Q extends { readonly [queryState]: unknown }> = Q[typeof queryState]
+
 /** State of a query in types: the record or value of its rows, how its rows become its result, and the relations it selects records of. */
 export interface QueryState {
   /** Record of a row, or the value of its only field for a query made by `get`, `pluck`, an aggregate method, such as `count`, or `exists`, or what the callback of `map` or `transform` returns. */

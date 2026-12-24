@@ -2,6 +2,8 @@
 
 - **Query of SQL text** (`sql/query.ts`): immutable query of a statement of the database layer, a `SqlQuery`, which `query` of a `Database`, the template of `queryOn`, and `$query` and the template of `$queryOn` of a `Db` start.
   It holds the source of its statement, the executor of the statement, the plan of its result, which `select`, `get`, `pluck`, `take`, `optional`, and `nullable` change, and the label of its [comment](#comments).
+  Its state in types is keyed by a local `unique symbol`, `sqlQueryState`, so that it cannot be read as a runtime property.
+  `ResultOf` of the ORM infers the state from the type parameter of `SqlQuery`.
   - The source compiles the statement each time the query executes or `toSQL` compiles it; awaiting the query executes the statement with `execute` of its executor, called as its method, and decodes the result by the plan.
   - A statement that fails to compile rejects the promise of the query without executing.
   - `catch` and `finally` execute the query as `then` does, once for each call, and settle as those of a Promise of its result.
@@ -49,6 +51,7 @@
 ## Columns of records
 
 - **Columns of a record** (`sql/columns.ts`): a `SqlColumns`, the list of the result columns of a record that a statement selects, such as of a row of a table, with the fields that read the record from them.
+  The type-only flag that determines the arguments of `nullable` is keyed by the local symbol `hasKey`.
   - It is a [SQL fragment](types/sql-fragments.md#sql-fragments-of-the-database-layer) without parameters, so every template interpolates it, also of a script, and `text` gives its SQL for a statement built as text.
   - The fragment selects each column under the name of a result column of its own, the key of the column after the prefix of the columns, such as `"j"."run_at" AS "job__runAt"`, so that the record has the keys of its columns whatever their names in SQL, and the result columns of several records of one statement must have different names, such as by prefixes of their own, which a selection checks ([decision](../decisions/sql-queries/result-columns-of-records.md)).
     The prefix is the alias that qualifies the columns unless they take another, since the sources of a statement already differ by their aliases; columns without both name a result column by its key alone.

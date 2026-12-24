@@ -6,7 +6,7 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import type { SelectQuery } from "../query/select"
 import { from } from "../query/select"
-import type { EmptyRecord, InitialQueryState } from "../query/state"
+import type { EmptyRecord, InitialQueryState, StateOf } from "../query/state"
 import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
@@ -154,10 +154,12 @@ describe("$relations", () => {
     }
     const comments = many(comment, { from: "id", to: "postId" })
 
-    expectTypeOf(numbered.$relations({ 1: { comments } })[1].types.schema).toEqualTypeOf<
+    const numeric = numbered.$relations({ 1: { comments } })[1]
+    expectTypeOf<StateOf<typeof numeric>["schema"]>().toEqualTypeOf<
       SchemaContext<NumberedRelations, "1">
     >()
-    expectTypeOf(numbered.$relations({ "1": { comments } })[1].types.schema).toEqualTypeOf<
+    const text = numbered.$relations({ "1": { comments } })[1]
+    expectTypeOf<StateOf<typeof text>["schema"]>().toEqualTypeOf<
       SchemaContext<NumberedRelations, "1">
     >()
   })

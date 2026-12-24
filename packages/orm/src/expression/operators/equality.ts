@@ -1,6 +1,7 @@
 import type { ExpressionNode, NestedQueryNode } from "../../ast/nodes"
 import { createNode, falseNode } from "../../ast/nodes"
 import type { QueryMapping, ValuesQuery, ValuesQueryValue } from "../../query/operand"
+import type { StateOf } from "../../query/state"
 import type { AnyType, SqlValue } from "../../type/type"
 import type { Expression } from "../expression"
 import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
@@ -48,7 +49,7 @@ export interface InSignature extends OperatorSignature {
       : BooleanResult<
           | this["sqlValue"]
           | (L extends ValuesQuery
-              ? SqlValue<QueryMapping<L["types"]>, ValuesQueryValue<L>>
+              ? SqlValue<QueryMapping<StateOf<L>>, ValuesQueryValue<L>>
               : never)
         >
   >

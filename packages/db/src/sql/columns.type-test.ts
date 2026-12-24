@@ -120,9 +120,10 @@ describe("createSqlColumns", () => {
     const withKey: SqlColumnsOptions<"id"> = { key: ["id"] }
     const maybe = Math.random() < 0.5 ? ({ key: ["id"] } as const) : undefined
 
-    expectTypeOf(createSqlColumns([id], { key: ["id"] })).toEqualTypeOf<
-      SqlColumns<{ id: number }, true>
-    >()
+    const columns = createSqlColumns([id], { key: ["id"] })
+    expectTypeOf(columns).toEqualTypeOf<SqlColumns<{ id: number }, true>>()
+    // @ts-expect-error The key determines the arguments of nullable without exposing a runtime flag.
+    void columns.hasKey
     expectTypeOf(createSqlColumns([id], { alias: "j" })).toEqualTypeOf<
       SqlColumns<{ id: number }, false>
     >()

@@ -30,6 +30,7 @@ import type {
   InitialQueryState,
   QueryStateOf,
   SingletonQueryState,
+  StateOf,
 } from "./state"
 import type { InsertValues, UpsertValues } from "./values"
 
@@ -53,7 +54,7 @@ interface AnyResultState extends InitialQueryState<typeof post> {
 }
 
 /** Result of executing query `Q`. */
-type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
+type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
 test("from takes no rows of declareRows", () => {
   const rows = declareRows({
@@ -606,10 +607,10 @@ describe("find and findBy", () => {
   test("find returns one row by the values of the primary key, as where followed by take, and keeps the columns of the key for upsert", () => {
     const query = from(user).select("name").find("user-id")
     const taken = from(user).select("name").where({ id: "user-id" }).take()
-    expectTypeOf<Omit<(typeof query)["types"], keyof FoundKey<string>>>().toEqualTypeOf<
-      (typeof taken)["types"]
+    expectTypeOf<Omit<StateOf<typeof query>, keyof FoundKey<string>>>().toEqualTypeOf<
+      StateOf<typeof taken>
     >()
-    expectTypeOf<(typeof query)["types"]["foundKey"]>().toEqualTypeOf<"id">()
+    expectTypeOf<StateOf<typeof query>["foundKey"]>().toEqualTypeOf<"id">()
     expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ name: string }>()
 
     const role = usersDb.membership.find("user-id", "group-id").get("role")
@@ -648,10 +649,10 @@ describe("find and findBy", () => {
   test("findBy returns one row by the values of the columns of one key, primary or unique, in any order, and keeps the columns of the key for upsert", () => {
     const query = from(user).select("name").findBy({ email: "ann@example.com" })
     const taken = from(user).select("name").where({ email: "ann@example.com" }).take()
-    expectTypeOf<Omit<(typeof query)["types"], keyof FoundKey<string>>>().toEqualTypeOf<
-      (typeof taken)["types"]
+    expectTypeOf<Omit<StateOf<typeof query>, keyof FoundKey<string>>>().toEqualTypeOf<
+      StateOf<typeof taken>
     >()
-    expectTypeOf<(typeof query)["types"]["foundKey"]>().toEqualTypeOf<"email">()
+    expectTypeOf<StateOf<typeof query>["foundKey"]>().toEqualTypeOf<"email">()
     expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ name: string }>()
 
     const role = usersDb.membership.findBy({ groupId: "group-id", userId: "user-id" }).get("role")

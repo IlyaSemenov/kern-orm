@@ -5,7 +5,7 @@ import { isExpression } from "../expression/expression"
 import type { DecodedNull, NotNull, SqlValue, WithSqlNullability } from "../type/type"
 
 import { SelectQuery } from "./select"
-import type { QueryValueType, SelectQueryState } from "./state"
+import type { queryState, QueryValueType, SelectQueryState, StateOf } from "./state"
 
 /** Expression or query of one value that supplies a scalar SQL operand, including a fragment without a type. */
 export type ScalarOperand = AnyExpression | ScalarQuery
@@ -36,10 +36,10 @@ export type ScalarValue<S extends SelectQueryState> = S["aggregate"] extends tru
     ? S["result"]
     : S["result"] | DecodedNull<QueryMapping<S>>
 
-// The method of `OperandSource` tells a query from an object of JSON with the other members.
+// A spread copy that adds back `exists` still lacks the method of `OperandSource` that converts the query to an operand.
 /** Query of one value, regardless of its value in an expression. */
 interface OperandQuery extends OperandSource {
-  readonly types: ScalarQueryState
+  readonly [queryState]: ScalarQueryState
   // A method of `SelectQuery`, which a query of a mutation lacks, and which TypeScript drops from the type of a spread copy of a query of the class.
   readonly exists: unknown
 }
@@ -59,7 +59,7 @@ export interface ScalarQuery<T = unknown> extends OperandQuery {
 export type ScalarQueryValue<Q extends ScalarQuery> = Q[typeof scalarValue]
 
 /** Relations whose records `E`, an expression or a query of one value that a callback returns, selects: those of a query, as an expression does not carry the relations of its queries. */
-export type OperandUses<E> = E extends OperandQuery ? E["types"]["uses"] : never
+export type OperandUses<E> = E extends OperandQuery ? StateOf<E>["uses"] : never
 
 // Distributes over a union of objects first, as `SelectionUses` does.
 /** Relations read by queries returned as update values, across every branch of `V`. */
@@ -79,7 +79,7 @@ export interface ExpressionQueryState extends ScalarQueryState {
 /** Query of one value of a table with the type of its value, such as of `get` or of an aggregate, which gives the expression of a function the decoding and the operators of its value. */
 // An interface rather than an intersection with `QueryOf`, as `ScalarQuery` is.
 export interface TypedScalarQuery extends ScalarQuery {
-  readonly types: ExpressionQueryState
+  readonly [queryState]: ExpressionQueryState
 }
 
 /**
@@ -89,7 +89,7 @@ export interface TypedScalarQuery extends ScalarQuery {
  */
 // An `OperandQuery` rather than a `ScalarQuery`, whose value in an expression, which a column does not read, would cost instantiations in mutations.
 export interface ConvertedScalarQuery<T = unknown> extends OperandQuery {
-  readonly types: ConvertedScalarQueryState<T>
+  readonly [queryState]: ConvertedScalarQueryState<T>
 }
 
 // PostgreSQL assigns the stored value, so its `NULL` is `NULL` of the column, and the conversions may decode another value to `null`.
@@ -105,7 +105,7 @@ interface ConvertedScalarQueryState<T> extends ScalarQueryState {
  */
 // An `OperandQuery`, as `ConvertedScalarQuery` is.
 export interface RequiredScalarQuery<T = unknown> extends OperandQuery {
-  readonly types: RequiredScalarQueryStateWithMapping<T> | RequiredScalarQueryState<T>
+  readonly [queryState]: RequiredScalarQueryStateWithMapping<T> | RequiredScalarQueryState<T>
 }
 
 // PostgreSQL assigns the stored value, so only its `NULL` counts, and the conversions may decode another value to `null`.
@@ -132,13 +132,13 @@ interface RequiredScalarQueryState<T> extends ScalarQueryState {
 /** Query of values of a table of any rows, such as of `pluck`, whose value is `T`, which `in` takes as a subquery of its values. */
 // An interface rather than an intersection with `QueryOf`, as `ScalarQuery` is.
 export interface ValuesQuery<T = unknown> {
-  readonly types: ValuesQueryState<T>
+  readonly [queryState]: ValuesQueryState<T>
   // A method of a query, which TypeScript drops from the type of a spread copy of a query, so that such a copy is rejected.
   readonly exists: unknown
 }
 
 /** Value of query `Q` of values, of each of its rows. */
-export type ValuesQueryValue<Q extends ValuesQuery> = Q["types"]["result"]
+export type ValuesQueryValue<Q extends ValuesQuery> = StateOf<Q>["result"]
 
 /** State of a query of values whose value is `T`. */
 interface ValuesQueryState<T> extends SelectQueryState {
