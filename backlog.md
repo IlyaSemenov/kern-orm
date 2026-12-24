@@ -99,7 +99,7 @@ It also holds the work of the release itself, which comes last.
 - [External transactions of Drizzle](backlog/drizzle-external-transactions.md): code of kern-db in a transaction that Drizzle owns.
 - [Literals and SQL text in other projects](backlog/literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](backlog/literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
-- [Sequences in the table check](backlog/sequences-in-the-table-check.md): `findTableMismatches` of the sequences of a schema.
+- [Sequences in the schema check](backlog/sequences-in-the-schema-check.md): `findSchemaMismatches` of the sequences of a schema.
 - [Releases of a dependent for a new minor version](backlog/releases-of-a-dependent-for-a-new-minor-version.md): a minor rather than a patch of a dependent whose range a new minor version leaves.
 - [Scenarios to compare](backlog/scenarios-to-compare.md): how other projects handle scenarios that the comparison does not cover yet, such as errors of drivers and connections returned to the pool in a transaction.
 - [Hex of `bytea` by the native methods alone](backlog/hex-of-bytea-by-the-native-methods-alone.md): `toHex` and `fromHex` of `Uint8Array` without `Buffer`, once the minimum Node.js version has them.

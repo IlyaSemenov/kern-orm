@@ -7,7 +7,7 @@
   Its type tells the kind of that key: `"primaryKey"` after `primaryKey`, `"unique"` after `unique`, `undefined` for a type without attributes or after `columnName` of a type, and a union where the type does not tell, such as `Column<T>`.
   A column forms one key at most: `primaryKey` and `unique` reject a column that forms a key, in types and at runtime, and in types also a column whose type does not tell its key.
   Its type tells whether it has a default of an insert, of the database or of kern-orm: `true` after `hasDefault` or `default`, `false` for a type without attributes, and `boolean` where the type does not tell, such as `Column<T>`, which an insert requires unless the column is nullable.
-  The type tells it by a member of its own, absent at runtime, since the attribute `hasDefault` tells only a default of the database, which [the table check](#table-check) verifies.
+  The type tells it by a member of its own, absent at runtime, since the attribute `hasDefault` tells only a default of the database, which [the schema check](#schema-check) verifies.
   - A default of kern-orm is a value of the type of the column or an expression of its values, raw SQL, or a function that returns one, which [an insert](mutations.md#values) calls for each record that omits the column; a function is always called, also for a type whose values may be functions.
   - `default` rejects `undefined`, in types and at runtime, since it would give no default; a later `default` replaces an earlier one.
   - A column may have both defaults of an insert; an insert then gives the default of kern-orm.
@@ -28,9 +28,9 @@
     - The functions that declare tables, views, rows, and sequences reject a longer name by `checkIdentifierLength` of the [builder API](sql.md), also of a column, whether it comes from `columnName`, a naming convention, or the key.
       `checkSchemaName` of `utils/schema-name.ts` rejects a longer `schemaName`: `bindSchema` checks a string once and the result of a function at each call, and `toSQL` of an unbound query checks its option.
     - They count bytes in UTF-8, since a declaration has no connection that tells the encoding or `max_identifier_length` of the server; counting 4 bytes for each character other than ASCII, as for the names that the compiler generates, would reject names that PostgreSQL keeps.
-      In another server encoding a name may take more or fewer bytes; the [table check](#table-check) finds a table or a column whose accepted name PostgreSQL has truncated.
+      In another server encoding a name may take more or fewer bytes; the [schema check](#schema-check) finds a table or a column whose accepted name PostgreSQL has truncated.
   - Keys state what the database guarantees, by a constraint, a unique index, or the query of a view; kern-orm creates no constraints from them.
-  - A table declared with `singleton: true` in the options of `declareTable` holds at most one row, which a unique index of `(true)` must guarantee, which [the table check](#table-check) verifies, and queries of the table start as queries of that row ([queries](queries/filters.md#queries-of-a-singleton-table)).
+  - A table declared with `singleton: true` in the options of `declareTable` holds at most one row, which a unique index of `(true)` must guarantee, which [the schema check](#schema-check) verifies, and queries of the table start as queries of that row ([queries](queries/filters.md#queries-of-a-singleton-table)).
     - It is an option rather than a key without columns, such as `unique: [[]]`, which would read as a key that matches every row ([decision](../decisions/schemas/singleton-tables.md)).
     - `singleton` of a table tells it, and `declareTable` rejects an option that is not a boolean.
     - The type of a table tells it by its parameter `Singleton`: `true` or `false` of a literal option, `false` without it, and `boolean` where the types do not tell it: for an option that is not a literal, such as of a variable of type `TableOptions`, for a union of options of different values, which may include `undefined`, and for a table typed as `Table<Name, Columns>`.
@@ -127,9 +127,9 @@
 Members of schemas and `Db` other than tables and sequences start with `$`, and table and sequence keys must not.
 Column keys must not start with `$` either, which keeps such names free for members of the column references passed to query callbacks.
 
-## Table check
+## Schema check
 
-`findTableMismatches` (`inspection/tables.ts`, exported from `kern-orm/testing`) resolves to the mismatches of the tables of a `Db` and its PostgreSQL schema, each with the key of its table in the schema, a message, and whether it affects reads, so that a test compares them with an empty list in any test runner and filters out those it accepts.
+`findSchemaMismatches` (`inspection/schema.ts`, exported from `kern-orm/testing`) resolves to the mismatches of the tables of a `Db` and its PostgreSQL schema, each with the key of its table in the schema, a message, and whether it affects reads, so that a test compares them with an empty list in any test runner and filters out those it accepts.
 
 - It reads `pg_catalog` through `$database` of the `Db`, so that it runs in the ambient transaction, such as a test transaction in which migrations have created the tables, and in the PostgreSQL schema that `$schemaName` gives, read once, or `current_schema()` for a `Db` bound without one.
   `information_schema` omits unique indexes that no constraint creates, such as partial ones and those of expressions, and hides objects by privileges.

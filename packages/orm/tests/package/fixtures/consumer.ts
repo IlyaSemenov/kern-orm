@@ -17,8 +17,8 @@ import { defineType as defineDbType, identifier, literal, param, sqlText } from 
 import { startSqlQuery } from "kern-orm/db/builder"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import * as dbTypes from "kern-orm/db/types"
-import type { TableMismatch, TestFixture } from "kern-orm/testing"
-import { createTestHelpers, findTableMismatches } from "kern-orm/testing"
+import type { SchemaMismatch, TestFixture } from "kern-orm/testing"
+import { createTestHelpers, findSchemaMismatches } from "kern-orm/testing"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
 
@@ -54,7 +54,7 @@ const { useTestFixture } = createTestHelpers(createDatabase({ driver, test: true
   after: () => {},
 })
 useTestFixture(async () => ({ formId: "form-id" })) satisfies TestFixture<{ formId: string }>
-findTableMismatches satisfies (target: typeof db) => Promise<TableMismatch[]>
+findSchemaMismatches satisfies (target: typeof db) => Promise<SchemaMismatch[]>
 
 /** Returns the name of the error of a subscription to an empty channel: `TypeError`, or `ListenNotSupportedError` when the package loads another copy of postgres.js than the consumer. */
 function getListenError(): string | undefined {

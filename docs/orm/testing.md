@@ -475,18 +475,18 @@ Besides the nodes of the plan, it returns the planning and execution times in mi
 
 ## Tables that match the database
 
-To check that your migrations create the tables that your `Db` declares, such as each column under the name that its naming convention gives, call `findTableMismatches` in a test after the migrations and expect no mismatches:
+To check that your migrations create the tables that your `Db` declares, such as each column under the name that its naming convention gives, call `findSchemaMismatches` in a test after the migrations and expect no mismatches:
 
 ```ts
 import assert from "node:assert/strict"
 
-import { findTableMismatches } from "kern-orm/testing"
+import { findSchemaMismatches } from "kern-orm/testing"
 
 import { db } from "#db"
 import { test } from "./helpers"
 
 test("the tables match the database", async () => {
-  assert.deepEqual(await findTableMismatches(db), [])
+  assert.deepEqual(await findSchemaMismatches(db), [])
 })
 ```
 
@@ -506,7 +506,7 @@ The check compares only the columns and their types of a view, and requires Post
 If your application only reads the tables, such as those of another application, ignore the mismatches that do not affect reads:
 
 ```ts
-const mismatches = await findTableMismatches(db)
+const mismatches = await findSchemaMismatches(db)
 assert.deepEqual(
   mismatches.filter(mismatch => mismatch.affectsReads),
   [],
@@ -515,13 +515,13 @@ assert.deepEqual(
 
 This leaves out the mismatches that affect only inserts, updates, and deletes, such as a length limit of a column that you declare as `t.varchar`, a `NOT NULL` column that you do not declare, or a deferrable foreign key.
 
-If it only reads some of the tables, ignore such mismatches by their `table`:
+If it only reads some of the tables, ignore such mismatches by their `key`:
 
 ```ts
 const readOnlyTables = ["user", "group"]
-const mismatches = await findTableMismatches(db)
+const mismatches = await findSchemaMismatches(db)
 assert.deepEqual(
-  mismatches.filter(({ table, affectsReads }) => affectsReads || !readOnlyTables.includes(table)),
+  mismatches.filter(({ key, affectsReads }) => affectsReads || !readOnlyTables.includes(key)),
   [],
 )
 ```

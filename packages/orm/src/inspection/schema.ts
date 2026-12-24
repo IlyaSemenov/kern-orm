@@ -13,9 +13,9 @@ import type { AnyRowSource, KeyColumns } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
 /** Mismatch of a table of a `Db` and the database. */
-export interface TableMismatch {
+export interface SchemaMismatch {
   /** Key of the table in the schema of the `Db`. */
-  readonly table: string
+  readonly key: string
   /** What does not match, such as a missing column. */
   readonly message: string
   /**
@@ -27,7 +27,7 @@ export interface TableMismatch {
 }
 
 /** Mismatch without the key of its table. */
-type Problem = Omit<TableMismatch, "table">
+type Problem = Omit<SchemaMismatch, "key">
 
 /** Relation of the catalog: a table or a view, with its columns by name. */
 interface CatalogRelation {
@@ -103,21 +103,21 @@ const minimumServerVersion = 170000
  * It reads the catalog in the ambient transaction, such as a test transaction in which migrations have created the tables, and requires PostgreSQL 17 or newer.
  * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key, a unique index of `(true)` of a singleton table, no default of the column of `softDelete`, and a foreign key of each required relation `one` to a table.
  */
-export async function findTableMismatches(db: AnyDb): Promise<TableMismatch[]> {
+export async function findSchemaMismatches(db: AnyDb): Promise<SchemaMismatch[]> {
   const database = db.$database
   const tables = db.$schema.$tables
   const catalog = await readCatalog(database, db.$schemaName, Object.values(tables))
-  const mismatches: TableMismatch[] = []
+  const mismatches: SchemaMismatch[] = []
   for (const key of Object.keys(tables)) {
     for (const { message, affectsReads } of findTableProblems(tables[key]!, catalog)) {
-      mismatches.push({ table: key, message, affectsReads })
+      mismatches.push({ key, message, affectsReads })
     }
   }
   for (const definition of collectDefinitions(db.$schema[schemaRelations])) {
     const problem = findRelationProblem(definition, catalog)
     if (problem !== undefined) {
       const { message, affectsReads } = problem
-      mismatches.push({ table: definition.key, message, affectsReads })
+      mismatches.push({ key: definition.key, message, affectsReads })
     }
   }
   return mismatches
@@ -136,7 +136,7 @@ async function readCatalog(
     .take()
   if (server.version < minimumServerVersion) {
     throw new Error(
-      `findTableMismatches requires PostgreSQL 17 or newer, but the server is ${server.version}`,
+      `findSchemaMismatches requires PostgreSQL 17 or newer, but the server is ${server.version}`,
     )
   }
   const resolvedSchema = schemaName ?? server.schema

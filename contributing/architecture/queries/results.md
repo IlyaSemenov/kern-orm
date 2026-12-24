@@ -6,7 +6,7 @@
   The same rows mode gives the same result to an executed query and to nested rows.
   `take`, `get`, and `pluck` keep `optional`, so `take().optional().get("a")` and `take().get("a").optional()` are the same query.
   - A query of a relation `many` starts with rows `many`, and of a relation `one` with rows `one` when the relation guarantees the row, and `nullable` otherwise.
-    A required relation guarantees it, apart from one to a table with [soft delete](filters.md#default-scope-of-a-table), whose record may be deleted; `guaranteesRow` and the type `GuaranteesRow` of `query/rows.ts` hold the rule, also after `includeDeleted`, while `required` of the relation stays `true` for [the table check](../schemas.md#table-check).
+    A required relation guarantees it, apart from one to a table with [soft delete](filters.md#default-scope-of-a-table), whose record may be deleted; `guaranteesRow` and the type `GuaranteesRow` of `query/rows.ts` hold the rule, also after `includeDeleted`, while `required` of the relation stays `true` for [the schema check](../schemas.md#schema-check).
     A query of a table starts with rows `many`, and of a [singleton table](filters.md#queries-of-a-singleton-table) with rows `optional`.
   - The state of the query of a relation that guarantees its row records the guarantee apart from the rows mode.
     The relation guarantees only the record it relates, not one that also passes a filter, so `where`, `find`, and `findBy` end the guarantee and turn rows `one` of a guaranteed query into `nullable`, or `optional` for a query of values; `optional`, `nullable`, and `required` end it as well.

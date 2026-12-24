@@ -31,7 +31,7 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
   - As an exception, a minor version may add a member to a union that users only read and whose JSDoc says so, `kind` of `StatementEvent` and `object` of `StructureDifference`, although correct code that handles every member, such as an exhaustive `switch`, then fails to compile.
     What the package reported by an existing member keeps that member, and a new member of any other union that users read is a major change.
 - SQL: any version, also a patch, may change the text of generated statements, not what they do.
-- Checks of a database and of migrations: any version, also a patch, may make `findTableMismatches`, `checkStructure`, `verifyMigrations`, and the structure check of `migrate` that adopts a schema report a problem that they missed, so that a test or an adoption that passed fails; the release notes tell about it.
+- Checks of a database and of migrations: any version, also a patch, may make `findSchemaMismatches`, `checkStructure`, `verifyMigrations`, and the structure check of `migrate` that adopts a schema report a problem that they missed, so that a test or an adoption that passed fails; the release notes tell about it.
 - Checks of results: a new check that rejects results that decoded before, such as of the [types of result columns](types-of-result-columns.md), is an option that is off by default.
 - Structures of `describeStructure`, also saved as JSON, compare only with those of the same version of `kern-migrations`.
 - Values of `withSortKeyValues` are opaque, and a minor version may change their format, such as for [cursors across sessions](portable-pagination-cursors.md).

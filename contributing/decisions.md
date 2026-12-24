@@ -154,8 +154,8 @@ The SQL that loads nested queries and relations.
 - [Singleton tables](decisions/schemas/singleton-tables.md): an option of a table whose queries start as queries of its row.
 - [Many-to-many relations](decisions/schemas/many-to-many-relations.md): `many` takes the join table as `through`, rather than a function of its own or relations named or chained instead of tables, and the query joins the table and gives its columns to the callbacks as `$through`, rather than testing it with `EXISTS`.
 - [Database of the current context](decisions/schemas/database-of-the-current-context.md): a function that returns the database, which a `Db` checks only in the callbacks of its own transactions and sessions, rather than in every transaction of the async context or not at all.
-- [Backing of keys in the table check](decisions/schemas/backing-of-keys.md): rules of the inference of an arbiter of `ON CONFLICT` over `pg_index`, rather than planning the insert of each key.
-- [Effect of mismatches on reads in the table check](decisions/schemas/effect-of-mismatches-on-reads.md): `affectsReads` of each mismatch, rather than a `kind` to filter by, a read-only mode of the whole check, or no mismatch of undeclared type parameters.
+- [Backing of keys in the schema check](decisions/schemas/backing-of-keys.md): rules of the inference of an arbiter of `ON CONFLICT` over `pg_index`, rather than planning the insert of each key.
+- [Effect of mismatches on reads in the schema check](decisions/schemas/effect-of-mismatches-on-reads.md): `affectsReads` of each mismatch, rather than a `kind` to filter by, a read-only mode of the whole check, or no mismatch of undeclared type parameters.
 - [Sequences in object parts of a schema](decisions/schemas/sequences-in-object-parts.md): the types read a part without sequences as its tables, rather than splitting the keys of every part, which makes TypeScript instantiate the queries of a `Db` again.
 - [Entries of `AnyDb`](decisions/schemas/entries-of-any-db.md): dynamic lookup through the table and sequence descriptor maps.
 

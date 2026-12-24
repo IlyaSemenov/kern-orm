@@ -33,7 +33,7 @@ Migrations and their helpers take SQL text.
 
 ## Names in migrations
 
-Migrations take the names of the database, such as `form_id`, and `findTableMismatches` checks the database after migrating against the tables of a `Db`.
+Migrations take the names of the database, such as `form_id`, and `findSchemaMismatches` checks the database after migrating against the tables of a `Db`.
 
 - rake-db, has: `snakeCase` converts the column names of `createTable` and `changeTable` to snake case ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-setup-and-overview.md#L354-L358), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.utils.ts#L48-L54)), but neither the names of tables nor those in SQL of `db.query`.
 - node-pg-migrate, has: `decamelize` converts the names of tables, columns, and other objects that its operations take, such as `formId` to `form_id` ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/cli.md#L106), [source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L854-L857)), but not the SQL of `pgm.sql`.

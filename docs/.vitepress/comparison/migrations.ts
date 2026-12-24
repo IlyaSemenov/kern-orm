@@ -355,7 +355,7 @@ export const migrationsMatrix = defineMatrix({
           cells: {
             kern: {
               status: "unsupported",
-              note: "Write the names of the database in migrations, and check them against the tables of your `Db` with `findTableMismatches`.",
+              note: "Write the names of the database in migrations, and check them against the tables of your `Db` with `findSchemaMismatches`.",
               href: "/migrations/writing",
             },
             drizzle: {

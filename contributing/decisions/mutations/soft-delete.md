@@ -35,7 +35,7 @@ A foreign key guarantees a related record, but not that it is not deleted, so a 
 
 - Rejecting with `RequiredRelationError` would break the queries of fields that select their form, such as `field.form.select("name")`, as soon as an ordinary delete marks one form.
 - Including the deleted record would keep the type of the relation, but show deleted records in one place only.
-- Declaring the relation without `required` would give the same rows, but the table check would not check its foreign key.
+- Declaring the relation without `required` would give the same rows, but the schema check would not check its foreign key.
 
 ## Check of the column in types
 

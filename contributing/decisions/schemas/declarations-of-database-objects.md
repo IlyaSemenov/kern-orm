@@ -7,7 +7,7 @@ A declaration states what the application relies on when it uses a named Postgre
 - a view declaration states its columns rather than its query;
 - a sequence declaration states its name rather than its parameters, such as its start and increment.
 
-The object need not exist when the declaration is evaluated, and `findTableMismatches` of `kern-orm/testing` compares the declarations of tables and views with the database once the migrations have run.
+The object need not exist when the declaration is evaluated, and `findSchemaMismatches` of `kern-orm/testing` compares the declarations of tables and views with the database once the migrations have run.
 
 The view and function helpers of the migrator take definitions of the objects that they create, drop, replace, or recreate: `defineView` gives the query and the options of a view, and `defineFunction` the parameters and the SQL of a function ([decision](../migrations/definitions-as-values.md)).
 The declarations of an application and the definitions of its migrations serve different purposes and change independently.

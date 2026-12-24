@@ -1,7 +1,7 @@
 # Keys unique among the records that are not deleted
 
 A table with [soft delete](../docs/orm/soft-delete.md) needs a key backed by a partial index, such as `CREATE UNIQUE INDEX ON "user" (email) WHERE deleted_at IS NULL`, so that a deleted record does not reserve its value.
-Until then, `findTableMismatches` rejects such an index as the index of a key, and `onConflict` cannot name it.
+Until then, `findSchemaMismatches` rejects such an index as the index of a key, and `onConflict` cannot name it.
 
 - Decide how a table declares such a key.
 - A query that relies on such a key must keep its predicate, whatever it does with the rows: reject `includeDeleted` and `onlyDeleted` both before and after `findBy` by the key, on a relation `one` whose target key it is, and before an insert with `onConflict` on it.

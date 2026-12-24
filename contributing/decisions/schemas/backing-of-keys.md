@@ -1,6 +1,6 @@
-# Backing of keys in the table check
+# Backing of keys in the schema check
 
-`findTableMismatches` finds the unique indexes that back a key in `pg_index`, by the rules by which PostgreSQL infers the arbiters of `ON CONFLICT` of the columns of the key: of the set of its columns, without expressions or a predicate, and valid; one of them must exist, and none may be deferrable.
+`findSchemaMismatches` finds the unique indexes that back a key in `pg_index`, by the rules by which PostgreSQL infers the arbiters of `ON CONFLICT` of the columns of the key: of the set of its columns, without expressions or a predicate, and valid; one of them must exist, and none may be deferrable.
 
 ```sql
 SELECT indexrelid, indkey, indnkeyatts, indexprs IS NOT NULL, indpred IS NOT NULL, indimmediate, indisvalid

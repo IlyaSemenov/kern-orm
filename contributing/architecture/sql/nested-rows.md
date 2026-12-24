@@ -31,7 +31,7 @@
     A row wider than the limit of 100 arguments of a PostgreSQL function is built from an array of JSON values.
   - A scalar value is its PostgreSQL text representation, the result of the output function of its type, so one `decode` serves the values of a driver row and of a packed row alike, including extension types; an SQL array or a JSON column is a scalar too.
     - A column of a table is cast to `text` by [`castToText`](../types/database-layer.md) of its type, in a `read` node, such as `value::text` of an `integer`, when the type has it and the field has no [read expression](../sql.md#read-expressions) ([decision](../../decisions/nested-rows/packed-scalars.md)).
-      The column must be of the PostgreSQL type of its type, as the [table check](../schemas.md#table-check) verifies, and `text` must name the type of PostgreSQL in the search path.
+      The column must be of the PostgreSQL type of its type, as the [schema check](../schemas.md#schema-check) verifies, and `text` must name the type of PostgreSQL in the search path.
     - Any other value is formatted with `format('%s', value)`: a column of another type, such as an enum, whose cast to `text` the application may define; and an expression, since its type tells how to decode it and not its PostgreSQL type.
       A scalar of a type with a read expression is the text of the result of the expression, `format('%s', extract(epoch from value))`, as a driver row has it.
   - SQL `NULL` is JSON `null`, which decoding reads as `NULL` of a driver row, by `decodeNull` of the type of its field.

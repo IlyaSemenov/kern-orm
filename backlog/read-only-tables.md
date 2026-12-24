@@ -16,7 +16,7 @@ export const user = declareTable(
 Types and the runtime reject its inserts, updates, and deletes, as those of a view.
 Unlike a view, it keeps its keys, so `find`, `findBy`, and relations `one` targeting it work.
 
-- `findTableMismatches` leaves out the mismatches with `affectsReads: false` of such a table, so that a test needs no filter.
+- `findSchemaMismatches` leaves out the mismatches with `affectsReads: false` of such a table, so that a test needs no filter.
 - Decide whether `hasDefault` and `defaultOnUpdate` are rejected in its columns, since no insert or update uses them.
 - Decide how a table stays writable in tests, which insert the records that the application reads.
 - Check what a property of the table that tells whether it is read-only costs in the [type benchmarks](../benchmarks/types/), since every mutation method reads it.
