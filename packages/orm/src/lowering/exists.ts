@@ -8,6 +8,7 @@ import type { LoweringContext } from "./context"
 import { checkRelation } from "./context"
 import { lowerDistinctRows } from "./distinct"
 import { lowerFilters, lowerKeys, lowerValue } from "./expression"
+import { lowerJoins } from "./join"
 
 // Whether a row exists depends on neither the selected fields, including nested queries, nor the order, even of the rows of a page, so the query of `EXISTS` has neither, apart from the fields that `distinct` compares and the keys of `distinctOn`.
 /** Lowers a query of `exists` to `EXISTS` of the rows that its filters, limit, and offset choose, also the distinct rows of `distinct` and the first rows of `distinctOn`. */
@@ -20,7 +21,7 @@ export function lowerExists(node: QueryNode, context: LoweringContext): ExistsNo
         ? Object.freeze({
             kind: "select",
             from: node.from,
-            joins: node.joins,
+            joins: lowerJoins(node.joins, context),
             projections: noProjections,
             filters: lowerFilters(node.filters, context),
             groupBy: lowerKeys(node.groupBy, context),

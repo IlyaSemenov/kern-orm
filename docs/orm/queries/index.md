@@ -15,6 +15,7 @@ A method never changes the query it is called on, so a query can be extended in 
 - [Filtering](./filtering): find records by column values, operators, related records, values of other queries, and SQL conditions.
 - [Sorting and Pagination](./sorting): sort rows by columns, get them page by page or after a record, or sort them by expressions and related records.
 - [Related Records](./relations): load the related records of each row in the same query.
+- [Joins](./joins): combine the columns of several tables in the rows of one list, and filter, sort, and group by them.
 - [Inserting, Updating, and Deleting](./mutations): change records and get the fields of the changed ones.
 - [Aggregates and Grouping](./aggregates): count rows and compute other aggregates, also of each group of rows, and filter and sort the groups by them.
 - [Composing and Reusing Queries](./composing): add clauses and fields conditionally, share clauses across queries of a table, or reuse a query, also with a `Db` known only at runtime.

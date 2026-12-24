@@ -56,6 +56,9 @@
   The effect does not record the relations that a condition or a key of `groupBy` of the callback reads, which stay out of the state, so types accept a helper that filters or groups by a relation of its schema context on a query without the relation, where the callback fails to read it.
   `HelperState` leaves out the `refs` of the schema context, such as `$through` of a query of a [relation through a table](selection.md#nested-queries-and-relations), also when the helper is defined with such a query.
   A helper requires its target table of the queries that it is applied to, but not a table that they go through.
+  So in types, the callback of a helper has no `$joined` of the query that it is applied to.
+  The effect does not record the sources that the callback [joins](joins.md) either: types give the later callbacks no columns of them, although the runtime does, and do not tell that their names are taken.
+  Types also accept a helper that joins on a query of one row, which `join` rejects at runtime.
 - `defineExpression` returns its callback, so it only gives the callback its types: a query of a schema or a `Db` gives the relations of its schema context, and a table only the columns.
   At runtime, the callback receives the references that its caller passes, so it refers to the columns of their occurrence of the table, in whichever query it is called.
   - A call has the type that the callback returns, which must be an expression or a query of one value, so it keeps the nullability and the operators of its values, and `select` takes it as it takes that value: an expression without a type, such as a raw fragment of `sql`, cannot be selected ([selection](selection.md)).

@@ -64,8 +64,8 @@
 ## Finding by a key
 
 - `find` and `findBy` are `where` of the values of a key that makes a query of many rows a query of rows `one`, in one derived query, so they apply to a query of any rows, binding, and value, such as of a relation or after `pluck`: the query of rows `one` rejects with `NotFoundError` without a row, and a query of one row keeps its rows mode, such as `optional`, after the filter ends the guarantee of its row.
-  - In a query of a table or of a relation that compares its keys directly, the values of a key match at most one row, so they add no limit, unlike `take`, and keep the limit and the offset of the query; the query rejects several rows, such as where the database lacks the key or a value depends on the row, such as ``find(sql`id`)``, as a query of a relation `one` does.
-    A query of a relation through a table takes one row by a limit, as `take` does, since several rows of the table can relate the record of a key; no mutation takes such a query.
+  - In a query of a table or of a relation that compares its keys directly, without joins, the values of a key match at most one row, so they add no limit, unlike `take`, and keep the limit and the offset of the query; the query rejects several rows, such as where the database lacks the key or a value depends on the row, such as ``find(sql`id`)``, as a query of a relation `one` does.
+    A query with [joins](joins.md), also of a relation through a table, takes one row by a limit, as `take` does, since several joined rows can repeat the record of a key; no mutation takes such a query.
     Without a limit, a [mutation](../mutations.md) tells a query of `find` and `findBy` from one of `take`, whose rows it cannot limit.
   - `find` takes the values of the primary key in the order of its columns, as `keys.primaryKey` of the table lists them; `findBy` takes an object of the columns of exactly one key, primary or unique, in any order.
   - A value is what `where` takes for its column, such as a column of the parent row of a nested query, but never `undefined` or a value passed as `NULL`, even where the `eq` operator of the column takes it: the columns of a unique key may be nullable, and `IS NULL` matches several records.
@@ -89,7 +89,7 @@
 - A table with [soft delete](../schemas.md) has a default scope, a condition of its records that queries take by default: that its column is `NULL`.
   `query/table-scope.ts` creates it, adds it to the filters of a query, and removes it, so that the code that calls it does not depend on what the condition is.
 - `createQueryNode` sets it as the `scope` filter of every query of the table, of a relation to it, nested or not, so each occurrence of the table has its own, also in object conditions on relations.
-  - The table that a relation goes through has its default scope in `ON` of its join rather than in `scope`, which is of the target, so that `includeDeleted` of the query changes only the target.
+  - A joined table, also the one that a relation goes through, has its default scope in `ON` of its join rather than in `scope`, which is of the table of the query, so that `includeDeleted` of the query changes only its own table.
   - A table interpolated into `sql` stays its name, without the condition, and `isTableQuery` ignores `scope`, so that `insert`, `upsert`, and `aliasOf` take the query of the table.
 - `includeDeleted` and `onlyDeleted` (`query/derived/deleted-records.ts`) are standalone functions for `use` ([decision](../../decisions/mutations/soft-delete.md)).
   - `includeDeleted` removes `scope` and keeps the key of `find`, so that `upsert` applies after it.

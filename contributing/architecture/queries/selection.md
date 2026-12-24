@@ -40,6 +40,7 @@
     - `$through` has no relations, and [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) reject a sort key of it, since the keys of their values name columns of the target.
     - A helper of the target table applies to such a query, and its callback has [no `$through` in types](helpers.md).
     - The checks of the query that an expression or an aggregate reads take the joined sources of the query beside its table (`QuerySources` of `ast/references.ts`).
+  - The references of a query with [joins](joins.md) have the columns of its sources under `$joined` in the same way.
   - In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
 - The callback of `get`, `pluck`, and an aggregate method can return an expression or a query of one value, including the result of `defineExpression`.
   A scalar query supplies its expression through `expr`.

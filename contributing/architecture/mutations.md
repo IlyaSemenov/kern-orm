@@ -11,13 +11,13 @@
 
 ## Rows to change
 
-- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, filters other than the [default scope of the table](queries/filters.md#default-scope-of-a-table), selected fields, [`groupBy`](queries/aggregates.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries/filters.md#queries-of-a-singleton-table), or `all`.
+- `insert` and `insertMany` apply only to a query of a table without clauses: no relation, [joins](queries/joins.md), filters other than the [default scope of the table](queries/filters.md#default-scope-of-a-table), selected fields, [`groupBy`](queries/aggregates.md#groups), order, limit, offset, `distinct`, `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a [singleton table](queries/filters.md#queries-of-a-singleton-table), or `all`.
   `insert` changes rows `one` and `insertMany` rows `many`.
   `insertMany` rejects a singleton table, which holds one row, in types by `SingletonInsertMany` and at runtime.
 - `update` and `delete` change the rows that the filters of the query choose, in the rows mode of the query, such as `one` of `find` or `optional` after `optional`; `delete` without `hard` of a table with [soft delete](#soft-delete) leaves out those that are already deleted.
-  They reject a query of a relation, a query with selected fields, which a mutation selects after it, and a query with an order, a limit, an offset, `distinct`, or `distinctOn`: PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters.
+  They reject a query of a relation, a query with [joins](queries/joins.md), a query with selected fields, which a mutation selects after it, and a query with an order, a limit, an offset, `distinct`, or `distinctOn`: PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters.
   They also reject a query with a [row lock](queries/locks.md), since they lock the rows they change themselves, and a query of [`groupBy`](queries/aggregates.md#groups), since a group is no row to change.
-  `find` and `findBy` add no limit, since the values of a key match at most one row, so a mutation of their query changes its row, and tells it from a query of `take`; a value that depends on the row, such as ``find(sql`id`)``, may match several, which the mutation changes before it rejects them.
+  `find` and `findBy` of a query without joins add no limit, since the values of a key match at most one row, so a mutation of their query changes its row, and tells it from a query of `take`; a value that depends on the row, such as ``find(sql`id`)``, may match several, which the mutation changes before it rejects them.
 - `update` and `delete` require an effective restriction or `all`: they reject a query whose filters combine into `TRUE`, such as of `where({})` or of `whereDefined` without values, unless `all` allows it.
   A query of a singleton table needs neither, since the table holds one row at most, so that `update` and `delete` of its entry change its row in the rows mode `optional` of the entry.
   - A filter that matches no row, such as `in([])`, which is `FALSE`, restricts the rows, and so does a SQL fragment, whose text kern-orm does not read.
@@ -147,7 +147,7 @@
   - The callback of a helper receives the mutation at runtime, typed as a query of a table, and may call only `select` and `map`, with the columns and the relations of the changed rows.
   - Types reject a helper with a branch that filters, takes one row or returns values, since the effect of a helper on a mutation describes only the fields of records and their conversion.
     Returning values requires `pluck` or `get` on the mutation itself.
-    Types allow sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
+    Types allow joins, sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
     They also allow `includeDeleted`, which keeps the state of its query.
     These operations fail at runtime because a mutation lacks the corresponding methods, and `reverseOrderBy` and `includeDeleted` require a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.

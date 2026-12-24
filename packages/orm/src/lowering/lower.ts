@@ -23,6 +23,7 @@ import { checkDistinct, checkDistinctOn } from "./distinct"
 import { lowerExists } from "./exists"
 import { lowerExpression, lowerFilters, lowerKeys, lowerOrder, lowerValue } from "./expression"
 import { checkGroupAggregates } from "./group"
+import { lowerJoins } from "./join"
 import { lowerMutation } from "./mutation"
 import { sortByPositions } from "./order"
 import { lowerPage } from "./page"
@@ -194,7 +195,7 @@ function lowerSelectStatement(
   const statement: UnfrozenSelectNode<TableSourceNode> = {
     kind: "select",
     from: node.from,
-    joins: node.joins,
+    joins: lowerJoins(node.joins, context),
     projections,
     filters,
     groupBy,

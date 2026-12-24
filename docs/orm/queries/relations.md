@@ -228,3 +228,5 @@ const forms = await db.form.select("id", form => ({
 ```
 
 Start such a query from the same `Db` as the query that selects it.
+
+To get the columns of another table in the rows themselves rather than nested, such as for a flat list, [join the table](./joins).

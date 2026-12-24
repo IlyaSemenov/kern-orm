@@ -58,6 +58,24 @@ The type of the query can leave out the fields that only one branch of the callb
 - Orchid ORM, same: the last argument of `select` after column names is an object of fields, each a column name, a query, a SQL expression, or a callback of its own ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#select)).
 - Kysely, same: `select` takes an array of column names, aliased expressions, and callbacks of aliased expressions, or a callback that returns an array of column names and aliased expressions ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/select-parser.ts#L28-L38)).
 
+## Joins of tables
+
+`join` and `leftJoin` take an object of one table under a name of its own and a condition, and the callbacks read the columns of the table under `$joined`, nullable after `leftJoin`.
+They join tables without clauses, and no relation by its name.
+
+- Kysely, differs: `innerJoin`, `leftJoin`, `rightJoin`, `fullJoin`, `innerJoinLateral`, and `leftJoinLateral` take a source and a condition, and `crossJoin` and `crossJoinLateral` only a source ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L587-L941)).
+  The source is a table by name, optionally with an alias, such as `"pet as p"`, or a subquery.
+  The condition is two columns or a callback that builds it.
+  The later methods name the columns as `"p.name"`.
+- Drizzle ORM, differs: it has the same kinds of joins, of which the cross joins take no condition ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.types.ts#L141-L165)).
+  The source is a table, a view, a subquery, or SQL text, and that of a lateral join only a subquery or SQL text.
+  The condition reads the columns of the tables themselves, so a table joined twice needs an alias.
+  Drizzle ORM rejects a name already used by an earlier join ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L299-L317)).
+  Without a list of fields, the result has a record of each table under its name.
+- Orchid ORM, differs: `join`, `leftJoin`, `rightJoin`, `fullJoin`, `joinLateral`, and `leftJoinLateral` take a relation by its name, a table with its columns, a query, or an expression of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md)).
+  The later methods name the columns as `"message.text"`, and `"author.*"` selects the joined record.
+  Two equal joins without dynamic values become one ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md#joins-deduplication)).
+
 ## The first row of each group
 
 `distinctOn` of keys is a method apart from `distinct`, and rejects an empty list of keys.

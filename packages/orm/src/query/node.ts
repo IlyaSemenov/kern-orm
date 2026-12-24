@@ -41,12 +41,18 @@ export type SqlSelectedNode = ProjectionNode | NestedSelectionNode
 /** Field selected by a query: one that its statement selects, or a fixed field. */
 export type SelectedNode = SqlSelectedNode | FixedSelectionNode
 
+/** Source joined to the table of a query, and the condition of its rows. */
+export interface QueryJoinNode extends JoinNode {
+  /** `Db` that the query of the source is bound to, which must be the `Db` that runs the statement. */
+  readonly db: AnyDb | undefined
+}
+
 /** Select query of a table; its result mode applies when it is executed or its rows are nested. */
 export interface QueryNode extends ResultMode {
   readonly kind: "query"
   readonly from: TableSourceNode
-  /** Sources joined to `from`: the table that `relation` goes through, if any, whose rows repeat a record that several of them relate. */
-  readonly joins: readonly JoinNode[]
+  /** Sources joined to `from`, whose rows repeat a record that several of them match: the table that `relation` goes through, if any, and then those of `join` and `leftJoin`. */
+  readonly joins: readonly QueryJoinNode[]
   /** Relation whose records the query selects, correlated with its parent by the relation filter. */
   readonly relation: RelationDefinition | undefined
   /** Fields in the order of the result, with unique keys; a query without them returns records without fields. */
@@ -120,7 +126,7 @@ export function createQueryNode(
   from: TableSourceNode,
   relation?: RelationDefinition,
   relationFilter?: ExpressionNode,
-  joins: readonly JoinNode[] = noJoins,
+  joins: readonly QueryJoinNode[] = noJoins,
 ): QueryNode {
   const singleton = relation === undefined && from.table.singleton
   return Object.freeze({
@@ -150,10 +156,11 @@ export function createQueryNode(
   })
 }
 
-/** Tells whether `node` is a query of a table without clauses, such as a table of a `Db`: no relation, filters other than the default scope of the table, selected fields, keys of groups, order, limit, offset, `distinct`, keys of `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a singleton table, `all`, or conversion. */
+/** Tells whether `node` is a query of a table without clauses, such as a table of a `Db`: no relation, joins, filters other than the default scope of the table, selected fields, keys of groups, order, limit, offset, `distinct`, keys of `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a singleton table, `all`, or conversion. */
 export function isTableQuery(node: QueryNode): boolean {
   return (
     node.relation === undefined &&
+    node.joins.length === 0 &&
     node.projections.length === 0 &&
     node.filters.relation === undefined &&
     node.filters.user === undefined &&

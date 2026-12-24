@@ -448,7 +448,7 @@ export class MutationQuery<
    * Applies a helper of `defineHelper` that only selects fields and maps them to what the mutation returns, as `use` of a select query does.
    *
    * A helper that filters, takes one row, or returns values is rejected in types.
-   * A helper that uses `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
+   * A helper that uses `join`, `leftJoin`, `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
    * A selection of no fields fails as well on a mutation that returns the number of its rows.
    */
   use<
@@ -1023,9 +1023,9 @@ function requireWritableTable(table: AnyRowSource, method: string): asserts tabl
   }
 }
 
-// PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters; `find` and `findBy` add no limit, since the values of a key match at most one row.
+// PostgreSQL has no limit or order of the rows of `UPDATE` and `DELETE`, so a query of `take` would change every row it filters; `find` and `findBy` of a query without joins add no limit, since the values of a key match at most one row.
 /**
- * Rejects a query whose rows `method`, `update` or `delete`, cannot change: one of a view or a relation, with selected fields, which a mutation selects after it, with a conversion of `map`, which a mutation takes after it too, with keys of groups, whose rows SQL does not give, with an order, a limit, an offset, `distinct`, or `distinctOn`, with a row lock, which a mutation takes on its rows itself, or without a filter that restricts its rows unless `all` allows it or the table is a singleton table.
+ * Rejects a query whose rows `method`, `update` or `delete`, cannot change: one of a view or a relation, with joins, with selected fields, which a mutation selects after it, with a conversion of `map`, which a mutation takes after it too, with keys of groups, whose rows SQL does not give, with an order, a limit, an offset, `distinct`, or `distinctOn`, with a row lock, which a mutation takes on its rows itself, or without a filter that restricts its rows unless `all` allows it or the table is a singleton table.
  *
  * A filter simplified to `TRUE`, such as `where({})`, restricts no row, and neither does the default scope of the table, which the query does not state.
  */
@@ -1033,6 +1033,11 @@ function checkChangedRows(node: QueryNode, method: string): void {
   requireWritableTable(node.from.table, method)
   if (node.relation !== undefined) {
     throw new Error(`${method} applies only to a query of a table, not of a relation`)
+  }
+  if (node.joins.length > 0) {
+    throw new Error(
+      `${method} cannot change the rows of a query with joins; choose them with a query in where, such as of exists, instead of join or leftJoin`,
+    )
   }
   if (node.projections.length > 0) {
     throw new Error(

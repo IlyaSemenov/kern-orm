@@ -63,6 +63,29 @@ test("takes a SQL fragment of a nested query that reads only the columns of that
   expect(() => withSortKeyValues(query)).not.toThrow()
 })
 
+test("accepts SQL in the join condition of a nested query that reads only its own columns, and rejects SQL that reads a joined column of the outer query", () => {
+  const query = schema.item
+    .leftJoin({ other: schema.item }, row => row.$joined.other.id.gt(row.id))
+    .orderBy("id")
+  const localQuery = query.select(() => ({
+    exists: schema.item
+      .join({ match: schema.item }, row => sql(t.boolean)`${row.$joined.match.id} = ${row.id}`)
+      .exists(),
+  }))
+  const outerQuery = query.select(row => ({
+    exists: schema.item
+      .join({ match: schema.item }, () => sql(t.boolean)`max(${row.$joined.other.id}) > 0`)
+      .exists(),
+  }))
+
+  expect(() => withSortKeyValues(localQuery)).not.toThrow()
+  expect(getThrownError(() => withSortKeyValues(outerQuery))).toEqual(
+    new Error(
+      "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",
+    ),
+  )
+})
+
 test("passes text as parameters with casts from the columns and keeps NULL visible to after", () => {
   const query = schema.item.orderBy(row => [row.score.isNull(), row.score, row.id])
   const anchor = createKeysetAnchor(query, { score: null, id: "1'::text" })

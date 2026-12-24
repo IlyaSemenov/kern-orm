@@ -62,6 +62,17 @@ import { toKeyValues, toPrimaryKeyValues } from "./find"
 import type { GroupTerms, QueryHavingFilter } from "./group"
 import { addGroupKeys, addHaving } from "./group"
 import type { AnyHelper, Helper, HelperResult } from "./helper"
+import type {
+  AnyJoinCondition,
+  InnerRefs,
+  JoinedState,
+  JoinedTables,
+  JoinSource,
+  JoinSourceCheck,
+  LeftRefs,
+  QueryJoinCondition,
+} from "./join"
+import { createJoin } from "./join"
 import type { SortKeyValues } from "./keyset"
 import { createKeysetFilter } from "./keyset"
 import type { RowLockOptions } from "./lock"
@@ -196,6 +207,41 @@ export class SelectQuery<
     // oxlint-disable-next-line unicorn/no-thenable -- only a bound query gets a function
     this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Binding>
     Object.freeze(this)
+  }
+
+  /**
+   * Joins the rows of another table that match the condition of `on`, and leaves out the rows without a match, as `JOIN`; a row with several matches comes once with each of them.
+   *
+   * `source` is an object of one query of a table, such as `{ form: db.form }`, whose key names it, so that a query can join a table twice.
+   * The callback of `on`, and those of the later methods that receive the columns of the query, such as `where`, `select`, and `orderBy`, receive the columns of the source as `$joined.form`.
+   * Column keys still name the columns of the table of the query, and object conditions of `where` and `having` its columns and relations, also a relation of the name of a source; match several columns of the source by `matches(field.$joined.form, { published: true })`.
+   * The join applies before the limit, the offset, and `distinctOn`, also when it is called after them.
+   */
+  join<S extends ManyRowsQueryState, Binding extends QueryBinding, const J extends JoinSource<J>>(
+    this: SelectQuery<S, Binding>,
+    source: J & JoinSourceCheck<J>,
+    on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
+  ): SelectQuery<JoinedState<S, InnerRefs<JoinedTables<J>>>, Binding>
+  join(source: JoinSource, on: AnyJoinCondition): unknown {
+    return this.addJoin("join", source, on)
+  }
+
+  /**
+   * Joins the rows of another table that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source is `NULL` for it.
+   *
+   * A condition on the source in `on` chooses its matches, whereas `where` after the join chooses the rows of the query, also those without a match.
+   */
+  leftJoin<
+    S extends ManyRowsQueryState,
+    Binding extends QueryBinding,
+    const J extends JoinSource<J>,
+  >(
+    this: SelectQuery<S, Binding>,
+    source: J & JoinSourceCheck<J>,
+    on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
+  ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>>, Binding>
+  leftJoin(source: JoinSource, on: AnyJoinCondition): unknown {
+    return this.addJoin("leftJoin", source, on)
   }
 
   // A query whose row no relation guarantees keeps its state, so that a union of such queries takes `where`.
@@ -421,11 +467,11 @@ export class SelectQuery<
   }
 
   /**
-   * Filters the query by the values of the primary key of the table, in the order of its columns, and returns the row instead of an array, as `where` followed by `take`, but without a limit.
+   * Filters the query by the values of the primary key of the table, in the order of its columns, and returns the row instead of an array, as `where` followed by `take`, but without a limit, except in a query with joins, whose first row it takes.
    *
    * An ordinary key requires a defined value that encodes to a value other than SQL NULL. A custom equality operator takes its own non-null operand.
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
-   * To insert the record of the key or update the existing one, call `upsert` right after it.
+   * To insert the record of the key or update the existing one, call `upsert` right after it, on a query of a table without other clauses.
    */
   find<S extends SelectQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
@@ -436,11 +482,11 @@ export class SelectQuery<
   }
 
   /**
-   * Filters the query by the values of the columns of one key of the table, primary or unique, and returns the row instead of an array, as `where` followed by `take`, but without a limit.
+   * Filters the query by the values of the columns of one key of the table, primary or unique, and returns the row instead of an array, as `where` followed by `take`, but without a limit, except in a query with joins, whose first row it takes.
    *
    * An ordinary key requires a defined value that encodes to a value other than SQL NULL. A custom equality operator takes its own non-null operand.
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
-   * To insert the record of the key or update the existing one, call `upsert` right after it.
+   * To insert the record of the key or update the existing one, call `upsert` right after it, on a query of a table without other clauses.
    */
   findBy<
     S extends SelectQueryState,
@@ -1498,6 +1544,16 @@ export class SelectQuery<
     return createNode({ kind: "nestedQuery", query: node, db: this.db as AnyDb | undefined })
   }
 
+  /** Derives a query with the join that `method` adds and the references to its columns. */
+  private addJoin(
+    method: "join" | "leftJoin",
+    source: JoinSource,
+    on: AnyJoinCondition,
+  ): AnySelectQuery {
+    const { join, context } = createJoin(method, this.node, this.context, source, on)
+    return derive(this, { joins: [...this.node.joins, join] }, context)
+  }
+
   /**
    * Applies the node changes and then those of `take` in one derived query with the same binding.
    *
@@ -1573,7 +1629,7 @@ export class SelectQuery<
     return toFilteredRows(node.rows, node.value && node.conversion === undefined, node.guaranteed)
   }
 
-  // The values of a key match at most one row, except in a query of a relation through a table, so a query of many rows becomes a query of rows `one` without a limit, which rejects several rows, such as where the database lacks the key or a value depends on the row, as a relation `one` does.
+  // The values of a key match at most one row, except in a query with joins, such as of a relation through a table, so a query of many rows becomes a query of rows `one` without a limit, which rejects several rows, such as where the database lacks the key or a value depends on the row, as a relation `one` does.
   // Without a limit, a mutation tells a query of `find` from one of `take`, whose rows it cannot limit.
   /**
    * Creates the query of `find` and `findBy`: `where` of `values`, an object of the values of the columns of a key, returning one row like `take`.
@@ -1584,7 +1640,7 @@ export class SelectQuery<
     const changes = this.addFilter(values)
     if (changes.rows === "many") {
       changes.rows = "one"
-      // Several rows of the table that a relation goes through can repeat the record of a key; no mutation takes such a query, so it can have a limit.
+      // Several rows of a joined source can repeat the record of a key; no mutation takes such a query, so it can have a limit.
       if (this.node.joins.length > 0) {
         changes.limit = limitToOne(this.node.limit)
       }
@@ -1705,12 +1761,16 @@ export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends A
       ? HelperResult<E>
       : never
 
-/** Applies the node changes in a query with the same binding, dropping the key of `find` and `findBy` unless the changes give it. */
-export function derive(query: AnySelectQuery, changes: Partial<QueryNode>): AnySelectQuery {
+/** Applies the node changes, and the context of a join, in a query with the same binding, dropping the key of `find` and `findBy` unless the changes give it. */
+export function derive(
+  query: AnySelectQuery,
+  changes: Partial<QueryNode>,
+  context: QueryContext = query.context,
+): AnySelectQuery {
   return new SelectQuery(
     query.table,
     Object.freeze({ ...query.node, foundKey: undefined, ...changes }),
-    query.context,
+    context,
     query.db as AnyDb | undefined,
   )
 }

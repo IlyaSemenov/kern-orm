@@ -236,6 +236,25 @@ describePostgres("in PostgreSQL", ({ database, wrapTestWithCommits }) => {
     },
   )
 
+  testWithCommits("locks only the rows of the table of a query with joins", async () => {
+    const joined = db.field.leftJoin({ form: db.form }, field =>
+      field.$joined.form.id.eq(field.formId),
+    )
+    await whileHolding(
+      db,
+      () =>
+        joined
+          .where({ id: 1 })
+          .pluck(field => field.$joined.form.id)
+          .forUpdate(),
+      async selected => {
+        expect(selected).toEqual([1])
+        expect(await isLocked(db.field.find(1))).toBe(true)
+        expect(await isLocked(db.form.find(1))).toBe(false)
+      },
+    )
+  })
+
   testWithCommits("locks a related record that the query of its parent does not lock", async () => {
     await whileHolding(
       db,

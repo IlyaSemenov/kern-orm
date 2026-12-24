@@ -101,6 +101,19 @@ export const getTagName = defineExpression(taggedSchema.form, form =>
   form.tags.pluck("name").take(),
 )
 
+/** Query with an inner join; see the file header. */
+export const fieldsWithForm = schema.field.join({ form: schema.form }, field =>
+  field.$joined.form.id.eq(field.formId),
+)
+
+/** Query with an additional left join, which selects columns of both sources; see the file header. */
+export const fieldsWithOptionalForm = fieldsWithForm
+  .leftJoin({ other: from(form) }, field => field.$joined.other.id.eq(field.formId))
+  .select("id", field => ({
+    formName: field.$joined.form.name,
+    otherName: field.$joined.other.name,
+  }))
+
 /** Table and view declaration functions exported by an application; see the file header. */
 export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
   createTableFactory({ columnName: toSnakeCase })

@@ -85,3 +85,37 @@ test("accepts a SQL fragment of a nested query that reads only the columns of th
 
   expect(requireOrderedRows(query)).toBe(query)
 })
+
+test("accepts SQL in the join condition of a nested query that reads only its own columns, and rejects SQL that reads a joined column of the outer query", () => {
+  const schema = defineSchema({
+    form: declareTable("form", {
+      id: t.integer,
+      published: t.boolean,
+    }),
+    field: declareTable("field", {
+      id: t.integer,
+      formId: t.integer,
+    }),
+  })
+  const query = schema.field
+    .leftJoin({ form: schema.form }, field => field.$joined.form.id.eq(field.formId))
+    .orderBy("id")
+  const localQuery = query.select(() => ({
+    exists: schema.form
+      .join(
+        { other: schema.form },
+        form => sql(t.boolean)`${form.$joined.other.published} AND ${form.published}`,
+      )
+      .exists(),
+  }))
+  const outerQuery = query.select(field => ({
+    exists: schema.form
+      .join({ other: schema.form }, () => sql(t.boolean)`bool_or(${field.$joined.form.published})`)
+      .exists(),
+  }))
+
+  expect(requireOrderedRows(localQuery)).toBe(localQuery)
+  expect(getThrownError(() => requireOrderedRows(outerQuery))).toEqual(
+    new Error("The query may aggregate its rows without groupBy"),
+  )
+})

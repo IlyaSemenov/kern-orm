@@ -59,7 +59,8 @@ A modified cursor can also cause a database error when you run the query.
 Use the [sort columns of `after`](../queries/sorting#rows-after-a-record), including an ordinary column selected under another name.
 You can mix directions, specify `nulls first` or `nulls last`, and include an explicit [rank of NULL](../queries/sorting#nullable-sort-columns).
 The order stays as you wrote it.
-Cursor pagination cannot use other sort expressions, `groupBy`, `distinct` or `distinctOn`.
+In a query with [joins](../queries/joins#pagination), start from a table whose key identifies each row of the list.
+Cursor pagination cannot sort by columns of joined tables or other expressions, or use `groupBy`, `distinct` or `distinctOn`.
 
 Cursor positions preserve microseconds even when a column decodes to a JavaScript `Date`.
 SQL `NULL` stays distinct from a value that the application maps to the same result.
@@ -148,7 +149,7 @@ The offset must be a safe integer and the effective page size must be less than 
 ## Supported queries
 
 Both functions require an ordered query of many rows without `limit`, `offset`, a row lock or a whole-result `transform`.
-Include a tie-breaker yourself.
+Include a tie-breaker yourself; for numbered pages of a query with [joins](../queries/joins#pagination), it may need the keys of several tables to tell all rows apart.
 You can use `select`, nested relations, `pluck` and `map`.
 Both functions accept fields defined by built-in expressions such as `form.name.lower()`, and numbered pages can also sort by them.
 

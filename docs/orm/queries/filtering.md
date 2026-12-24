@@ -117,7 +117,7 @@ const forms = await db.form
 The query then resolves as if no record matched, without querying the database, and so do its updates and deletes.
 `count`, `exists`, and the other [aggregates](./aggregates) still query the database, and so may queries that select or sort by aggregate functions or SQL fragments.
 
-A query whose conditions together reduce to `FALSE` works in the same way, such as with `where(FALSE)` or `where(form => form.id.in([]))`, also when `and` or another `where` adds more conditions.
+A query whose `where` conditions together reduce to `FALSE` works in the same way, such as with `where(FALSE)` or `where(form => form.id.in([]))`, also when `and` or another `where` adds more conditions.
 
 PostgreSQL runs the statement triggers of a table even for an update or a delete that changes no row, but not when kern-orm skips the statement.
 

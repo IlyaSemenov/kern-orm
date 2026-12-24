@@ -100,7 +100,10 @@ const forms = await db.form.select("id").use(selectFormWithFields)
 
 A helper can return one row with `take`, optionally followed by `optional`, `nullable`, or `required`.
 It can also select values with [`pluck`](./selecting#values) or [`get`](./selecting#one-value), [sort and paginate](./sorting) the rows, [remove their duplicates](./selecting#distinct-rows), [keep the first row of each group](./selecting#first-row-of-each-group), [group them](./aggregates#grouping), and [lock them](../locks#locking-rows).
+A helper can also [join a table](./joins) to filter by its columns or select them.
+The result includes the fields that the helper selects, but in the callbacks of later methods, TypeScript does not show the table that the helper joins under `$joined`.
 Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before `take`, `get`, aggregates, such as `count`, and `exists`.
+Apply a helper that calls `join` or `leftJoin` before `take`, `find`, and the other methods that give one row, and only where the query does not join another table under the same name, since a query takes each name once.
 Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
 Call `clearSelect`, aggregate methods such as `count`, `exists`, and `transform` outside the helper.
 
@@ -186,7 +189,8 @@ const forms = await db.$execute(publishedForms)
 
 Queries that [change records](./mutations) work the same way, such as `db.$execute(schema.form.find(formId).delete())`.
 Any `Db` whose schema contains the tables and [sequences](../sequences) of such a query and the relations it selects can execute it, such as the [tenant and SaaS](../multiple-schemas) databases.
-Start [other nested queries](./relations#other-queries) from the schema too, such as `schema.field`, and [several queries at once](./selecting#several-queries-at-once) with `schema.$select`.
+Use the tables of the schema for [other nested queries](./relations#other-queries) too, such as `schema.field`, and for [joined tables](./joins), such as `{ form: schema.form }`.
+Build [several queries at once](./selecting#several-queries-at-once) with `schema.$select`.
 
 Such a query is not bound to a database, so it can also be returned from async functions without executing.
 

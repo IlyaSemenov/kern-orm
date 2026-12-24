@@ -9,6 +9,7 @@ import type { RelationDefinition, SchemaRelations } from "../schema/relation"
 
 import type { QueryContext } from "./column-refs"
 import { noContext } from "./column-refs"
+import type { QueryJoinNode } from "./node"
 import { createQueryNode } from "./node"
 import type { AnySelectQuery } from "./select"
 import { SelectQuery } from "./select"
@@ -48,6 +49,7 @@ export function createQueryContexts(
         )
       },
       through: undefined,
+      joined: undefined,
     })
   }
   return Object.freeze(contexts)
@@ -70,7 +72,7 @@ function startRelated(
   const { target, targetKey, from, through, to } = definition
   const source: TableSourceNode = Object.freeze({ kind: "table", table: target })
   let relation: ExpressionNode
-  let joins = noJoins
+  let joins: readonly QueryJoinNode[] = noJoins
   // The target is a table of the schema, so it has a context once all contexts are created.
   let context = contexts[targetKey]!
   if (through === undefined) {
@@ -84,11 +86,12 @@ function startRelated(
     // In `ON`, apart from the filters of the query, so that `includeDeleted` of the query keeps it.
     const scope = createTableScope(joined)
     const on = scope === undefined ? keys : combineNodes("and", [keys, scope])
-    joins = [Object.freeze({ type: "inner", source: joined, on })]
+    joins = [Object.freeze({ type: "inner", source: joined, on, db: undefined })]
     context = Object.freeze({
       relations: context.relations,
       startRelated: context.startRelated,
       through: joined,
+      joined: undefined,
     })
   }
   return new SelectQuery(target, createQueryNode(source, definition, relation, joins), context)

@@ -18,7 +18,7 @@
   - `pluck` replaces the projections with one and makes the rows values, keeping the rows of the query apart from rows `nullable`; `get` is `pluck` followed by `take`.
   - `select` and `clearSelect` reject a query of values, at runtime as well as in types; `get` and `pluck` replace its projection, unless it is an aggregate query or a query of [`exists`](aggregates.md#exists).
   - The rows do not imply a limit, since a relation `one` and a query of `find` must detect several matches: `take` limits the query to at most one row when it changes rows `many` to `one`.
-    `find` and `findBy` do so only in a query of a [relation through a table](filters.md#finding-by-a-key), where several matches are the same record.
+    `find` and `findBy` do so only in a query with [joins](filters.md#finding-by-a-key), also of a relation through a table, where several matches are the same record.
   - The result mode applies to an executed query and to packed nested rows; a query nested in a scalar subquery, `EXISTS`, a derived source, or SQL text keeps only its SQL.
   - The result type of a query state is the union of the results of every mode it allows, such as of a union of rows modes or of states; `$execute` infers the whole query, so a union of queries gives the union of their results.
 

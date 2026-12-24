@@ -112,6 +112,8 @@ To make the query reject instead, call `required` on the relation, such as `fiel
 When the join table of a [relation through a table](./schemas#relations-through-a-table) has `softDelete`, its deleted rows relate no records.
 `includeDeleted` and `onlyDeleted` do not change that, since they apply to the related records.
 
+A table with `softDelete` that a query [joins](./queries/joins#conditions) gives only the records that are not deleted, unless you join it with `includeDeleted`.
+
 ## Saving a deleted record
 
 A deleted record keeps its keys, so an insert of another record with the same key fails on a duplicate key.

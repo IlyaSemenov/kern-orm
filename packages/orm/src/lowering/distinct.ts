@@ -17,6 +17,7 @@ import { text } from "../type/builtins/text"
 
 import type { LoweringContext } from "./context"
 import { lowerFilters, lowerKeys, lowerOrder, lowerSelectedValue, lowerValue } from "./expression"
+import { lowerJoins } from "./join"
 import { dropFixedFields, lowerProjections } from "./projection"
 
 /**
@@ -179,7 +180,7 @@ export function lowerDistinctRows(
     query: Object.freeze({
       kind: "select",
       from: node.from,
-      joins: node.joins,
+      joins: lowerJoins(node.joins, context),
       projections: sourced,
       filters: lowerFilters(node.filters, context),
       groupBy,

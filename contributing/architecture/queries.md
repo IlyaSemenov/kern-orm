@@ -46,6 +46,7 @@
 ## Query features
 
 - [Selection](queries/selection.md): the fields of `select` and `clearSelect`, fixed fields, the references of callbacks and the queries of relations, nested queries, and the queries of `$select`.
+- [Joins](queries/joins.md): the sources, the conditions, and the references of `join` and `leftJoin`, and what the other clauses do with the joined rows.
 - [Results](queries/results.md): the rows modes of `take`, `optional`, `nullable`, `required`, `get`, and `pluck`, the guarantee of the row of a required relation, and the conversions of `map` and `transform`.
 - [Filters](queries/filters.md): the conditions of `where`, `whereDefined`, `matches`, and `none`, queries as operands of expressions, of `in`, and of `expr`, the keys of `find` and `findBy`, and the queries of a singleton table.
 - [Sorting and pagination](queries/sorting.md): the sort keys of `orderBy` and `reverseOrderBy`, `limit`, `offset`, and `requireOrderedRows`, the conditions of `after` and `before`, and the text of sort columns of `withSortKeyValues`.

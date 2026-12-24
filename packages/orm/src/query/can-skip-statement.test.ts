@@ -5,7 +5,8 @@ import { NotFoundError } from "kern-db"
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { count, max, sum } from "../expression/aggregates"
-import { FALSE } from "../expression/constants"
+import { FALSE, TRUE } from "../expression/constants"
+import type { AnyExpression, Expression } from "../expression/expression"
 import { and, not, or } from "../expression/predicates"
 import { identifier, sql, unsafeSql } from "../expression/sql"
 import { many } from "../schema/relation"
@@ -150,6 +151,27 @@ describe("canSkipStatement", () => {
     expect(queries.map(skips)).toEqual([false, false, false])
   })
 
+  it("takes a comparison with eq in the join condition of a nested query, and rejects an aggregate or a SQL fragment over an outer column, also a joined one", () => {
+    const joined = schema.form.none().join({ field: schema.field }, TRUE)
+    const joinInNestedQuery = (on: (column: AnyExpression<number>) => Expression<boolean>) =>
+      joined.select(form => ({
+        exists: schema.field.join({ other: schema.form }, on(form.$joined.field.position)).exists(),
+      }))
+
+    expect(skips(joinInNestedQuery(column => count(column).gt(0)))).toBe(false)
+    expect(skips(joinInNestedQuery(column => sql(t.boolean)`sum(${column}) > 0`))).toBe(false)
+    expect(skips(joinInNestedQuery(column => sql(t.boolean)`${column} > 0`))).toBe(false)
+    expect(
+      skips(
+        joined.select(form => ({
+          exists: schema.field
+            .join({ other: schema.form }, field => field.$joined.other.id.eq(form.id))
+            .exists(),
+        })),
+      ),
+    ).toBe(true)
+  })
+
   it("rejects a query whose nested query holds a SQL fragment, whose text may aggregate a column of its rows", () => {
     expect(skips(schema.form.none().select(selectNameCount))).toBe(false)
     expect(skips(schema.form.none().select(selectAbsolutePosition))).toBe(false)
@@ -275,6 +297,9 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
           }))
           .distinct()
           .count(),
+      })),
+      noForms.select(form => ({
+        exists: schema.field.join({ other: schema.form }, () => count(form.id).gte(0)).exists(),
       })),
       noForms.select(selectNameCount),
       noForms.update({}).select(selectNameCount),

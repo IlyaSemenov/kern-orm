@@ -106,6 +106,7 @@ function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
     expressions.some(node => node !== undefined && holdsAggregate(node, scope, false)) ||
     query.groupBy.some(key => holdsAggregate(key, scope, false)) ||
     query.orderBy.some(order => holdsAggregate(order.expression, scope, false)) ||
-    query.distinctOn.some(key => holdsAggregate(key, scope, false))
+    query.distinctOn.some(key => holdsAggregate(key, scope, false)) ||
+    query.joins.some(join => holdsAggregate(join.on, scope, false))
   )
 }

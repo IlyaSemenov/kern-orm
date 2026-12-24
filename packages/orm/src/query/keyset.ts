@@ -219,7 +219,7 @@ export function createKeysetFilter(
 }
 
 /**
- * Tells whether the value of `node`, the value of a sort key, is `NULL`: of a parameter, by its value, and of a column that is not nullable, never.
+ * Tells whether the value of `node`, the value of a sort key, is `NULL`: of a parameter, by its value, and of a column that is not nullable, never, unless a left join fills this occurrence of the table with `NULL` without a match.
  *
  * It returns `undefined` for another expression, whose value only PostgreSQL tells.
  */
@@ -231,7 +231,9 @@ function isNullValue(node: ExpressionNode): boolean | undefined {
       return isNullValue(node.operand)
     case "column": {
       const { source } = node
-      return source.kind === "table" && !requireColumn(source.table, node.key).type.isNullable
+      return source.kind === "table" &&
+        source.nullable !== true &&
+        !requireColumn(source.table, node.key).type.isNullable
         ? false
         : undefined
     }

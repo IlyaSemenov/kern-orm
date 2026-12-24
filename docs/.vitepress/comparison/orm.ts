@@ -141,12 +141,27 @@ export const ormMatrix = defineMatrix({
           title: "Joins",
           description:
             "Join other tables to the rows of a query, and select and filter by their columns.",
+          research: research("queries.md#joins-of-tables"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Select related records and their values through relations, or join tables in a SQL statement of `db.$query`.",
-              href: "/orm/queries/relations",
-              plan: backlog("joins.md"),
+              status: "supported",
+              note: "`join` and `leftJoin`.",
+              href: "/orm/queries/joins",
+            },
+            drizzle: {
+              status: "supported",
+              note: "Also right, full, cross, and lateral joins, and joins of subqueries.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/select.ts#L299-L604`,
+            },
+            kysely: {
+              status: "supported",
+              note: "Also right, full, cross, and lateral joins, and joins of subqueries.",
+              href: `${kysely}/src/query-builder/select-query-builder.ts#L587-L941`,
+            },
+            orchid: {
+              status: "supported",
+              note: "Also right, full, and lateral joins, and joins of relations by name and of subqueries.",
+              href: `${orchid}/docs/src/guide/join.md`,
             },
           },
         },

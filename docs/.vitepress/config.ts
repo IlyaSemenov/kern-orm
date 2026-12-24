@@ -72,6 +72,7 @@ export default defineConfig({
             { text: "Filtering", link: "/orm/queries/filtering" },
             { text: "Sorting and Pagination", link: "/orm/queries/sorting" },
             { text: "Related Records", link: "/orm/queries/relations" },
+            { text: "Joins", link: "/orm/queries/joins" },
             { text: "Inserting, Updating, and Deleting", link: "/orm/queries/mutations" },
             { text: "Aggregates and Grouping", link: "/orm/queries/aggregates" },
             { text: "Composing and Reusing Queries", link: "/orm/queries/composing" },

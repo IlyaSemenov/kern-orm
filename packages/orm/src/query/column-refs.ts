@@ -18,14 +18,14 @@ export type ColumnShapeRefs<Columns extends ColumnShape> = {
 export type ColumnRefs<T extends AnyRowSource> = ColumnShapeRefs<T["columns"]>
 
 // Without relations for a context of any table, `DbQuery` of a `Db` keeps accepting queries of every schema context.
-// `$through` comes from the context itself, since a condition on the context here would cost every callback more.
+// `$through` and `$joined` come from the context itself, since a condition on the context here would cost every callback more.
 // The intersection is outside the condition of `TableRelationRefs`, since one in its branch makes the first query of a program cost about 25% more; see `contributing/decisions/schemas/many-to-many-relations.md`.
 /**
  * Queries of the records of the relations of the table of schema context `C`, by relation name, which the callbacks of queries receive beside the columns.
  *
  * A relation name is never a column key of its table.
  * A context whose table key is not known, such as one of a query of any schema, has no relations.
- * The queries of a relation through a table also have the columns of the table, as `ThroughRefs`.
+ * The queries of a relation through a table also have the columns of the table, as `ThroughRefs`, and those with joined sources have the columns of the sources, as `JoinedRefs`.
  */
 export type RelationRefs<C extends SchemaContext> = TableRelationRefs<C> & C["refs"]
 
@@ -70,6 +70,8 @@ export interface QueryContext {
   startRelated(source: TableSourceNode, name: string): AnySelectQuery | undefined
   /** Table that relates the records of a query of a relation through it, whose columns the callbacks receive as `$through`, or `undefined` for any other query. */
   readonly through: TableSourceNode | undefined
+  /** Sources of `join` and `leftJoin` by their names, an object without a prototype, whose columns the callbacks receive as `$joined`, or `undefined` for a query without them. */
+  readonly joined: Readonly<Record<string, TableSourceNode>> | undefined
 }
 
 /** Context of a query whose table has no relations, such as one of `from(table)`. */
@@ -77,24 +79,48 @@ export const noContext: QueryContext = /* @__PURE__ */ Object.freeze({
   relations: /* @__PURE__ */ Object.freeze({}),
   startRelated: () => undefined,
   through: undefined,
+  joined: undefined,
 })
 
 // The relations are own enumerable properties like the columns, so that the references and a spread of them hold every field their type has.
-// `$through` is a getter of the prototype that is not enumerable, as an accessor of a class such as `ThroughRefs`: it is not a field, so neither a spread nor `for...in` gives it, and most callbacks do not read it.
-/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, the relations of `context`, and the columns of the table that `context` goes through as `$through`. */
+/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, the relations of `context`, the columns of the table that `context` goes through as `$through`, and those of its joined sources as `$joined`. */
 export function createSelectionRefs(source: TableSourceNode, context: QueryContext): object {
-  const { through } = context
+  const { through, joined } = context
   const refs: Record<string, unknown> =
-    through === undefined
+    through === undefined && joined === undefined
       ? {}
-      : Object.create(
-          Object.create(Object.prototype, {
-            $through: { get: () => createSelectionRefs(through, noContext) },
-          }),
-        )
+      : Object.create(createSourceGetters(through, joined))
   const { columns } = source.table
   for (const key of Object.keys(columns)) {
     refs[key] = toExpression(createNode({ kind: "column", source, key }), columns[key]!.type)
   }
   return Object.defineProperties(refs, context.relations)
+}
+
+// `$through` and `$joined` are getters of the prototype that are not enumerable, as the accessors of a class such as `ThroughRefs` are: they are not fields, so neither a spread nor `for...in` gives them, and most callbacks do not read them.
+/** Creates the prototype of the references of a query with the columns of `through` as `$through`, and those of `joined` by the names of the sources as `$joined`, each without `undefined`. */
+function createSourceGetters(
+  through: TableSourceNode | undefined,
+  joined: QueryContext["joined"],
+): object {
+  const getters: PropertyDescriptorMap = {}
+  if (through !== undefined) {
+    getters["$through"] = { get: () => createSelectionRefs(through, noContext) }
+  }
+  if (joined !== undefined) {
+    // Created on the first read and kept, since a callback reads it once for each column of a source.
+    let refs: Record<string, object> | undefined
+    getters["$joined"] = {
+      get: () => {
+        if (refs === undefined) {
+          refs = Object.create(null) as Record<string, object>
+          for (const name in joined) {
+            refs[name] = createSelectionRefs(joined[name]!, noContext)
+          }
+        }
+        return refs
+      },
+    }
+  }
+  return Object.create(Object.prototype, getters) as object
 }

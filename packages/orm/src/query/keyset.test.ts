@@ -205,6 +205,33 @@ describe("createKeysetFilter", () => {
         '"item"."score" > $1::integer OR "item"."score" IS NULL OR ("item"."score" = $1::integer AND "item"."id" > $2)',
       )
     })
+
+    it("compares a column of a source of leftJoin, which is NULL without a match whatever its type, as an expression that may be NULL", () => {
+      const others = from(item)
+      const query = others
+        .leftJoin({ match: from(item) }, other => other.$joined.match.id.eq(other.score))
+        .select(other => ({
+          next: items
+            .orderBy("score", "id")
+            .after({ score: other.$joined.match.rank, id: 0 })
+            .pluck("id"),
+        }))
+      const innerQuery = others
+        .join({ match: from(item) }, other => other.$joined.match.id.eq(other.score))
+        .select(other => ({
+          next: items
+            .orderBy("score", "id")
+            .after({ score: other.$joined.match.rank, id: 0 })
+            .pluck("id"),
+        }))
+
+      expect(query.toSQL().text).toContain(
+        '"item_3"."score" > "item_2"."rank" OR ("item_3"."score" IS NULL AND "item_2"."rank" IS NOT NULL)',
+      )
+      expect(innerQuery.toSQL().text).toContain(
+        '"item_3"."score" > "item_2"."rank" OR "item_3"."score" IS NULL OR',
+      )
+    })
   })
 
   describe("after the rank of NULL of a column", () => {
@@ -857,6 +884,44 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
             from(item).orderBy(row => [not(row.score[test]()), row.score, row.id]),
             db.item.orderBy(...toOrderKeys(order)),
           )
+        }
+      })
+    })
+
+    it("are those after and before a column of leftJoin, with and without a match, for every direction, placement, and rank of NULL", async () => {
+      const directions = ["asc", "desc", "asc nulls first", "desc nulls last"] as const
+      const sortings: ((query: typeof items) => typeof items)[] = [
+        ...directions.map(score => (query: typeof items) => query.orderBy({ score, id: "asc" })),
+        query => query.orderBy(row => [row.score.isNull(), row.score, row.id]),
+        query => query.orderBy(row => [row.score.isNotNull(), desc(row.score), row.id]),
+      ]
+      // The rank of the matched row is the score of the boundary, or `NULL` when there is no match.
+      const anchors = db.item.leftJoin({ match: db.item }, row =>
+        row.$joined.match.id.eq(row.level),
+      )
+      await testTransaction(async () => {
+        const boundaries = await anchors
+          .orderBy("id")
+          .select("id", row => ({ score: row.$joined.match.rank }))
+        expect(new Set(boundaries.map(({ score }) => score === null))).toEqual(
+          new Set([true, false]),
+        )
+        for (const sort of sortings) {
+          const selected = await anchors.orderBy("id").select("id", row => {
+            const values = { score: row.$joined.match.rank, id: 5 }
+            return {
+              after: sort(items).after(values).pluck("id"),
+              before: sort(items).before(values).pluck("id"),
+            }
+          })
+          for (const [index, { score }] of boundaries.entries()) {
+            const values = { score, id: 5 }
+            expect(selected[index]).toEqual({
+              id: boundaries[index]!.id,
+              after: await db.$execute(sort(items).after(values).pluck("id")),
+              before: await db.$execute(sort(items).before(values).pluck("id")),
+            })
+          }
         }
       })
     })

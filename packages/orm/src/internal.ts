@@ -139,6 +139,19 @@ export type {
   RelationRefs,
   ThroughRefs,
 } from "./query/column-refs"
+export type {
+  InnerRefs,
+  JoinCondition,
+  JoinedRefs,
+  JoinedState,
+  JoinedTables,
+  JoinSource,
+  JoinSourceCheck,
+  LeftRefs,
+  NotOneSource,
+  NullableExpression,
+  QueryJoinCondition,
+} from "./query/join"
 export type { AliasedTable } from "./query/alias-of"
 export type { RowsName } from "./query/rows-of"
 export type { ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"

@@ -202,6 +202,7 @@ const page = await db.form.orderBy("name", "id").limit(20).offset(40).select("id
 ```
 
 Sort by columns that tell every row apart, such as `id` last, so that rows with equal values of the other columns come in the same order on every request.
+A query with [joins](./joins#pagination) can repeat a record in several rows, so its order must also tell those rows apart.
 For a long list, read each page [after the last record](#rows-after-a-record) of the previous one instead.
 For Previous and Next links or page numbers with totals, see [Pagination](../extensions/pagination) with `@kern-orm/pagination`.
 
@@ -235,7 +236,7 @@ const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 const page = await formsQuery.after(lastForm).limit(20)
 ```
 
-For `after` and `before`, sort by columns of the query's own table.
+For `after` and `before`, sort by columns of the query's own table, not of a [joined](./joins) one.
 You can also put `isNull()` or `isNotNull()` immediately before the corresponding [nullable column](#nullable-sort-columns).
 You can negate either test with `not`.
 Other [expressions](#expressions), including those referenced through [selected fields](#selected-fields), and values from [related records](#related-records) cannot be used as sort keys for these methods.
@@ -250,6 +251,7 @@ Call `after` after defining the order.
 Pass a record with all the sort columns or just their values, such as `after({ name: "Survey", id: formId })`.
 The values need not match an existing record.
 `after` skips every row that ties on all sort keys, so include a unique key such as `id` to break ties.
+Where a query repeats a record in several rows, such as with [joins](./joins#pagination), start it from a table whose key identifies each row of the result, since a page that ends between the repeated rows would lose the rest of them.
 The value that a nullable column stores as `NULL`, `null` unless its type [converts it](../types#values-that-stand-for-null), stands for the rows of `NULL` in the place that the order gives them.
 
 Sort by columns whose values the query returns exactly, and pass them unchanged: a value read with less precision than the column stores, such as of a `timestamptz` column of a [type](../types#deriving-types) that reads a `Date`, which drops the microseconds, is not the value of its record, so a page would repeat or skip records.

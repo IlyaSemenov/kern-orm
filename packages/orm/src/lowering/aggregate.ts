@@ -3,6 +3,7 @@
 import type {
   AggregateNode,
   ExpressionNode,
+  JoinNode,
   ScalarProjection,
   SelectNode,
   SourceNode,
@@ -23,6 +24,7 @@ import {
   lowerOrder,
   lowerValue,
 } from "./expression"
+import { lowerJoins } from "./join"
 import { deriveOrderedSource } from "./order"
 
 // PostgreSQL rejects sorting by a column beside an aggregate, so the statement has no order: the order only chooses the rows of a page and orders the input of an ordered aggregate.
@@ -34,7 +36,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   // The projection of `count(*)` is replaced when a fallback is added, while its call stays.
   const counted = aggregate === countProjection.expression
   let from: SourceNode = node.from
-  let { joins } = node
+  let joins: readonly JoinNode[] = noJoins
   let filters = noFilters
   let args = aggregate.arguments
   let order = noOrder
@@ -54,6 +56,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   } else {
     const orderBy = lowerOrder(node.orderBy, context)
     const groupBy = lowerKeys(node.groupBy, context)
+    joins = lowerJoins(node.joins, context)
     filters = lowerFilters(node.filters, context)
     args = lowerEach(aggregate.arguments, context, lowerExpression)
     order = field.ordered ? orderBy : noOrder
@@ -75,7 +78,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
       rows = {
         kind: "select",
         from: node.from,
-        joins: node.joins,
+        joins,
         projections,
         filters,
         groupBy,

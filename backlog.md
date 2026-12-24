@@ -11,9 +11,8 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
 
-### Joins, unions, and common table expressions
+### Unions and common table expressions
 
-- [Joins](backlog/joins.md): `join` and `leftJoin`, whose columns the callbacks receive as `$joined`.
 - [Queries as sources](backlog/queries-as-sources.md): a query that another query reads in `FROM` or joins.
 - [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL` of queries of the same fields, and `WITH`.
@@ -68,6 +67,8 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Pagination cursors across PostgreSQL sessions](backlog/portable-pagination-cursors.md): checking that dates and timestamps preserve the page boundary across session settings.
 - [Expressions as sort keys of `after` and `before`](backlog/expressions-as-sort-keys-of-after-and-before.md): sort keys of expressions, aggregates, and related records, with values by position.
 - [Index bounds of nullable sort keys](backlog/index-bounds-of-nullable-sort-keys.md): a condition of `after` that an index bounds by every column after `NULL` of a rank of `NULL` that comes first, or last after other sort keys.
+- [Further capabilities of joins](backlog/further-capabilities-of-joins.md): joined sort keys of `after` and `before`, row locks of joined sources, a record of a left join that is `null` without a match, and other kinds of joins.
+- [Sorting by a relation through a join](backlog/sorting-by-a-relation-through-a-join.md): a benchmark of a join against the scalar subquery of a sort key of a relation.
 - [Relations in `matches`](backlog/relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](backlog/helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.

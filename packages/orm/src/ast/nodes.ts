@@ -20,6 +20,8 @@ import type { AnyType } from "../type/type"
 export interface TableSourceNode {
   readonly kind: "table"
   readonly table: AnyRowSource
+  /** Whether a left join gives the occurrence, so that its columns can be `NULL` whatever their types. */
+  readonly nullable?: boolean
 }
 
 /**
@@ -480,7 +482,7 @@ export const noFilters: QueryFilters = /* @__PURE__ */ Object.freeze({})
 export const noOrder: readonly OrderNode[] = /* @__PURE__ */ Object.freeze([])
 
 /** Joins of a query that reads only its source. */
-export const noJoins: readonly JoinNode[] = /* @__PURE__ */ Object.freeze([])
+export const noJoins: readonly never[] = /* @__PURE__ */ Object.freeze([])
 
 /** Projections of a query that selects nothing, such as the query of `EXISTS`. */
 export const noProjections: readonly ProjectionNode[] = /* @__PURE__ */ Object.freeze([])

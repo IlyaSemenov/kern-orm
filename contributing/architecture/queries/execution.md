@@ -50,8 +50,9 @@
   - The statement of an aggregate query and of a query of `exists` returns one row, so it runs, and so does the statement of `$select`.
     A nested query of a filter of `FALSE` does not skip the statement of its parent query, whose own filter and fields decide.
   - Without groups, a statement aggregates its rows into one row when its select list or order holds an aggregate, also of a query nested in it whose arguments refer only to the statement.
-    It runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds a SQL fragment, also of `identifier` or `unsafeSql`, or an `aggregate` node that reads a column of its table or a query.
-    The check does not parse SQL fragments, and the text of one in a nested query may name a column of its table without interpolating it, such as `count(name)`.
+    It runs when its fields, its sort keys, or the keys of `distinctOn` hold an `aggregate` node or a SQL fragment, or a nested query holds a SQL fragment, also of `identifier` or `unsafeSql`, or an `aggregate` node that reads a column of its table or of a source that it joins, or a query.
+    The check reads every clause of a nested query, also the conditions of its [joins](joins.md).
+    It does not parse SQL fragments, and the text of one in a nested query may name a column of its table without interpolating it, such as `count(name)`.
     For [fragments marked `scalar`](../sql/nested-rows.md), such as the comparisons of [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys), built-in calls such as `coalesce`, text operators, sequence functions and `caseWhen`, it checks only their operands.
     A query of groups has no group without rows, so it does not run.
   - An update without values compiles to a select, so it runs in the same cases.
