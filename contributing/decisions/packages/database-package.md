@@ -56,9 +56,10 @@ Drizzle ORM gives its drivers subpaths of `drizzle-orm` with optional peer depen
 import { renderFragment, startSqlQuery } from "kern-db/builder"
 ```
 
-An entry point for `kern-orm` alone, such as `kern-db/internal`, would keep these functions out of the public API, which users learn and whose changes a release of `kern-db` describes.
+An entry point of these functions for `kern-orm` alone would keep them out of the public API, which users learn and whose changes a release of `kern-db` describes.
 The ORM would then use the layer in ways that another query builder cannot, and nothing would show that the public API of `kern-db` is enough for one.
 Nor could they change freely: `kern-orm` accepts every patch of the minor line of `kern-db` that it requires, so a change that breaks it needs a new minor version of `kern-db` either way.
+`kern-db/internal` exports only types, for the declarations of consumers, and the ORM re-exports it without using it ([decision](internal-entry-points.md)).
 
 ## A peer dependency of `kern-orm`
 

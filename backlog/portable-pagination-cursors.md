@@ -10,6 +10,7 @@ Compare the returned rows with the expected page, including timestamps a microse
 If the boundary always survives, document why and stop.
 
 If a boundary changes or fails to parse, make `withSortKeyValues` and `createKeysetAnchor` round-trip these values exactly across sessions.
+Values in the former format must keep their meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
 Consider the UTC expression of `timestamptzPortable`, `to_jsonb(value AT TIME ZONE INTERVAL '00:00') #>> '{}'`, and ensure the anchor interprets the result as UTC even in another time zone.
 
 Check other built-in types, including `interval` with `IntervalStyle` and `money` with `lc_monetary`.

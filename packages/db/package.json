@@ -30,6 +30,7 @@
     ".": "./dist/index.mjs",
     "./builder": "./dist/builder.mjs",
     "./bun-sql": "./dist/bun-sql.mjs",
+    "./internal": "./dist/internal.mjs",
     "./node-postgres": "./dist/node-postgres.mjs",
     "./postgres-js": "./dist/postgres-js.mjs",
     "./testing": "./dist/testing.mjs",

@@ -1,12 +1,3 @@
-import type { SelectQueryState } from "kern-orm"
-
-/** State of a list of records, values or mapped items. */
-export interface ListState extends SelectQueryState {
-  readonly rows: "many"
-  readonly guaranteed: false
-  readonly aggregate: false
-}
-
 /** Page size policy shared by both pagination functions. */
 export interface PaginationConfig {
   /** Page size when the client cannot choose one or omits it. */

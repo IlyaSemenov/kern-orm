@@ -23,3 +23,7 @@ export function createFormBuilder(database: Database) {
 `isDriver` accepts any object with the methods of a driver, also a [custom driver](./custom-drivers).
 
 Require `kern-db` in `peerDependencies` of your package, by a range of one minor line, such as `^0.2.0`: the package manager then shares the copy of kern-db of the application with your package when its version is in your range.
+
+If your package exports values whose types TypeScript infers, such as custom types, its declarations may name types of `kern-db/internal`.
+Do not import this entry point in your code: its types may change in any minor version of kern-db.
+When you raise the range of `kern-db`, build your package again and release it with the new declarations.

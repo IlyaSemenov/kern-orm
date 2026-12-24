@@ -1,4 +1,4 @@
-import type { IsIndexKey, PickSelectedColumns } from "kern-db"
+import type { IsIndexKey, PickSelectedColumns } from "kern-db/builder"
 
 import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"

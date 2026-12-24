@@ -14,3 +14,4 @@ Checking once per result column, rather than once per value, that the PostgreSQL
   A result-column check must also work with empty results and columns containing only SQL `NULL`, independently of the `decodeNull` of the field.
 - Nested rows packed as JSON carry no OIDs of their fields, so their values are not checked.
 - Fake and recording drivers return a fixed OID, such as `25` of `text` for every column, so they must return the OIDs of the columns, or the check must be skippable for them.
+- In 1.x, the check can only be an option that is off by default, since it breaks such drivers and declarations whose type differs from that of the column but decodes its values.

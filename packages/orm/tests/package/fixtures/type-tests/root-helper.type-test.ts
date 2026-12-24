@@ -1,7 +1,8 @@
 import { expectTypeOf, test } from "bun:test"
 
-import type { Expression, ExpressionValue, NonNullUntypedExpression } from "kern-orm"
+import type { Expression } from "kern-orm"
 import { coalesce, param, sql } from "kern-orm"
+import type { ExpressionValue, NonNullUntypedExpression } from "kern-orm/internal"
 import * as t from "kern-orm/types"
 
 import {

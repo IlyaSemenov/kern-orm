@@ -1,5 +1,5 @@
 // Exports values of inferred types from a module that imports only `kern-orm` and `kern-orm/types`, as a module of presets does.
-// The package test also emits its declarations in a program of its own, for a consumer that cannot resolve kern-db, where they name the types of kern-db through the root of `kern-orm`.
+// The package test also emits its declarations in a program of its own, for a consumer that cannot resolve kern-db, where they name the types of kern-db through `kern-orm` and `kern-orm/internal`.
 
 import type { AnyDb, Database, RecordOf } from "kern-orm"
 import {

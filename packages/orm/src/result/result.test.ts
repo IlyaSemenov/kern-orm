@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
-import type { DriverResult, ResultRows } from "kern-db"
+import type { DriverResult } from "kern-db"
 import { NotFoundError, ResultDecodeError } from "kern-db"
+import type { ResultRows } from "kern-db/builder"
 import type { ResultMode } from "kern-db/builder"
 
 import * as t from "../types"

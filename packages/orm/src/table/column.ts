@@ -1,4 +1,4 @@
-import type { AcceptedNull } from "kern-db"
+import type { AcceptedNull } from "kern-db/builder"
 
 import type { AnyExpression, SqlValueSource, UntypedExpression } from "../expression/expression"
 import type { ConvertedScalarQuery, RequiredScalarQuery, ScalarQuery } from "../query/operand"

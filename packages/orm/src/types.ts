@@ -50,4 +50,4 @@ export type {
   MappedResult,
   NullTransform,
   SynchronousResult,
-} from "kern-db"
+} from "kern-db/types"

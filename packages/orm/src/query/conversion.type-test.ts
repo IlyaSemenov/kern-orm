@@ -9,12 +9,12 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { TransformedQuery, TransformedQueryState } from "./conversion"
+import type { TransformedQuery, TransformedQueryOf, TransformedQueryState } from "./conversion"
 import { defineHelper } from "./helper"
 import type { SelectQueryKind } from "./kind"
 import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
-import type { SelectQueryState } from "./state"
+import type { ListQueryState, SelectQueryState } from "./state"
 
 const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -378,6 +378,23 @@ describe("transform", () => {
     expectTypeOf(await db.form.count().transform(String)).toEqualTypeOf<string>()
     // @ts-expect-error A query of either kind may execute when awaited.
     await either
+  })
+
+  test("is named by TransformedQueryOf in a function generic over the query", () => {
+    function countRows<S extends ListQueryState, Kind extends SelectQueryKind>(
+      query: SelectQuery<S, Kind>,
+    ): TransformedQueryOf<S, number, Kind> {
+      return query.transform(rows => rows.length)
+    }
+
+    expectTypeOf(countRows(db.form.select("id"))).toEqualTypeOf(
+      db.form.select("id").transform(rows => rows.length),
+    )
+    expectTypeOf(countRows(from(form).select("id"))).toEqualTypeOf(
+      from(form)
+        .select("id")
+        .transform(rows => rows.length),
+    )
   })
 
   test("reads the result as ResultOf of a query", () => {

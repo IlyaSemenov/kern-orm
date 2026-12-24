@@ -19,3 +19,22 @@ Only the errors of drivers and transactions and `isDatabase` recognize the value
 An extension that calls standalone functions on the application's queries, such as [pagination](pagination.md#compatibility), must resolve the same copy of `kern-orm` as the application.
 
 Each companion package lists what it relies on, such as [drivers](drivers.md#compatibility) and [migrations](migrations.md#compatibility).
+
+## Public and internal types
+
+TypeScript names a type in an emitted declaration only through a module that the program loads and that the consumer resolves, so every type that the inferred types of values reference must have an entry point that exports it.
+
+- The public entry points of `kern-db` and `kern-orm` export the types that users write, such as options, a `Db`, and the contracts of drivers and operators, and those that the extensions write, such as `ListQueryState`.
+- The parts of the state of a query are not a contract, except `result`, the record or value of a row.
+  A function that takes the queries of others, such as of an extension, must name their state by `QueryStateOf`, `ListQueryState`, `RecordListQueryState`, or `FoundKey`, and a query of `transform` in a return type that it writes by `TransformedQueryOf`, so that a minor version can change the other parts.
+- The members of the descriptors of tables and columns that an extension reads at runtime, which its Compatibility section lists, are a contract.
+- `kern-db/builder` also exports the types that a query builder declares its own types with, such as the rows modes and the members of a derivable type; the ORM takes them from there.
+- `kern-db/internal` and `kern-orm/internal` (`src/internal.ts`) export the types that declarations name and that are not a contract, such as the initial state of a query ([decision](../decisions/packages/internal-entry-points.md)).
+  - A type that an internal entry point exports itself, rather than from the root, is not a public contract and may change in any minor version, unless `kern-db/builder` exports it too, where it is part of the contract for query builders.
+    A library whose declarations name such types must require one minor line of the package and emit its declarations again for another one.
+  - Production code must not import them, which `packages/db/tests/boundaries.test.ts` checks; only `kern-orm` and `kern-orm/db` re-export the types of `kern-db/internal`, since TypeScript would otherwise name them through `kern-db` where it resolves ([decision](../decisions/packages/internal-entry-points.md)).
+    In `kern-orm` and `kern-orm/db`, they are not a contract either.
+  - `kern-orm/internal` also exports the types of the root, and the types of `kern-db` whose names the ORM declares itself under the prefix `Db`, such as `DbType`.
+  - The declarations of an entry point whose values have types that it does not export must load the internal one: `tsdown.config.ts` of each package lists them and adds `import type {}` to them, which tsdown drops from the sources.
+    `kern-db/builder` and the `types` entry points, `kern-db/types`, `kern-orm/types`, and `kern-orm/db/types`, export all the types of their values instead ([decision](../decisions/packages/internal-entry-points.md)); those that an internal entry point exports are not a contract in the `types` entry points either.
+- The other packages have no internal entry point: they export every type that their declarations name.

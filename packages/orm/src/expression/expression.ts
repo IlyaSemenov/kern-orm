@@ -1,4 +1,4 @@
-import type { UntypedValue } from "kern-db"
+import type { UntypedValue } from "kern-db/builder"
 import { prepareParameter, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode } from "../ast/nodes"

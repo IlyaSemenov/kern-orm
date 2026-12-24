@@ -1,12 +1,7 @@
-import type {
-  SelectQuery,
-  SelectQueryKind,
-  TransformedQuery,
-  TransformedQueryState,
-} from "kern-orm"
+import type { ListQueryState, SelectQuery, SelectQueryKind, TransformedQueryOf } from "kern-orm"
 import { requireOrderedRows } from "kern-orm"
 
-import type { ListState, PaginationConfig } from "./limit"
+import type { PaginationConfig } from "./limit"
 import { checkPositiveInteger, getLimit } from "./limit"
 
 /** Page size policy with an optional count of the whole list and clamping to its final page. */
@@ -40,29 +35,29 @@ export interface NumberedPageWithTotal<T> extends NumberedPage<T> {
 }
 
 /** Builds a lazy query for a numbered page with its items and the previous and next page numbers. */
-export function paginateByPage<S extends ListState, Kind extends SelectQueryKind>(
+export function paginateByPage<S extends ListQueryState, Kind extends SelectQueryKind>(
   query: SelectQuery<S, Kind>,
   config: PagePaginationConfig & { total?: false },
   params?: PagePaginationParams,
-): TransformedQuery<TransformedQueryState<S["table"], NumberedPage<S["result"]>, S["uses"]>, Kind>
+): TransformedQueryOf<S, NumberedPage<S["result"]>, Kind>
 /**
  * Returns a numbered page with `totalItems` and `totalPages` for the whole filtered list.
  * The selection must produce one item per row or group, so avoid set-returning functions such as `generate_series`.
  * With `clampPage: true`, a request past the end returns the last page.
  */
-export function paginateByPage<S extends ListState>(
+export function paginateByPage<S extends ListQueryState>(
   query: SelectQuery<S, "bound">,
   config: PagePaginationConfig & { total: true },
   params?: PagePaginationParams,
 ): Promise<NumberedPageWithTotal<S["result"]>>
 /** Reads a numbered page of a bound query with a runtime choice of totals. */
-export function paginateByPage<S extends ListState>(
+export function paginateByPage<S extends ListQueryState>(
   query: SelectQuery<S, "bound">,
   config: PagePaginationConfig,
   params?: PagePaginationParams,
 ): PromiseLike<NumberedPage<S["result"]>>
 export function paginateByPage(
-  query: SelectQuery<ListState, SelectQueryKind>,
+  query: SelectQuery<ListQueryState, SelectQueryKind>,
   config: PagePaginationConfig,
   params?: PagePaginationParams,
 ): unknown {
@@ -72,7 +67,12 @@ export function paginateByPage(
   checkPositiveInteger("page", page)
   if (config.total) {
     if (!query.db) throw new TypeError("Pagination with totals requires a bound query")
-    return readWithTotal(query as SelectQuery<ListState, "bound">, page, limit, config.clampPage)
+    return readWithTotal(
+      query as SelectQuery<ListQueryState, "bound">,
+      page,
+      limit,
+      config.clampPage,
+    )
   }
   if (config.clampPage) throw new TypeError("clampPage requires total")
   const offset = getOffset(page, limit)
@@ -88,7 +88,7 @@ export function paginateByPage(
 
 /** Reads the items and total in one statement, or counts first when clamping makes the offset depend on the total. */
 async function readWithTotal(
-  query: SelectQuery<ListState, "bound">,
+  query: SelectQuery<ListQueryState, "bound">,
   page: number,
   limit: number,
   clamp = false,

@@ -1,7 +1,7 @@
 // Checks the packed package as a consumer project installs it; the `test:package` script builds it first.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { type Consumer, createConsumer, pack, type PackedPackage } from "npm-consumer"
@@ -52,8 +52,8 @@ describe("types", () => {
   )
 
   test("names the inferred types of a module through the entry points that it imports", async () => {
-    // A module of another entry point in the program would name the types that an entry point fails to export.
-    const files = ["root-helper.ts", "types-helper.ts", "db-types-helper.ts"]
+    // A module of another entry point in the program would name the types that an entry point fails to export or to load from the internal one.
+    const files = ["root-helper.ts", "types-helper.ts", "db-helper.ts", "db-types-helper.ts"]
     await Promise.all(files.map(file => consumer.checkDeclarations({ include: [file] })))
   }, 60_000)
 
@@ -62,6 +62,51 @@ describe("types", () => {
 
     await expect(importDb).rejects.toThrow("Cannot find package 'kern-db'")
   })
+
+  test.each(["typescript", "typescript-6"])(
+    "names the types of kern-db through kern-orm in the declarations emitted with %s where kern-db resolves",
+    async compiler => {
+      const files = ["helper", "root-helper", "types-helper", "db-helper", "db-types-helper"]
+      await using consumer = await createConsumer({
+        package: packed,
+        fixtures,
+        dependencies: ["kern-db"],
+      })
+      await Promise.all(
+        files.map(async file => {
+          const project = `${file}.tsconfig.json`
+          const compilerOptions = {
+            module: "nodenext",
+            target: "esnext",
+            strict: true,
+            types: [],
+            declaration: true,
+            emitDeclarationOnly: true,
+            rootDir: ".",
+            outDir: file,
+          }
+          await writeFile(
+            join(consumer.dir, project),
+            JSON.stringify({ compilerOptions, files: [`${file}.ts`] }),
+          )
+          await consumer.tsc({ compiler, project })
+          const declaration = await readFile(join(consumer.dir, file, `${file}.d.ts`), "utf8")
+          expect(declaration).not.toMatch(/["']kern-db/)
+        }),
+      )
+    },
+    60_000,
+  )
+
+  test(
+    "checks the built-in types of kern-db with the lib of ES2022, which lacks AbortSignal",
+    () =>
+      consumer.checkTypes({
+        include: ["db-types-helper.ts"],
+        compilerOptions: { target: "es2022", lib: ["es2022"] },
+      }),
+    60_000,
+  )
 
   test(
     "emits the declaration of the Bun SQL driver with the types of Bun",

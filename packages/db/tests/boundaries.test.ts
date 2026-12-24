@@ -1,4 +1,4 @@
-// Checks the boundaries of the workspaces of the repository, also for imports of types: kern-db imports no other package of the repository but the test harness in its tests, the production code of kern-migrations imports none but kern-db, a workspace imports another one only by its name, and the other workspaces import kern-db only through its entry points.
+// Checks the boundaries of the workspaces of the repository, also for imports of types: kern-db imports no other package of the repository but the test harness in its tests, the production code of kern-migrations imports none but kern-db, a workspace imports another one only by its name, the other workspaces import kern-db only through its entry points, and production code uses no internal entry point.
 // It also rejects the protocols of workspaces in the dependencies that the packages publish.
 // `paths` of the root `tsconfig.json` resolves every package of the repository in every workspace, so only this check keeps kern-db and kern-migrations from importing them.
 
@@ -186,6 +186,21 @@ it("the other workspaces import kern-db only through its entry points", () => {
   const violations = findViolations(
     files,
     (_, specifier) => specifier !== null && /^kern-db\/(?:src|dist)(?:\/|$)/.test(specifier),
+  )
+
+  expect(violations).toEqual([])
+})
+
+/** Entry points of kern-orm that re-export the types of `kern-db/internal`. */
+const reexportsInternal = new Set(["packages/orm/src/db.ts", "packages/orm/src/index.ts"])
+
+it("production code imports no internal entry point of a package but to re-export it", () => {
+  const files = listSourceFiles(workspaces).filter(
+    file => !isTestFile(file) && !reexportsInternal.has(file),
+  )
+  const violations = findViolations(
+    files,
+    (_, specifier) => specifier !== null && /^kern-(?:db|orm)\/internal$/.test(specifier),
   )
 
   expect(violations).toEqual([])

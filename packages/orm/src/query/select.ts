@@ -1,13 +1,12 @@
+import type { SqlStatement, SynchronousResult } from "kern-db"
 import type {
   AnySqlQuery,
   OneRow,
   OneValueRows,
   PickSelectedColumns,
   ResultRows,
-  SqlStatement,
-  SynchronousResult,
   ValueRows,
-} from "kern-db"
+} from "kern-db/builder"
 import { createComment, toValueRows } from "kern-db/builder"
 
 import type { ExpressionNode, NestedQueryNode, QueryFilters, ScalarProjection } from "../ast/nodes"
@@ -35,7 +34,7 @@ import type { AggregateMethod, CountValueType } from "./aggregate"
 import { countProjection, isAggregateQuery } from "./aggregate"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { noContext } from "./column-refs"
-import type { TransformedQuery, TransformedQueryState } from "./conversion"
+import type { TransformedQueryOf } from "./conversion"
 import { addMap, transformQuery } from "./conversion"
 import type { ExistsValueType } from "./exists"
 import { getExistsProjection, isExistsQuery } from "./exists"
@@ -1384,7 +1383,7 @@ export class SelectQuery<
   transform<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
     this: SelectQuery<S, Kind>,
     callback: (result: QueryResult<S>) => R & SynchronousResult<R>,
-  ): TransformedQuery<TransformedQueryState<S["table"], R, S["uses"]>, Kind>
+  ): TransformedQueryOf<S, R, Kind>
   transform(callback: (result: unknown) => unknown): unknown {
     return transformQuery(this.node, this.db as AnyDb | undefined, callback)
   }

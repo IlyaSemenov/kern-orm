@@ -444,7 +444,7 @@ export async function describeSchema(
   return objects
 }
 
-/** Structure of a PostgreSQL schema that `describeStructure` reads, a plain value that can be saved as JSON and compared with `checkStructure` later. */
+/** Structure of a PostgreSQL schema that `describeStructure` reads, a plain value that can be saved as JSON and compared later with `checkStructure` of the same version of the package. */
 export interface DatabaseStructure {
   /** Name of the described schema, such as `public`. */
   readonly schemaName: string

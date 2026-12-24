@@ -33,8 +33,6 @@ The structure of schema public differs from the expected one (- expected, + actu
 It describes tables with their columns in order, constraints, indexes, triggers, rules, policies, and statistics, as well as views, sequences, types, functions, collations, and the schema itself, with owners and privileges.
 It leaves out comments, tablespaces, versions of collations, and the objects of extensions.
 
-If one script cannot connect to both databases, save the structure of one as JSON and load it in the script that compares them.
-
 ## Owners
 
 `describeStructure` expects the connected role to own the schema and its objects, so databases with different owners match.

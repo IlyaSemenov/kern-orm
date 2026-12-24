@@ -1,13 +1,7 @@
 // Mutations of a table: inserts, updates, and deletes, which return the number of the rows they change or the fields of those rows.
 
-import type {
-  OneValueRows,
-  PickSelectedColumns,
-  ResultRows,
-  SqlStatement,
-  SynchronousResult,
-  ValueRows,
-} from "kern-db"
+import type { SqlStatement, SynchronousResult } from "kern-db"
+import type { OneValueRows, PickSelectedColumns, ResultRows, ValueRows } from "kern-db/builder"
 import { createComment, toValueRows } from "kern-db/builder"
 
 import type {

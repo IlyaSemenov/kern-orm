@@ -32,6 +32,7 @@ Query objects, their types, and the methods that choose rows.
   Putting single-callback overloads first costs less for one callback but more for a callback and a column in separate calls.
   A final overload for columns alone points to the callback when a column key is misspelled.
 - [Rows after the values of sort keys](decisions/queries/rows-after-the-values-of-sort-keys.md): `after` and `before`, filters by values by column key, checked against the order at the call, rather than positional values, an order tracked by types, a condition built at lowering, or a method of pages with cursors; an explicit rank of `NULL` in `orderBy`, rather than one that `after` adds; sort keys of one direction compared as rows and the others as alternatives after a bound.
+- [Typing functions that take list queries](decisions/queries/functions-of-list-queries.md): the documented signature with `ListQueryState`, rather than a function such as `defineQueryTransform`, which loses the record or the kind of the query or takes the result as an interface that reads the row from `this`.
 - [Pages of a list](decisions/queries/pages-of-a-list.md): PostgreSQL text alongside mapped items, value-based cursors, and lazy queries unless totals require execution.
 
 ## Filters and expressions
@@ -228,6 +229,7 @@ The SQL that loads nested queries and relations.
 ## Packages
 
 - [The database layer as the package `kern-db`](decisions/packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of one minor line.
+- [Internal entry points for the types of declarations](decisions/packages/internal-entry-points.md): `kern-db/internal` and `kern-orm/internal` for the types that only emitted declarations name, rather than every type at the root or `@internal` tags.
 - [Extensions of the ORM as packages of the scope `@kern-orm`](decisions/packages/extension-packages.md): with a peer dependency of `kern-orm` and only its public API, rather than subpaths of `kern-orm`, whose version and types always match it, or unscoped packages.
 
 ## Reorder

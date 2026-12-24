@@ -5,7 +5,7 @@ import { toExpression, toValueNode } from "../../expression/expression"
 import type { ResultConversion } from "../../result/result"
 import { requireColumn } from "../../table/table"
 import { text } from "../../type/builtins/text"
-import type { TransformedQueryState } from "../conversion"
+import type { TransformedQueryOf } from "../conversion"
 import { TransformedQuery } from "../conversion"
 import type { SortKeyValues } from "../keyset"
 import { getKeysetColumn } from "../keyset"
@@ -32,7 +32,7 @@ export interface RowWithSortKeyValues<T> {
   /** The value the original query returns, including any `map` conversions. */
   item: T
   /**
-   * Text of the sort columns before application conversions.
+   * Text of the sort columns before application conversions, whose format may change between versions.
    * Pass it through `createKeysetAnchor` for `after` or `before`.
    */
   sortKeyValues: SortKeyText
@@ -47,10 +47,7 @@ export interface RowWithSortKeyValues<T> {
  */
 export function withSortKeyValues<S extends ManyRowsQueryState, Kind extends SelectQueryKind>(
   query: SelectQuery<S, Kind>,
-): TransformedQuery<
-  TransformedQueryState<S["table"], RowWithSortKeyValues<S["result"]>[], S["uses"]>,
-  Kind
->
+): TransformedQueryOf<S, RowWithSortKeyValues<S["result"]>[], Kind>
 export function withSortKeyValues(query: AnySelectQuery): unknown {
   checkSelectQuery(query, "withSortKeyValues")
   const { node } = query

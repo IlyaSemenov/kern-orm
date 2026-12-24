@@ -49,3 +49,18 @@ export {
 export type { StatementSource } from "./sql/query"
 export { SqlQuery, startSqlQuery } from "./sql/query"
 export { isTransactionControl } from "./sql/transaction-control"
+// The types with which a builder declares types, rows modes, and queries of its own.
+export type {
+  AcceptedNull,
+  AcceptedValues,
+  AnyDerivableType,
+  BaseDerivableType,
+  DerivableTypeWithParameters,
+  MappedResult,
+  MappedType,
+  ParameterMapping,
+  typeValues,
+} from "./type/type"
+export type { OneRow, OneValueRows, ResultByRows, ResultRows, ValueRows } from "./result"
+export type { UntypedValue } from "./sql/parameter"
+export type { AnySqlQuery, InitialSqlQueryState } from "./sql/query"

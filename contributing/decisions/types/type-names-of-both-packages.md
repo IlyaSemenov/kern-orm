@@ -13,7 +13,7 @@ const orderedLtree = defineType(ltree).withOperators(orderingOperators)
 
 The cost is two functions `defineType` in `kern-orm`, at its root and in `kern-orm/db`, which re-exports `kern-db`.
 An editor offers both to import, and a type of `kern-db` taken for one of the ORM has no operators, so the errors of the ORM that reject it name `kern-orm/types` and `defineType` of `kern-orm`, and the errors of `defineType` of `kern-db` name `kern-db`.
-The ORM imports the names of `kern-db` that it declares itself under the prefix `Db`, such as `DbType`, and its root re-exports only the other types of `kern-db`, such as `TypeOptions`.
+The ORM imports the names of `kern-db` that it declares itself under the prefix `Db`, such as `DbType`, and its root re-exports only other types of `kern-db`, such as `TypeOptions`.
 
 The alternatives:
 

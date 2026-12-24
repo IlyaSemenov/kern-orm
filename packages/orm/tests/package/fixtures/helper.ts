@@ -4,6 +4,7 @@
 
 import type {
   DbOf,
+  ListQueryState,
   QueryStateOf,
   SelectQuery,
   SelectQueryKind,
@@ -555,6 +556,20 @@ export function mapRows<S extends QueryStateOf<typeof form>, Kind extends Select
 ) {
   return query.map<S, Kind, R>(convert)
 }
+
+/** Returns the first rows of a query of a list over any table; see the file header. */
+export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind>(
+  query: SelectQuery<S, Kind>,
+  limit: number,
+) {
+  return query.limit(limit + 1).transform((rows: S["result"][]) => ({
+    items: rows.slice(0, limit),
+    hasMore: rows.length > limit,
+  }))
+}
+
+/** Query of the first forms; see the file header. */
+export const firstForms = firstRows(schema.form.orderBy("name").select("id", "name"), 20)
 
 /** Replaces the fields of a query over forms of any state and kind with the expression of the name; see the file header. */
 export function pluckName<

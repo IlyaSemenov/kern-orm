@@ -1,6 +1,6 @@
 // States of queries in types: the parts that a query carries in one type parameter and its methods change.
 
-import type { ResultRows } from "kern-db"
+import type { ResultRows } from "kern-db/builder"
 
 import type { OperatorDefinitions } from "../expression/operators/definitions"
 import type { NoRelations, SchemaContext, UsedRelation } from "../schema/relation"
@@ -65,6 +65,20 @@ export interface QueryStateOf<
 > extends SelectQueryState {
   readonly table: T
   readonly schema: C
+}
+
+/** State of a query of a list over table `T`: any number of records, values, or results of `map`, rather than one row, the value of an aggregate, or the result of `transform`. */
+export interface ListQueryState<T extends AnyRowSource = AnyRowSource> extends QueryStateOf<T> {
+  readonly rows: "many"
+  readonly guaranteed: false
+  readonly aggregate: false
+}
+
+/** State of a query of a list of records over table `T`, whatever their fields, rather than of values or results of `map`. */
+export interface RecordListQueryState<
+  T extends AnyRowSource = AnyRowSource,
+> extends ListQueryState<T> {
+  readonly value: false
 }
 
 /**

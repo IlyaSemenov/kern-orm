@@ -38,7 +38,7 @@ Queries come in two kinds that share the query methods and differ only by execut
   TypeScript allows calls of them on a union of bound queries of different states or classes, as on a union of Promises.
   A bound query has no `Symbol.toStringTag`, so it fits `PromiseLike` and not `Promise`, which has started and settles once ([decision](../decisions/queries/queries-not-promises.md)).
 - One class serves both kinds of queries: the members that differ by kind, `then`, `catch`, `recover`, `finally`, `db`, and the options of `toSQL`, are typed by the kind parameter rather than declared by a subclass, so a query of either kind is one type whose overloaded methods TypeScript can call, and a function generic over the kind keeps it.
-  `then`, `catch`, `recover`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, `BoundQueryRecover`, and `BoundQueryFinally`, which the root of `kern-orm` exports for the declarations of consumers that name them ([decision](../decisions/queries/bound-members-as-interfaces.md)).
+  `then`, `catch`, `recover`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, `BoundQueryRecover`, and `BoundQueryFinally`, which `kern-orm/internal` exports for the declarations of consumers that name them ([decision](../decisions/queries/bound-members-as-interfaces.md)).
   Methods take the kind from the query they are called on, so they apply to a union of a bound and an unbound query of one state, such as of a conditional expression, and a method that changes the state gives a query of either kind.
 
 ## Query features

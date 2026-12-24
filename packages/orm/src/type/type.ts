@@ -1,17 +1,14 @@
+import type { DerivableType, NullTransform, TypeOptions, TypeTransform } from "kern-db"
+import { defineType as defineDbType, isType as isDbType } from "kern-db"
 import type {
   AcceptedNull,
   AcceptedValues,
   AnyDerivableType,
-  DerivableType,
   MappedResult,
   MappedType,
-  NullTransform,
   ParameterMapping,
-  TypeOptions,
-  TypeTransform,
   typeValues,
-} from "kern-db"
-import { defineType as defineDbType, isType as isDbType } from "kern-db"
+} from "kern-db/builder"
 
 import type { AnyExpression, Expression } from "../expression/expression"
 import { getType, toExpression, toNode } from "../expression/expression"

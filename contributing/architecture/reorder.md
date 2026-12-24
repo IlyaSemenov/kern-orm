@@ -12,7 +12,7 @@ The application and extension must resolve the same copy for these operators and
 
 It relies on `db`, `table`, `where` with a callback or column values, `orderBy`, `offset`, `take`, `pluck`, `select` of a callback, `forUpdate`, also of a subquery, `find`, `get`, `max`, and `update` with column values or a callback whose references have `add`.
 Building the update must reject a query whose rows it cannot change.
-The package also relies on `expr()` of a query of one value with `add` and `sub`, on the references of `select` and `where` with `eq`, `ne`, and `in` of a query, on `$ensureTransaction`, `$schema.$tables`, and the entries of the tables of a `Db`, on `keys.primaryKey`, `name`, `attributes.name`, `attributes.defaultOnUpdate`, and `type.operators.eq` of the columns of a table, and on the types `AnyTable`, `AnyType`, `BoundSelectQuery`, `EqualityOperators`, `PrimaryKeyColumn`, `PrimaryKeyValues`, `QueryStateOf`, `TypeInput`, `TypeOperators`, and `TypeOutput`.
+The package also relies on `expr()` of a query of one value with `add` and `sub`, on the references of `select` and `where` with `eq`, `ne`, and `in` of a query, on `$ensureTransaction`, `$schema.$tables`, and the entries of the tables of a `Db`, on `keys.primaryKey`, `name`, `attributes.name`, `attributes.defaultOnUpdate`, and `type.operators.eq` of the columns of a table, and on the types `AnyTable`, `AnyType`, `BoundSelectQuery`, `EqualityOperators`, `PrimaryKeyColumn`, `PrimaryKeyValues`, `RecordListQueryState`, `TypeInput`, `TypeOperators`, and `TypeOutput`.
 
 ## Contract
 

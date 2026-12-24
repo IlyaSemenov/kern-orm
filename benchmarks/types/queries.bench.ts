@@ -565,7 +565,7 @@ bench("transform of values", async () => {
     .where({ published: true })
     .pluck("name")
     .transform(names => names.length)
-}).types([379, "instantiations"])
+}).types([382, "instantiations"])
 
 bench("relation many of map", async () => {
   await tenantDb.form.where({ id: "x" }).select(form => ({

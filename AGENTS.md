@@ -15,7 +15,8 @@ Before starting a task, find the documents that cover it in the [project documen
 - Keep publishable packages in `packages/`, private usage examples in `examples/`, benchmarks in `benchmarks/`, and the test harness that the tests of several packages share in `testing/`.
 - Keep production code in `packages/*/src/`, and place tests as [contributing/conventions/testing.md](contributing/conventions/testing.md) describes.
 - Keep each package entry point, `src/index.ts` for `.` and `src/<subpath>.ts` for each subpath export, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, limited to explicit public exports.
-- Export from each entry point the types that the inferred types of its values reference, also from an entry point of values such as `kern-orm/types`, so that a consumer module that imports only that entry point can emit its declarations: TypeScript names a type only through a module that the program loads and that the consumer resolves.
+- Export from the public entry points of `kern-db` and `kern-orm` only the types that users or extensions write themselves, such as options, and the other types that the inferred types of values reference from `src/internal.ts`, as [public and internal types](contributing/architecture/compatibility.md#public-and-internal-types) describe; when in doubt, start with `src/internal.ts`.
+  Two [exceptions](contributing/decisions/packages/internal-entry-points.md#exceptions) keep the declarations of consumers valid: `src/types.ts` exports every type that its values name, and `kern-orm` and `kern-orm/db` export the types of `kern-db/internal`.
   Add to the package test a fixture that imports only a new entry point of values, whose declarations it emits in a program of its own.
 - Treat `package.json` exports and supported runtimes as public contracts.
 - Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.

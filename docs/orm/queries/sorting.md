@@ -340,8 +340,8 @@ if (last) {
 ```
 
 `item` is the value the original query returns, including any `map` conversions.
-`sortKeyValues` contains the PostgreSQL text of each sort column before application conversions, with `null` for SQL `NULL`.
-Always pass `sortKeyValues` through `createKeysetAnchor` before using it with `after` or `before`.
+`sortKeyValues` contains the value of each sort column as text, before application conversions, with `null` for SQL `NULL`.
+The format of the text may change between versions, so do not parse it: only pass `sortKeyValues` to `createKeysetAnchor`, whose result `after` and `before` take.
 Only share these values with callers allowed to see the underlying columns.
 
 Use columns whose PostgreSQL output reads back as the same value of the column's cast type.

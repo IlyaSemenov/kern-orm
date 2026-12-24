@@ -38,12 +38,13 @@ The test of each package checks what its build, manifest, and entry points can b
 - **Declarations**: the consumer emits the declarations of the fixtures, whose exports have inferred types, and checks the emitted declarations, so that a type that no entry point exports fails.
   The consumer of `@kern-orm/orchid-interop` only type-checks its fixtures, since Orchid ORM declares types that the declaration of a table cannot name.
   Library checking stays enabled; a test names the dependencies whose own declarations have errors, such as Orchid ORM, Knex, and `postgres`.
-- **Entry points**: modules that import only some entry points of `kern-orm` or `kern-db`, such as only `kern-orm/types`, are each checked in a separate program, since a module of another entry point in the program would name the types that the entry point fails to export.
+- **Entry points**: modules that import only some entry points of `kern-orm` or `kern-db`, such as only `kern-orm/types`, are each checked in a separate program, since a module of another entry point in the program would name the types that the entry point fails to export or to load from the [internal entry point](compatibility.md#public-and-internal-types).
 - **Hidden dependencies**: the consumer of `kern-orm` cannot import `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`.
   Another consumer requires `kern-db` too, and checks that both packages share its types.
+  A third one, where `kern-db` resolves as with npm, emits the declarations of the entry points with both versions of TypeScript and checks that they do not name `kern-db`.
 - **Optional peer dependencies**: the consumer of `kern-db` installs neither `pg` nor the types of Node.js and Bun.
 - **Minimum TypeScript**: the main fixtures of each package are also checked with the minimum version, which emits declarations only for `kern-orm`, `kern-db`, `@kern-orm/pagination`, and `@kern-orm/reorder`.
-  The checks of separate entry points, of the Bun SQL driver, of the ES2022 library, and of `strictNullChecks` alone or disabled use only the pinned version.
+  The checks of separate entry points without a resolvable `kern-db`, of the Bun SQL driver, of the ES2022 library, and of `strictNullChecks` alone or disabled use only the pinned version.
 - **Runtimes**: the fixtures run on Node.js; one fixture of each of `kern-orm`, `kern-db`, and `kern-migrations` also runs on Bun, and that of the driver for Bun SQL runs only there.
   The fixtures of the adapters and of migrations share real transactions in PostgreSQL at `DATABASE_URL`.
 - **Bundling**: Rolldown drops unused types, query functions, and execution code from a consumer of `kern-orm` that only compiles queries, and cursor pagination from a consumer of numbered pages.

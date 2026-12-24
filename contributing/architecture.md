@@ -41,6 +41,7 @@ Module paths are relative to the `src/` directory of their package: `packages/db
   - `kern-db/postgres-js`, `kern-db/node-postgres`, and `kern-db/bun-sql`: the drivers, and `postgresJsConnection` of `kern-db/postgres-js` ([drivers](architecture/drivers.md)).
   - `kern-db/testing`: the test helpers and the driver contract ([testing](architecture/testing.md)).
   - `kern-db/builder`: what a query builder on top of it compiles and decodes with ([SQL generation](architecture/sql.md)).
+  - `kern-db/internal`: the types that declarations of consumers name and the root does not export, which are not a public contract ([package compatibility](architecture/compatibility.md#public-and-internal-types)); `kern-orm/internal` has those of the ORM, beside the types of its root.
 - The ORM, the package `kern-orm` (`packages/orm/`), builds on it through its entry points, as any query builder can.
   - It has no `Database` of its own: its root re-exports `createDatabase` of the layer, a `Db` binds a schema to a `Database` of the layer ([tables, schemas, and Db](architecture/schemas.md)), and `$query` and `$queryOn` of a `Db` start queries of SQL text of the layer ([queries of SQL text](architecture/sql-queries.md)).
   - `kern-orm/db`, `kern-orm/db/types`, `kern-orm/db/builder`, `kern-orm/db/postgres-js`, `kern-orm/db/node-postgres`, `kern-orm/db/bun-sql`, and `kern-orm/testing` re-export the entry points of `kern-db`, so that an application of the ORM, or a package built on it, does not require `kern-db` itself.
@@ -124,4 +125,4 @@ A workspace imports another one only by its name, never a module of it by a rela
 - [Knex interoperability](architecture/knex-interop.md): the `packages/knex-interop/` adapter.
 - [Pagination](architecture/pagination.md): the `packages/pagination/` extension.
 - [Reorder](architecture/reorder.md): the `packages/reorder/` extension.
-- [Package compatibility](architecture/compatibility.md): the ranges by which the packages of the repository depend on each other.
+- [Package compatibility](architecture/compatibility.md): the ranges by which the packages of the repository depend on each other, and `internal.ts` and `tsdown.config.ts` of `kern-db` and `kern-orm`.

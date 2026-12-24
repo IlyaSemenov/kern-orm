@@ -28,7 +28,7 @@ import {
 } from "./kind"
 import type { QueryNode } from "./node"
 import type { QueryResult } from "./rows"
-import type { QueryState } from "./state"
+import type { QueryState, SelectQueryState } from "./state"
 
 /** State of a query of `transform` of a table in types: over table `T`, whose whole result is `R`, selecting records of relations `U`. */
 export interface TransformedQueryState<
@@ -78,7 +78,7 @@ export class TransformedQuery<
   transform<S extends TransformedQueryState, Kind extends SelectQueryKind, R>(
     this: TransformedQuery<S, Kind>,
     callback: (result: QueryResult<S>) => R & SynchronousResult<R>,
-  ): TransformedQuery<TransformedQueryState<S["table"], R, S["uses"]>, Kind>
+  ): TransformedQueryOf<S, R, Kind>
   transform(callback: (result: unknown) => unknown): unknown {
     return transformQuery(this.node, this.db as AnyDb | undefined, callback)
   }
@@ -136,6 +136,13 @@ export class TransformedQuery<
     )
   }
 }
+
+/** Query that `transform` returns for a query of state `S` and kind `Kind`, with the result `R`. */
+export type TransformedQueryOf<
+  S extends SelectQueryState | TransformedQueryState,
+  R,
+  Kind extends SelectQueryKind = "unbound",
+> = TransformedQuery<TransformedQueryState<S["table"], R, S["uses"]>, Kind>
 
 /** Query of `transform` of a table of any state and kind. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any such query regardless of its result

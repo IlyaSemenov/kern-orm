@@ -187,3 +187,36 @@ Any `Db` whose schema contains the tables and [sequences](../sequences) of such 
 Start [other nested queries](./relations#other-queries) from the schema too, such as `schema.field`, and [several queries at once](./selecting#several-queries-at-once) with `schema.$select`.
 
 Such a query is not bound to a database, so it can also be returned from async functions without executing.
+
+## Functions that take list queries
+
+To write a function that takes a query of a list of records or values of any table, such as a pagination of your own, type the state `S` of the query with `ListQueryState`, and the rows in the callback of [`transform`](./selecting#results-converted-in-code) with `S["result"][]`:
+
+```ts
+import type { ListQueryState, SelectQuery, SelectQueryKind } from "kern-orm"
+
+export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind>(
+  query: SelectQuery<S, Kind>,
+  limit: number,
+) {
+  return query.limit(limit + 1).transform((rows: S["result"][]) => ({
+    items: rows.slice(0, limit),
+    hasMore: rows.length > limit,
+  }))
+}
+
+const { items, hasMore } = await firstRows(db.form.orderBy("name").select("id", "name"), 20)
+// items: { id: string; name: string }[]
+```
+
+`S["result"]` is the record or value of each row; without the type of `rows`, TypeScript infers `items` as `unknown[]`.
+Use `RecordListQueryState<typeof form>` for a function that takes only records of one table, and `QueryStateOf<typeof form>` for one that takes any select query of the table, also of one row.
+
+## Queries in a published package
+
+If a package that you publish exports tables, queries, or helpers, require `kern-orm` in its `peerDependencies` by a range of one minor line, such as `^0.51.0`.
+Its declarations may name types of `kern-orm/internal`, which may change in any minor version, so when you raise the range, build your package again and release it with the new declarations.
+Do not import `kern-orm/internal` in your code.
+
+Emit the declarations with `"module": "nodenext"` in `tsconfig.json`.
+With `"moduleResolution": "bundler"`, they may import types from `kern-db`, which fails to compile in an application where the package manager does not let your package import it.

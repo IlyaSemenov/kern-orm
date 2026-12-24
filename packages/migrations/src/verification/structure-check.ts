@@ -4,7 +4,11 @@ import type { DatabaseStructure, StructureObject, StructureObjectKind } from "./
 
 /** What every difference between two structures tells of its object. */
 interface StructureDifferenceBase {
-  /** Kind of the object that differs, or `column order` when the columns that both structures have are in another order. */
+  /**
+   * Kind of the object that differs, or `column order` when the columns that both structures have are in another order.
+   *
+   * A minor version may add a kind, so handle others too, such as in the `default` of a `switch`.
+   */
   readonly object: StructureObjectKind | "column order"
   /** Name of the object, such as of a column; for `column order`, the name of the table, view, or type. */
   readonly name: string

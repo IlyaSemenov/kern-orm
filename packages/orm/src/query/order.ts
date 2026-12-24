@@ -1,6 +1,6 @@
 // Sort keys of queries: the arguments of `orderBy`, the functions that give an expression or a query of one value a direction, and the references of its callback to the selected fields.
 
-import type { IsIndexKey } from "kern-db"
+import type { IsIndexKey } from "kern-db/builder"
 
 import type {
   ExpressionNode,

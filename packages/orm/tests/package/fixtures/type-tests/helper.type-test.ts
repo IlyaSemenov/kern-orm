@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import type { EmptyRecord, NoOperators, ResultOf, TableKeys, Type } from "kern-orm"
+import type { ResultOf, Type } from "kern-orm"
 import {
   bindSchema,
   createDatabase,
@@ -9,6 +9,7 @@ import {
   defineHelper,
   defineSchema,
 } from "kern-orm"
+import type { EmptyRecord, NoOperators, TableKeys } from "kern-orm/internal"
 import * as t from "kern-orm/types"
 
 import {
@@ -20,6 +21,7 @@ import {
   deleteFormsWithFields,
   findFormByName,
   firstFormByName,
+  firstForms,
   getLicenseToken,
   groupedTotals,
   groupNames,
@@ -99,6 +101,13 @@ describe("emitted query declarations", () => {
     const query = selectNameWithHelper(schema.form.select("id"), "form-id")
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ id: string; name: string }>()
+  })
+
+  test("preserves the result of a query transformed by a function of list queries", () => {
+    expectTypeOf<ResultOf<typeof firstForms>>().toEqualTypeOf<{
+      items: { id: string; name: string }[]
+      hasMore: boolean
+    }>()
   })
 })
 

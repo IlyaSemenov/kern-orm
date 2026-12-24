@@ -13,6 +13,8 @@ interface StatementEventFields {
    * - `query`: a statement, such as of `database.query`, `database.execute`, or a query of kern-orm, and one that the database sends for an advisory lock or a setting, such as `searchPath` of a transaction;
    * - `script`: a script of `database.script`;
    * - `transaction`: a statement that the database sends to start or end a transaction or a nested one, such as `BEGIN`, `COMMIT`, or `SAVEPOINT kern_1`.
+   *
+   * A minor version may add a kind, so handle others too, such as in the `default` of a `switch`.
    */
   readonly kind: "query" | "script" | "transaction"
   /** SQL text of the statement or the script. */

@@ -1,0 +1,235 @@
+// Types that TypeScript may reference in the declarations emitted for consumers.
+// The types that only this entry point exports are not a public contract.
+// The declarations of the entry points whose values have such types load it, as `tsdown.config.ts` describes.
+
+export type * from "./index"
+// The types of kern-db whose names the root declares itself: a consumer may be unable to resolve kern-db, as with pnpm.
+export type {
+  AnyType as AnyDbType,
+  Type as DbType,
+  TypeInput as DbTypeInput,
+  TypeOutput as DbTypeOutput,
+} from "kern-db"
+export type {
+  BaseOperators,
+  ExpressionOperators,
+  NonNullUntypedExpression,
+  sqlValue,
+  SqlValueSource,
+  TypedExpression,
+} from "./expression/expression"
+export type { Operand, OperandValue, SqlOperandValue } from "./expression/operators/comparison"
+export type {
+  BoundOperators,
+  MergeOperators,
+  NoOperators,
+  OperatorDefinitions,
+} from "./expression/operators/definitions"
+export type {
+  ApplySignature,
+  GenericOperator,
+  GenericOperatorImplementation,
+} from "./expression/operators/generic"
+export type { EqualityOperator, HasEquality } from "./expression/operators/equality"
+export type {
+  ArithmeticOperator,
+  ArithmeticOperators,
+  ArithmeticResult,
+  ArithmeticValue,
+  ExactArithmeticOperators,
+} from "./expression/operators/arithmetic"
+export type {
+  SubstrSignature,
+  TextConversionSignature,
+  TextEndSignature,
+  TextLengthSignature,
+  TextOperators,
+  TextTypeOperators,
+} from "./expression/operators/text"
+export type {
+  DistanceOperator,
+  DistanceSignature,
+  VectorOperators,
+} from "./expression/operators/vector"
+export type { CombinedCondition, ConditionOperand } from "./expression/predicates"
+export type { Fixed } from "./query/fixed"
+export type {
+  CaseBranch,
+  CaseCondition,
+  CaseValue,
+  FollowingOperand,
+  NoEquality,
+  NonNullExpression,
+  NullSkippingResult,
+  PositionList,
+  TypedOperandInput,
+  TypedOperandOperators,
+} from "./expression/functions"
+export type {
+  AggregateExpression,
+  CountExpression,
+  GroupAggregateExpression,
+  GroupValue,
+  UnfilteredAggregateOptions,
+  UnfilteredStringAggOptions,
+} from "./expression/aggregates"
+export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
+export type { BaseType, ValueMapping } from "./type/type"
+export type {
+  ConvertedScalarQuery,
+  OperandUses,
+  RequiredScalarQuery,
+  ScalarQuery,
+  TypedOperand,
+  TypedScalarQuery,
+  UpdateUses,
+  ValuesQuery,
+} from "./query/operand"
+export type { SingletonInsertMany } from "./query/select"
+export type {
+  CoalescedState,
+  ColumnAggregateState,
+  FilteredStateRows,
+  FoundQueryState,
+  FoundState,
+  GroupedState,
+  SelectedOperandType,
+} from "./query/select-method-state"
+export type {
+  EmptyRecord,
+  Grouped,
+  InitialQueryState,
+  QueryState,
+  QueryValueType,
+  SelectQueryState,
+  SingletonQueryState,
+  TableQueryState,
+} from "./query/state"
+export type { CountValueType } from "./query/aggregate"
+export type { ExistsValueType } from "./query/exists"
+export type {
+  BoundQueryCatch,
+  BoundQueryFinally,
+  BoundQueryRecover,
+  BoundQueryThen,
+} from "./query/kind"
+export type {
+  ConflictActionRequired,
+  ConflictKeyRequired,
+  ConflictTarget,
+  InitialInsertState,
+  InitialMutationState,
+  InsertMutationState,
+  MutationQuery,
+  MutationQueryState,
+} from "./query/mutation"
+export type { ColumnValue, ConflictUpdateSet, UpdateSet } from "./query/values"
+export type { AnyRecordQuery, RecordQuery, RecordQueryState, SelectionState } from "./query/record"
+export type {
+  AnyTransformedQuery,
+  TransformedQuery,
+  TransformedQueryState,
+} from "./query/conversion"
+export type { FilteredRows, QueryResult } from "./query/rows"
+export type {
+  ColumnRefs,
+  ColumnShapeRefs,
+  QueryContext,
+  RelationRefs,
+  ThroughRefs,
+} from "./query/column-refs"
+export type { AliasedTable } from "./query/alias-of"
+export type { RowsName } from "./query/rows-of"
+export type { ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"
+export type {
+  EqValue,
+  RelationValues,
+  WhereCallback,
+  WhereDefinedValues,
+  WhereObject,
+  WhereValues,
+} from "./query/filters"
+export type { ColumnRefKey, MatchCheck, MatchResult, NotAColumn } from "./query/matches"
+export type { KeyCheck, NotAKey } from "./query/find"
+export type {
+  OrderColumns,
+  Ordering,
+  OrderKey,
+  OrderTerm,
+  OrderTerms,
+  SelectedRefs,
+} from "./query/order"
+export type { OnlyDeleted, SoftDeleteQuery } from "./query/derived/deleted-records"
+export type { GroupTerms } from "./query/group"
+export type { AnyHelper, Helper, HelperEffect } from "./query/helper"
+export type {
+  AmbiguousSelection,
+  AppliedMember,
+  ColumnFieldTypes,
+  ExpressionInput,
+  ExpressionValue,
+  GroupedField,
+  GroupedRecord,
+  GroupOperandValue,
+  GroupSelectionResult,
+  HelperFieldKeys,
+  HelperFields,
+  MappedFieldTypes,
+  MergeSelection,
+  NestedQuery,
+  SelectedFieldTypes,
+  Selection,
+  SelectionFieldTypes,
+  SelectionResult,
+  SelectionUses,
+  UnmarkedResult,
+  UnmarkedValue,
+} from "./query/selection"
+export type { DbMutationState, DbQueryState } from "./execution/db"
+export type {
+  SchemaObject,
+  SchemaObjects,
+  SchemaPart,
+  SchemaPartRelations,
+  SchemaSequences,
+  SchemaTables,
+  SequenceEntries,
+} from "./schema/schema"
+export type { SequenceReference, SequenceValue } from "./schema/sequence"
+export type {
+  DeclaredRelations,
+  JoinTable,
+  ManyRelationKeys,
+  MergeRelations,
+  NoRelations,
+  OneRelationKeys,
+  Relation,
+  RelationDeclaration,
+  RelationDeclarations,
+  RelationKey,
+  RelationKind,
+  RequiredMember,
+  SchemaContext,
+  SchemaRelations,
+  TableContext,
+  TableRelations,
+  ThroughKeys,
+  UsableRelation,
+  UsedRelation,
+} from "./schema/relation"
+export type { SqlTemplate } from "./expression/sql"
+export type { ColumnAttributes, ColumnDefault, KeyKind, ToColumn } from "./table/column"
+export type {
+  AnyTableKeys,
+  ColumnDefinitions,
+  ColumnOperators,
+  ColumnShape,
+  ColumnValues,
+  DeclaredRows,
+  KeyColumns,
+  RowSource,
+  SoftDeleteColumnRequired,
+  TableKeys,
+  ToColumns,
+  ToRowColumns,
+} from "./table/table"

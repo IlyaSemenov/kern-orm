@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/builder.ts",
     "src/bun-sql.ts",
+    "src/internal.ts",
     "src/node-postgres.ts",
     "src/postgres-js.ts",
     "src/testing.ts",
@@ -12,6 +13,11 @@ export default defineConfig({
   ],
   format: "esm",
   dts: true,
+  // TypeScript names an inferred type only through a module that the program loads, and tsdown drops an empty import of types from the sources.
+  // `builder` and `types` export all the types of their values instead.
+  // See contributing/decisions/packages/internal-entry-points.md.
+  banner: ({ fileName }) =>
+    fileName === "index.d.mts" ? { dts: 'import type {} from "./internal.mjs";' } : undefined,
   exports: true,
   publint: true,
   attw: {

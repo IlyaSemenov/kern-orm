@@ -26,7 +26,7 @@ describe("types", () => {
   )
 
   test("names the inferred types of a module through the entry points that it imports", async () => {
-    // A module of another entry point in the program would name the types that an entry point fails to export.
+    // A module of another entry point in the program would name the types that an entry point fails to export or to load from the internal one.
     const files = [
       "types-helper.ts",
       "builder-helper.ts",
@@ -42,10 +42,10 @@ describe("types", () => {
   }, 60_000)
 
   test(
-    "checks a query builder with the lib of ES2022, which lacks the types of using",
+    "checks a query builder and the built-in types with the lib of ES2022, which lacks the types of using and AbortSignal",
     () =>
       consumer.checkTypes({
-        include: ["builder-helper.ts"],
+        include: ["builder-helper.ts", "types-helper.ts", "builder-types-helper.ts"],
         compilerOptions: { target: "es2022", lib: ["es2022"] },
       }),
     60_000,

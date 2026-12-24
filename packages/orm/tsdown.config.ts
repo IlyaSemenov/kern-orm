@@ -1,8 +1,16 @@
 import { defineConfig } from "tsdown"
 
+/**
+ * Declarations that load the internal entry point: those of the entry points whose values have types that they do not export.
+ *
+ * `types` and `db/types` export all the types of their values instead; see contributing/decisions/packages/internal-entry-points.md.
+ */
+const internalConsumers = ["index.d.mts", "db.d.mts"]
+
 export default defineConfig({
   entry: [
     "src/index.ts",
+    "src/internal.ts",
     "src/testing.ts",
     "src/types.ts",
     "src/db.ts",
@@ -14,6 +22,11 @@ export default defineConfig({
   ],
   format: "esm",
   dts: true,
+  // TypeScript names an inferred type only through a module that the program loads, and tsdown drops an empty import of types from the sources.
+  banner: ({ fileName }) =>
+    internalConsumers.includes(fileName)
+      ? { dts: 'import type {} from "./internal.mjs";' }
+      : undefined,
   exports: true,
   publint: true,
   attw: {

@@ -35,6 +35,7 @@
     "./db/node-postgres": "./dist/db/node-postgres.mjs",
     "./db/postgres-js": "./dist/db/postgres-js.mjs",
     "./db/types": "./dist/db/types.mjs",
+    "./internal": "./dist/internal.mjs",
     "./testing": "./dist/testing.mjs",
     "./types": "./dist/types.mjs",
     "./package.json": "./package.json"

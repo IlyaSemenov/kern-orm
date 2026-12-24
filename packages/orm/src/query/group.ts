@@ -1,6 +1,6 @@
 // Groups of the rows of queries: the keys of `groupBy` and `distinctOn`, and the filter of `having`.
 
-import type { IsIndexKey } from "kern-db"
+import type { IsIndexKey } from "kern-db/builder"
 
 import { combineNodes } from "../ast/boolean"
 import type { ExpressionNode } from "../ast/nodes"

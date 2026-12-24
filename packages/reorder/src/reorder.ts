@@ -1,15 +1,9 @@
 // Moving a record to an index, or next to another record, among the records of a query, which an integer sort column orders.
 
-import type { AnyTable, BoundSelectQuery, QueryStateOf } from "kern-orm"
+import type { AnyTable, BoundSelectQuery, RecordListQueryState } from "kern-orm"
 import { equalityOperators, includeDeleted, matches, or } from "kern-orm"
 
 import type { ReorderOptions } from "./options"
-
-/** State of a query of the records of table `T` that `reorder` takes: of many rows of records, rather than of one row or of values. */
-export interface ReorderQueryState<T extends AnyTable> extends QueryStateOf<T> {
-  readonly rows: "many"
-  readonly value: false
-}
 
 /** Query of the records to order as `reorder` calls its methods, whose state its signature checks. */
 type Shard = BoundSelectQuery<any>
@@ -50,7 +44,7 @@ type Destination =
  * Before it changes anything, it rejects with `NotFoundError` when the query has no record of `id`, with `NeighborNotFoundError` when the target list has no record of `after` or `before`, with `RangeError` when `index` is not a non-negative safe integer or `after` or `before` is `id` itself, and with `TypeError` for an invalid `group` or a missing or ambiguous destination.
  */
 export async function reorder<T extends AnyTable, K extends string>(
-  query: BoundSelectQuery<ReorderQueryState<T>>,
+  query: BoundSelectQuery<RecordListQueryState<T>>,
   options: ReorderOptions<T, K>,
 ): Promise<void> {
   // A plain key, so that the queries of `shard` do not type their fields by the check of the key.

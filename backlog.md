@@ -9,9 +9,9 @@ Items of one piece of work that build on each other form a subsection of the buc
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
 It also holds the work of the release itself, which comes last.
 
-- [Contract of exported types](backlog/contract-of-exported-types.md): which exported types, such as the parts of the query state, users may write, and which may change in a minor version.
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
-- [Releasing 1.0](backlog/releasing-1-0.md): the compatibility policy of 1.x, a review of the public contract, and the last 0.x versions run in applications.
+- [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.
+- [Releasing 1.0](backlog/releasing-1-0.md): a review of the public contract, and the last 0.x versions run in applications.
 
 ## Next
 

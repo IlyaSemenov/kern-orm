@@ -3,7 +3,6 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import type {
   Database,
   DriverResult,
-  InitialSqlQueryState,
   PollLockOptions,
   SessionOptions,
   SqlStatement,
@@ -11,6 +10,7 @@ import type {
   TransactionOptions,
 } from "kern-db"
 import { createStatement, isDatabase, QueryError } from "kern-db"
+import type { InitialSqlQueryState } from "kern-db/builder"
 import { SqlQuery, startSqlQuery } from "kern-db/builder"
 
 import type { RawSqlNode } from "../ast/nodes"

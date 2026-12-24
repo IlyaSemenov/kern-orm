@@ -1,4 +1,4 @@
-import type { OneRow, ResultRows, ValueRows } from "kern-db"
+import type { OneRow, ResultRows, ValueRows } from "kern-db/builder"
 
 import type { NoRelations, SchemaContext, UsableRelation, UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"

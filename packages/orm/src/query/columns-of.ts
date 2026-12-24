@@ -1,6 +1,7 @@
 // Columns of a table in SQL text: the columns of the rows of a table or view for a statement of SQL text, such as of `$query`, which selects them in its text and reads their records from its result.
 
-import type { GuaranteedColumnKeys, PickSelectedColumns, SqlColumns } from "kern-db"
+import type { SqlColumns } from "kern-db"
+import type { GuaranteedColumnKeys, PickSelectedColumns } from "kern-db/builder"
 import type { SqlColumn } from "kern-db/builder"
 import { createSqlColumns } from "kern-db/builder"
 
