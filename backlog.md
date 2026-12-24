@@ -7,9 +7,19 @@ Items of one piece of work that build on each other form a subsection of the buc
 ## Release 1.0
 
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
-It also holds the work of the release itself, which comes last.
+It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
+
+### Joins, unions, and common table expressions
+
+- [Joins](backlog/joins.md): `join` and `leftJoin`, whose columns the callbacks receive as `$joined`.
+- [Queries as sources](backlog/queries-as-sources.md): a query that another query reads in `FROM` or joins.
+- [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
+- [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL` of queries of the same fields, and `WITH`.
+
+### Release
+
 - [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.
 - [Releasing 1.0](backlog/releasing-1-0.md): a review of the public contract, and the last 0.x versions run in applications.
 
@@ -19,8 +29,6 @@ It also holds the work of the release itself, which comes last.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
-- [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL`, `WITH`, and derived sources.
-- [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
 
@@ -67,7 +75,6 @@ It also holds the work of the release itself, which comes last.
 - [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
-- [Joins](backlog/joins.md): queries with joined tables.
 - [Values before an update](backlog/values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.
 - [Statement timeout of test transactions](backlog/statement-timeout-of-test-transactions.md): opt-in `statement_timeout` and `lock_timeout` of each test level.
 - [External transactions in the tests of their owner](backlog/external-transactions-in-tests-of-their-owner.md): whether `externalTransaction` takes whether its transaction counts as a transaction of `transaction`.
