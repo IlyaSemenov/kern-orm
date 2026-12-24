@@ -28,8 +28,13 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
   - The guarantee includes the types of `kern-db`, also those of `kern-db/internal`: the declarations of consumers and of `kern-orm` itself name them, and `kern-orm` accepts every later 1.x of `kern-db`.
   - Any version, also a patch, may infer types more precisely and reject calls that always fail at runtime or in PostgreSQL; the release notes tell when this may break code that compiled.
     A change that rejects a correct call of the public API is a major change, also of a combination of methods that the documentation does not show, and so is one that breaks an emitted declaration.
-  - As an exception, a minor version may add a member to a union that users only read and whose JSDoc says so, `kind` of `StatementEvent` and `object` of `StructureDifference`, although correct code that handles every member, such as an exhaustive `switch`, then fails to compile.
-    What the package reported by an existing member keeps that member, and a new member of any other union that users read is a major change.
+  - A minor version may add members to a union used only for inputs to the package if all previously valid calls remain valid.
+  - A union of values the package returns or passes to a callback is closed by default.
+    Adding a member to a closed union or making it open requires a major version because an exhaustive `switch` or a `Record` keyed by the union may fail to compile.
+  - A minor version may add members to an open output union.
+    Its JSDoc must say so in 1.0 or, for a new union, in the release that introduces it.
+    Existing cases keep their original values.
+    Examples of open unions include `StatementEvent.kind`, `StructureObjectKind` (the type of `StructureObject.object`), and `StructureDifference.object` (`StructureObjectKind | "column order"`).
 - SQL: any version, also a patch, may change the text of generated statements, not what they do.
 - Checks of a database and of migrations: any version, also a patch, may make `findSchemaMismatches`, `checkStructure`, `verifyMigrations`, and the structure check of `migrate` that adopts a schema report a problem that they missed, so that a test or an adoption that passed fails; the release notes tell about it.
 - Checks of results: a new check that rejects results that decoded before, such as of the [types of result columns](types-of-result-columns.md), is an option that is off by default.

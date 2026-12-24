@@ -374,7 +374,11 @@ SELECT object, name, table_name, variant, columns, concat(object, ' ', body) AS 
 ORDER BY concat(object, ' ', body) COLLATE "C"
 `
 
-/** Kind of an object of a structure, as its definition starts. */
+/**
+ * Kind of a schema object, such as `table` or `index`, at the start of its definition.
+ *
+ * A minor version may add new kinds, so include a `default` case when switching on the kind.
+ */
 export type StructureObjectKind =
   | "aggregate"
   | "attribute"
@@ -398,7 +402,11 @@ export type StructureObjectKind =
 
 /** Object of a described schema. */
 export interface StructureObject {
-  /** Kind of the object: `column` is of a table or a view, `attribute` of a composite type, and a procedure is a `function`. */
+  /**
+   * Kind of the object: `column` is of a table or a view, `attribute` of a composite type, and a procedure is a `function`.
+   *
+   * A minor version may add new kinds, so include a `default` case when switching on the kind.
+   */
   readonly object: StructureObjectKind
   /** Name of the object, such as of a column. */
   readonly name: string

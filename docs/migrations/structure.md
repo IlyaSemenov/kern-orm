@@ -33,6 +33,9 @@ The structure of schema public differs from the expected one (- expected, + actu
 It describes tables with their columns in order, constraints, indexes, triggers, rules, policies, and statistics, as well as views, sequences, types, functions, collations, and the schema itself, with owners and privileges.
 It leaves out comments, tablespaces, versions of collations, and the objects of extensions.
 
+A minor version of kern-migrations may report new object kinds.
+If you switch on `object` in the output of `describeStructure` or in a difference from `checkStructure`, include a `default` case.
+
 ## Owners
 
 `describeStructure` expects the connected role to own the schema and its objects, so databases with different owners match.
