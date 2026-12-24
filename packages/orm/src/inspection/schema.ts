@@ -12,9 +12,9 @@ import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
-/** Mismatch of a table of a `Db` and the database. */
+/** Mismatch between a `Db` schema and its PostgreSQL schema. */
 export interface SchemaMismatch {
-  /** Key of the table in the schema of the `Db`. */
+  /** Key of the object in the `Db` schema, such as `user` for `db.user`. */
   readonly key: string
   /** What does not match, such as a missing column. */
   readonly message: string
@@ -26,7 +26,7 @@ export interface SchemaMismatch {
   readonly affectsReads: boolean
 }
 
-/** Mismatch without the key of its table. */
+/** Mismatch without its key. */
 type Problem = Omit<SchemaMismatch, "key">
 
 /** Relation of the catalog: a table or a view, with its columns by name. */

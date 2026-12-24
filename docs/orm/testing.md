@@ -490,7 +490,7 @@ test("the tables match the database", async () => {
 })
 ```
 
-It checks the PostgreSQL schema of the `Db`, such as of the current tenant, in the test transaction, and reports each mismatch with the key of its table in the schema, what does not match, and whether it affects reads:
+In the test transaction, `findSchemaMismatches` checks that the PostgreSQL schema of the `Db` (such as the current tenant's schema) meets these requirements.
 
 - each table and view has its declared columns under their physical names and with their declared types;
 - the object described by `declareTable` is a table or a view, and the object described by `declareView` is an ordinary or materialized view;
@@ -515,7 +515,8 @@ assert.deepEqual(
 
 This leaves out the mismatches that affect only inserts, updates, and deletes, such as a length limit of a column that you declare as `t.varchar`, a `NOT NULL` column that you do not declare, or a deferrable foreign key.
 
-If it only reads some of the tables, ignore such mismatches by their `key`:
+If your application treats only some tables as read-only, filter these mismatches by `key`.
+For `db.user`, use `"user"` even if the PostgreSQL table is named `users`.
 
 ```ts
 const readOnlyTables = ["user", "group"]

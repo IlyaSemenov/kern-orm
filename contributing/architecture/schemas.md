@@ -129,7 +129,10 @@ Column keys must not start with `$` either, which keeps such names free for memb
 
 ## Schema check
 
-`findSchemaMismatches` (`inspection/schema.ts`, exported from `kern-orm/testing`) resolves to the mismatches of the tables of a `Db` and its PostgreSQL schema, each with the key of its table in the schema, a message, and whether it affects reads, so that a test compares them with an empty list in any test runner and filters out those it accepts.
+`findSchemaMismatches` (`inspection/schema.ts`, exported from `kern-orm/testing`) compares the tables and views of a `Db` with its PostgreSQL schema.
+Each mismatch identifies the object by its key in the `Db` schema, describes the problem, and indicates whether it affects reads.
+For a relation, `key` identifies the source table.
+Returning a list lets tests in any test runner filter out accepted mismatches and assert that the list is empty.
 
 - It reads `pg_catalog` through `$database` of the `Db`, so that it runs in the ambient transaction, such as a test transaction in which migrations have created the tables, and in the PostgreSQL schema that `$schemaName` gives, read once, or `current_schema()` for a `Db` bound without one.
   `information_schema` omits unique indexes that no constraint creates, such as partial ones and those of expressions, and hides objects by privileges.
