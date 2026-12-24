@@ -319,7 +319,7 @@ describe("packRows", () => {
     const upper = allFields.select(columns => ({
       label: sql(t.text)`upper(${columns.label})`,
     }))
-    const labels = createDerivedSource(lower(allFields.select("label")))
+    const labels = createDerivedSource(lower(upper))
     const derivedLabels = createSelectNode(labels, [
       { key: "label", expression: createRef(labels, "label"), type: t.text },
     ])
@@ -328,7 +328,7 @@ describe("packRows", () => {
       `FROM (SELECT upper("form_field"."label") AS "label" FROM "form_field" AS "form_field" OFFSET 0) AS "subquery"`,
     )
     expect(compileStatement(packRows(derivedLabels)).text).toEndWith(
-      `FROM (SELECT "subquery_2"."label" AS "label" FROM (SELECT "form_field"."label" AS "label" FROM "form_field" AS "form_field") AS "subquery_2" OFFSET 0) AS "subquery"`,
+      `FROM (SELECT "subquery_2"."label" AS "label" FROM (SELECT upper("form_field"."label") AS "label" FROM "form_field" AS "form_field") AS "subquery_2" OFFSET 0) AS "subquery"`,
     )
   })
 

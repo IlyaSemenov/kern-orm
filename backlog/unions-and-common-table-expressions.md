@@ -1,6 +1,6 @@
 # Unions and common table expressions
 
-`UNION ALL` of queries of the same fields, and `WITH` queries, both over [queries as sources](queries-as-sources.md), which come first.
+`UNION ALL` of queries of the same fields, and `WITH` queries, which a query reads as [query sources](../contributing/architecture/queries/sources.md).
 [Tagged unions of queries](tagged-unions-of-queries.md) combine queries of different fields.
 [Records of a relation at any depth](records-of-a-relation-at-any-depth.md) need `WITH RECURSIVE` too.
 A query of `WITH` that locks the rows that the rest of a statement changes, such as `WITH locked AS (SELECT ... FOR UPDATE) UPDATE ...`, is written as SQL text with the query interpolated until then.

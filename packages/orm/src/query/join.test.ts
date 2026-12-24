@@ -474,9 +474,9 @@ describe("a join rejects", () => {
     }
   })
 
-  it("a source other than a query of a table without clauses", () => {
+  it("a source with conditions or other clauses, and one that is no query", () => {
     const error = new TypeError(
-      'join takes a query of a table without clauses, such as db.form, as source "form"; pass conditions of the source in the second argument',
+      'join takes a table without conditions, such as db.form, as source "form"; put the conditions in the second argument, or select the fields of the query and pass it to from, such as { form: from(query.select("id")) }',
     )
     for (const source of [
       schema.form.where({ published: true }),

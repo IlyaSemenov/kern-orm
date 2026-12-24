@@ -11,7 +11,7 @@ import type { Operand } from "../expression/operators/comparison"
 import { and } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
 import { defineSchema } from "../schema/schema"
-import type { Table } from "../table/table"
+import type { AnyDeclaredSource, Table } from "../table/table"
 import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
@@ -56,13 +56,25 @@ interface AnyResultState extends InitialQueryState<typeof post> {
 /** Result of executing query `Q`. */
 type Executed<Q extends AnySelectQuery> = QueryResult<StateOf<Q>>
 
-test("from takes no rows of declareRows", () => {
-  const rows = declareRows({
-    id: t.uuid,
+describe("from", () => {
+  test("takes the declaration of a table or a view of a type parameter", () => {
+    const list = <T extends AnyDeclaredSource<false>>(table: T) => from(table)
+    const start = <T extends AnyDeclaredSource>(table: T) => from(table).table
+
+    expectTypeOf(list(post)).toEqualTypeOf<SelectQuery<InitialQueryState<typeof post>>>()
+    expectTypeOf(start(post)).toEqualTypeOf<typeof post>()
+    // @ts-expect-error The rows of a query are no declaration.
+    start(from(from(post).select("id")).table)
   })
 
-  // @ts-expect-error Declared rows are not a table.
-  from(rows)
+  test("takes no rows of declareRows", () => {
+    const rows = declareRows({
+      id: t.uuid,
+    })
+
+    // @ts-expect-error Declared rows are not a table.
+    from(rows)
+  })
 })
 
 describe("none", () => {

@@ -42,7 +42,7 @@
   - Packing reads the rows of the nested query over its sources, its table with those joined to it or the derived source of its page, and applies the filters of the query directly to those sources ([decision](../../decisions/nested-rows/packing-over-the-source.md)), unless the query needs a derived source of its rows:
     - `DISTINCT`, `DISTINCT ON`, `GROUP BY`, a row lock, a limit, and an offset apply before the rows are packed.
       PostgreSQL merges no derived source with them, so one with a limit of one row also evaluates a column of a view that is an expression once.
-    - A scalar field other than a column of one of its sources must be evaluated once, also a nested aggregate query or query of `exists`.
+    - A scalar field other than a column of one of its sources must be evaluated once, also a nested aggregate query or query of `exists`, and a column of the [rows of a query](../queries/sources.md#lowering) that PostgreSQL would evaluate at each reference.
       The derived source of a page already evaluates such a field once, so the field is a column of the source of the query there.
     - A sort key of rows `many` other than a column of one of its sources is a projection of the derived source.
     - A field that reads a column of an enclosing query, also in the queries nested in it, would make `mayAggregateSources` take the SQL of the packing for an aggregate of the rows of that query, which keeps its page on its table.

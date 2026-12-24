@@ -1016,10 +1016,17 @@ export function createDelete(query: AnySelectQuery, options: DeleteOptions = {})
   )
 }
 
-/** Rejects writes to views, including views PostgreSQL allows updating. */
+/** Rejects writes to views, including views PostgreSQL allows updating, and to the rows of a query. */
 function requireWritableTable(table: AnyRowSource, method: string): asserts table is AnyTable {
-  if (table.kind === "view") {
-    throw new Error(`${method} cannot write to view "${table.name}"`)
+  switch (table.kind) {
+    case "table":
+      return
+    case "view":
+      throw new Error(`${method} cannot write to view "${table.name}"`)
+    case "query":
+      throw new Error(`${method} cannot write to the rows of another query`)
+    default:
+      table.kind satisfies never
   }
 }
 

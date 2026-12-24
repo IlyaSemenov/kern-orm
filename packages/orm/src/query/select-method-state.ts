@@ -129,6 +129,7 @@ export interface SelectedOperandType<E extends TypedOperand> extends QueryValueT
   readonly input: TypedOperandInput<E>
   readonly operators: TypedOperandOperators<E>
   readonly group: E extends GroupValue<infer V> ? V : unknown
+  readonly groupMapping: E extends GroupValue<unknown, infer M> ? M : unknown
 }
 
 /** State of a query of the value `V` of type `Type` of an aggregate or of `exists` over the rows of a query of state `S`, which always returns one row. */

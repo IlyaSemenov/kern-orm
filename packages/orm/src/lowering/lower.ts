@@ -5,7 +5,6 @@ import type {
   SelectNode,
   SourceNode,
   StatementNode,
-  TableSourceNode,
   UnfrozenSelectNode,
 } from "../ast/nodes"
 import { noFilters, noJoins, noOrder } from "../ast/nodes"
@@ -34,6 +33,7 @@ import {
   projectExists,
 } from "./projection"
 import { readFields, readRows } from "./read"
+import { lowerSource } from "./source"
 
 /**
  * Lowers a query to the SQL statement that executes it: the select statement of `lowerQuery` that sorts by the positions of the projections that have the values of its sort expressions, the statement without a source of a query of `$select`, or the statement of a mutation.
@@ -192,9 +192,9 @@ function lowerSelectStatement(
     node.guaranteed && relation !== undefined
       ? formatRelationName(relation.key, relation.name)
       : undefined
-  const statement: UnfrozenSelectNode<TableSourceNode> = {
+  const statement: UnfrozenSelectNode<SourceNode> = {
     kind: "select",
-    from: node.from,
+    from: lowerSource(node.from, context),
     joins: lowerJoins(node.joins, context),
     projections,
     filters,

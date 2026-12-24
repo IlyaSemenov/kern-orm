@@ -242,6 +242,8 @@ You can negate either test with `not`.
 Other [expressions](#expressions), including those referenced through [selected fields](#selected-fields), and values from [related records](#related-records) cannot be used as sort keys for these methods.
 Queries with [`distinctOn`](./selecting#first-row-of-each-group) cannot use these methods either.
 
+For such an order or query, see [Pages by any value](./queries-as-sources#pages-by-any-value).
+
 Inserting or deleting records before `lastForm` does not shift the page.
 With an index on the sort columns, PostgreSQL can start reading at the values in `lastForm`.
 If the sort directions differ, the scan starts at the values of the leading columns that share a direction.
@@ -345,6 +347,8 @@ if (last) {
 `sortKeyValues` contains the value of each sort column as text, before application conversions, with `null` for SQL `NULL`.
 The format of the text may change between versions, so do not parse it: only pass `sortKeyValues` to `createKeysetAnchor`, whose result `after` and `before` take.
 Only share these values with callers allowed to see the underlying columns.
+
+In a query over [the rows of another query](./queries-as-sources), sort only by fields that are columns of tables or `count`.
 
 Use columns whose PostgreSQL output reads back as the same value of the column's cast type.
 Keep compatible session settings across requests, including ISO `DateStyle` for timestamps and positive `extra_float_digits` for floating-point values.

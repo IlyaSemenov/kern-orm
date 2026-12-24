@@ -12,9 +12,8 @@
   Types check every branch of a union of objects, and take an object of an interface.
   - The runtime rejects a name that the query already joins a source by, which types do not check, since a helper can join a source that they do not tell.
   - A name is any string, such as `toString`, so the sources are kept in objects without a prototype.
-- The source is a query of a table without clauses, as `isTableQuery` tells, such as a table of a `Db` or a schema or a query of `from(table)`, also with `includeDeleted`.
+- The source is a query without clauses, as `hasNoClauses` tells, such as a table of a `Db` or a schema or a query of `from`, of a table or of the [rows of a query](sources.md), also with `includeDeleted`.
   Types reject a query of values, an aggregate query, a query of `exists`, and a query of `map`, and only the runtime rejects the other clauses, such as `where`, `select`, and `limit`.
-  A query with clauses would need a derived source ([backlog](../../../backlog/queries-as-sources.md)).
 - Each call creates a new occurrence of the table, so that a query can join one table several times.
 - The node of a join keeps the `Db` that the query of its source is bound to, and `lowerJoins` checks it wherever a statement reads the sources of a query, as lowering checks the `Db` of a nested query.
 

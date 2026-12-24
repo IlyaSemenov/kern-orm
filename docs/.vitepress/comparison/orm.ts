@@ -145,7 +145,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              note: "`join` and `leftJoin`.",
+              note: "`join` and `leftJoin` of tables and of queries wrapped in `from`.",
               href: "/orm/queries/joins",
             },
             drizzle: {
@@ -179,10 +179,38 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "queries-as-sources",
+          title: "Queries as sources",
+          description:
+            "Select from the rows of another query as a subquery in `FROM`, such as to filter groups by several aggregates.",
+          research: research("queries.md#queries-as-sources"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`from(query)`.",
+              href: "/orm/queries/queries-as-sources",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`from` takes a query named by `as`.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/select.ts#L1157-L1164`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`selectFrom` takes a query named by `as`.",
+              href: `${kysely}/src/query-creator.ts#L93-L114`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`from` of a table takes a query.",
+              href: `${orchid}/docs/src/guide/query-methods.md#from`,
+            },
+          },
+        },
+        {
           id: "common-table-expressions",
           title: "Common table expressions",
-          description:
-            "Name a query with `WITH`, and select from it or from another derived source.",
+          description: "Name a query with `WITH`, and select from it.",
           cells: {
             kern: {
               status: "unsupported",

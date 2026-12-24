@@ -6,8 +6,9 @@ import type { QueryJoinNode } from "../query/node"
 import type { LoweringContext } from "./context"
 import { checkDb } from "./context"
 import { lowerEach, lowerExpression } from "./expression"
+import { lowerSource } from "./source"
 
-/** Lowers the joins of a query, replacing the queries in their conditions and checking the `Db` of each source; without such queries, it returns `joins` itself. */
+/** Lowers the joins of a query, replacing the queries that they read and those in their conditions, and checking the `Db` of each source; without such queries, it returns `joins` itself. */
 export function lowerJoins(
   joins: readonly QueryJoinNode[],
   context: LoweringContext,
@@ -16,8 +17,9 @@ export function lowerJoins(
 }
 
 function lowerJoin(join: QueryJoinNode, context: LoweringContext): QueryJoinNode {
-  const { type, source, db } = join
+  const { type, db } = join
   checkDb(db, context, "A joined source")
   const on = lowerExpression(join.on, context)
-  return on === join.on ? join : Object.freeze({ type, source, on, db })
+  const source = lowerSource(join.source, context)
+  return on === join.on && source === join.source ? join : Object.freeze({ type, source, on, db })
 }

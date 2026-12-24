@@ -1,10 +1,11 @@
-import type { ExpressionNode, OrderNode } from "../ast/nodes"
+import type { ExpressionNode, OrderNode, SourceNode } from "../ast/nodes"
 import type { QuerySources } from "../ast/references"
 import { bindsReference, visitNodes } from "../ast/references"
 
 import { isAggregateProjection } from "./aggregate"
 import type { QueryNode, SelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection } from "./node"
+import { isQueryRows } from "./query-source"
 
 /** Statement whose aggregates are looked for. */
 interface AggregateScope {
@@ -107,6 +108,18 @@ function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
     query.groupBy.some(key => holdsAggregate(key, scope, false)) ||
     query.orderBy.some(order => holdsAggregate(order.expression, scope, false)) ||
     query.distinctOn.some(key => holdsAggregate(key, scope, false)) ||
-    query.joins.some(join => holdsAggregate(join.on, scope, false))
+    query.joins.some(
+      join => holdsAggregate(join.on, scope, false) || sourceMayAggregate(join.source, scope),
+    ) ||
+    sourceMayAggregate(query.from, scope)
+  )
+}
+
+/** Tells whether `source` is the rows of a query that may aggregate the rows of the sources of `scope`, as `queryMayAggregate` tells. */
+function sourceMayAggregate(source: SourceNode, scope: AggregateScope): boolean {
+  return (
+    source.kind === "table" &&
+    isQueryRows(source.table) &&
+    queryMayAggregate(source.table.query, scope)
   )
 }

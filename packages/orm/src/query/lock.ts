@@ -30,6 +30,11 @@ export function createRowLock(
   if (isExistsQuery(node)) {
     throw new Error(`${method} cannot be used after exists`)
   }
+  if (node.from.table.kind === "query") {
+    throw new Error(
+      `${method} cannot be used on the rows of another query; lock the rows of a table instead`,
+    )
+  }
   if (node.distinct) {
     throw new Error(
       `${method} cannot be used after distinct, since a row without duplicates comes from several rows of the table`,

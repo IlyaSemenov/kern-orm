@@ -75,6 +75,7 @@ export default defineConfig({
             { text: "Joins", link: "/orm/queries/joins" },
             { text: "Inserting, Updating, and Deleting", link: "/orm/queries/mutations" },
             { text: "Aggregates and Grouping", link: "/orm/queries/aggregates" },
+            { text: "Queries as Sources", link: "/orm/queries/queries-as-sources" },
             { text: "Composing and Reusing Queries", link: "/orm/queries/composing" },
           ],
         },

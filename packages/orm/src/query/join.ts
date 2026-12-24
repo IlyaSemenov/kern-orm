@@ -9,6 +9,7 @@ import type { Expression } from "../expression/expression"
 import { isOperandSource, operandNode } from "../expression/expression"
 import type { OperatorDefinitions } from "../expression/operators/definitions"
 import type { Predicate, PredicateQuery } from "../expression/predicates"
+import type { UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 import type { IsUnion } from "../utils/type-helpers"
@@ -16,7 +17,7 @@ import type { IsUnion } from "../utils/type-helpers"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
 import type { QueryJoinNode, QueryNode } from "./node"
-import { isTableQuery } from "./node"
+import { hasNoClauses } from "./node"
 import type { AnySelectQuery, ChangeState, QueryOf } from "./select"
 import { checkSelectQuery } from "./select"
 import type { SelectQueryState, StateOf } from "./state"
@@ -29,7 +30,7 @@ type JoinSourceState = SelectQueryState & {
 }
 
 // Mapped over the keys of `J` rather than over any string, so that an interface, which has no index signature, fits, and an optional key stays optional, for `JoinSourceCheck` to tell.
-/** First argument of a join, which maps the name of a source to a query of a table without clauses, such as `{ form: db.form }`. */
+/** First argument of a join, which maps the name of a source to a query of a table without clauses, such as `{ form: db.form }`, or of the rows of another query, such as `{ form: from(query) }`. */
 export type JoinSource<J = Record<string, unknown>> = {
   readonly [N in keyof J]: QueryOf<JoinSourceState>
 }
@@ -68,6 +69,9 @@ export type JoinedTables<J extends JoinSource<J>> = {
   readonly [N in keyof J]: StateOf<J[N]>["table"]
 } & {}
 
+/** Relations whose records the queries of `J`, the first argument of a join, select, such as in the query of `from`. */
+export type JoinedUses<J extends JoinSource<J>> = StateOf<J[keyof J]>["uses"]
+
 /** References to the columns of each source name in `Tables` after `join`. */
 export type InnerRefs<Tables extends Readonly<Record<string, AnyRowSource>>> = {
   readonly [N in keyof Tables]: ColumnRefs<Tables[N]>
@@ -101,10 +105,14 @@ export declare class JoinedRefs<Refs> {
 }
 
 // An intersection with the whole context, so that it keeps the references of earlier joins and `$through`, and the mark of the callback of a helper.
-/** State `S` of a query after a join that gives its callbacks `Refs` as `$joined`. */
-export type JoinedState<S extends SelectQueryState, Refs> = ChangeState<
+/** State `S` of a query after a join that gives its callbacks `Refs` as `$joined`, and whose source selects records of relations `U`. */
+export type JoinedState<
+  S extends SelectQueryState,
+  Refs,
+  U extends UsedRelation = never,
+> = ChangeState<
   S,
-  { schema: S["schema"] & { readonly refs: JoinedRefs<Refs> } }
+  { schema: S["schema"] & { readonly refs: JoinedRefs<Refs> }; uses: S["uses"] | U }
 >
 
 /** Condition of a join: a Boolean expression or a query of one Boolean value, such as of `exists`. */
@@ -134,7 +142,7 @@ interface AddedJoin {
  * Creates the join that `method` adds to the query of `node` and `context`: `sources` names the joined query, and `on` gives the condition.
  *
  * The source is a new occurrence of its table, so that a query can join one query of a table twice, and its default scope is a part of the condition, so that a left join keeps a row whose only match the scope filters out.
- * It rejects a query of one row, whose rows a join could multiply, an object without exactly one source, a source other than a query of a table without clauses, a name that the query already joins a source by, and a condition with an object of column values, whose keys could name both the relations of the query and the joined sources.
+ * It rejects a query of one row, whose rows a join could multiply, an object without exactly one source, a source other than a query without clauses of a table or of the rows of another query, a name that the query already joins a source by, and a condition with an object of column values, whose keys could name both the relations of the query and the joined sources.
  */
 export function createJoin(
   method: "join" | "leftJoin",
@@ -196,9 +204,9 @@ function readSource(method: string, sources: JoinSource): { name: string; query:
   const name = names[0]!
   const query = sources[name]!
   checkSelectQuery(query, `${method} of source "${name}"`)
-  if (!isTableQuery(query.node)) {
+  if (!hasNoClauses(query.node)) {
     throw new TypeError(
-      `${method} takes a query of a table without clauses, such as db.form, as source "${name}"; pass conditions of the source in the second argument`,
+      `${method} takes a table without conditions, such as db.form, as source "${name}"; put the conditions in the second argument, or select the fields of the query and pass it to from, such as { ${name}: from(query.select("id")) }`,
     )
   }
   return { name, query }

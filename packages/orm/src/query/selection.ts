@@ -346,8 +346,8 @@ export type SelectionFieldTypes<Sel> = {
 
 /** Type of the value of a selected field `F`, for each member of a union of them, so that each keeps its own operators and values. */
 type FieldType<F> = F extends TypedOperand
-  ? F extends GroupValue<infer T>
-    ? OperandValueType<F> & { readonly group: T }
+  ? F extends GroupValue<infer T, infer M>
+    ? OperandValueType<F> & { readonly group: T; readonly groupMapping: M }
     : OperandValueType<F>
   : unknown
 

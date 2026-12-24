@@ -50,9 +50,13 @@ export interface TableKeys<
   ) => readonly [PrimaryKey, UniqueKey]
 }
 
+/** Kind of a source that `declareTable` or `declareView` declares. */
+type DeclaredSourceKind = "table" | "view"
+
 /**
- * Immutable descriptor of a table or view: physical name, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
+ * Immutable descriptor of a source of rows that a query reads, a table, a view, or the rows of another query: physical name, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
  *
+ * The rows of a query have the name of the table that it reads.
  * The same table or view can belong to several schemas.
  * Its object identity identifies it across schemas.
  */
@@ -63,7 +67,7 @@ export interface RowSource<
   Singleton extends boolean = boolean,
   SoftDelete extends string | undefined = string | undefined,
 > {
-  readonly kind: "table" | "view"
+  readonly kind: DeclaredSourceKind | "query"
   readonly name: Name
   readonly columns: Columns
   readonly keys: Keys
@@ -95,8 +99,18 @@ export interface View<
 /** Table of any name, columns, and keys. */
 export type AnyTable = Table<string, ColumnShape>
 
-/** Table or view of any name and columns. */
+/** Source of rows that a query reads, of any name and columns: a table, a view, or the rows of another query. */
 export type AnyRowSource = RowSource<string, ColumnShape>
+
+/** Table or view of any name and columns, which `declareTable` or `declareView` declares; `Singleton` tells whether it holds at most one row. */
+export interface AnyDeclaredSource<Singleton extends boolean = boolean> extends RowSource<
+  string,
+  ColumnShape,
+  AnyTableKeys,
+  Singleton
+> {
+  readonly kind: DeclaredSourceKind
+}
 
 /**
  * Immutable descriptor of the rows that a statement of SQL text names, such as those of a common table expression or a derived table, which `declareRows` returns: columns by their keys, without a name and without primary or unique keys.
@@ -424,7 +438,7 @@ export function declareTable(
   name: string,
   definitions: ColumnDefinitions,
   options?: TableOptions,
-): AnyRowSource {
+): AnyDeclaredSource {
   return createRowSource("table", name, definitions, options, undefined)
 }
 
@@ -447,7 +461,7 @@ export function declareRows(definitions: ColumnDefinitions): DeclaredRows {
  *
  * It tells a value of code without types from those, not a well-formed declaration: it reads nothing else of the value.
  */
-export function isRowSource(value: unknown): value is AnyRowSource {
+export function isDeclaredSource(value: unknown): value is AnyDeclaredSource {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -495,12 +509,12 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
 
 /** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, and keys and defaults on view columns. */
 function createRowSource(
-  kind: "table" | "view",
+  kind: DeclaredSourceKind,
   name: string,
   definitions: ColumnDefinitions,
   options: TableOptions | undefined,
   deriveColumnName: ((key: string) => string) | undefined,
-): AnyRowSource {
+): AnyDeclaredSource {
   checkIdentifierLength(`a ${kind}`, name)
   const columns = createColumns(kind, `${kind} "${name}"`, definitions, deriveColumnName)
   const singleton = options?.singleton
@@ -643,7 +657,7 @@ function nameColumns(
 }
 
 /** Kind of a declaration of columns: a table, a view, or rows of SQL text. */
-type DeclarationKind = AnyRowSource["kind"] | DeclaredRows["kind"]
+type DeclarationKind = DeclaredSourceKind | DeclaredRows["kind"]
 
 /**
  * Defines the keys of table `name` of `columns` from the keys marked on the columns and those of `options`.

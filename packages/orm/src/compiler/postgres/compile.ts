@@ -29,6 +29,7 @@ import type { AnyDb } from "../../execution/db"
 import type { StatementPlan } from "../../result/result"
 import type { SchemaObject } from "../../schema/schema"
 import { getColumnName } from "../../table/column"
+import type { AnyDeclaredSource } from "../../table/table"
 import { requireColumn } from "../../table/table"
 import { capitalize } from "../../utils/capitalize"
 
@@ -392,8 +393,8 @@ function compileOrderBy(
 function compileSource(context: CompileContext, outer: Scope | undefined, declared: Scope): string {
   const { source, alias } = declared
   if (source.kind === "table") {
-    // Every occurrence of a table, including in nested queries and joins, is compiled here.
-    return `${compileObjectName(context, source.table)} AS ${quoteIdentifier(alias)}`
+    // Every occurrence of a table, including in nested queries and joins, is compiled here; lowering replaces that of the rows of a query with a derived source.
+    return `${compileObjectName(context, source.table as AnyDeclaredSource)} AS ${quoteIdentifier(alias)}`
   }
   // A plain derived source does not see the sources before it in the same FROM, only those of enclosing queries.
   const query = compileQuery(context, source.lateral ? declared.outer : outer, source.query)

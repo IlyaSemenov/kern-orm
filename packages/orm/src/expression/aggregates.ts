@@ -38,15 +38,17 @@ export type AggregateExpression<E extends TypedOperand> = Expression<
 >
 
 declare const groupValue: unique symbol
+declare const groupMapping: unique symbol
 
-/** Value `T` of a directly selected expression in a nonempty group. */
-export interface GroupValue<T> {
+/** Value `T` and conversions `M` of a directly selected expression in a nonempty group. */
+export interface GroupValue<T, M = unknown> {
   readonly [groupValue]: T
+  readonly [groupMapping]: M
 }
 
 /** Aggregate without a filter, whose value in a group keeps only the nullability of its argument. */
 export type GroupAggregateExpression<E extends TypedOperand> = AggregateExpression<E> &
-  GroupValue<OperandValue<E>>
+  GroupValue<OperandValue<E>, OperandMapping<E>>
 
 /** Options of an aggregate function. */
 export interface AggregateOptions {

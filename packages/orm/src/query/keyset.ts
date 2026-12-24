@@ -11,6 +11,7 @@ import { requireColumn } from "../table/table"
 import type { AnyType, ColumnTypesOf } from "../type/type"
 
 import type { QueryNode } from "./node"
+import { isQueryRows, mayBeNull } from "./query-source"
 
 /**
  * Values of the columns that a query over table `T` sorts by, by column key, which `after` and `before` take.
@@ -31,7 +32,8 @@ export type SortKeyValues<T extends AnyRowSource> = {
  *
  * The condition keeps the rows that come strictly after, or before, `values` of the sort keys in the order that the query has; `values` is `SortKeyValues`, checked at runtime.
  * It rejects a query without an order, a query of `distinctOn`, and a sort key other than a column of the table or the rank of `NULL` of such a column right before it.
- * It also rejects an object without the value of a sort key, and `NULL` for a column that is not nullable.
+ * It also rejects an object without the value of a sort key, and `NULL` for a column of a table that is not nullable.
+ * A column of the rows of a query takes `NULL`, also where it is never `NULL`, since its type does not tell whether it may be.
  */
 export function createKeysetFilter(
   node: QueryNode,
@@ -40,6 +42,7 @@ export function createKeysetFilter(
 ): ExpressionNode {
   const { orderBy, from } = node
   const { table } = from
+  const readsQuery = isQueryRows(table)
   const count = orderBy.length
   if (count === 0) {
     throw new Error(`${method} requires an order of the query; call orderBy before it`)
@@ -64,8 +67,9 @@ export function createKeysetFilter(
   // The conditions of a sort key that reads `NULL`; a sort key without them compares as its operator does.
   const afters: (ExpressionNode | undefined)[] = []
   const ties: (ExpressionNode | undefined)[] = []
-  /** Reads the value of the sort key of column `key` from `values` as the node that the condition compares it with, and whether it is `NULL`, rejecting a missing value and `NULL` for a column that is not nullable. */
-  const readValue = (key: string, type: AnyType) => {
+  /** Returns the value of `column` as a node, whether it is `NULL`, and whether the column or the value may be; it rejects a missing value, and `NULL` for a column of a table that is not nullable. */
+  const readValue = (column: ColumnRefNode, type: AnyType) => {
+    const { key } = column
     // An own property, as an object condition reads it, so that a column named as a member of `Object` is not read from the prototype.
     const value = Object.hasOwn(given, key) ? given[key] : undefined
     if (value === undefined) {
@@ -75,12 +79,16 @@ export function createKeysetFilter(
     }
     const anchor = toValueNode(value, type)
     const isNull = isNullValue(anchor)
-    if (isNull === true && !type.isNullable) {
+    if (isNull === true && !readsQuery && !type.isNullable) {
       throw new TypeError(
         `${method} got NULL for column "${key}" of ${table.kind} "${table.name}", which is not nullable`,
       )
     }
-    return { anchor, isNull }
+    return {
+      anchor,
+      isNull,
+      nullable: readsQuery ? isNull !== false || mayBeNull(column) : type.isNullable,
+    }
   }
   const push = (
     key: ExpressionNode,
@@ -103,13 +111,15 @@ export function createKeysetFilter(
     if (key !== column) {
       const next = orderBy[index + 1]!
       // The rank of `NULL` of a column and the column, such as `score IS NULL, score`, sort as the column does with its rows of `NULL` apart, which an index of both reads by one comparison of rows, so the rank is compared as a sort key that is never `NULL`.
-      const { type } = requireColumn(table, column.key)
-      if (!type.isNullable) {
+      const { anchor, isNull, nullable } = readValue(column, requireColumn(table, column.key).type)
+      const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
+      // Skips the sort key of the column, which is compared here.
+      index++
+      if (!nullable) {
         // The rank of a column that is not nullable is the same for every row, so the column is compared alone, as without it.
+        push(column, anchor, columnOperator, undefined, undefined)
         continue
       }
-      const { anchor, isNull } = readValue(column.key, type)
-      const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
       // getKeysetColumn checked that the key is a null test of this column, possibly negated.
       const test = getNullTest(key)!
       const negated = key.kind === "not"
@@ -142,17 +152,15 @@ export function createKeysetFilter(
           push(column, anchor, columnOperator, undefined, undefined)
         }
       }
-      index++
       continue
     }
-    const { type } = requireColumn(table, column.key)
-    const { anchor, isNull } = readValue(column.key, type)
+    const { anchor, isNull, nullable } = readValue(column, requireColumn(table, column.key).type)
     // Whether `NULL` comes before the other values in the order that the rows are compared in.
     const nullsFirst =
       (order.nulls === undefined ? order.direction === "desc" : order.nulls === "first") !== reverse
     let after: ExpressionNode | undefined
     let tie: ExpressionNode | undefined
-    if (!type.isNullable) {
+    if (!nullable) {
       // `NULL` of an expression compares as unknown, so it chooses no row from this sort key on.
     } else if (isNull === true) {
       // No comparison reads `NULL`: the rows of `NULL` tie, and every other row is on one side of them.
@@ -219,9 +227,7 @@ export function createKeysetFilter(
 }
 
 /**
- * Tells whether the value of `node`, the value of a sort key, is `NULL`: of a parameter, by its value, and of a column that is not nullable, never, unless a left join fills this occurrence of the table with `NULL` without a match.
- *
- * It returns `undefined` for another expression, whose value only PostgreSQL tells.
+ * Tells whether `node`, the value of a sort key, is `NULL`, or `undefined` when only PostgreSQL knows.
  */
 function isNullValue(node: ExpressionNode): boolean | undefined {
   switch (node.kind) {
@@ -229,14 +235,8 @@ function isNullValue(node: ExpressionNode): boolean | undefined {
       return node.value === null
     case "cast":
       return isNullValue(node.operand)
-    case "column": {
-      const { source } = node
-      return source.kind === "table" &&
-        source.nullable !== true &&
-        !requireColumn(source.table, node.key).type.isNullable
-        ? false
-        : undefined
-    }
+    case "column":
+      return mayBeNull(node) ? undefined : false
     default:
       return undefined
   }

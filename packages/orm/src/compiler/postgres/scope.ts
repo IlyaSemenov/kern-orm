@@ -64,5 +64,9 @@ function findSource(scope: Scope | undefined, source: SourceNode): Scope | undef
 }
 
 function describeSource(source: SourceNode): string {
-  return source.kind === "table" ? `table "${source.table.name}"` : "a subquery"
+  if (source.kind === "derived") {
+    return "a subquery"
+  }
+  const { kind, name } = source.table
+  return `${kind} "${name}"`
 }

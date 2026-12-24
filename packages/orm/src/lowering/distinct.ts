@@ -6,7 +6,7 @@ import type {
   ProjectionNode,
   ScalarProjection,
   SelectNode,
-  TableSourceNode,
+  SourceNode,
 } from "../ast/nodes"
 import { noOrder } from "../ast/nodes"
 import { findValueProjection, isSameValue } from "../ast/projections"
@@ -19,6 +19,7 @@ import type { LoweringContext } from "./context"
 import { lowerFilters, lowerKeys, lowerOrder, lowerSelectedValue, lowerValue } from "./expression"
 import { lowerJoins } from "./join"
 import { dropFixedFields, lowerProjections } from "./projection"
+import { lowerSource } from "./source"
 
 /**
  * Rejects a query of `distinct` of the lowered `projections` and `orderBy` that `SELECT DISTINCT` cannot give the rows of, with an error that does not depend on where the query is:
@@ -103,7 +104,7 @@ function checkDistinctOnOrder(
 
 /** Statement of the rows of a query of `distinct` or `distinctOn` that an aggregate or `EXISTS` reads. */
 export interface DistinctRows {
-  readonly query: SelectNode<TableSourceNode>
+  readonly query: SelectNode<SourceNode>
   /** Key of the projection of the argument of the aggregate among the projections of `query`, or `undefined` without an argument. */
   readonly valueKey: string | undefined
 }
@@ -179,7 +180,7 @@ export function lowerDistinctRows(
   return {
     query: Object.freeze({
       kind: "select",
-      from: node.from,
+      from: lowerSource(node.from, context),
       joins: lowerJoins(node.joins, context),
       projections: sourced,
       filters: lowerFilters(node.filters, context),

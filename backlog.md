@@ -13,7 +13,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ### Unions and common table expressions
 
-- [Queries as sources](backlog/queries-as-sources.md): a query that another query reads in `FROM` or joins.
+- [Lateral joins](backlog/lateral-joins.md): a joined query that reads the columns of the sources before it.
 - [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL` of queries of the same fields, and `WITH`.
 
@@ -26,6 +26,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
+- [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
 - [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.

@@ -80,7 +80,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1286, "instantiations"])
+}).types([1292, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({
@@ -92,7 +92,7 @@ bench("schema with a relation through a table", () => {
       }),
     },
   })
-}).types([1140, "instantiations"])
+}).types([1146, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))

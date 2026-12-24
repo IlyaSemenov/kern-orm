@@ -311,6 +311,29 @@ describe("createKeysetFilter", () => {
       )
       expect(text).toContain('WHERE ("item_3"."score" IS NOT NULL) >= ("item"."score" IS NOT NULL)')
     })
+
+    it("encodes the value of a column after its rank once, also where the rank is the same for every row", () => {
+      let encoded = 0
+      const encode = (value: string) => {
+        encoded++
+        return value
+      }
+      const page = declareTable("page", {
+        slug: t.text.transformWithNull({ decode: value => value, encode }),
+        parent: t.text.nullable().transformWithNull({ decode: value => value, encode }),
+      })
+
+      for (const query of [from(page), from(from(page).select("*"))]) {
+        for (const key of ["slug", "parent"] as const) {
+          encoded = 0
+          query
+            .orderBy(row => [row[key].isNull(), row[key]])
+            .after({ [key]: "a" })
+            .toSQL()
+          expect(encoded).toBe(1)
+        }
+      }
+    })
   })
 
   it("compares a column that is not nullable with an expression as it is, also where the expression may be NULL", () => {

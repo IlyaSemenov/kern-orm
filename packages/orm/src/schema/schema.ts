@@ -6,8 +6,8 @@ import type { SelectQuery } from "../query/select"
 import { startQuery } from "../query/select"
 import type { Selection } from "../query/selection"
 import type { EmptyRecord, TableQueryState } from "../query/state"
-import type { AnyRowSource } from "../table/table"
-import { isDeclaredRows, isRowSource } from "../table/table"
+import type { AnyDeclaredSource, AnyRowSource } from "../table/table"
+import { isDeclaredRows, isDeclaredSource } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
 import type {
@@ -29,10 +29,10 @@ const schemaBrand = Symbol("kern-orm.schema")
 export const schemaRelations = Symbol("kern-orm.schema.relations")
 
 /** Tables by their keys; a key must not start with `$`, which is reserved for schema and `Db` members. */
-export type Tables = Record<string, AnyRowSource>
+export type Tables = Record<string, AnyDeclaredSource>
 
 /** Table, view, or sequence of a schema, which a statement names in the PostgreSQL schema of its `Db`. */
-export type SchemaObject = AnyRowSource | AnySequence
+export type SchemaObject = AnyDeclaredSource | AnySequence
 
 /** Tables and sequences by their keys, as an object part of a schema definition takes them. */
 export type SchemaObjects = Record<string, SchemaObject>
@@ -151,7 +151,7 @@ type ReadPart<P extends SchemaPart> =
 type ReadObjects<P> = [Extract<P[keyof P], AnySequence>] extends [never]
   ? { tables: P; relations: EmptyRecord; sequences: EmptyRecord }
   : {
-      tables: Pick<P, { [K in keyof P]: P[K] extends AnyRowSource ? K : never }[keyof P]>
+      tables: Pick<P, { [K in keyof P]: P[K] extends AnyDeclaredSource ? K : never }[keyof P]>
       relations: EmptyRecord
       sequences: Pick<P, { [K in keyof P]: P[K] extends AnySequence ? K : never }[keyof P]>
     }
@@ -171,7 +171,7 @@ export function defineSchema<P extends SchemaPart[]>(
   const relations: RelationMap = new Map()
   /** Adds `object` under `key`, rejecting anything other than a table, a view, or a sequence, a key of another object, and a table under another key. */
   function addObject(key: string, object: unknown) {
-    if (!isRowSource(object) && !isSequence(object)) {
+    if (!isDeclaredSource(object) && !isSequence(object)) {
       throw new TypeError(
         isDeclaredRows(object)
           ? `Key "${key}" refers to rows of declareRows, which a schema does not take: SQL text names them with rowsOf`
@@ -208,7 +208,7 @@ export function defineSchema<P extends SchemaPart[]>(
     if (
       typeof part !== "object" ||
       part === null ||
-      isRowSource(part) ||
+      isDeclaredSource(part) ||
       isSequence(part) ||
       isDeclaredRows(part)
     ) {

@@ -26,6 +26,7 @@ import {
 } from "./expression"
 import { lowerJoins } from "./join"
 import { deriveOrderedSource } from "./order"
+import { lowerSource } from "./source"
 
 // PostgreSQL rejects sorting by a column beside an aggregate, so the statement has no order: the order only chooses the rows of a page and orders the input of an ordered aggregate.
 /** Lowers an aggregate query to a statement of the value of its aggregate over the rows that its filters, limit, and offset choose, also the distinct rows of `distinct` and the first rows of `distinctOn`. */
@@ -35,7 +36,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   const aggregate = field.expression
   // The projection of `count(*)` is replaced when a fallback is added, while its call stays.
   const counted = aggregate === countProjection.expression
-  let from: SourceNode = node.from
+  let from: SourceNode
   let joins: readonly JoinNode[] = noJoins
   let filters = noFilters
   let args = aggregate.arguments
@@ -53,7 +54,9 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
     )
     rows = distinctRows.query
     valueKey = distinctRows.valueKey
+    from = node.from
   } else {
+    from = lowerSource(node.from, context)
     const orderBy = lowerOrder(node.orderBy, context)
     const groupBy = lowerKeys(node.groupBy, context)
     joins = lowerJoins(node.joins, context)
@@ -77,7 +80,7 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
       }
       rows = {
         kind: "select",
-        from: node.from,
+        from,
         joins,
         projections,
         filters,

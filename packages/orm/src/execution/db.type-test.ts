@@ -13,7 +13,7 @@ import type { Schema } from "../schema/schema"
 import { defineSchema, schemaRelations } from "../schema/schema"
 import type { AnySequence } from "../schema/sequence"
 import { declareSequence } from "../schema/sequence"
-import type { AnyRowSource } from "../table/table"
+import type { AnyDeclaredSource } from "../table/table"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
@@ -70,7 +70,7 @@ describe("AnyDb", () => {
     const anyDb: AnyDb = bindSchema(related, database)
 
     for (const key of Object.keys(anyDb)) {
-      expectTypeOf(anyDb.$schema.$tables[key]).toEqualTypeOf<AnyRowSource | undefined>()
+      expectTypeOf(anyDb.$schema.$tables[key]).toEqualTypeOf<AnyDeclaredSource | undefined>()
       expectTypeOf(anyDb.$schema.$sequences[key]).toEqualTypeOf<AnySequence | undefined>()
       if (!key.startsWith("$") && Object.hasOwn(anyDb, key)) {
         // @ts-expect-error An own key can name a table query or a sequence reference.

@@ -61,19 +61,19 @@ it("leaves the query it derives from unchanged", () => {
   expect(compile(base).fields.map(field => field.key)).toEqual(["id"])
 })
 
-it("rejects anything other than a table or view, such as rows of declareRows, as the table of from", () => {
+it("rejects anything other than a table, a view, or a query, such as rows of declareRows, as the argument of from", () => {
   const rows = declareRows({
     id: t.uuid,
   })
 
   expect(getThrownError(() => from(rows as never))).toEqual(
     new TypeError(
-      "from takes a table or view, not rows of declareRows: SQL text names them with rowsOf",
+      "from takes a table, a view, or a query, not rows of declareRows: SQL text names them with rowsOf",
     ),
   )
-  for (const value of [rowsOf(rows, "r"), aliasOf(post, "p"), from(post), "post", null]) {
+  for (const value of [rowsOf(rows, "r"), aliasOf(post, "p"), "post", null]) {
     expect(getThrownError(() => from(value as never))).toEqual(
-      new TypeError("from takes the declaration of a table or view"),
+      new TypeError("from takes the declaration of a table or view, or a query of selected fields"),
     )
   }
 })

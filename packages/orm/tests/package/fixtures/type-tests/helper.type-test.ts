@@ -19,10 +19,13 @@ import {
   defineSnakeCaseView,
   deleteForm,
   deleteFormsWithFields,
+  fieldTotals,
   filterSurveys,
   findFormByName,
   firstFormByName,
   firstForms,
+  formHighlights,
+  formsWithTotals,
   getLicenseToken,
   groupedTotals,
   groupNames,
@@ -52,6 +55,7 @@ import {
   selectNameWithHelper,
   selectNestedForm,
   snakeCaseField,
+  surveyRows,
   surveys,
   totalValues,
   unwrapForm,
@@ -116,6 +120,81 @@ describe("emitted query declarations", () => {
       items: { id: string; name: string }[]
       hasMore: boolean
     }>()
+  })
+})
+
+describe("emitted declarations of the rows of a query", () => {
+  const database = createDatabase({
+    driver: {
+      execute: () => Promise.reject(new Error("unused")),
+      executeScript: () => Promise.reject(new Error("unused")),
+      acquire: () => Promise.reject(new Error("unused")),
+      close: () => Promise.resolve(),
+      listen() {
+        throw new Error("unused")
+      },
+    },
+  })
+
+  test("keep the types and operators of the columns, also through another source", () => {
+    const totals = fieldTotals
+      .where(row => row.total.lt(1))
+      .where({ lastPosition: null, hasFields: false })
+      .select("*")
+    expectTypeOf<ResultOf<typeof totals>>().toEqualTypeOf<{
+      id: string
+      total: number
+      lastPosition: number | null
+      hasFields: boolean
+    }>()
+
+    const live = surveyRows.where({ status: "live" }).select("status")
+    expectTypeOf<ResultOf<typeof live>>().toEqualTypeOf<{ status: "draft" | "live" }>()
+    // @ts-expect-error The filter accepts only the values of the enum.
+    surveyRows.where({ status: "archived" })
+  })
+
+  test("take further joins, and keep the columns of the joined rows", () => {
+    const joined = formsWithTotals
+      .join({ form: schema.form }, form => form.$joined.form.id.eq(form.$joined.totals.id))
+      .select("name", form => ({
+        total: form.$joined.totals.total,
+        copy: form.$joined.form.name,
+      }))
+    expectTypeOf<ResultOf<typeof joined>>().toEqualTypeOf<{
+      name: string
+      total: number
+      copy: string
+    }>()
+  })
+
+  test("keep the columns through a chain of sources with a join", () => {
+    const highlights = formHighlights.where(row => row.total.gt(0)).where({ lastPosition: null })
+    expectTypeOf<ResultOf<typeof highlights>>().toEqualTypeOf<{
+      id: string
+      name: string
+      total: number
+      lastPosition: number | null
+    }>()
+    // @ts-expect-error A count is never NULL.
+    formHighlights.where({ total: null })
+  })
+
+  test("keep the tables and the relations that the query reads", () => {
+    const db = bindSchema(schema, database)
+    expectTypeOf(db.$execute(fieldTotals.select("id"))).toEqualTypeOf<Promise<{ id: string }[]>>()
+    expectTypeOf(db.$execute(formsWithTotals.select("id"))).toEqualTypeOf<
+      Promise<{ id: string }[]>
+    >()
+    // @ts-expect-error The schema lacks the table of the query.
+    void db.$execute(surveyRows.select("id"))
+    const withoutRelations = bindSchema(defineSchema(schema.$tables), database)
+    // @ts-expect-error The schema lacks the relations of the query.
+    void withoutRelations.$execute(fieldTotals.select("id"))
+    // @ts-expect-error The schema lacks the relations of the joined query.
+    void withoutRelations.$execute(formsWithTotals.select("id"))
+    // @ts-expect-error The relation of the joined query is required through every source.
+    void withoutRelations.$execute(formHighlights)
   })
 })
 

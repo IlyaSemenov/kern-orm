@@ -63,12 +63,20 @@ export function toPrimaryKeyValues(
 ): Record<string, unknown> {
   const { primaryKey } = table.keys
   if (primaryKey === undefined) {
-    if (table.kind === "view") {
-      throw new Error(`find requires a primary key; use where to filter view "${table.name}"`)
+    switch (table.kind) {
+      case "table":
+        throw new Error(
+          `find takes the values of a primary key, which table "${table.name}" does not have; use findBy with a unique key`,
+        )
+      case "view":
+        throw new Error(`find requires a primary key; use where to filter view "${table.name}"`)
+      case "query":
+        throw new Error(
+          "find requires a primary key; use where to filter the rows of another query",
+        )
+      default:
+        return table.kind satisfies never
     }
-    throw new Error(
-      `find takes the values of a primary key, which table "${table.name}" does not have; use findBy with a unique key`,
-    )
   }
   if (values.length !== primaryKey.length) {
     throw new Error(

@@ -156,8 +156,13 @@ export function createQueryNode(
   })
 }
 
-/** Tells whether `node` is a query of a table without clauses, such as a table of a `Db`: no relation, joins, filters other than the default scope of the table, selected fields, keys of groups, order, limit, offset, `distinct`, keys of `distinctOn`, row lock, rows other than those that the table starts with, `many` or `optional` of a singleton table, `all`, or conversion. */
+/** Tells whether `node` is a query of a declared table or view without clauses, such as a table of a `Db`, which names the table where SQL text or a mutation takes one, unlike a query over the rows of another query. */
 export function isTableQuery(node: QueryNode): boolean {
+  return node.from.table.kind !== "query" && hasNoClauses(node)
+}
+
+/** Tells whether `node` is a query as `from` starts it, to which no method has added a clause; it may read the deleted records of its table. */
+export function hasNoClauses(node: QueryNode): boolean {
   return (
     node.relation === undefined &&
     node.joins.length === 0 &&

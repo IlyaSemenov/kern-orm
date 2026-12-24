@@ -85,7 +85,7 @@ export type {
   UpdateUses,
   ValuesQuery,
 } from "./query/operand"
-export type { SingletonInsertMany } from "./query/select"
+export type { BindingOf, SingletonInsertMany } from "./query/select"
 export type {
   CoalescedState,
   ColumnAggregateState,
@@ -145,6 +145,7 @@ export type {
   JoinedRefs,
   JoinedState,
   JoinedTables,
+  JoinedUses,
   JoinSource,
   JoinSourceCheck,
   LeftRefs,
@@ -152,6 +153,14 @@ export type {
   NullableExpression,
   QueryJoinCondition,
 } from "./query/join"
+export type {
+  NotColumnFields,
+  NotRecordSource,
+  QueryRows,
+  ReadTable,
+  SourceColumns,
+  SourceQueryCheck,
+} from "./query/query-source"
 export type { AliasedTable } from "./query/alias-of"
 export type { RowsName } from "./query/rows-of"
 export type { ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"

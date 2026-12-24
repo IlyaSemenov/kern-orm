@@ -103,12 +103,12 @@ type FieldMapping<D> = D extends { mapping: infer M } ? M : undefined
 
 /** Expression of values `V` with the operators and the values of type `D` of a value, or without them when `D` is none. */
 type ToFieldRef<D, V> = D extends QueryValueType
-  ? D extends { readonly group: infer G }
+  ? D extends { readonly group: infer G; readonly groupMapping: infer M }
     ? unknown extends G
       ? Expression<V, D["operators"], D["input"], FieldMapping<D>>
       : // References can escape this callback and be selected without grouping, so retain standalone nullability and the group mark.
         Expression<V | DecodedNull<FieldMapping<D>>, D["operators"], D["input"], FieldMapping<D>> &
-          GroupValue<G>
+          GroupValue<G, M>
     : Expression<V, D["operators"], D["input"], FieldMapping<D>>
   : AnyExpression<V>
 

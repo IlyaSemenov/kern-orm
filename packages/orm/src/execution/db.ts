@@ -23,6 +23,7 @@ import { recoverKey } from "../query/binding"
 import { canSkipStatement } from "../query/can-skip-statement"
 import type { TransformedQuery, TransformedQueryState } from "../query/conversion"
 import type { MutationQuery, MutationQueryState } from "../query/mutation"
+import type { QueryRows } from "../query/query-source"
 import type { RecordQuery, RecordQueryState, SelectionState } from "../query/record"
 import { startRecordQuery } from "../query/record"
 import { createQueryContexts } from "../query/relations"
@@ -42,7 +43,7 @@ import { collectDefinitions } from "../schema/relation"
 import type { AnySchema, Schema, SchemaObject, SequenceEntries, Tables } from "../schema/schema"
 import { defineEntries, schemaRelations } from "../schema/schema"
 import type { Sequences } from "../schema/sequence"
-import type { AnyRowSource, AnyTable } from "../table/table"
+import type { AnyDeclaredSource, AnyRowSource, AnyTable, ColumnShape } from "../table/table"
 import { checkSchemaName } from "../utils/schema-name"
 
 /** Physical placement of the tables and sequences of a schema bound to a database. */
@@ -69,10 +70,18 @@ type DbEntries<T extends Tables, R extends SchemaRelations> = {
 
 /** Bound or unbound query over a table of `T`, also converted by `transform`, of `$select`, or that changes the rows of a table of `T`, that selects records only of relations of `R`. */
 type DbQuery<T extends Tables, R extends SchemaRelations> =
-  | QueryOf<DbQueryState<T[keyof T], UsableRelation<R>>>
-  | TransformedQuery<TransformedQueryState<T[keyof T], unknown, UsableRelation<R>>, QueryBinding>
+  | QueryOf<DbQueryState<DbSource<T[keyof T]>, UsableRelation<R>>>
+  | TransformedQuery<
+      TransformedQueryState<DbSource<T[keyof T]>, unknown, UsableRelation<R>>,
+      QueryBinding
+    >
   | RecordQuery<RecordQueryState<unknown, UsableRelation<R>>, QueryBinding>
   | MutationQuery<DbMutationState<T[keyof T] & AnyTable, UsableRelation<R>>, QueryBinding>
+
+/** Source of a query that a `Db` of tables `T` executes: a table of it, or the rows of a query of one; `AnyDb` takes any source. */
+type DbSource<T extends AnyRowSource> = AnyDeclaredSource extends T
+  ? AnyRowSource
+  : T | QueryRows<ColumnShape, T>
 
 /** State of a query that a `Db` can execute: over table `T`, selecting records only of relations `U`. */
 export interface DbQueryState<

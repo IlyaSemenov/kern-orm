@@ -6,7 +6,7 @@ import type { SqlColumn } from "kern-db/builder"
 import { createSqlColumns } from "kern-db/builder"
 
 import { getColumnName } from "../table/column"
-import type { AnyRowSource, KeyColumns, TableKeys } from "../table/table"
+import type { AnyDeclaredSource, AnyRowSource, KeyColumns, TableKeys } from "../table/table"
 import { findColumn } from "../table/table"
 import type { TypeOutput } from "../type/type"
 import type { Simplify } from "../utils/type-helpers"
@@ -50,7 +50,7 @@ export type IncludesPrimaryKey<T extends AnyRowSource, K> =
  * When the statement gives the table an alias, pass the table of `aliasOf` with the alias; the result columns of several tables whose columns the statement selects must have different names, such as by an alias of each.
  */
 export function columnsOf<
-  T extends AnyRowSource,
+  T extends AnyDeclaredSource,
   const C extends "*" | readonly (keyof T["columns"] & string)[],
 >(
   source: T | SelectQuery<QueryStateOf<T>, QueryBinding> | AliasedTable<T>,

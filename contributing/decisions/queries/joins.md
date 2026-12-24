@@ -51,4 +51,4 @@ It can be added beside the object of a source when applications repeat the condi
 
 `join` applies to a query of many rows, also after `limit`, `offset`, and `distinctOn`, and gives the same SQL before and after them, as `where` does: they are clauses of one `SELECT`.
 The limit then counts the joined rows.
-Joining the rows of a page chosen before the join would make the SQL depend on the position of the call; it needs a query as a source.
+Joining the rows of a page chosen before the join would make the SQL depend on the position of the call; [`from`](queries-as-sources.md) of the page tells it apart.

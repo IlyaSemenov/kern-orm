@@ -52,7 +52,7 @@ export interface OrderedSource {
  *
  * The order of a derived source does not carry into the query that reads it, so the reader sorts by sort keys: the projections that have the values of the sort expressions, as for an executed query, or projections of the sort expressions added to the source.
  * With a limit or an offset, the source sorts by the positions of the sort keys, so that the rows it chooses, their values, and their order in the reader come from one evaluation; so it does with `DISTINCT ON`, whose order chooses the first row of each group, and with a row lock, which takes the rows in the order of its query.
- * Without them, it has no order.
+ * Without them, it has no order, unless `keepsOrder`, for sort keys that change the rows, such as an aggregate.
  * `offset` replaces the offset of `query` in the source, such as `OFFSET 0` that keeps PostgreSQL from merging it, and the source replaces the occurrence of a table `replaces` for its reader.
  */
 export function deriveOrderedSource(
@@ -60,10 +60,12 @@ export function deriveOrderedSource(
   ordered: boolean,
   offset: ExpressionNode | undefined = query.offset,
   replaces?: TableSourceNode,
+  keepsOrder = false,
 ): OrderedSource {
   const { orderBy } = query
   const projections = query.projections.slice()
   const sorted =
+    keepsOrder ||
     query.limit !== undefined ||
     query.offset !== undefined ||
     query.distinctOn !== undefined ||
@@ -84,7 +86,6 @@ export function deriveOrderedSource(
       }
     }
   }
-  // The order only chooses the rows of a limit, an offset, or `DISTINCT ON`, or the order of a row lock, there.
   const derivedQuery = Object.freeze({ ...query, projections, orderBy: positions, offset })
   const source: DerivedSourceNode = Object.freeze(
     replaces === undefined
@@ -138,11 +139,13 @@ export function isMergeable(query: SelectNode): boolean {
   )
 }
 
-/** Tells whether `node` is a column of a table, which PostgreSQL reads rather than evaluates, so it can be repeated. */
+/** Tells whether `node` is a column of a declared table or view rather than of the rows of a query. */
 export function isTableColumn(
   node: ExpressionNode,
 ): node is ColumnRefNode & { readonly source: TableSourceNode } {
-  return node.kind === "column" && node.source.kind === "table"
+  return (
+    node.kind === "column" && node.source.kind === "table" && node.source.table.kind !== "query"
+  )
 }
 
 /** Projection of a derived source that the reader of the source sorts by, with the direction and the placement of `NULL` of its order. */

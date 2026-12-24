@@ -7,12 +7,16 @@ import type {
   ScalarProjection,
   SelectNode,
   SourceNode,
-  TableSourceNode,
   UnfrozenSelectNode,
 } from "../ast/nodes"
 import { createNode, noFilters, noJoins } from "../ast/nodes"
 import { findValueProjection } from "../ast/projections"
-import { collectColumnKeys, mayAggregateSources, visitNodes } from "../ast/references"
+import {
+  bindsReference,
+  collectColumnKeys,
+  mayAggregateSources,
+  visitNodes,
+} from "../ast/references"
 import type { SqlSelectedNode } from "../query/node"
 import { isNestedSelection } from "../query/node"
 import { text } from "../type/builtins/text"
@@ -34,10 +38,12 @@ import { deriveOrderedSource } from "./order"
  * The caller freezes the statement after optionally replacing sort expressions with projection positions.
  */
 export function lowerPage(
-  query: SelectNode<TableSourceNode>,
+  query: SelectNode<SourceNode>,
   queryFields: readonly SqlSelectedNode[],
 ): UnfrozenSelectNode<SourceNode> | undefined {
-  const { from, projections, orderBy, groupBy, distinctOn, offset } = query
+  const { projections, orderBy, groupBy, distinctOn, offset } = query
+  // The derived source of the rows of a query replaces the occurrence that the fields refer to, and so does the page.
+  const from = query.from.kind === "derived" ? query.from.replaces! : query.from
   // PostgreSQL evaluates the select list also for the rows that an offset skips, so the nested queries of a page after an offset read its rows from a derived source.
   // Without a limit, it evaluates the select list of `DISTINCT ON` also for the rows after the first of each group, so the nested queries of a query of `distinctOn` read its first rows from a derived source too.
   // A query of `distinct` compares the values of all its fields to choose the rows of the page, so it evaluates them for every row anyway.
@@ -97,7 +103,7 @@ export function lowerPage(
   const page = deriveOrderedSource(
     {
       kind: "select",
-      from,
+      from: query.from,
       joins: query.joins,
       projections: sourced,
       filters: query.filters,
@@ -150,9 +156,10 @@ function readsJoins(node: ExpressionNode, { joins }: SelectNode): boolean {
   if (joins.length === 0) {
     return false
   }
+  const joined = { from: undefined, joins }
   let found = false
   visitNodes(node, child => {
-    if (child.kind === "column" && joins.some(join => join.source === child.source)) {
+    if (child.kind === "column" && bindsReference(joined, child.source)) {
       found = true
     }
     return found

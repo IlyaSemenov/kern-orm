@@ -13,6 +13,7 @@ import { getKeysetColumn } from "../keyset"
 import { mayAggregate } from "../may-aggregate"
 import type { QueryNode, SelectedNode } from "../node"
 import { isFixedSelection, isNestedSelection } from "../node"
+import { hasKnownSqlType, isQueryRows } from "../query-source"
 import type { AnySelectQuery, SelectQuery } from "../select"
 import { checkSelectQuery } from "../select"
 import type { ManyRowsQueryState } from "../select-method-state"
@@ -43,6 +44,7 @@ export interface RowWithSortKeyValues<T> {
  * Builds a query that returns an array of `{ item, sortKeyValues }` objects.
  *
  * The query must return many rows ordered as for `after`, without grouping, aggregates, `distinct` or `distinctOn`.
+ * A query over the rows of another query sorts by its columns of tables and counts, not of other expressions.
  * The returned query executes and nests like the result of `transform`.
  * Use `createKeysetAnchor` to pass the text back to `after` or `before`.
  */
@@ -138,7 +140,7 @@ export function createKeysetAnchor<Q extends AnySelectQuery>(
     const { type } = requireColumn(query.table, key)
     if (
       value === null
-        ? !type.isNullable
+        ? !type.isNullable && !isQueryRows(query.table)
         : typeof value !== "string" || value.includes("\0") || !value.isWellFormed()
     ) {
       throw new TypeError(`Invalid sort value for column "${key}"`)
@@ -153,13 +155,19 @@ export function createKeysetAnchor<Q extends AnySelectQuery>(
   return anchor as SortKeyValues<StateOf<Q>["table"]>
 }
 
-/** Collects each column once, even when the order repeats it or includes its NULL rank. */
+// The text of a value is cast to the type of its column, and the type of an expression tells only how to decode it, such as `text` of a `char(3)` value, which the cast would compare in another way.
+/** Collects each column once, even when the order repeats it or includes its NULL rank, rejecting a column whose PostgreSQL type is not known. */
 function getSortColumns(node: QueryNode, method: string): ColumnRefNode[] {
   const columns: ColumnRefNode[] = []
   if (!node.orderBy.length) throw new Error(`${method} requires an order of the query`)
   for (let index = 0; index < node.orderBy.length; index++) {
     const column = getKeysetColumn(node, index, method)
     if (column !== node.orderBy[index]!.expression) index++
+    if (!hasKnownSqlType(column)) {
+      throw new Error(
+        `${method} cannot sort by "${column.key}": in a query passed to from, it must be a column of a table or a count; pass its value to after or before instead`,
+      )
+    }
     if (!columns.some(other => other.key === column.key)) columns.push(column)
   }
   return columns

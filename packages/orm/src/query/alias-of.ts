@@ -3,8 +3,8 @@
 import type { NameNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
-import type { AnyRowSource } from "../table/table"
-import { isDeclaredRows, isRowSource } from "../table/table"
+import type { AnyDeclaredSource, AnyRowSource } from "../table/table"
+import { isDeclaredRows, isDeclaredSource } from "../table/table"
 
 import { AliasedSource } from "./aliased-source"
 import type { QueryBinding } from "./binding"
@@ -19,7 +19,7 @@ declare const aliasedSource: unique symbol
 
 /** Name of the table or view of an alias with the alias, such as `"job" AS "r"`, which SQL text interpolates. */
 interface AliasedNameNode extends NameNode {
-  readonly object: AnyRowSource
+  readonly object: AnyDeclaredSource
   readonly alias: string
 }
 
@@ -54,7 +54,7 @@ export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnRefs<T>
  * `source` is a table of a `Db`, such as `db.job`, or the declaration of a table or view.
  * A reference to a column interpolated into the statement, such as in a condition, must be where the alias is visible.
  */
-export function aliasOf<T extends AnyRowSource>(
+export function aliasOf<T extends AnyDeclaredSource>(
   source: T | SelectQuery<QueryStateOf<T>, QueryBinding>,
   alias: string,
 ): TableAlias<T> {
@@ -75,7 +75,7 @@ export function aliasOf<T extends AnyRowSource>(
 export function toTableSource(
   source: unknown,
   caller: string,
-): { readonly table: AnyRowSource; readonly db: AnyDb | undefined } {
+): { readonly table: AnyDeclaredSource; readonly db: AnyDb | undefined } {
   if (source instanceof AliasedTable) {
     throw new TypeError(`${caller} takes a table, such as db.form, not a table of aliasOf`)
   }
@@ -95,9 +95,9 @@ export function toTableSource(
         `${caller} takes a table, such as db.form, not a query of its records; pass the table and keep the conditions of the query in the statement`,
       )
     }
-    return { table: source.table, db: source.db }
+    return { table: source.table as AnyDeclaredSource, db: source.db }
   }
-  if (isRowSource(source)) {
+  if (isDeclaredSource(source)) {
     return { table: source, db: undefined }
   }
   throw new TypeError(`${caller} takes a table or view, such as db.form or its declaration`)

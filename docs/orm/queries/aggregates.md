@@ -286,4 +286,6 @@ const largest = await db.submission.groupBy("formId").max(() => count())
 // largest: number | null
 ```
 
+To filter, group, or join the groups by their aggregates, [pass the query to `from`](./queries-as-sources).
+
 `exists` tells whether a group exists, such as `db.submission.groupBy("formId").having(() => count().gt(10)).exists()`.

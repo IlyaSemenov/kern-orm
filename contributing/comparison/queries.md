@@ -60,8 +60,8 @@ The type of the query can leave out the fields that only one branch of the callb
 
 ## Joins of tables
 
-`join` and `leftJoin` take an object of one table under a name of its own and a condition, and the callbacks read the columns of the table under `$joined`, nullable after `leftJoin`.
-They join tables without clauses, and no relation by its name.
+`join` and `leftJoin` take an object of one source under a name of its own and a condition, and the callbacks read the columns of the source under `$joined`, nullable after `leftJoin`.
+The source is a table without clauses or a [query](#queries-as-sources) wrapped in `from`, not a relation by its name.
 
 - Kysely, differs: `innerJoin`, `leftJoin`, `rightJoin`, `fullJoin`, `innerJoinLateral`, and `leftJoinLateral` take a source and a condition, and `crossJoin` and `crossJoinLateral` only a source ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L587-L941)).
   The source is a table by name, optionally with an alias, such as `"pet as p"`, or a subquery.
@@ -75,6 +75,15 @@ They join tables without clauses, and no relation by its name.
 - Orchid ORM, differs: `join`, `leftJoin`, `rightJoin`, `fullJoin`, `joinLateral`, and `leftJoinLateral` take a relation by its name, a table with its columns, a query, or an expression of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md)).
   The later methods name the columns as `"message.text"`, and `"author.*"` selects the joined record.
   Two equal joins without dynamic values become one ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md#joins-deduplication)).
+
+## Queries as sources
+
+`from(query)` starts a query over the rows of another query, whose columns are the fields that the query selects, and a join takes the same source.
+The compiler names the source.
+
+- Kysely, differs: `selectFrom` takes a query named by `as`, and the later methods name its columns as `"p.identifier"` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-creator.ts#L93-L114)).
+- Drizzle ORM, differs: `as("sq")` names a subquery for `from` and the joins, and the conditions read its columns and the SQL expressions that have an alias of their own ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L1157-L1164)).
+- Orchid ORM, differs: `from` is a method of the query of a table, `db.table.from(db.otherTable.select("foo", "bar"))`, called before `select`, and also takes several sources or the name of a query of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#from)).
 
 ## The first row of each group
 

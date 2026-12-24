@@ -7,11 +7,13 @@ import { bindSchema } from "../execution/db"
 import type { SelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { EmptyRecord, InitialQueryState, StateOf } from "../query/state"
+import type { AnyDeclaredSource } from "../table/table"
 import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { Relation, SchemaContext } from "./relation"
 import { many, one } from "./relation"
+import type { AnySchema, Tables } from "./schema"
 import { defineSchema, schemaRelations } from "./schema"
 
 const post = declareTable("post", {
@@ -46,6 +48,14 @@ describe("defineSchema", () => {
     expectTypeOf(defineSchema(...parts).$tables).toEqualTypeOf<EmptyRecord>()
     expectTypeOf(defineSchema(posts, ...parts).$tables).toEqualTypeOf<{ post: typeof post }>()
     expectTypeOf(defineSchema(...parts, { user }).$tables).toEqualTypeOf<{ user: typeof user }>()
+  })
+
+  test("takes the tables of a type parameter, and gives the declared tables of any schema", () => {
+    const defineTables = <T extends Tables>(tables: T) => defineSchema(tables).$tables
+    const queryTable = (schema: AnySchema, key: string) => from(schema.$tables[key]!)
+
+    expectTypeOf(defineTables({ post })).toExtend<{ post: typeof post }>()
+    expectTypeOf(queryTable(posts, "post").table).toEqualTypeOf<AnyDeclaredSource>()
   })
 
   test("rejects a part that is neither tables nor a schema", () => {

@@ -120,6 +120,7 @@ export type { SqlPart } from "./expression/sql"
 export { identifier, joinSql, param, sql, unsafeSql } from "./expression/sql"
 export type { AnyColumn, Column } from "./table/column"
 export type {
+  AnyDeclaredSource,
   AnyRowSource,
   AnyTable,
   Selectable,

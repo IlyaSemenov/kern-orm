@@ -101,15 +101,20 @@ function findFreeReferences(
 
 /** Tells whether a source of `query` binds a reference to `source`. */
 export function bindsReference(query: QuerySources, source: SourceNode): boolean {
+  return findSource(query, source) !== undefined
+}
+
+/** Returns the source of `query` that binds a reference to `source`, or `undefined` without one. */
+export function findSource(query: QuerySources, source: SourceNode): SourceNode | undefined {
   if (bindsSource(query.from, source)) {
-    return true
+    return query.from
   }
   for (const join of query.joins) {
     if (bindsSource(join.source, source)) {
-      return true
+      return join.source
     }
   }
-  return false
+  return undefined
 }
 
 /** Tells whether a declared source binds a reference, including the table occurrence a derived source replaces. */

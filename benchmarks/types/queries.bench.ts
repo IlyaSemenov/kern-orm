@@ -419,7 +419,7 @@ bench("aggregate function of an aggregate of a relation", async () => {
   await tenantDb.form.select(form => ({
     most: max(form.fields.count()),
   }))
-}).types([670, "instantiations"])
+}).types([672, "instantiations"])
 
 bench("groupBy of a column", async () => {
   await tenantDb.form.groupBy("name").select("name")
@@ -457,7 +457,7 @@ bench("aggregate functions after groupBy", async () => {
     total: sum(form.name.length()),
     last: max(form.name),
   }))
-}).types([588, "instantiations"])
+}).types([590, "instantiations"])
 
 bench("groupBy after a select of aggregate functions", async () => {
   await tenantDb.form
@@ -467,7 +467,7 @@ bench("groupBy after a select of aggregate functions", async () => {
       last: max(form.name),
     }))
     .groupBy("name")
-}).types([714, "instantiations"])
+}).types([716, "instantiations"])
 
 bench("pluck of an aggregate function after groupBy", async () => {
   await tenantDb.form.groupBy("name").pluck(form => sum(form.name.length()))
@@ -811,11 +811,11 @@ bench("query of SQL text of fields of types", async () => {
 
 bench("columns of a table", () => {
   columnsOf(tenantDb.form, "*")
-}).types([52, "instantiations"])
+}).types([54, "instantiations"])
 
 bench("comparison of a column of an alias of a table", () => {
   aliasOf(tenantDb.form, "f").name.eq("Survey")
-}).types([29, "instantiations"])
+}).types([31, "instantiations"])
 
 bench("comparison of a column of named rows", () => {
   rowsOf(declareRows({ name: t.text, claimId: t.bigint }), "s").name.eq("Survey")
@@ -823,7 +823,7 @@ bench("comparison of a column of named rows", () => {
 
 bench("nullable columns of some columns of a table", () => {
   columnsOf(aliasOf(tenantDb.field, "d"), ["id", "label"]).nullable()
-}).types([175, "instantiations"])
+}).types([177, "instantiations"])
 
 bench("query of SQL text of the columns of two tables", async () => {
   await tenantDb.$query`SELECT`.select({
@@ -831,4 +831,4 @@ bench("query of SQL text of the columns of two tables", async () => {
     field: columnsOf(aliasOf(tenantDb.field, "d"), "*").nullable(),
     total: t.integer,
   })
-}).types([212, "instantiations"])
+}).types([216, "instantiations"])

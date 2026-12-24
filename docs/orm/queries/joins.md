@@ -26,6 +26,7 @@ await db.submission
 `where({ form: { published: true } })` would check the form of the relation `form` instead of the joined one.
 
 Pass a table of the same `Db`, without conditions or other clauses, and put the conditions of the joined rows in the second argument.
+To join the rows of a query, such as the totals of groups, [pass the query to `from`](./queries-as-sources#joining-the-rows-of-a-query) first.
 In a query that starts from a schema, join a table of the schema too, as for [queries without a Db](./composing#queries-without-a-db).
 
 ## Relations or joins
@@ -174,7 +175,7 @@ const page = await db.form
   }))
 ```
 
-[`after` and `before`](./sorting#rows-after-a-record) sort only by columns of the table that the query starts from, so start from a table whose key identifies each row of the result.
+For [`after` and `before`](./sorting#rows-after-a-record), start from a table whose key identifies each row of the result, and order the query by the columns of that table.
 For the list of the fields of all forms, it is the table of fields, since each field has one form:
 
 ```ts
@@ -190,11 +191,28 @@ const page = await db.field
 
 Started from the forms, a page that ends between two fields of a form would lose the rest of them.
 
+To order such pages by a column of the joined table, select it as a field and pass the query to [`from`](./queries-as-sources), where the field is a column:
+
+```ts
+import { from } from "kern-orm"
+
+const page = await from(
+  db.field
+    .join({ form: db.form }, field => field.$joined.form.id.eq(field.formId))
+    .select("id", "label", field => ({
+      formName: field.$joined.form.name,
+    })),
+)
+  .orderBy("formName", "id")
+  .after({ formName: lastField.formName, id: lastField.id })
+  .limit(20)
+  .select("*")
+```
+
 ## Limitations
 
 A query of one row, such as of `take` or `find`, cannot join a table: call `join` before them.
 
 An update or a delete cannot change the rows of a query with joins; choose them by [related records](./filtering#related-records) or [values of other queries](./filtering#values-of-other-queries).
 
-`join` and `leftJoin` take tables, not queries with conditions or groups.
-For those, and for the other kinds of joins, write a [SQL statement](./sql-statements).
+For the other kinds of joins, such as `FULL JOIN`, write a [SQL statement](./sql-statements).

@@ -60,6 +60,7 @@
 - Column references point to an occurrence of a source (`SourceNode`), a table or a derived source, by object identity, never by alias string; only the reference to a column of a [table of `aliasOf` or rows of `rowsOf`](types/sql-fragments.md), an `aliasColumn` node, names the alias that SQL text gives its source, which the statement does not check.
   A reference to a derived source names the key of a projection of its query, never a column of a physical table.
   A derived source can replace an occurrence of a table in `FROM` of its query: outside the query, a reference to the occurrence reads the projection of the derived source under the key of the column, so lowering moves the rows of a query into a derived source without rewriting the references of its other clauses and nested queries.
+  The rows of a query that [`from` takes](queries/sources.md#lowering) replace their occurrence in the same way, also in a join.
   The compiler gives every occurrence an alias unique in the statement.
 - Every identifier the compiler generates, such as an alias or the SQL name of a projection, fits the 63 bytes of a PostgreSQL identifier in any server encoding, since PostgreSQL truncates a longer one ([PostgreSQL](https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS)); a character other than ASCII counts as 4 bytes, the most it takes in a server encoding.
   - An alias is the name of its table, or `subquery`, cut to 50 bytes and numbered when the statement already has it.

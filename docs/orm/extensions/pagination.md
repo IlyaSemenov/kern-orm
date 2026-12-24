@@ -40,31 +40,47 @@ const nextLink = page.nextCursor && `?cursor=${page.nextCursor}`
 Pass `prevCursor` or `nextCursor` as `cursor` to get the corresponding page.
 A missing link has an `undefined` cursor, and an empty page has neither link.
 
-The cursor keeps the original position even if the record is deleted or its sort values change.
-The list itself can change between requests, so a link can lead to an empty page and a record that moves across the boundary can appear again or be missed.
+### When the list changes
 
-Start without a cursor whenever you change the filters or order.
-Reusing a cursor from another list can give you the wrong page without an error.
+The cursor keeps its position even if the record is deleted or its sort values change.
+The list itself can change between requests, so a link can lead to an empty page, and a record that moves across the boundary can appear again or be missed.
 
-Cursors are neither signed nor encrypted.
-Anyone with the URL can read or change the sort values.
-**Only sort by values you can disclose**, including columns omitted from the selection and values hidden by a conversion.
-Apply access restrictions in the query on every request.
+Start without a cursor whenever you change the filters or order: a cursor from another list can give you the wrong page without an error.
 
-A malformed token, including an empty string, an unknown version or mismatched keys, throws `TypeError` when you build the query.
-A modified cursor can also cause a database error when you run the query.
+### Cursors in URLs
+
+Cursors are neither signed nor encrypted, so anyone with the URL can read or change the sort values:
+
+- **Only sort by values you can disclose**, including columns omitted from the selection and values hidden by a conversion.
+- Apply access restrictions in the query on every request.
+- Handle the `TypeError` that `paginateByCursor` throws for a malformed cursor, and the database error that a modified one can cause.
 
 ### Sort columns
 
-Use the [sort columns of `after`](../queries/sorting#rows-after-a-record), including an ordinary column selected under another name.
-You can mix directions, specify `nulls first` or `nulls last`, and include an explicit [rank of NULL](../queries/sorting#nullable-sort-columns).
-The order stays as you wrote it.
-In a query with [joins](../queries/joins#pagination), start from a table whose key identifies each row of the list.
-Cursor pagination cannot sort by columns of joined tables or other expressions, or use `groupBy`, `distinct` or `distinctOn`.
-
-Cursor positions preserve microseconds even when a column decodes to a JavaScript `Date`.
-SQL `NULL` stays distinct from a value that the application maps to the same result.
+Sort by the [columns that `after` takes](../queries/sorting#rows-after-a-record), in any directions and with any place of `NULL`.
 For custom types, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
+
+### Joins and groups
+
+In a query with [joins](../queries/joins#pagination), start from a table whose key identifies each row of the list.
+
+To sort by a column of a joined table, or to paginate groups or the rows of `distinct` and `distinctOn`, pass the query to [`from`](../queries/queries-as-sources):
+
+```ts
+import { count, from } from "kern-orm"
+
+const totalsQuery = db.submission.groupBy("formId").select("formId", () => ({
+  submissions: count(),
+}))
+
+const page = await paginateByCursor(
+  from(totalsQuery).orderBy({ submissions: "desc" }, "formId").select("*"),
+  { limit: 20 },
+  { cursor },
+)
+```
+
+Of the computed values, only `count` can be a sort column.
 
 ## Page numbers and totals
 

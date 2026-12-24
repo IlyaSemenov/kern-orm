@@ -3,6 +3,7 @@
 // Each export covers a kind of such code; the type tests of `type-tests/` import some of them to check the emitted types, and nothing uses the others.
 
 import type {
+  AnyDeclaredSource,
   DbOf,
   ListQueryState,
   QueryBinding,
@@ -13,6 +14,7 @@ import type {
 import {
   caseWhen,
   coalesce,
+  count,
   createTableFactory,
   declareTable,
   defineExpression,
@@ -25,6 +27,7 @@ import {
   includeDeleted,
   many,
   matches,
+  max,
   one,
   onlyDeleted,
   orderingOperators,
@@ -46,6 +49,7 @@ const field = declareTable(
   {
     id: t.uuid,
     formId: t.uuid,
+    position: t.integer,
   },
   { primaryKey: ["formId", "id"] },
 )
@@ -297,6 +301,49 @@ export function filterSurveys<Q extends typeof surveys>(
 export const namesWithFields = schema.form.select("name", form => ({
   fields: form.fields.select("id"),
 }))
+
+/** Starts a query over any declared table or view; see the file header. */
+export function startQuery<T extends AnyDeclaredSource>(table: T) {
+  return from(table)
+}
+
+/** Rows of a query, whose columns have the types and operators of its fields, also of a relation and of a left join; see the file header. */
+export const fieldTotals = from(
+  schema.form
+    .leftJoin({ field: schema.field }, form => form.$joined.field.formId.eq(form.id))
+    .groupBy("id")
+    .select("id", form => ({
+      total: count(form.$joined.field.id),
+      lastPosition: max(form.$joined.field.position),
+      hasFields: form.fields.exists(),
+    })),
+)
+
+/** Query that joins the rows of a query; see the file header. */
+export const formsWithTotals = schema.form.join({ totals: fieldTotals }, form =>
+  form.$joined.totals.id.eq(form.id),
+)
+
+/** Nested query source with an enum column; see the file header. */
+export const surveyRows = from(from(surveys.select("*")).select("id", "status"))
+
+const totals = formsWithTotals.select("id", "name", form => ({
+  total: form.$joined.totals.total,
+  lastPosition: form.$joined.totals.lastPosition,
+}))
+const largest = from(totals).orderBy({ total: "desc" }, "id").limit(10).select("*")
+
+// Keep enough steps for TS7056 if each source repeats the previous query in its table and its field types.
+const rows1 = from(largest).select("*")
+const rows2 = from(rows1).select("*")
+const rows3 = from(rows2).select("*")
+const rows4 = from(rows3).select("*")
+const rows5 = from(rows4).select("*")
+const rows6 = from(rows5).select("*")
+const rows7 = from(rows6).select("*")
+
+/** Query over a long chain of sources with a join; see the file header. */
+export const formHighlights = from(rows7).select("id", "name", "total", "lastPosition")
 
 /** Query of `map` and `transform`, also nested, whose state names the table of the query and the relations it selects; see the file header. */
 export const convertedFormCount = schema.form

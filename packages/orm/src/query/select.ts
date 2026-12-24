@@ -18,16 +18,9 @@ import { operandNode, toExpression } from "../expression/expression"
 import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
 import type { RowConversion } from "../result/result"
-import type { SchemaContext } from "../schema/relation"
-import type {
-  AnyRowSource,
-  AnyTable,
-  AnyTableKeys,
-  ColumnShape,
-  RowSource,
-  Selectable,
-} from "../table/table"
-import { isDeclaredRows, isRowSource } from "../table/table"
+import type { NoRelations, SchemaContext } from "../schema/relation"
+import type { AnyDeclaredSource, AnyRowSource, AnyTable, Selectable } from "../table/table"
+import { isDeclaredRows, isDeclaredSource } from "../table/table"
 import type { SqlValue } from "../type/type"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
@@ -67,6 +60,7 @@ import type {
   InnerRefs,
   JoinedState,
   JoinedTables,
+  JoinedUses,
   JoinSource,
   JoinSourceCheck,
   LeftRefs,
@@ -102,6 +96,8 @@ import type { OrderKey, OrderTerms, SelectedRefs } from "./order"
 import { addOrder } from "./order"
 import { createPageCount } from "./pagination"
 import { coalesceValue, mergeProjections, projectValue } from "./projections"
+import type { QueryRows, ReadTable, SourceColumns, SourceQueryCheck } from "./query-source"
+import { createQueryRows } from "./query-source"
 import type { QueryResult } from "./rows"
 import { limitToOne, toFilteredRows } from "./rows"
 import type {
@@ -210,9 +206,9 @@ export class SelectQuery<
   }
 
   /**
-   * Joins the rows of another table that match the condition of `on`, and leaves out the rows without a match, as `JOIN`; a row with several matches comes once with each of them.
+   * Joins the rows of another table or query that match the condition of `on`, and leaves out the rows without a match, as `JOIN`; a row with several matches comes once with each of them.
    *
-   * `source` is an object of one query of a table, such as `{ form: db.form }`, whose key names it, so that a query can join a table twice.
+   * `source` is an object of one table without conditions, such as `{ form: db.form }`, or of the rows of a query, such as `{ form: from(query) }`, whose key names it, so that a query can join a table twice.
    * The callback of `on`, and those of the later methods that receive the columns of the query, such as `where`, `select`, and `orderBy`, receive the columns of the source as `$joined.form`.
    * Column keys still name the columns of the table of the query, and object conditions of `where` and `having` its columns and relations, also a relation of the name of a source; match several columns of the source by `matches(field.$joined.form, { published: true })`.
    * The join applies before the limit, the offset, and `distinctOn`, also when it is called after them.
@@ -221,13 +217,13 @@ export class SelectQuery<
     this: SelectQuery<S, Binding>,
     source: J & JoinSourceCheck<J>,
     on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
-  ): SelectQuery<JoinedState<S, InnerRefs<JoinedTables<J>>>, Binding>
+  ): SelectQuery<JoinedState<S, InnerRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
   join(source: JoinSource, on: AnyJoinCondition): unknown {
     return this.addJoin("join", source, on)
   }
 
   /**
-   * Joins the rows of another table that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source is `NULL` for it.
+   * Joins the rows of another table or query that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source is `NULL` for it.
    *
    * A condition on the source in `on` chooses its matches, whereas `where` after the join chooses the rows of the query, also those without a match.
    */
@@ -239,7 +235,7 @@ export class SelectQuery<
     this: SelectQuery<S, Binding>,
     source: J & JoinSourceCheck<J>,
     on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
-  ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>>, Binding>
+  ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
   leftJoin(source: JoinSource, on: AnyJoinCondition): unknown {
     return this.addJoin("leftJoin", source, on)
   }
@@ -1741,6 +1737,10 @@ export function requireDerived<R>(
 // oxlint-disable-next-line typescript/no-explicit-any -- any select query regardless of its result
 export type AnySelectQuery = SelectQuery<any, QueryBinding>
 
+/** Binding of query `Q`. */
+export type BindingOf<Q extends AnySelectQuery> =
+  Q extends SelectQuery<SelectQueryState, infer B> ? B : never
+
 /** Rejects a mutation passed through a helper or a query from a different copy of kern-orm. */
 export function checkSelectQuery(query: AnySelectQuery, name: string): void {
   if (!(query instanceof SelectQuery)) {
@@ -1790,26 +1790,51 @@ export type TableOrQuery<T extends AnyRowSource, C extends SchemaContext = Schem
 
 // Overloads rather than `TableQueryState`, a conditional type, which TypeScript defers for a table of a generic type, such as `T extends typeof form`, so that the table of the state of the query would not be `T`, and `insert` would reject values of `InsertValues<T>`.
 /** Starts a query over a new occurrence of the table. */
-export function from<T extends RowSource<string, ColumnShape, AnyTableKeys, false>>(
+export function from<T extends AnyDeclaredSource<false>>(
   table: T,
 ): SelectQuery<InitialQueryState<T>>
 /** Starts a query of the one row of a singleton table over a new occurrence of the table. */
-export function from<T extends RowSource<string, ColumnShape, AnyTableKeys, true>>(
+export function from<T extends AnyDeclaredSource<true>>(
   table: T,
 ): SelectQuery<SingletonQueryState<T>>
 /** Starts a query over a new occurrence of a table whose type does not tell whether it is a singleton table, of all its rows or of its one row. */
-export function from<T extends AnyRowSource>(
+export function from<T extends AnyDeclaredSource>(
   table: T,
 ): SelectQuery<InitialQueryState<T> | SingletonQueryState<T>>
-export function from(table: AnyRowSource): AnySelectQuery {
-  if (!isRowSource(table)) {
+/**
+ * Starts a query over the rows of `query`, with a column for each field that `query` selects, such as to filter groups or to aggregate the rows of a page.
+ *
+ * `query` returns records whose fields are values of SQL, selected explicitly, such as by `select("*")`; the started query has no relations, and its rows cannot be locked or changed.
+ * `query` gives its rows as SQL returns them, so that a missing row of `take` or `find` is no row.
+ * Call `orderBy` on the started query to order its rows.
+ * Pass the started query to `join` and `leftJoin` to join the rows.
+ */
+// `join` takes the rows of a query only from here, since a type annotation could hide the selected fields of a query passed to it directly: contributing/decisions/queries/queries-as-sources.md.
+// An alias of the whole input state here would retain it even after `SourceColumns` resolves.
+export function from<Q extends AnySelectQuery>(
+  query: Q & SourceQueryCheck<StateOf<Q>>,
+): SelectQuery<
+  InitialQueryState<
+    QueryRows<SourceColumns<StateOf<Q>>, ReadTable<StateOf<Q>["table"]>>,
+    NoRelations,
+    StateOf<Q>["uses"]
+  >,
+  BindingOf<Q>
+>
+export function from(source: AnyDeclaredSource | AnySelectQuery): AnySelectQuery {
+  if (source instanceof SelectQuery) {
+    const query = startQuery(createQueryRows(source.node), noContext)
+    const db = source.db as AnyDb | undefined
+    return db === undefined ? query : bindQuery(query, db)
+  }
+  if (!isDeclaredSource(source)) {
     throw new TypeError(
-      isDeclaredRows(table)
-        ? "from takes a table or view, not rows of declareRows: SQL text names them with rowsOf"
-        : "from takes the declaration of a table or view",
+      isDeclaredRows(source)
+        ? "from takes a table, a view, or a query, not rows of declareRows: SQL text names them with rowsOf"
+        : "from takes the declaration of a table or view, or a query of selected fields",
     )
   }
-  return startQuery(table, noContext)
+  return startQuery(source, noContext)
 }
 
 /** Starts a query over a new occurrence of the table with the relations of `context`, such as a query of a table of a schema. */

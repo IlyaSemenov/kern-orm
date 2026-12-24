@@ -120,7 +120,7 @@ const user = await db.user.findBy({ email }).select("id")
 
 `find(formId)` filters like `where({ id: formId })` and returns one row like `take()`, and `findBy({ email })` works the same way.
 Without the record, they reject with `NotFoundError` unless you add `optional` or `nullable`, or the query is of a [singleton table](../singleton-tables), as for [one row](#one-row).
-Call them on any query, such as `form.fields.find(fieldId)` of a [relation](./relations), and pass them what `where` takes, such as a column of the parent row in [another nested query](./relations#other-queries), except a value stored as [`NULL`](../types#conditions-and-expressions).
+Call them on any query of a table with such a key, such as `form.fields.find(fieldId)` of a [relation](./relations), and pass them what `where` takes, such as a column of the parent row in [another nested query](./relations#other-queries), except a value stored as [`NULL`](../types#conditions-and-expressions).
 
 ## Values
 
@@ -246,6 +246,7 @@ const latest = await db.submission
 ```
 
 Each group gives its first row in the order of the query, and the rows keep that order.
+To sort them otherwise, such as newest first, [pass the query to `from`](./queries-as-sources#rows-chosen-first).
 Without an order, each group gives any of its rows.
 
 To use an expression as a key, such as the day of a submission, select it and take it from the second parameter of the callbacks of `distinctOn` and `orderBy`, as for [grouping](./aggregates#keys-of-expressions):

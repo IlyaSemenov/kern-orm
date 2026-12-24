@@ -1,9 +1,11 @@
 import { expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import { createSelectNode } from "../../ast/nodes"
 import { createDerivedSource, createRef } from "../../ast/testing"
 import { from } from "../../query/select"
-import { declareTable } from "../../table/table"
+import { declareTable, declareView } from "../../table/table"
 import * as t from "../../types"
 
 import { CompileContext } from "./context"
@@ -60,6 +62,21 @@ it("rejects a source declared in another scope, although it has an alias", () =>
   expect(() => resolveSource(scope, createRef(sibling, "id"))).toThrow(
     'Column "id" of table "post" refers to a source that is not visible where it is used',
   )
+})
+
+it("names a view and the rows of a query in an error by their kind", () => {
+  const scope = declareSource(new CompileContext(undefined), undefined, from(post).node.from)
+  const view = from(declareView("post_list", { id: t.uuid })).node.from
+  const rows = from(from(post).select("id")).node.from
+
+  for (const [source, name] of [
+    [view, 'view "post_list"'],
+    [rows, 'query "post"'],
+  ] as const) {
+    expect(getThrownError(() => resolveSource(scope, createRef(source, "id")))).toEqual(
+      new Error(`Column "id" of ${name} refers to a source that is not visible where it is used`),
+    )
+  }
 })
 
 it("rejects a source declared where it is already visible", () => {
