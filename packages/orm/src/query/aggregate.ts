@@ -22,7 +22,7 @@ import type { QueryValueType } from "./state"
 /** Type of a count: a `bigint` of PostgreSQL decoded as a number, rejecting a count that a number cannot hold exactly. */
 export const countType = /* @__PURE__ */ defineType({ sqlType: "bigint" })
   .transform({
-    decode: text => decodeSafeInteger(text, "Count"),
+    decode: text => decodeInSafeRange(text, "Count"),
     encode: (value: number) => String(value),
   })
   .withOperators(orderingOperators)
@@ -33,8 +33,14 @@ export interface CountValueType extends QueryValueType {
   readonly operators: TypeOperators<typeof countType>
 }
 
-/** Types of the sums of the values of `smallint` and `integer` types, by the type of the values, created once for each. */
+/** Types of sums with a checked range, cached by the type of the argument. */
 const sumTypes = /* @__PURE__ */ new WeakMap<AnyType, AnyType>()
+
+/** Types of averages of `smallint` and `integer` values, cached by the type of the argument. */
+const averageTypes = /* @__PURE__ */ new WeakMap<AnyType, AnyType>()
+
+/** Types of averages of `smallint` and `integer` values, by which `sum` tells them from other `numeric` values, whose sums it does not check. */
+const averagesOfIntegers = /* @__PURE__ */ new WeakSet<AnyType>()
 
 const noFallbacks: readonly ExpressionNode[] = /* @__PURE__ */ Object.freeze([])
 
@@ -225,14 +231,19 @@ function toArgumentType(argument: AnyType): AnyType {
   return argument
 }
 
-// PostgreSQL sums `smallint` and `integer` values as a `bigint`, which they decode without an error outside the safe integer range.
+// PostgreSQL sums `smallint` and `integer` values as a `bigint`, and their averages as a `numeric`, which they decode without an error outside the safe integer range.
 /**
- * Returns the type of the sum of the values of type `argument`: for `smallint` and `integer` values, a `bigint` with the operators of `argument` that rejects a sum that a number cannot hold exactly and decodes `NULL` as `argument` does, and `argument` for others.
+ * Returns the type of the sum of the values of type `argument`.
  *
- * It rejects such a type with a read expression: the type decodes the result of the expression rather than the text of the sum, which the check reads.
+ * For `smallint` and `integer` values, it is a `bigint`, and for their averages a `numeric`, with the conversions and the operators of `argument` and a range checked by `decodeInSafeRange`.
+ * For other values, it is `argument` itself.
+ *
+ * It rejects a type of `smallint` or `integer` values with a read expression, since the type decodes the result of the expression rather than the text of the sum, which the check reads.
+ * The sum of the averages of such a type is not checked.
  */
 function toSumType(argument: AnyType): AnyType {
-  if (argument.castType !== "smallint" && argument.castType !== "integer") {
+  const averages = averagesOfIntegers.has(argument)
+  if (averages ? argument.read !== undefined : !isSmallIntegerType(argument)) {
     return argument
   }
   if (argument.read !== undefined) {
@@ -243,40 +254,70 @@ function toSumType(argument: AnyType): AnyType {
   let type = sumTypes.get(argument)
   if (type === undefined) {
     // The check reads the text before `argument` decodes it, so that a type derived with `transform` keeps its values.
-    const sum = defineDbType({ sqlType: "bigint" }).transform({
-      decode: text => {
-        decodeSafeInteger(text, "Sum")
-        return argument.decode(text)
-      },
-      encode: argument.encode,
+    type = replaceSqlType(argument, averages ? "numeric" : "bigint", text => {
+      decodeInSafeRange(text, "Sum")
+      return argument.decode(text)
     })
-    type = createType(sum, argument.operators)
-    if (argument.parameterMapping || argument.decodeNull) {
-      type = type.nullable().transformWithNull({
-        ...argument.parameterMapping,
-        decodeNull: argument.decodeNull ?? (() => null),
-      })
-    }
     sumTypes.set(argument, type)
   }
   return type
 }
 
-// PostgreSQL averages `bigint` values as a `numeric`, which can have a fractional part that a type of `bigint` values cannot represent.
-/** Returns the type of the average of the values of type `argument`, which is `argument` itself; rejects a type whose cast type is `bigint`. */
+// PostgreSQL averages `smallint`, `integer`, and `bigint` values as a `numeric`, which can have a fractional part that a type of `bigint` values cannot represent.
+/**
+ * Returns the type of the average of the values of type `argument`.
+ *
+ * For `smallint` and `integer` values, it is a `numeric` with the conversions and the operators of `argument`, so that an aggregate of averages takes them for fractional values.
+ * For other values, it is `argument` itself.
+ *
+ * It rejects a type whose cast type is `bigint`.
+ */
 function toAverageType(argument: AnyType): AnyType {
   if (argument.castType === "bigint") {
     throw new TypeError(
       "avg of bigint values requires a type that can represent fractional values; average a sql fragment of the column with t.doublePrecision or t.numeric",
     )
   }
-  return argument
+  if (!isSmallIntegerType(argument)) {
+    return argument
+  }
+  let type = averageTypes.get(argument)
+  if (type === undefined) {
+    type = replaceSqlType(argument, "numeric", argument.decode)
+    averageTypes.set(argument, type)
+    averagesOfIntegers.add(type)
+  }
+  return type
 }
 
-/** Decodes `text` of a `bigint` as a number, rejecting one that a number cannot hold exactly; `subject` names it in the error. */
-function decodeSafeInteger(text: string, subject: string): number {
+/** Tells whether the cast type of `type` is `smallint` or `integer`, whose sum and average PostgreSQL gives in another type. */
+function isSmallIntegerType({ castType }: AnyType): boolean {
+  return castType === "smallint" || castType === "integer"
+}
+
+/** Copies `type` with another PostgreSQL type and decoder, keeping its read expression, encoding, nullability, conversions of `transformWithNull`, and operators. */
+function replaceSqlType(type: AnyType, sqlType: string, decode: AnyType["decode"]): AnyType {
+  return createType(
+    {
+      ...defineDbType({ sqlType, read: type.read }),
+      encode: type.encode,
+      decode,
+      isNullable: type.isNullable,
+      parameterMapping: type.parameterMapping,
+      decodeNull: type.decodeNull,
+    },
+    type.operators,
+  )
+}
+
+/**
+ * Decodes `text` of a number of PostgreSQL as a number, and rejects it when the rounded number is outside the safe integer range, where a number does not hold every integer exactly.
+ *
+ * `subject` names the value in the error, such as `Sum`.
+ */
+function decodeInSafeRange(text: string, subject: string): number {
   const number = Number(text)
-  if (!Number.isSafeInteger(number)) {
+  if (Math.abs(number) > Number.MAX_SAFE_INTEGER) {
     throw new RangeError(`${subject} ${text} is outside the safe integer range of numbers`)
   }
   return number

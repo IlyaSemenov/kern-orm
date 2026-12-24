@@ -12,11 +12,12 @@ import { createColumnRefs } from "../query/testing"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { avg, count, countDistinct, every, max, min, some, stringAgg, sum } from "./aggregates"
 import { getType, toNode } from "./expression"
-import { caseWhen, coalesce } from "./functions"
+import { caseWhen, coalesce, positionIn } from "./functions"
 import { not } from "./predicates"
 import { sql } from "./sql"
 
@@ -221,13 +222,12 @@ describe("the SQL of an aggregate function", () => {
 describe("the type of an aggregate function", () => {
   const score = sql(scoreType)`1`
 
-  it("decodes a count as a count, and another aggregate by the type of its argument", () => {
+  it("is the type of a count for count and countDistinct, and that of the argument for min, max, every, and some", () => {
     expect(getType(count())).toBe(countType)
     expect(getType(count(score))).toBe(countType)
     expect(getType(countDistinct(score))).toBe(countType)
     expect(getType(min(score))).toBe(scoreType)
     expect(getType(max(score))).toBe(scoreType)
-    expect(getType(avg(score))).toBe(scoreType)
     expect(getType(every(score))).toBe(scoreType)
     expect(getType(some(score))).toBe(scoreType)
   })
@@ -240,6 +240,13 @@ describe("the type of an aggregate function", () => {
     expect(() => type.decode(String(BigInt(Number.MAX_SAFE_INTEGER) + 1n))).toThrow(
       "outside the safe integer range of numbers",
     )
+  })
+
+  it("decodes the numeric average of integer values as their type does", () => {
+    const type = getType(avg(score))!
+
+    expect(type.castType).toBe("numeric")
+    expect(type.decode("1.5000000000000000")).toEqual({ value: 1.5 })
   })
 
   it("has the operators of its type", () => {
@@ -335,6 +342,18 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     ])
   })
 
+  it("takes a fractional fallback and fractional values of a list for an average of integer values", async () => {
+    const results = await testTransaction(async () => [
+      await noFields.avg("position").coalesce(0.5),
+      await fields
+        .where({ label: "a" })
+        .groupBy("label")
+        .pluck(field => positionIn(avg(field.score), [{ value: 3 }, { value: 5.5 }])),
+    ])
+
+    expect(results).toEqual([0.5, [2]])
+  })
+
   it("aggregates the rows of a condition beside each other, giving 0 of a count and null of another aggregate without such rows", async () => {
     const result = await testTransaction(
       async () =>
@@ -410,6 +429,26 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
       // Without the filters, the groups of 1 and 2 rows would give [true], [false, true], and 2.
       expect(results).toEqual({ having: [false], sorted: [true, false], largest: 1 })
+    })
+
+    it("aggregates the averages of integer values with their fractions", async () => {
+      // Reading each average before the sum would add one for each group.
+      const incremented = defineType({
+        sqlType: "integer",
+        read: value => `(${value}) + 1`,
+      }).transform({
+        decode: Number,
+        encode: (value: number) => String(value),
+      })
+      // The groups have the averages 2.5 and 2.
+      const averages = db.field.groupBy(field => field.position.eq(2))
+      const results = await testTransaction(async () => [
+        await averages.sum(field => avg(field.position)),
+        await averages.max(field => avg(field.position)),
+        await averages.sum(field => avg(sql(incremented)`${field.position}`)),
+      ])
+
+      expect(results).toEqual([4.5, 2.5, 5.5])
     })
   })
 

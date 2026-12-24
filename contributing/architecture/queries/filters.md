@@ -52,7 +52,7 @@
 - `sql` takes a query of a table of any rows and value, also of records or of rows `many`, as a subquery in SQL text, as [types](../types/sql-fragments.md) describe; a query of one value there is the operand that it is in an expression.
 - `expr` of a query of one value gives an expression of the value with the operators of its type, such as `form.fields.count().expr().gt(3)`, so that the value stands on the left of an operator; the expression has a type, so `select` takes it.
   - It holds the node of the query in an expression: it keeps the `Db` of the query, is `NULL` without its row whatever the rows mode, and rejects the queries that an expression rejects, at runtime and in types.
-    The type of the projection of the query decodes its value and gives the operators: that of the column or the expression of `get`, `pluck`, and the aggregate methods, the type of a count, of the sum of `smallint` and `integer` values, or the Boolean type of `exists`.
+    The type of the projection of the query, also of an [aggregate](aggregates.md), decodes its value and gives the operators.
   - A query is not an expression: it executes, keeps its `Db` and the relations it uses, and takes `where`, `orderBy`, and `coalesce` after an aggregate.
   - It takes the query from `this`, as the other methods do, and the operators are neither methods of the query nor functions of their own ([decision](../../decisions/expressions/expr-of-queries.md)).
 - The `valueType` part of the state holds what the type of the value gives, its operators and the values that it encodes, which `get`, `pluck`, the aggregate methods, and `exists` set, and which `coalesce` reads too.
