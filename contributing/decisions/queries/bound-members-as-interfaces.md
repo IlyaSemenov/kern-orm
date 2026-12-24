@@ -1,6 +1,6 @@
 # The members of a bound query as interfaces
 
-`then`, `catch`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, and `BoundQueryFinally` of its state, which the conditional types of the kind name, rather than function types written in those conditional types.
+`then`, `catch`, and `finally` of a bound query are the interfaces `BoundQueryThen`, `BoundQueryCatch`, and `BoundQueryFinally` of its state, which the conditional types of the binding name, rather than function types written in those conditional types.
 
 ```ts
 // Chosen: the conditional type names an interface
@@ -11,19 +11,23 @@ export interface BoundQueryThen<S extends QueryState> {
   ): Promise<R1 | R2>
 }
 
-export type QueryThen<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends ["bound"]
+export type QueryThen<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
+  "bound",
+]
   ? BoundQueryThen<S>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((onFulfilled: never) => unknown) | undefined
 
 // Alternative: the conditional type holds the function type
-export type QueryThen<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends ["bound"]
+export type QueryThen<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
+  "bound",
+]
   ? <R1 = QueryResult<S>, R2 = never>(
       onFulfilled?: ((result: QueryResult<S>) => R1 | PromiseLike<R1>) | null,
       onRejected?: ((reason: unknown) => R2 | PromiseLike<R2>) | null,
     ) => Promise<R1 | R2>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((onFulfilled: never) => unknown) | undefined
 ```

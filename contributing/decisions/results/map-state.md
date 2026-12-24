@@ -4,8 +4,8 @@ In types, `map` sets the `value` part of the state to `"mapped"`, with no part o
 
 ```ts
 // Chosen: the part that the states of the methods that read the fields narrow
-map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
-  this: SelectQuery<S, Kind>,
+map<S extends SelectQueryState, Binding extends QueryBinding, R>(
+  this: SelectQuery<S, Binding>,
   callback: (row: S["result"]) => R & SynchronousResult<R>,
 ): SelectQuery<
   ChangeState<
@@ -16,7 +16,7 @@ map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
       value: "mapped"
     }
   >,
-  Kind
+  Binding
 >
 
 // select and clearSelect
@@ -27,10 +27,10 @@ type UnaggregatedQueryState = SelectQueryState & { readonly aggregate: false }
 type UnconvertedQueryState = UnaggregatedQueryState & { readonly value: boolean }
 
 // Alternative: a part of its own, which the states that reject map name too
-map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
-  this: SelectQuery<S, Kind>,
+map<S extends SelectQueryState, Binding extends QueryBinding, R>(
+  this: SelectQuery<S, Binding>,
   callback: (row: S["result"]) => R & SynchronousResult<R>,
-): SelectQuery<ChangeState<S, { result: R; mapped: true }>, Kind>
+): SelectQuery<ChangeState<S, { result: R; mapped: true }>, Binding>
 
 type RecordQueryState = SelectQueryState & { readonly value: false; readonly mapped: false }
 type UnconvertedQueryState = UnaggregatedQueryState & { readonly mapped: false }

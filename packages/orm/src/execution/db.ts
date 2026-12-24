@@ -18,10 +18,10 @@ import type { CompiledQuery } from "../compiler/postgres/compile"
 import { compileStatement, compileTextStatement } from "../compiler/postgres/compile"
 import { toRawSqlNode } from "../expression/sql"
 import { lowerStatement, lowerTextStatement } from "../lowering/lower"
+import type { QueryBinding } from "../query/binding"
+import { recoverKey } from "../query/binding"
 import { canSkipStatement } from "../query/can-skip-statement"
 import type { TransformedQuery, TransformedQueryState } from "../query/conversion"
-import type { SelectQueryKind } from "../query/kind"
-import { recoverKey } from "../query/kind"
 import type { MutationQuery, MutationQueryState } from "../query/mutation"
 import type { RecordQuery, RecordQueryState, SelectionState } from "../query/record"
 import { startRecordQuery } from "../query/record"
@@ -70,9 +70,9 @@ type DbEntries<T extends Tables, R extends SchemaRelations> = {
 /** Bound or unbound query over a table of `T`, also converted by `transform`, of `$select`, or that changes the rows of a table of `T`, that selects records only of relations of `R`. */
 type DbQuery<T extends Tables, R extends SchemaRelations> =
   | QueryOf<DbQueryState<T[keyof T], UsableRelation<R>>>
-  | TransformedQuery<TransformedQueryState<T[keyof T], unknown, UsableRelation<R>>, SelectQueryKind>
-  | RecordQuery<RecordQueryState<unknown, UsableRelation<R>>, SelectQueryKind>
-  | MutationQuery<DbMutationState<T[keyof T] & AnyTable, UsableRelation<R>>, SelectQueryKind>
+  | TransformedQuery<TransformedQueryState<T[keyof T], unknown, UsableRelation<R>>, QueryBinding>
+  | RecordQuery<RecordQueryState<unknown, UsableRelation<R>>, QueryBinding>
+  | MutationQuery<DbMutationState<T[keyof T] & AnyTable, UsableRelation<R>>, QueryBinding>
 
 /** State of a query that a `Db` can execute: over table `T`, selecting records only of relations `U`. */
 export interface DbQueryState<

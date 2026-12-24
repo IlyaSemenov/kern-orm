@@ -22,7 +22,7 @@
 - A query of a table, of `transform`, of `$select`, a mutation, and a [query of SQL text](../sql-queries.md#comments) have the method.
 - The comment belongs to the statement: only the query that runs the statement writes it, and the comment of a query nested anywhere, such as in a selection, a condition, `in`, the values of a mutation, a query of `$select`, or SQL text, is left out, so that a query with a comment can be nested as any other ([decision](../../decisions/queries/comments-of-nested-queries.md)).
   - A query of the ORM holds the label in its semantic node, `QueryNode`, `RecordQueryNode`, or the `MutationNode` of a mutation.
-    The two places that compile such a query as a statement, `compileToSQL` of `query/kind.ts` and the compilation of a `Db`, pass it to `compileStatement`; lowering does not read it, so no nested query writes one.
+    The two places that compile such a query as a statement, `compileToSQL` of `query/binding.ts` and the compilation of a `Db`, pass it to `compileStatement`; lowering does not read it, so no nested query writes one.
 - A later call replaces an earlier one, and `null` removes it.
 - Every query derived from a query with a comment keeps it, also of another class: an aggregate, `exists`, `find` and `findBy`, `map`, `transform`, and the insert, update, delete, and upsert of a query, and a mutation of its `select`, `get`, `pluck`, `map`, `transform`, and the action of `onConflict`.
   - It keeps the state in types and the values of the key of `find` and `findBy` at runtime, so that `upsert` applies after it, and an insert keeps its part `insert` of the state, so that `onConflict` applies after it.

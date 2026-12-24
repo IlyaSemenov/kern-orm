@@ -8,7 +8,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { SelectQueryKind } from "./kind"
+import type { QueryBinding } from "./binding"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
@@ -27,11 +27,11 @@ const db = bindSchema(
 /** Result of executing query `Q`. */
 type Executed<Q extends AnySelectQuery> = QueryResult<Q["types"]>
 
-describe("kinds", () => {
+describe("query bindings", () => {
   /** Query of posts that is either unbound or bound. */
-  type EitherPosts = SelectQuery<InitialQueryState<typeof post>, SelectQueryKind>
+  type EitherPosts = SelectQuery<InitialQueryState<typeof post>, QueryBinding>
 
-  test("chain query methods on a query of either kind", () => {
+  test("chain query methods on a query with either binding", () => {
     const posts: EitherPosts = db.post
     const ids = posts.where({ title: "First" }).select("id").take()
     expectTypeOf<Executed<typeof ids>>().toEqualTypeOf<{ id: string }>()
@@ -42,26 +42,26 @@ describe("kinds", () => {
     any.where({}).select("id").get("title").optional()
   })
 
-  test("chain query methods on a union of a bound and an unbound query as on a query of either kind", () => {
+  test("chain query methods on a union of a bound and an unbound query as on a query with either binding", () => {
     const pick = (bound: boolean) => (bound ? db.post : from(post))
 
     const ids = pick(true).where({ title: "First" }).select("id").take()
-    expectTypeOf(ids).toEqualTypeOf<SelectQuery<typeof ids.types, SelectQueryKind>>()
+    expectTypeOf(ids).toEqualTypeOf<SelectQuery<typeof ids.types, QueryBinding>>()
     expectTypeOf<Executed<typeof ids>>().toEqualTypeOf<{ id: string }>()
   })
 
-  test("reject awaiting a query of either kind, which may execute", async () => {
+  test("reject awaiting a query with either binding, which may execute", async () => {
     const posts: EitherPosts = from(post)
 
-    // @ts-expect-error A query of either kind may execute when awaited.
+    // @ts-expect-error A query with either binding may execute when awaited.
     await posts
-    // @ts-expect-error A query of either kind may execute when returned from an async function.
+    // @ts-expect-error A query with either binding may execute when returned from an async function.
     void (async () => posts)()
   })
 
-  test("keep the kind through a function generic over it", () => {
-    const withTitle = <Kind extends SelectQueryKind>(
-      query: SelectQuery<InitialQueryState<typeof post>, Kind>,
+  test("keep the binding through a function generic over it", () => {
+    const withTitle = <Binding extends QueryBinding>(
+      query: SelectQuery<InitialQueryState<typeof post>, Binding>,
     ) => query.where({ title: "First" }).select("title")
 
     const bound = withTitle(db.post)
@@ -115,8 +115,8 @@ describe("recover of a bound query", () => {
   test("is a type error on a query that may be unbound", () => {
     // @ts-expect-error An unbound query has no recover.
     void from(post).recover(isUniqueViolation, () => null)
-    const either: SelectQuery<InitialQueryState<typeof post>, SelectQueryKind> = db.post
-    // @ts-expect-error A query of either kind may be unbound.
+    const either: SelectQuery<InitialQueryState<typeof post>, QueryBinding> = db.post
+    // @ts-expect-error A query with either binding may be unbound.
     void either.recover(isUniqueViolation, () => null)
   })
 })
@@ -164,17 +164,17 @@ describe("catch and finally", () => {
     expectTypeOf(change(true).finally()).toEqualTypeOf<Promise<number> | Promise<string[]>>()
   })
 
-  test("reject an unbound query and a query of either kind, which a Db executes with $execute", () => {
+  test("reject an unbound query and a query with either binding, which a Db executes with $execute", () => {
     const unbound = from(post)
     // @ts-expect-error An unbound query has no catch.
     void unbound.catch()
     // @ts-expect-error An unbound query has no finally.
     void unbound.finally()
 
-    const either: SelectQuery<InitialQueryState<typeof post>, SelectQueryKind> = db.post
-    // @ts-expect-error A query of either kind may be unbound.
+    const either: SelectQuery<InitialQueryState<typeof post>, QueryBinding> = db.post
+    // @ts-expect-error A query with either binding may be unbound.
     void either.catch()
-    // @ts-expect-error A query of either kind may be unbound.
+    // @ts-expect-error A query with either binding may be unbound.
     void either.finally()
   })
 
@@ -189,7 +189,7 @@ describe("catch and finally", () => {
 
     expectTypeOf(from(post)).not.toExtend<Pick<Promise<unknown>, "catch">>()
     expectTypeOf(from(post)).not.toExtend<Pick<Promise<unknown>, "finally">>()
-    type EitherPosts = SelectQuery<InitialQueryState<typeof post>, SelectQueryKind>
+    type EitherPosts = SelectQuery<InitialQueryState<typeof post>, QueryBinding>
     expectTypeOf<EitherPosts>().not.toExtend<Pick<Promise<unknown>, "catch">>()
     expectTypeOf<EitherPosts>().not.toExtend<Pick<Promise<unknown>, "finally">>()
   })

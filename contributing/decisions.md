@@ -12,7 +12,7 @@ Query objects, their types, and the methods that choose rows.
 - [Query classes without a base class](decisions/queries/query-classes-without-base-class.md): each class repeats a few declarations.
 - [A query as a thenable, not a `Promise`](decisions/queries/queries-not-promises.md): an awaitable query has `then`, `catch`, and `finally` and fits `PromiseLike`, rather than `Promise`, whose users attach several handlers to work that has started.
 - [The members of a bound query as interfaces](decisions/queries/bound-members-as-interfaces.md): `then`, `catch`, and `finally` name interfaces, which cost less to check for each use of a helper than function types written in their conditional types, and 1 instantiation more in 66 of the other benchmarks.
-- [`catch` and `finally` typed by the kind](decisions/queries/catch-and-finally-typed-by-kind.md): accessors that return `undefined` for an unbound query, rather than methods typed by `this`, which cost less to check.
+- [`catch` and `finally` typed by the binding](decisions/queries/catch-and-finally-typed-by-binding.md): accessors that return `undefined` for an unbound query, rather than methods typed by `this`, which cost less to check.
 - [Dynamic column keys in `select`](decisions/queries/dynamic-column-keys.md): optional fields for keys a call may omit.
 - [Column keys typed as string literals](decisions/queries/string-literal-column-keys.md): a key typed as a member of a string enum is not told as the column of its value, rather than naming each field of every selection by the name of its key.
 - [Column keys before a callback of `select`](decisions/queries/keys-before-a-callback-of-select.md): an overload after that of a callback and two more for errors, rather than one that infers all arguments as one tuple, which loses the fields of a generic callback.
@@ -32,7 +32,7 @@ Query objects, their types, and the methods that choose rows.
   Putting single-callback overloads first costs less for one callback but more for a callback and a column in separate calls.
   A final overload for columns alone points to the callback when a column key is misspelled.
 - [Rows after the values of sort keys](decisions/queries/rows-after-the-values-of-sort-keys.md): `after` and `before`, filters by values by column key, checked against the order at the call, rather than positional values, an order tracked by types, a condition built at lowering, or a method of pages with cursors; an explicit rank of `NULL` in `orderBy`, rather than one that `after` adds; sort keys of one direction compared as rows and the others as alternatives after a bound.
-- [Typing functions that take list queries](decisions/queries/functions-of-list-queries.md): the documented signature with `ListQueryState`, rather than a function such as `defineQueryTransform`, which loses the record or the kind of the query or takes the result as an interface that reads the row from `this`.
+- [Typing functions that take list queries](decisions/queries/functions-of-list-queries.md): the documented signature with `ListQueryState`, rather than a function such as `defineQueryTransform`, which loses the record or the binding of the query or takes the result as an interface that reads the row from `this`.
 - [Pages of a list](decisions/queries/pages-of-a-list.md): PostgreSQL text alongside mapped items, value-based cursors, and lazy queries unless totals require execution.
 
 ## Filters and expressions

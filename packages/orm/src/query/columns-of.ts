@@ -12,7 +12,7 @@ import type { TypeOutput } from "../type/type"
 import type { Simplify } from "../utils/type-helpers"
 
 import { AliasedTable, toTableSource } from "./alias-of"
-import type { SelectQueryKind } from "./kind"
+import type { QueryBinding } from "./binding"
 import type { SelectQuery } from "./select"
 import type { QueryStateOf } from "./state"
 
@@ -53,7 +53,7 @@ export function columnsOf<
   T extends AnyRowSource,
   const C extends "*" | readonly (keyof T["columns"] & string)[],
 >(
-  source: T | SelectQuery<QueryStateOf<T>, SelectQueryKind> | AliasedTable<T>,
+  source: T | SelectQuery<QueryStateOf<T>, QueryBinding> | AliasedTable<T>,
   columns: C,
   options?: ColumnsOfOptions,
   // `NoInfer`, so that a call in a field of `select` does not infer `C` from the type of the field too, which triples the instantiations of such a query; contributing/decisions/sql-queries/columns-of-return-type.md measures it and the alternatives.

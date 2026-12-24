@@ -6,9 +6,9 @@ import type { OperandValue } from "../expression/operators/comparison"
 import type { AnyRowSource } from "../table/table"
 import type { IsAny, Simplify } from "../utils/type-helpers"
 
+import type { QueryBinding } from "./binding"
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
 import type { Fixed } from "./fixed"
-import type { SelectQueryKind } from "./kind"
 import type { TypedOperand } from "./operand"
 import type { QueryResult } from "./rows"
 import type { QueryOf } from "./select"
@@ -21,10 +21,10 @@ export interface Selection {
   readonly [key: symbol]: never
 }
 
-/** Query whose rows a selection nests as the value of a field: a query of any state and kind, such as a query of a relation, also converted by `map` or `transform`. */
+/** Query whose rows a selection nests as the value of a field: a query of any state and binding, such as a query of a relation, also converted by `map` or `transform`. */
 export type NestedQuery =
   | QueryOf<SelectQueryState>
-  | TransformedQuery<TransformedQueryState, SelectQueryKind>
+  | TransformedQuery<TransformedQueryState, QueryBinding>
 
 /** Arguments of `select` of a query over table `T` before a callback: `"*"` for all columns, or column keys. */
 export type KeysBeforeCallback<T extends AnyRowSource> =

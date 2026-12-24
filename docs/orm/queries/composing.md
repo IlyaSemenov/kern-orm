@@ -193,10 +193,10 @@ Such a query is not bound to a database, so it can also be returned from async f
 To write a function that takes a query of a list of records or values of any table, such as a pagination of your own, type the state `S` of the query with `ListQueryState`, and the rows in the callback of [`transform`](./selecting#results-converted-in-code) with `S["result"][]`:
 
 ```ts
-import type { ListQueryState, SelectQuery, SelectQueryKind } from "kern-orm"
+import type { ListQueryState, QueryBinding, SelectQuery } from "kern-orm"
 
-export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
+export function firstRows<S extends ListQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
   limit: number,
 ) {
   return query.limit(limit + 1).transform((rows: S["result"][]) => ({
@@ -208,6 +208,10 @@ export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind
 const { items, hasMore } = await firstRows(db.form.orderBy("name").select("id", "name"), 20)
 // items: { id: string; name: string }[]
 ```
+
+`Binding` tells TypeScript whether the input query is bound to a `Db` and preserves that distinction in the result of `firstRows`.
+With `db.form` (`"bound"`), await the result directly.
+With `schema.form` (`"unbound"`), pass it to `db.$execute`.
 
 `S["result"]` is the record or value of each row; without the type of `rows`, TypeScript infers `items` as `unknown[]`.
 Use `RecordListQueryState<typeof form>` for a function that takes only records of one table, and `QueryStateOf<typeof form>` for one that takes any select query of the table, also of one row.

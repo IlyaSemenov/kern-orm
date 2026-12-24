@@ -5,11 +5,11 @@ import { toExpression, toValueNode } from "../../expression/expression"
 import type { ResultConversion } from "../../result/result"
 import { requireColumn } from "../../table/table"
 import { text } from "../../type/builtins/text"
+import type { QueryBinding } from "../binding"
 import type { TransformedQueryOf } from "../conversion"
 import { TransformedQuery } from "../conversion"
 import type { SortKeyValues } from "../keyset"
 import { getKeysetColumn } from "../keyset"
-import type { SelectQueryKind } from "../kind"
 import { mayAggregate } from "../may-aggregate"
 import type { QueryNode, SelectedNode } from "../node"
 import { isFixedSelection, isNestedSelection } from "../node"
@@ -45,9 +45,9 @@ export interface RowWithSortKeyValues<T> {
  * The returned query executes and nests like the result of `transform`.
  * Use `createKeysetAnchor` to pass the text back to `after` or `before`.
  */
-export function withSortKeyValues<S extends ManyRowsQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
-): TransformedQueryOf<S, RowWithSortKeyValues<S["result"]>[], Kind>
+export function withSortKeyValues<S extends ManyRowsQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
+): TransformedQueryOf<S, RowWithSortKeyValues<S["result"]>[], Binding>
 export function withSortKeyValues(query: AnySelectQuery): unknown {
   checkSelectQuery(query, "withSortKeyValues")
   const { node } = query

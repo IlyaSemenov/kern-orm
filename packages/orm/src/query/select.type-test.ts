@@ -15,10 +15,10 @@ import type { Table } from "../table/table"
 import { declareRows, declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { QueryBinding } from "./binding"
 import type { ColumnRefs } from "./column-refs"
 import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
-import type { SelectQueryKind } from "./kind"
 import { desc, orderBy } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, BoundSelectQuery, ResultOf, SelectQuery } from "./select"
@@ -1035,8 +1035,8 @@ describe("aggregates", () => {
   })
 
   test("apply to a state that is not of an aggregate query, and reject one that may be", () => {
-    function replaceValue<S extends QueryStateOf<typeof post>, Kind extends SelectQueryKind>(
-      query: SelectQuery<S, Kind>,
+    function replaceValue<S extends QueryStateOf<typeof post>, Binding extends QueryBinding>(
+      query: SelectQuery<S, Binding>,
     ) {
       // @ts-expect-error The query may be a query of an aggregate.
       void query.get("title")
@@ -1049,8 +1049,8 @@ describe("aggregates", () => {
 
     function count<
       S extends QueryStateOf<typeof post> & { readonly aggregate: false },
-      Kind extends SelectQueryKind,
-    >(query: SelectQuery<S, Kind>) {
+      Binding extends QueryBinding,
+    >(query: SelectQuery<S, Binding>) {
       return query.count()
     }
     const titleCount = count(db.post.pluck("title"))
@@ -2008,19 +2008,19 @@ describe("use", () => {
     query.take()
   })
 
-  test("passes a query of either kind, which may execute", () => {
-    const posts: SelectQuery<InitialQueryState<typeof post>, SelectQueryKind> = db.post
+  test("passes a query with either binding, which may execute", () => {
+    const posts: SelectQuery<InitialQueryState<typeof post>, QueryBinding> = db.post
 
     const titles = posts.use(either => either.pluck("title"))
     expectTypeOf<Executed<typeof titles>>().toEqualTypeOf<string[]>()
     posts.use(either => {
-      // @ts-expect-error A query of either kind may execute when awaited.
+      // @ts-expect-error A query with either binding may execute when awaited.
       void (async () => await either)()
       return either
     })
   })
 
-  test("rejects a result other than a query of the same kind", () => {
+  test("rejects a result other than a query with the same binding", () => {
     // @ts-expect-error The callback returns a query, not a Promise.
     db.post.use(async posts => posts.select("id"))
     // @ts-expect-error The callback returns a query.

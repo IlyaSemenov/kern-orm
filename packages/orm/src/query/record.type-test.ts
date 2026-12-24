@@ -10,7 +10,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { SelectQueryKind } from "./kind"
+import type { QueryBinding } from "./binding"
 import type { RecordQuery, RecordQueryState } from "./record"
 import type { ResultOf } from "./select"
 import type { EmptyRecord } from "./state"
@@ -81,11 +81,11 @@ describe("$select", () => {
     db.$compile(titles)
   })
 
-  test("rejects awaiting a query of either kind, which may execute", async () => {
-    type EitherQuery = RecordQuery<RecordQueryState<EmptyRecord, never>, SelectQueryKind>
+  test("rejects awaiting a query with either binding, which may execute", async () => {
+    type EitherQuery = RecordQuery<RecordQueryState<EmptyRecord, never>, QueryBinding>
     const either: EitherQuery = blog.$select({})
 
-    // @ts-expect-error A query of either kind may execute when awaited.
+    // @ts-expect-error A query with either binding may execute when awaited.
     await either
   })
 

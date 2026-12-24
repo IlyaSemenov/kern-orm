@@ -21,27 +21,27 @@ import type { SchemaContext, UsedRelation } from "../schema/relation"
 import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
 import { findKey, requireColumn } from "../table/table"
 
-import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
-import { addMap, addTransform } from "./conversion"
-import type { KeyCheck } from "./find"
-import { toConflictTarget } from "./find"
-import type { Helper, HelperEffect, HelperError, ReadsContext } from "./helper"
 import type {
+  QueryBinding,
   QueryCatch,
   QueryDb,
   QueryFinally,
   QueryRecover,
   QueryThen,
-  SelectQueryKind,
   ToSQLArgs,
-} from "./kind"
+} from "./binding"
 import {
   compileToSQL,
   executeOnAwait,
   getQueryCatch,
   getQueryFinally,
   getQueryRecover,
-} from "./kind"
+} from "./binding"
+import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
+import { addMap, addTransform } from "./conversion"
+import type { KeyCheck } from "./find"
+import { toConflictTarget } from "./find"
+import type { Helper, HelperEffect, HelperError, ReadsContext } from "./helper"
 import type { MutationNode, QueryNode, SelectedNode } from "./node"
 import { isTableQuery } from "./node"
 import type { OperandUses, TypedOperand, UpdateUses } from "./operand"
@@ -227,17 +227,17 @@ type OperandState<
  * An unbound query is not thenable, so it can be returned from async functions; it is compiled with `toSQL` or executed by a `Db`.
  * A bound query executes on its `Db` when awaited.
  */
-// Like `SelectQuery`, it is covariant in its state and its kind, so that a `Db` executes it whatever its state.
+// Like `SelectQuery`, it is covariant in its state and its binding, so that a `Db` executes it whatever its state.
 export class MutationQuery<
   out S extends MutationQueryState,
-  out Kind extends SelectQueryKind = "unbound",
+  out Binding extends QueryBinding = "unbound",
 > {
   declare readonly types: S
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
-  readonly db: QueryDb<Kind>
+  readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */
   // oxlint-disable-next-line unicorn/no-thenable -- awaiting a bound mutation executes it; unbound mutations are not thenable
-  readonly then: QueryThen<S, Kind>
+  readonly then: QueryThen<S, Binding>
 
   constructor(
     readonly table: S["table"],
@@ -246,44 +246,44 @@ export class MutationQuery<
     readonly context: QueryContext,
     db?: AnyDb,
   ) {
-    this.db = db as QueryDb<Kind>
+    this.db = db as QueryDb<Binding>
     // oxlint-disable-next-line unicorn/no-thenable -- only a bound mutation gets a function
-    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Kind>
+    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Binding>
     Object.freeze(this)
   }
 
   /** Returns all columns of each changed row, replacing fields under their keys, instead of the number of the rows. */
-  select<S extends RecordMutationState, Kind extends SelectQueryKind>(
-    this: MutationQuery<S, Kind>,
+  select<S extends RecordMutationState, Binding extends QueryBinding>(
+    this: MutationQuery<S, Binding>,
     all: "*",
-  ): MutationQuery<RecordsState<S, Selectable<S["table"]>>, Kind>
+  ): MutationQuery<RecordsState<S, Selectable<S["table"]>>, Binding>
   /** Returns the listed columns of each changed row, replacing fields under their keys, instead of the number of the rows. */
   select<
     S extends RecordMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends readonly (keyof S["table"]["columns"] & string)[],
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     ...keys: Keys
-  ): MutationQuery<RecordsState<S, PickSelectedColumns<Selectable<S["table"]>, Keys>>, Kind>
+  ): MutationQuery<RecordsState<S, PickSelectedColumns<Selectable<S["table"]>, Keys>>, Binding>
   /**
    * Returns the expressions and nested queries that `callback` returns for each changed row, replacing fields under their keys, instead of the number of the rows.
    *
    * `callback` receives the columns of the changed row, with their values after an insert or an update and those of the deleted row, and the queries of the relations of the table, as the callback of `select` of a select query does.
    * A nested query reads the database as it was before the change, apart from the changed row.
    */
-  select<S extends RecordMutationState, Kind extends SelectQueryKind, Sel extends Selection>(
-    this: MutationQuery<S, Kind>,
+  select<S extends RecordMutationState, Binding extends QueryBinding, Sel extends Selection>(
+    this: MutationQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
-  ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Kind>
+  ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Binding>
   /** Returns the listed columns of each changed row, or all columns for `"*"`, and then the fields that `callback` returns for it, as calls of `select` one after another. */
   select<
     S extends RecordMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends KeysBeforeCallback<S["table"]>,
     Sel extends Selection,
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
@@ -294,15 +294,15 @@ export class MutationQuery<
       SelectionResult<Sel>,
       SelectionUses<Sel>
     >,
-    Kind
+    Binding
   >
   // The last two overloads are for errors, as in `SelectQuery`.
   select<
     S extends RecordMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends readonly (keyof S["table"]["columns"] & string)[],
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback:
@@ -311,10 +311,10 @@ export class MutationQuery<
             AmbiguousSelection),
     ]
   ): never
-  select<S extends RecordMutationState, Kind extends SelectQueryKind, Sel extends Selection>(
-    this: MutationQuery<S, Kind>,
+  select<S extends RecordMutationState, Binding extends QueryBinding, Sel extends Selection>(
+    this: MutationQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
-  ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Kind>
+  ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Binding>
   select(...args: unknown[]): unknown {
     this.rejectConverted("select")
     const { node } = this
@@ -337,22 +337,22 @@ export class MutationQuery<
    */
   get<
     S extends OneRowMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     key: K,
-  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], OneValueRows<S["changed"]>>, Kind>
+  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], OneValueRows<S["changed"]>>, Binding>
   /**
    * Returns the value of the expression that `callback` returns for the changed row instead of the number of the rows, in a query that changes one row, such as of `insert` or `find`.
    *
    * `callback` receives what the callback of `select` receives, and may return a query of one value, which gives `NULL` without its row.
    * A query of a nullable row resolves to `undefined` without the row.
    */
-  get<S extends OneRowMutationState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: MutationQuery<S, Kind>,
+  get<S extends OneRowMutationState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: MutationQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): MutationQuery<OperandState<S, E, OneValueRows<S["changed"]>>, Kind>
+  ): MutationQuery<OperandState<S, E, OneValueRows<S["changed"]>>, Binding>
   get(arg: unknown): unknown {
     if (this.node.rows === "many") {
       throw new Error(
@@ -365,21 +365,21 @@ export class MutationQuery<
   /** Returns the value of a column of each changed row instead of the number of the rows, keeping whether the query returns an array or one value. */
   pluck<
     S extends UnconvertedMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     key: K,
-  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], ValueRows<S["changed"]>>, Kind>
+  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], ValueRows<S["changed"]>>, Binding>
   /**
    * Returns the value of the expression that `callback` returns for each changed row instead of the number of the rows, keeping whether the query returns an array or one value.
    *
    * `callback` receives what the callback of `select` receives, and may return a query of one value, which gives `NULL` without its row.
    */
-  pluck<S extends UnconvertedMutationState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: MutationQuery<S, Kind>,
+  pluck<S extends UnconvertedMutationState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: MutationQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): MutationQuery<OperandState<S, E, ValueRows<S["changed"]>>, Kind>
+  ): MutationQuery<OperandState<S, E, ValueRows<S["changed"]>>, Binding>
   pluck(arg: unknown): unknown {
     return this.deriveValue(arg, "pluck")
   }
@@ -393,10 +393,10 @@ export class MutationQuery<
    * It is not called for a missing row; it returns its result synchronously.
    * A failure of `callback` rejects with `ResultDecodeError`, after the mutation has changed its rows.
    */
-  map<S extends ReturningMutationState, Kind extends SelectQueryKind, R>(
-    this: MutationQuery<S, Kind>,
+  map<S extends ReturningMutationState, Binding extends QueryBinding, R>(
+    this: MutationQuery<S, Binding>,
     callback: (row: S["result"], index: number, rows: S["result"][]) => R & SynchronousResult<R>,
-  ): MutationQuery<ChangeMutationState<S, { result: R; value: "mapped" }>, Kind>
+  ): MutationQuery<ChangeMutationState<S, { result: R; value: "mapped" }>, Binding>
   map(callback: RowConversion): unknown {
     const { node } = this
     if (node.returning === undefined) {
@@ -413,18 +413,18 @@ export class MutationQuery<
    * `callback` receives what the mutation resolves to, once, and returns its result synchronously; call `select`, `get`, `pluck`, and `map` before it.
    * A failure of `callback` rejects with `ResultDecodeError`, after the mutation has changed its rows.
    */
-  transform<S extends MutationQueryState, Kind extends SelectQueryKind, R>(
-    this: MutationQuery<S, Kind>,
+  transform<S extends MutationQueryState, Binding extends QueryBinding, R>(
+    this: MutationQuery<S, Binding>,
     callback: (result: QueryResult<S>) => R & SynchronousResult<R>,
   ): MutationQuery<
     ChangeMutationState<S, { result: R; rows: "one"; value: "transformed"; returning: true }>,
-    Kind
+    Binding
   >
   transform(callback: (result: unknown) => unknown): unknown {
     return this.derive({ conversion: addTransform(this.node.conversion, callback) })
   }
 
-  // The result is constrained to the kind of this query, so a callback cannot change the binding, and a Promise or another value is rejected.
+  // The result is constrained to a query with the same binding, ruling out a Promise or another value.
   // Before the overload of a helper, since TypeScript keeps the type that the first overload gives to the parameter of a callback, and a helper is no such callback, since it takes a query of a table.
   /**
    * Returns the mutation that `callback` builds from this mutation, such as one that selects the fields it returns.
@@ -433,13 +433,13 @@ export class MutationQuery<
    */
   use<
     Q,
-    Kind extends SelectQueryKind,
-    // oxlint-disable-next-line typescript/no-explicit-any -- a mutation of any state of this kind
-    R extends MutationQuery<any, Kind>,
+    Binding extends QueryBinding,
+    // oxlint-disable-next-line typescript/no-explicit-any -- a mutation of any state with this binding
+    R extends MutationQuery<any, Binding>,
     A extends unknown[] = [],
   >(
-    // oxlint-disable-next-line typescript/no-explicit-any -- the kind of a mutation of any state
-    this: Q & MutationQuery<any, Kind>,
+    // oxlint-disable-next-line typescript/no-explicit-any -- the binding of a mutation of any state
+    this: Q & MutationQuery<any, Binding>,
     callback: (query: Q, ...args: A) => R,
     ...args: A
   ): R
@@ -453,15 +453,15 @@ export class MutationQuery<
    */
   use<
     S extends HelperMutationInput<T, E>,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     T extends AnyTable,
     E extends HelperEffect,
     A extends unknown[],
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     helper: Helper<T, E, A>,
     ...args: A
-  ): E extends HelperEffect ? MutationQuery<HelperMutationState<S, E>, Kind> : never
+  ): E extends HelperEffect ? MutationQuery<HelperMutationState<S, E>, Binding> : never
   use(callback: (query: never, ...args: never[]) => unknown, ...args: never[]): unknown {
     const result = requireDerived(
       this,
@@ -485,12 +485,12 @@ export class MutationQuery<
    */
   onConflict<
     S extends InsertMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string = never,
   >(
-    this: MutationQuery<S, Kind>,
+    this: MutationQuery<S, Binding>,
     ...columns: (K & KeyCheck<S["table"], K>)[]
-  ): ConflictTarget<S, Kind, K>
+  ): ConflictTarget<S, Binding, K>
   onConflict(...columns: string[]): unknown {
     const { node } = this
     if (node.kind !== "insert") {
@@ -521,7 +521,7 @@ export class MutationQuery<
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and handles its rejection, as `catch` of a Promise does; `undefined` for an unbound query. */
   // An accessor of the class rather than a member that the constructor assigns, as it assigns `then`, so that deriving a query does not assign it.
-  get catch(): QueryCatch<S, Kind> {
+  get catch(): QueryCatch<S, Binding> {
     return getQueryCatch(this)
   }
 
@@ -531,12 +531,12 @@ export class MutationQuery<
    * In a transaction, the statement runs in a nested transaction, so that the transaction continues after its error, and the check and the callback run after its rollback.
    * A lost connection, a serialization failure, a deadlock, and an error of the result reject without the check.
    */
-  get recover(): QueryRecover<S, Kind> {
+  get recover(): QueryRecover<S, Binding> {
     return getQueryRecover(this)
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and calls its callback once the query resolves or rejects, as `finally` of a Promise does; `undefined` for an unbound query. */
-  get finally(): QueryFinally<S, Kind> {
+  get finally(): QueryFinally<S, Binding> {
     return getQueryFinally(this)
   }
 
@@ -545,7 +545,7 @@ export class MutationQuery<
    *
    * A query bound to a `Db` compiles as the `Db` executes it, with the PostgreSQL schema of the `Db`, and rejects options.
    */
-  toSQL(...args: ToSQLArgs<Kind>): SqlStatement
+  toSQL(...args: ToSQLArgs<Binding>): SqlStatement
   toSQL(options?: CompileOptions): SqlStatement {
     return compileToSQL(this, options)
   }
@@ -557,7 +557,7 @@ export class MutationQuery<
     )
   }
 
-  /** Creates a mutation of the same kind and `Db` with the node changes applied. */
+  /** Applies the node changes in a mutation with the same binding. */
   private derive(changes: Partial<MutationNode>): AnyMutationQuery {
     return new MutationQuery(
       this.table,
@@ -587,24 +587,24 @@ export class MutationQuery<
   }
 }
 
-/** Query of any state and kind that inserts, updates, or deletes rows. */
+/** Query of any state and binding that inserts, updates, or deletes rows. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any mutation regardless of its result
-export type AnyMutationQuery = MutationQuery<any, SelectQueryKind>
+export type AnyMutationQuery = MutationQuery<any, QueryBinding>
 
 /**
  * Conflict target of an insert of state `S` on the key of columns `K`, or without columns for `never`, with methods that choose the action and return the mutation: without columns, `doNothing` takes any key, and `merge` and `update` the row of a singleton table.
  *
  * It is no query: awaiting it is a type error and rejects, so that an insert without an action does not resolve without running.
  */
-// Like `MutationQuery`, it is covariant in its state, its kind, and its columns.
+// Like `MutationQuery`, it is covariant in its state, its binding, and its columns.
 export class ConflictTarget<
   out S extends InsertMutationState,
-  out Kind extends SelectQueryKind = "unbound",
+  out Binding extends QueryBinding = "unbound",
   out K extends string = string,
 > {
   constructor(
     /** Insert whose rows conflict. */
-    readonly insert: MutationQuery<S, Kind>,
+    readonly insert: MutationQuery<S, Binding>,
     /** Columns of the key that the rows conflict on, in its order, or none, as `onConflict` without columns gives them. */
     readonly target: readonly K[],
   ) {
@@ -617,9 +617,9 @@ export class ConflictTarget<
    * After `insert`, the mutation resolves to `0` when the row conflicts, and the fields selected after it to `undefined`.
    * After `insertMany`, it resolves to the number of the inserted rows, and the fields selected after it are those of the inserted rows.
    */
-  doNothing<S extends InsertMutationState, Kind extends SelectQueryKind>(
-    this: ConflictTarget<S, Kind>,
-  ): MutationQuery<ChangeMutationState<S, { changed: SkippedRows<S["changed"]> }>, Kind>
+  doNothing<S extends InsertMutationState, Binding extends QueryBinding>(
+    this: ConflictTarget<S, Binding>,
+  ): MutationQuery<ChangeMutationState<S, { changed: SkippedRows<S["changed"]> }>, Binding>
   doNothing(): unknown {
     const rows = this.insert.node.rows
     return this.derive(Object.freeze({ target: this.target }), rows === "one" ? "optional" : rows)
@@ -635,13 +635,13 @@ export class ConflictTarget<
    */
   merge<
     S extends InsertMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends string,
     C extends Exclude<keyof S["table"]["columns"] & string, K>,
   >(
-    this: ConflictTarget<S, Kind, K> & ConflictKeyCheck<S, K>,
+    this: ConflictTarget<S, Binding, K> & ConflictKeyCheck<S, K>,
     ...columns: C[]
-  ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Kind>
+  ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Binding>
   merge(...columns: string[]): unknown {
     const { insert } = this
     const target: readonly string[] = this.target
@@ -691,16 +691,16 @@ export class ConflictTarget<
    */
   update<
     S extends InsertMutationState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends string,
     F extends (
       columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>,
       excluded: ColumnRefs<S["table"]>,
     ) => UpdateValues<S["table"]>,
   >(
-    this: ConflictTarget<S, Kind, K> & ConflictKeyCheck<S, K>,
+    this: ConflictTarget<S, Binding, K> & ConflictKeyCheck<S, K>,
     callback: F,
-  ): MutationQuery<ChangeMutationState<S, { uses: S["uses"] | UpdateUses<ReturnType<F>> }>, Kind>
+  ): MutationQuery<ChangeMutationState<S, { uses: S["uses"] | UpdateUses<ReturnType<F>> }>, Binding>
   /**
    * Updates the existing record of each row that conflicts with the values of `set`, as `DO UPDATE SET`, and returns the mutation of the inserted and the updated rows.
    *
@@ -708,10 +708,10 @@ export class ConflictTarget<
    * After `onConflict()` without columns, it updates the row of a singleton table.
    * Without `includeDeleted` before the insert, it leaves a deleted record of a table with soft delete unchanged: `insert` rejects with `NotFoundError`, and `insertMany` skips the row.
    */
-  update<S extends InsertMutationState, Kind extends SelectQueryKind, K extends string>(
-    this: ConflictTarget<S, Kind, K> & ConflictKeyCheck<S, K>,
+  update<S extends InsertMutationState, Binding extends QueryBinding, K extends string>(
+    this: ConflictTarget<S, Binding, K> & ConflictKeyCheck<S, K>,
     set: ConflictUpdateSet<S["table"], S["schema"]>,
-  ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Kind>
+  ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Binding>
   update(set: unknown): unknown {
     const { insert } = this
     const target = toUpdateTarget(insert.table, this.target, "update")
@@ -745,7 +745,7 @@ export class ConflictTarget<
     return this.insert.node as InsertNode<SelectedNode>
   }
 
-  /** Creates the insert of the same kind and `Db` with `conflict`, changing rows `rows`. */
+  /** Applies `conflict` to the insert, keeping its binding and changing rows `rows`. */
   private derive(conflict: ConflictNode, rows: ResultRows): AnyMutationQuery {
     const { insert } = this
     const node = this.insertNode()

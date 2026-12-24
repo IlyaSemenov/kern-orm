@@ -18,10 +18,10 @@ A plain `WhereFilter<S["table"], S["schema"]>` leaves `S` unresolved in the body
 // Keeps the state of a query whose row no relation guarantees
 where<Q extends QueryOf<UnguaranteedQueryState>>(this: Q, filter: QueryWhereFilter<Q["types"]>): Q
 // Changes the state, such as of a query of a required relation
-where<S extends SelectQueryState, Kind extends SelectQueryKind>(
-  this: SelectQuery<S, Kind>,
+where<S extends SelectQueryState, Binding extends QueryBinding>(
+  this: SelectQuery<S, Binding>,
   filter: QueryWhereFilter<S>,
-): SelectQuery<FilteredState<S>, Kind>
+): SelectQuery<FilteredState<S>, Binding>
 
 type QueryWhereFilter<S extends SelectQueryState> = [S] extends [unknown]
   ? WhereFilter<S["table"], S["schema"]>

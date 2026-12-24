@@ -112,7 +112,7 @@ export type {
   BoundQueryFinally,
   BoundQueryRecover,
   BoundQueryThen,
-} from "./query/kind"
+} from "./query/binding"
 export type {
   ConflictActionRequired,
   ConflictKeyRequired,

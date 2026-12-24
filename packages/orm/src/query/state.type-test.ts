@@ -10,7 +10,7 @@ import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { SelectQueryKind } from "./kind"
+import type { QueryBinding } from "./binding"
 import type { SelectQuery } from "./select"
 import type { ListQueryState, RecordListQueryState } from "./state"
 
@@ -30,20 +30,20 @@ const schema = defineSchema({ form, field }).$relations({
 const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
 describe("ListQueryState", () => {
-  function getRowType<S extends ListQueryState, Kind extends SelectQueryKind>(
-    _query: SelectQuery<S, Kind>,
+  function getRowType<S extends ListQueryState, Binding extends QueryBinding>(
+    _query: SelectQuery<S, Binding>,
   ): S["result"] {
     return undefined
   }
 
-  test("takes lists of records, values, and results of map, of either kind", () => {
+  test("takes lists of records, values, and results of map, with either binding", () => {
     expectTypeOf(getRowType(db.form.select("name"))).toEqualTypeOf<{ name: string }>()
     expectTypeOf(getRowType(schema.form.pluck("name"))).toEqualTypeOf<string>()
     expectTypeOf(getRowType(db.form.pluck("name").map(name => name.length))).toEqualTypeOf<number>()
   })
 
   test("takes only the queries of its table", () => {
-    function takeForms(_query: SelectQuery<ListQueryState<typeof form>, SelectQueryKind>) {}
+    function takeForms(_query: SelectQuery<ListQueryState<typeof form>, QueryBinding>) {}
 
     takeForms(db.form.pluck("name"))
     // @ts-expect-error A query of another table.
@@ -70,7 +70,7 @@ describe("ListQueryState", () => {
 
 describe("RecordListQueryState", () => {
   function getTable<T extends AnyRowSource>(
-    query: SelectQuery<RecordListQueryState<T>, SelectQueryKind>,
+    query: SelectQuery<RecordListQueryState<T>, QueryBinding>,
   ): T {
     return query.table
   }

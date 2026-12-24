@@ -9,9 +9,9 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { QueryBinding } from "./binding"
 import type { TransformedQuery, TransformedQueryOf, TransformedQueryState } from "./conversion"
 import { defineHelper } from "./helper"
-import type { SelectQueryKind } from "./kind"
 import type { ResultOf, SelectQuery } from "./select"
 import { from } from "./select"
 import type { ListQueryState, SelectQueryState } from "./state"
@@ -159,7 +159,7 @@ describe("map", () => {
     expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
   })
 
-  test("keeps the kind of the query", () => {
+  test("keeps the binding of the query", () => {
     expectTypeOf(from(form).pluck("name").map(String).then).toBeUndefined()
     expectTypeOf(schema.form.pluck("name").map(String).then).toBeUndefined()
     expectTypeOf(db.form.pluck("name").map(String).db).not.toBeUndefined()
@@ -228,8 +228,8 @@ describe("map", () => {
 
       function countRows<
         S extends SelectQueryState & { readonly aggregate: false },
-        Kind extends SelectQueryKind,
-      >(query: SelectQuery<S, Kind>) {
+        Binding extends QueryBinding,
+      >(query: SelectQuery<S, Binding>) {
         return query.count()
       }
       const count = countRows(names)
@@ -362,11 +362,8 @@ describe("transform", () => {
     void transformed.update
   })
 
-  test("keeps the kind of the query", async () => {
-    type Either = TransformedQuery<
-      TransformedQueryState<typeof form, string, never>,
-      SelectQueryKind
-    >
+  test("keeps the binding of the query", async () => {
+    type Either = TransformedQuery<TransformedQueryState<typeof form, string, never>, QueryBinding>
     const either: Either = from(form).count().transform(String)
 
     expectTypeOf(from(form).count().transform(String)).toEqualTypeOf<
@@ -376,14 +373,14 @@ describe("transform", () => {
       TransformedQuery<TransformedQueryState<typeof form, string, never>, "bound">
     >()
     expectTypeOf(await db.form.count().transform(String)).toEqualTypeOf<string>()
-    // @ts-expect-error A query of either kind may execute when awaited.
+    // @ts-expect-error A query with either binding may execute when awaited.
     await either
   })
 
   test("is named by TransformedQueryOf in a function generic over the query", () => {
-    function countRows<S extends ListQueryState, Kind extends SelectQueryKind>(
-      query: SelectQuery<S, Kind>,
-    ): TransformedQueryOf<S, number, Kind> {
+    function countRows<S extends ListQueryState, Binding extends QueryBinding>(
+      query: SelectQuery<S, Binding>,
+    ): TransformedQueryOf<S, number, Binding> {
       return query.transform(rows => rows.length)
     }
 
@@ -1459,7 +1456,7 @@ describe("helpers", () => {
       void transformed.use(withName)
     })
 
-    test("keep the kind of the mutation", () => {
+    test("keep the binding of the mutation", () => {
       expectTypeOf(schema.form.insert(values).use(withSlug).then).toBeUndefined()
     })
   })

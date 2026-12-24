@@ -91,7 +91,7 @@ test("after and before reject a value that the column does not take, null of a c
   from(field).orderBy("position").after({ position: name })
 })
 
-test("after and before keep the kind of the query and the result of map", async () => {
+test("after and before keep the binding of the query and the result of map", async () => {
   const names = db.form
     .select("id", "name")
     .orderBy("id")

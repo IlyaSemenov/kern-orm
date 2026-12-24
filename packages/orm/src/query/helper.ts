@@ -3,7 +3,7 @@ import type { OneRow, ResultRows, ValueRows } from "kern-db/builder"
 import type { NoRelations, SchemaContext, UsableRelation, UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 
-import type { SelectQueryKind } from "./kind"
+import type { QueryBinding } from "./binding"
 import type { AnySelectQuery, ChangeState, SelectQuery, TableOrQuery } from "./select"
 import { requireDerived } from "./select"
 import type { FilteredStateRows, GroupedState } from "./select-method-state"
@@ -244,7 +244,7 @@ type AppliedGuarantee<
 > = Guaranteed extends true ? S["guaranteed"] : false
 
 /**
- * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query of the same kind.
+ * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query with the same binding.
  *
  * Selected fields replace earlier fields under the same keys, and `pluck` and `get` replace the whole selection.
  * A helper that selects fields or values or maps records requires a query of records.
@@ -252,11 +252,11 @@ type AppliedGuarantee<
  */
 export type Helper<T extends AnyRowSource, E extends HelperEffect, A extends unknown[]> = <
   S extends HelperInput<T, E>,
-  Kind extends SelectQueryKind,
+  Binding extends QueryBinding,
 >(
-  query: SelectQuery<S, Kind>,
+  query: SelectQuery<S, Binding>,
   ...args: A
-) => E extends HelperEffect ? SelectQuery<ApplyEffect<S, E>, Kind> : never
+) => E extends HelperEffect ? SelectQuery<ApplyEffect<S, E>, Binding> : never
 
 /** Helper of any table, effect, and arguments. */
 // oxlint-disable-next-line typescript/no-explicit-any -- a helper of any effect and arguments
@@ -277,7 +277,7 @@ export type HelperResult<E extends HelperEffect> = E extends HelperEffect
  *
  * `helper` receives the query it is applied to and any further arguments, and returns the query with its clauses.
  * Defined with a query of a schema, such as `schema.form`, it can select the relations of the table in that schema, and applies to queries whose schema has them.
- * The helper returns a query of the same kind as the one it is applied to, bound to the same `Db` if any.
+ * The helper returns a query with the same binding as its input.
  * To map values selected by `pluck` or `get`, call `map` after the helper.
  * Call `clearSelect`, aggregate methods, `exists`, and `transform` outside the helper.
  * A helper that only selects fields and maps them also applies to an insert, an update, and a delete with their `use`, where it selects what they return.
@@ -285,13 +285,13 @@ export type HelperResult<E extends HelperEffect> = E extends HelperEffect
 export function defineHelper<
   T extends AnyRowSource,
   // oxlint-disable-next-line typescript/no-explicit-any -- a query of any state
-  R extends SelectQuery<any, SelectQueryKind>,
+  R extends SelectQuery<any, QueryBinding>,
   A extends unknown[],
   C extends SchemaContext = NoRelations,
 >(
   table: TableOrQuery<T, C>,
   helper: (
-    query: SelectQuery<HelperState<T, C>, SelectQueryKind>,
+    query: SelectQuery<HelperState<T, C>, QueryBinding>,
     ...args: A
   ) => R & CheckResult<R["types"]>,
 ): Helper<T, ReadEffect<R["types"]>, A>

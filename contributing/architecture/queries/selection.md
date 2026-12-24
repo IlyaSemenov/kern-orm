@@ -49,7 +49,7 @@
   - The argument of an aggregate does not refer to a source of its query outside the nested query, so the aggregate reads it from a derived source ([SQL generation](../sql.md)).
   - Counts take a `ScalarQuery`; operations that use the type of the operand take a `TypedScalarQuery`, as the first operand of `coalesce` does.
     The state adds the relations of such a query, as those of a nested query of a selection; a query of a column and `count()` pay nothing for them, since the state of an aggregate of a callback is an alias of its own ([decision](../../decisions/aggregates/aggregate-state-of-callbacks.md)).
-- A selected field is an expression with a type, a query of either kind, also [converted in code](results.md#converting-results), whose rows become the value of the field, or a fixed field.
+- A selected field is an expression with a type, a query with either binding, also [converted in code](results.md#converting-results), whose rows become the value of the field, or a fixed field.
   A nested query bound to a `Db` runs only in a statement of the same `Db`, since the statement takes the options of its `Db`, such as the PostgreSQL schema; lowering checks the `Db` by identity at any depth, and types do not check it.
   So `toSQL` of an unbound query rejects a nested query bound to a `Db`, which `$compile` of that `Db` compiles.
   Nested rows are the result that their query would give when executed; the state of the nested query adds the relations it selects to the state of the parent.
@@ -61,8 +61,8 @@
   - The field of a query has the result that the query gives when it is executed: its rows are nested, so a query of one row without its row rejects with `NotFoundError` whose path is the field.
   - Its state has the record, rows `one`, and the relations that its queries select, as `SelectionState` gives them.
   - The methods `$select` are independent of the tables and relations of their schema, so that they are the same in every schema and `Db`; a query of `$select` of a `Db` is checked when it runs, as an awaited query is.
-- The query is a `RecordQuery`, a class apart from `SelectQuery`, with the members that differ by kind and `toSQL`, since the methods of a query of a table have no source to apply to.
-  It is covariant in its state and its kind, like `SelectQuery`.
+- The query is a `RecordQuery`, a class apart from `SelectQuery`, with the members that differ by binding and `toSQL`, since the methods of a query of a table have no source to apply to.
+  It is covariant in its state and its binding, like `SelectQuery`.
   A selection rejects it as a field, in types and at runtime.
 - `$execute` and `$compile` of a `Db` take a query of `$select`, a [query of `transform`](results.md#converting-results), and a [mutation](../mutations.md) beside a query of a table, and check them in the same way: in types the relations that they select, and at runtime their `Db`, the relations, the bound queries, and the tables at any depth.
   A [query of SQL text](../sql-queries.md) executes when awaited instead.

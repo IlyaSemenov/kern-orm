@@ -7,8 +7,8 @@ import type { AnyRowSource } from "../table/table"
 import { isDeclaredRows, isRowSource } from "../table/table"
 
 import { AliasedSource } from "./aliased-source"
+import type { QueryBinding } from "./binding"
 import type { ColumnRefs } from "./column-refs"
-import type { SelectQueryKind } from "./kind"
 import { isTableQuery } from "./node"
 import { RowsName } from "./rows-of"
 import { SelectQuery } from "./select"
@@ -55,7 +55,7 @@ export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnRefs<T>
  * A reference to a column interpolated into the statement, such as in a condition, must be where the alias is visible.
  */
 export function aliasOf<T extends AnyRowSource>(
-  source: T | SelectQuery<QueryStateOf<T>, SelectQueryKind>,
+  source: T | SelectQuery<QueryStateOf<T>, QueryBinding>,
   alias: string,
 ): TableAlias<T> {
   const { table, db } = toTableSource(source, "aliasOf")

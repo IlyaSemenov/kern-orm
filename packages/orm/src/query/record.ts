@@ -9,21 +9,21 @@ import { operandNode } from "../expression/expression"
 import type { UsedRelation } from "../schema/relation"
 
 import type {
+  QueryBinding,
   QueryCatch,
   QueryDb,
   QueryFinally,
   QueryRecover,
   QueryThen,
-  SelectQueryKind,
   ToSQLArgs,
-} from "./kind"
+} from "./binding"
 import {
   compileToSQL,
   executeOnAwait,
   getQueryCatch,
   getQueryFinally,
   getQueryRecover,
-} from "./kind"
+} from "./binding"
 import type { RecordQueryNode, SelectedNode } from "./node"
 import { addSelection } from "./projections"
 import type { MergeSelection, Selection, SelectionResult, SelectionUses } from "./selection"
@@ -46,7 +46,7 @@ export type SelectionState<Sel extends Selection> = RecordQueryState<
   SelectionUses<Sel>
 >
 
-// Like `SelectQuery`, it is covariant in its state and its kind, so that a `Db` executes it whatever its record.
+// Like `SelectQuery`, it is covariant in its state and its binding, so that a `Db` executes it whatever its record.
 /**
  * Immutable query of `$select` of state `S`, unbound or bound to a `Db`: one record whose fields are the values of expressions and of fixed fields and the results of independent queries, selected in one statement.
  *
@@ -55,22 +55,22 @@ export type SelectionState<Sel extends Selection> = RecordQueryState<
  */
 export class RecordQuery<
   out S extends RecordQueryState,
-  out Kind extends SelectQueryKind = "unbound",
+  out Binding extends QueryBinding = "unbound",
 > {
   declare readonly types: S
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
-  readonly db: QueryDb<Kind>
+  readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */
   // oxlint-disable-next-line unicorn/no-thenable -- awaiting a bound query executes it; unbound queries are not thenable
-  readonly then: QueryThen<S, Kind>
+  readonly then: QueryThen<S, Binding>
 
   constructor(
     readonly node: RecordQueryNode,
     db?: AnyDb,
   ) {
-    this.db = db as QueryDb<Kind>
+    this.db = db as QueryDb<Binding>
     // oxlint-disable-next-line unicorn/no-thenable -- only a bound query gets a function
-    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Kind>
+    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Binding>
     Object.freeze(this)
   }
 
@@ -90,7 +90,7 @@ export class RecordQuery<
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and handles its rejection, as `catch` of a Promise does; `undefined` for an unbound query. */
   // An accessor of the class rather than a member that the constructor assigns, as it assigns `then`, so that deriving a query does not assign it.
-  get catch(): QueryCatch<S, Kind> {
+  get catch(): QueryCatch<S, Binding> {
     return getQueryCatch(this)
   }
 
@@ -100,12 +100,12 @@ export class RecordQuery<
    * In a transaction, the statement runs in a nested transaction, so that the transaction continues after its error, and the check and the callback run after its rollback.
    * A lost connection, a serialization failure, a deadlock, and an error of the result reject without the check.
    */
-  get recover(): QueryRecover<S, Kind> {
+  get recover(): QueryRecover<S, Binding> {
     return getQueryRecover(this)
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and calls its callback once the query resolves or rejects, as `finally` of a Promise does; `undefined` for an unbound query. */
-  get finally(): QueryFinally<S, Kind> {
+  get finally(): QueryFinally<S, Binding> {
     return getQueryFinally(this)
   }
 
@@ -114,7 +114,7 @@ export class RecordQuery<
    *
    * A query bound to a `Db` compiles as the `Db` executes it, with the PostgreSQL schema of the `Db`, and rejects options.
    */
-  toSQL(...args: ToSQLArgs<Kind>): SqlStatement
+  toSQL(...args: ToSQLArgs<Binding>): SqlStatement
   toSQL(options?: CompileOptions): SqlStatement {
     return compileToSQL(this, options)
   }
@@ -127,19 +127,19 @@ export class RecordQuery<
   }
 }
 
-/** Query of `$select` of any state and kind. */
+/** Query of `$select` of any state and binding. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any query of `$select` regardless of its record
-export type AnyRecordQuery = RecordQuery<any, SelectQueryKind>
+export type AnyRecordQuery = RecordQuery<any, QueryBinding>
 
 /**
  * Starts the query of `$select` of `selection`, an object of expressions, queries, and fixed fields by key, bound to `db` when given.
  *
  * It reads the keys and values of `selection` when it is called.
  */
-export function startRecordQuery<S extends RecordQueryState, Kind extends SelectQueryKind>(
+export function startRecordQuery<S extends RecordQueryState, Binding extends QueryBinding>(
   selection: Selection,
   db?: AnyDb,
-): RecordQuery<S, Kind> {
+): RecordQuery<S, Binding> {
   const projections: SelectedNode[] = []
   addSelection(projections, selection)
   return new RecordQuery(Object.freeze({ kind: "record", projections, comment: undefined }), db)

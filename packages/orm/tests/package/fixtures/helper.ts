@@ -5,9 +5,9 @@
 import type {
   DbOf,
   ListQueryState,
+  QueryBinding,
   QueryStateOf,
   SelectQuery,
-  SelectQueryKind,
   SynchronousResult,
   WhereFilter,
 } from "kern-orm"
@@ -324,11 +324,11 @@ export const unwrapForm = defineHelper(schema.form, form =>
 /** Query of a helper whose `map` puts the record inside its result; see the file header. */
 export const nestedForms = schema.form.select("id").use(withNestedForm)
 
-/** Applies a helper whose `map` puts the record inside its result to a record query over forms of any state and kind; see the file header. */
+/** Applies a helper whose `map` puts the record inside its result to a record query over forms of any state and binding; see the file header. */
 export function selectNestedForm<
   S extends QueryStateOf<typeof form> & { readonly value: false },
-  Kind extends SelectQueryKind,
->(query: SelectQuery<S, Kind>) {
+  Binding extends QueryBinding,
+>(query: SelectQuery<S, Binding>) {
   return query.use(withNestedForm)
 }
 
@@ -531,35 +531,35 @@ export const formMethods = {
   toSQL: schema.form.toSQL,
 }
 
-/** Selects the name from a record query over forms of any state and kind; see the file header. */
+/** Selects the name from a record query over forms of any state and binding; see the file header. */
 export function selectName<
   S extends QueryStateOf<typeof form> & { readonly value: false },
-  Kind extends SelectQueryKind,
->(query: SelectQuery<S, Kind>) {
+  Binding extends QueryBinding,
+>(query: SelectQuery<S, Binding>) {
   return query.select("name")
 }
 
-/** Selects the name as a title from a record query over forms of any state and kind; see the file header. */
+/** Selects the name as a title from a record query over forms of any state and binding; see the file header. */
 export function selectNameAsTitle<
   S extends QueryStateOf<typeof form> & { readonly value: false },
-  Kind extends SelectQueryKind,
->(query: SelectQuery<S, Kind>) {
+  Binding extends QueryBinding,
+>(query: SelectQuery<S, Binding>) {
   return query.select(form => ({
     title: form.name,
   }))
 }
 
-/** Converts the rows of a query over forms of any state and kind; see the file header. */
-export function mapRows<S extends QueryStateOf<typeof form>, Kind extends SelectQueryKind, R>(
-  query: SelectQuery<S, Kind>,
+/** Converts the rows of a query over forms of any state and binding; see the file header. */
+export function mapRows<S extends QueryStateOf<typeof form>, Binding extends QueryBinding, R>(
+  query: SelectQuery<S, Binding>,
   convert: (row: S["result"]) => R & SynchronousResult<R>,
 ) {
-  return query.map<S, Kind, R>(convert)
+  return query.map<S, Binding, R>(convert)
 }
 
 /** Returns the first rows of a query of a list over any table; see the file header. */
-export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
+export function firstRows<S extends ListQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
   limit: number,
 ) {
   return query.limit(limit + 1).transform((rows: S["result"][]) => ({
@@ -571,18 +571,18 @@ export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind
 /** Query of the first forms; see the file header. */
 export const firstForms = firstRows(schema.form.orderBy("name").select("id", "name"), 20)
 
-/** Replaces the fields of a query over forms of any state and kind with the expression of the name; see the file header. */
+/** Replaces the fields of a query over forms of any state and binding with the expression of the name; see the file header. */
 export function pluckName<
   S extends QueryStateOf<typeof form> & { readonly value: boolean; readonly aggregate: false },
-  Kind extends SelectQueryKind,
->(query: SelectQuery<S, Kind>) {
+  Binding extends QueryBinding,
+>(query: SelectQuery<S, Binding>) {
   return query.pluck(form => form.name)
 }
 
-/** Selects the name with a helper from a record query over forms of any state and kind; see the file header. */
+/** Selects the name with a helper from a record query over forms of any state and binding; see the file header. */
 export function selectNameWithHelper<
   S extends QueryStateOf<typeof form> & { readonly value: false },
-  Kind extends SelectQueryKind,
->(query: SelectQuery<S, Kind>, id: string) {
+  Binding extends QueryBinding,
+>(query: SelectQuery<S, Binding>, id: string) {
   return query.use(withName, id)
 }

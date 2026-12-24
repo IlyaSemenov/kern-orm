@@ -32,6 +32,23 @@ import type { SqlValue } from "../type/type"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
 import { countProjection, isAggregateQuery } from "./aggregate"
+import type {
+  AnyQuery,
+  QueryBinding,
+  QueryCatch,
+  QueryDb,
+  QueryFinally,
+  QueryRecover,
+  QueryThen,
+  ToSQLArgs,
+} from "./binding"
+import {
+  compileToSQL,
+  executeOnAwait,
+  getQueryCatch,
+  getQueryFinally,
+  getQueryRecover,
+} from "./binding"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { noContext } from "./column-refs"
 import type { TransformedQueryOf } from "./conversion"
@@ -47,23 +64,6 @@ import { addGroupKeys, addHaving } from "./group"
 import type { AnyHelper, Helper, HelperResult } from "./helper"
 import type { SortKeyValues } from "./keyset"
 import { createKeysetFilter } from "./keyset"
-import type {
-  AnyQuery,
-  QueryCatch,
-  QueryDb,
-  QueryFinally,
-  QueryRecover,
-  QueryThen,
-  SelectQueryKind,
-  ToSQLArgs,
-} from "./kind"
-import {
-  compileToSQL,
-  executeOnAwait,
-  getQueryCatch,
-  getQueryFinally,
-  getQueryRecover,
-} from "./kind"
 import type { RowLockOptions } from "./lock"
 import { createRowLock } from "./lock"
 import type {
@@ -150,7 +150,7 @@ export type ChangeState<S extends SelectQueryState, Changes extends Partial<Sele
 } & {}
 
 /** Query of state `S`, bound or unbound. */
-export type QueryOf<S extends SelectQueryState> = SelectQuery<S, SelectQueryKind>
+export type QueryOf<S extends SelectQueryState> = SelectQuery<S, QueryBinding>
 
 /** Changes of the node of a query, which a method collects before it derives a query from them. */
 type NodeChanges = { -readonly [K in keyof QueryNode]?: QueryNode[K] }
@@ -158,30 +158,30 @@ type NodeChanges = { -readonly [K in keyof QueryNode]?: QueryNode[K] }
 /**
  * Immutable select query of state `S`, unbound or bound to a `Db`.
  *
- * Every method returns a query of the same kind and leaves this query unchanged.
+ * Every method returns a query with the same binding and leaves this query unchanged.
  * An unbound query is not thenable, so it can be returned from async functions; it is compiled with `toSQL` or executed by a `Db`.
  * A bound query executes on its `Db` when awaited.
  */
 // The classes of queries repeat these members rather than share a base class, which would add to the instantiations of nearly every query and to the time of deriving it.
 // Methods take the query they are called on from `this` rather than from the parameters of the class, so that the parameters reach only members that keep the query covariant in them, as `out` declares and TypeScript checks.
-// So a query of a narrower state or kind is a query of a wider one, and comparing two queries of different states compares their states rather than their methods.
+// So a query of a narrower state or binding is a query of a wider one, and comparing two queries of different states compares their states rather than their methods.
 // - The methods that keep the state in types, such as `orderBy`, `where` of a query whose row is not guaranteed, and `use`, which returns the query of its callback, take the whole query as `Q`, so that they also apply to a union of queries.
-// - A method that changes the state takes the state and the kind of the query as its own `S` and `Kind`; TypeScript infers one state from a union of queries of different states, which the other queries do not fit.
+// - A method that changes the state takes the state and the binding of the query as its own `S` and `Binding`; TypeScript infers one state from a union of queries of different states, which the other queries do not fit.
 // Even a method with one call signature, such as `limit`, uses an overload to return `Q` without a cast when `derive` returns only `AnySelectQuery`.
 // Only the implementation signature returns `unknown`, so TypeScript does not check that the body preserves `Q`.
 export class SelectQuery<
   out S extends SelectQueryState,
-  out Kind extends SelectQueryKind = "unbound",
+  out Binding extends QueryBinding = "unbound",
 > {
   declare readonly types: S
   /** Value of the query in an expression, for types only. */
   declare readonly [scalarValue]: ScalarValue<S>
   declare readonly [sqlValue]: SqlValue<ScalarMapping<S>, ScalarValue<S>>
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
-  readonly db: QueryDb<Kind>
+  readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */
   // oxlint-disable-next-line unicorn/no-thenable -- awaiting a bound query executes it; unbound queries are not thenable
-  readonly then: QueryThen<S, Kind>
+  readonly then: QueryThen<S, Binding>
 
   constructor(
     readonly table: S["table"],
@@ -190,9 +190,9 @@ export class SelectQuery<
     readonly context: QueryContext,
     db?: AnyDb,
   ) {
-    this.db = db as QueryDb<Kind>
+    this.db = db as QueryDb<Binding>
     // oxlint-disable-next-line unicorn/no-thenable -- only a bound query gets a function
-    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Kind>
+    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Binding>
     Object.freeze(this)
   }
 
@@ -204,10 +204,10 @@ export class SelectQuery<
    *
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
-  where<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  where<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     filter: QueryWhereFilter<S>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
   where(filter: WhereFilter<AnyRowSource>): unknown {
     return derive(this, this.addFilter(filter))
   }
@@ -227,10 +227,10 @@ export class SelectQuery<
    * Pass a value that the query must always filter by to `where`, so that it is never left out.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
-  whereDefined<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  whereDefined<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     values: WhereDefinedValues<S["table"]>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
   whereDefined(values: unknown): unknown {
     // Without relations, whose objects would raise the question of what `undefined` in them leaves out.
     return derive(this, this.addFilter(omitUndefinedValues(this.table, values), noContext))
@@ -245,17 +245,17 @@ export class SelectQuery<
    * A query of the record of a required relation, such as `field.form`, resolves to `null`, or to `undefined` after `get` or `pluck`.
    */
   none<Q extends QueryOf<UnguaranteedQueryState>>(this: Q): Q
-  none<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  none<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<FilteredState<S>, Binding>
   none(): unknown {
     // `FALSE` absorbs the conditions of `where` before and after it.
     return derive(this, this.toFilteredChanges(addUserCondition(this.node.filters, falseNode)))
   }
 
   /** Selects all columns of the table, replacing fields under their keys. */
-  select<S extends RecordQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  select<S extends RecordQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     all: "*",
   ): SelectQuery<
     ChangeState<
@@ -268,15 +268,15 @@ export class SelectQuery<
         >
       }
     >,
-    Kind
+    Binding
   >
   /** Selects the listed columns, replacing fields under their keys. */
   select<
     S extends RecordQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends readonly (keyof S["table"]["columns"] & string)[],
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     ...keys: Keys
   ): SelectQuery<
     ChangeState<
@@ -289,7 +289,7 @@ export class SelectQuery<
         >
       }
     >,
-    Kind
+    Binding
   >
   /**
    * Selects the expressions and nested queries returned by `callback`, replacing fields under their keys.
@@ -298,8 +298,8 @@ export class SelectQuery<
    * Each expression is decoded with its type, so it must have one: a column, an operator result, or a fragment of `sql(type)`.
    * A nested query is unbound, such as a query of a relation, or bound to the `Db` that runs the query; its rows become the value of its field as they become the result of an executed query.
    */
-  select<S extends RecordQueryState, Kind extends SelectQueryKind, Sel extends Selection>(
-    this: SelectQuery<S, Kind>,
+  select<S extends RecordQueryState, Binding extends QueryBinding, Sel extends Selection>(
+    this: SelectQuery<S, Binding>,
     // An intersection rather than one alias of both, so that queries of one table compare the same column references.
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
   ): SelectQuery<
@@ -314,16 +314,16 @@ export class SelectQuery<
         fieldTypes: SelectedFieldTypes<S["fieldTypes"], SelectionFieldTypes<Sel>>
       }
     >,
-    Kind
+    Binding
   >
   /** Selects the listed columns, or all columns of the table for `"*"`, and then the fields returned by `callback`, as calls of `select` one after another. */
   select<
     S extends RecordQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends KeysBeforeCallback<S["table"]>,
     Sel extends Selection,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
@@ -353,16 +353,16 @@ export class SelectQuery<
         >
       }
     >,
-    Kind
+    Binding
   >
   // The last two overloads are for errors: TypeScript reports the error of the last overload that takes as many arguments.
   // The first of them lists the columns in the error of an unknown last key, which the overload of keys and a callback would report as not a callback.
   select<
     S extends RecordQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const Keys extends readonly (keyof S["table"]["columns"] & string)[],
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback:
@@ -372,8 +372,8 @@ export class SelectQuery<
     ]
   ): never
   // The overload of a callback alone is repeated for the error to point at a wrong field of the callback.
-  select<S extends RecordQueryState, Kind extends SelectQueryKind, Sel extends Selection>(
-    this: SelectQuery<S, Kind>,
+  select<S extends RecordQueryState, Binding extends QueryBinding, Sel extends Selection>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
   ): SelectQuery<
     ChangeState<
@@ -387,7 +387,7 @@ export class SelectQuery<
         fieldTypes: SelectedFieldTypes<S["fieldTypes"], SelectionFieldTypes<Sel>>
       }
     >,
-    Kind
+    Binding
   >
   select(...args: unknown[]): unknown {
     this.rejectValue("select")
@@ -397,9 +397,9 @@ export class SelectQuery<
   }
 
   /** Removes all selected fields and keeps the other clauses. */
-  clearSelect<S extends RecordQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<ChangeState<S, { result: EmptyRecord; fieldTypes: EmptyRecord }>, Kind>
+  clearSelect<S extends RecordQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<ChangeState<S, { result: EmptyRecord; fieldTypes: EmptyRecord }>, Binding>
   clearSelect(): unknown {
     this.rejectValue("clearSelect")
     return derive(this, { projections: [] })
@@ -411,9 +411,9 @@ export class SelectQuery<
    *
    * A query of one row stays as it is.
    */
-  take<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<ChangeState<S, { rows: OneRow<S["rows"]> }>, Kind>
+  take<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<ChangeState<S, { rows: OneRow<S["rows"]> }>, Binding>
   take(): unknown {
     return this.deriveTaken({})
   }
@@ -425,10 +425,10 @@ export class SelectQuery<
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
    * To insert the record of the key or update the existing one, call `upsert` right after it.
    */
-  find<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  find<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     ...values: PrimaryKeyValues<S["table"]>
-  ): SelectQuery<FoundState<S, PrimaryKeyColumn<S["table"]>>, Kind>
+  ): SelectQuery<FoundState<S, PrimaryKeyColumn<S["table"]>>, Binding>
   find(...values: readonly unknown[]): unknown {
     return this.takeWhere(toPrimaryKeyValues(this.table, values))
   }
@@ -442,13 +442,13 @@ export class SelectQuery<
    */
   findBy<
     S extends SelectQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     // A mapped type rather than an alias, so that errors show the columns and their values rather than the table.
     values: { readonly [C in K]: KeyValue<S["table"], C> } & KeyCheck<S["table"], K>,
-  ): SelectQuery<FoundState<S, K>, Kind>
+  ): SelectQuery<FoundState<S, K>, Binding>
   findBy(values: unknown): unknown {
     return this.takeWhere(toKeyValues(this.table, values))
   }
@@ -462,10 +462,10 @@ export class SelectQuery<
    */
   get<
     S extends UnconvertedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     key: K,
   ): SelectQuery<
     ChangeState<
@@ -477,7 +477,7 @@ export class SelectQuery<
         value: true
       }
     >,
-    Kind
+    Binding
   >
   /**
    * Replaces the selected fields with the expression returned by `callback`, limits the query to one row, and returns the value of the expression instead of a record.
@@ -488,8 +488,8 @@ export class SelectQuery<
    * An optional or nullable query resolves to `undefined` without a row instead.
    * A `NULL` value is `null`, or the value that the type of the value decodes `NULL` to.
    */
-  get<S extends UnconvertedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  get<S extends UnconvertedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
   ): SelectQuery<
     ChangeState<
@@ -502,7 +502,7 @@ export class SelectQuery<
         uses: S["uses"] | OperandUses<E>
       }
     >,
-    Kind
+    Binding
   >
   get(arg: unknown): unknown {
     this.rejectMapped("get")
@@ -522,10 +522,10 @@ export class SelectQuery<
    */
   pluck<
     S extends UnconvertedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     key: K,
   ): SelectQuery<
     ChangeState<
@@ -537,7 +537,7 @@ export class SelectQuery<
         value: true
       }
     >,
-    Kind
+    Binding
   >
   /**
    * Replaces the selected fields with the expression returned by `callback` and returns the value of the expression for each row instead of a record.
@@ -546,8 +546,8 @@ export class SelectQuery<
    * It may return a query of one value, such as of an aggregate of related records, which gives `NULL` without its row.
    * It keeps whether the query returns an array or one value, such as after `take`, and how it handles a missing row, except that a nullable query resolves to `undefined` without a row.
    */
-  pluck<S extends UnconvertedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  pluck<S extends UnconvertedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
   ): SelectQuery<
     ChangeState<
@@ -560,7 +560,7 @@ export class SelectQuery<
         uses: S["uses"] | OperandUses<E>
       }
     >,
-    Kind
+    Binding
   >
   pluck(arg: unknown): unknown {
     this.rejectMapped("pluck")
@@ -578,24 +578,24 @@ export class SelectQuery<
    *
    * It keeps the filters and ignores the order; with `limit` or `offset`, it counts the rows of that page, after `groupBy`, the groups, after `distinct`, the distinct rows of the selected fields, and after `distinctOn`, the first rows.
    */
-  count<S extends UnaggregatedQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<CountState<S>, Kind>
+  count<S extends UnaggregatedQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<CountState<S>, Binding>
   /** Replaces the selected fields with the number of the values of the column other than `NULL` among the rows of the query and returns it instead of the rows. */
   count<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<CountState<S>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<CountState<S>, Binding>
   /**
    * Replaces the selected fields with the number of the values other than `NULL` of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  count<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends ScalarOperand>(
-    this: SelectQuery<S, Kind>,
+  count<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends ScalarOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandAggregateState<S, number, CountValueType, E>, Kind>
+  ): SelectQuery<OperandAggregateState<S, number, CountValueType, E>, Binding>
   count(arg?: unknown): unknown {
     if (arg !== undefined) {
       return this.aggregateBy("count", arg)
@@ -607,9 +607,9 @@ export class SelectQuery<
   /** Replaces the selected fields with the number of the distinct values of the column other than `NULL` among the rows of the query and returns it instead of the rows. */
   countDistinct<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<CountState<S>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<CountState<S>, Binding>
   /**
    * Replaces the selected fields with the number of the distinct values other than `NULL` of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    *
@@ -617,12 +617,12 @@ export class SelectQuery<
    */
   countDistinct<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     E extends ScalarOperand,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandAggregateState<S, number, CountValueType, E>, Kind>
+  ): SelectQuery<OperandAggregateState<S, number, CountValueType, E>, Binding>
   countDistinct(arg: unknown): unknown {
     return this.aggregateBy("countDistinct", arg)
   }
@@ -633,19 +633,19 @@ export class SelectQuery<
    */
   min<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the smallest value of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  min<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  min<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   min(arg: unknown): unknown {
     return this.aggregateBy("min", arg)
   }
@@ -656,19 +656,19 @@ export class SelectQuery<
    */
   max<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the largest value of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  max<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  max<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   max(arg: unknown): unknown {
     return this.aggregateBy("max", arg)
   }
@@ -679,19 +679,19 @@ export class SelectQuery<
    */
   sum<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the sum of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  sum<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  sum<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   sum(arg: unknown): unknown {
     return this.aggregateBy("sum", arg)
   }
@@ -702,19 +702,19 @@ export class SelectQuery<
    */
   avg<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the average of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows; for `bigint` values, average an expression of a type that can represent fractional values.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  avg<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  avg<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   avg(arg: unknown): unknown {
     return this.aggregateBy("avg", arg)
   }
@@ -725,19 +725,19 @@ export class SelectQuery<
    */
   every<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with whether every value other than `NULL` of the Boolean expression returned by `callback` among the rows of the query is true and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  every<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  every<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   every(arg: unknown): unknown {
     return this.aggregateBy("every", arg)
   }
@@ -748,19 +748,19 @@ export class SelectQuery<
    */
   some<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Kind>, key: K): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with whether any value of the Boolean expression returned by `callback` among the rows of the query is true and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  some<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  some<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   some(arg: unknown): unknown {
     return this.aggregateBy("some", arg)
   }
@@ -771,24 +771,24 @@ export class SelectQuery<
    */
   stringAgg<
     S extends UnaggregatedQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     key: K,
     delimiter: string,
-  ): SelectQuery<ColumnAggregateState<S, K>, Kind>
+  ): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the values other than `NULL` of the text expression returned by `callback` among the rows of the query, joined with `delimiter` in the order of the query, and returns them instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
    *
    * `callback` receives the columns and the queries of the relations of the table and returns an expression or a query of one value.
    */
-  stringAgg<S extends UnaggregatedQueryState, Kind extends SelectQueryKind, E extends TypedOperand>(
-    this: SelectQuery<S, Kind>,
+  stringAgg<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
+    this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
     delimiter: string,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Kind>
+  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
   stringAgg(arg: unknown, delimiter: string): unknown {
     return this.aggregateBy("stringAgg", arg, delimiter)
   }
@@ -800,9 +800,9 @@ export class SelectQuery<
    * It keeps the filters, the limit, and the offset, and ignores the order; after `groupBy`, it tells whether the query has a group, and after `distinct` and `distinctOn`, it checks the distinct rows and the first rows.
    * After a method of one row, such as `find` or `take`, it resolves to `false` without the row rather than rejecting with `NotFoundError`.
    */
-  exists<S extends UnaggregatedQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<AggregateState<S, boolean, ExistsValueType>, Kind>
+  exists<S extends UnaggregatedQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<AggregateState<S, boolean, ExistsValueType>, Binding>
   exists(): unknown {
     this.rejectAggregation("exists")
     return this.deriveAggregate(getExistsProjection())
@@ -816,9 +816,9 @@ export class SelectQuery<
    */
   coalesce<
     S extends CoalesceQueryState,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     const F extends Operand<S["result"], S["valueType"]["input"], QueryMapping<S>>,
-  >(this: SelectQuery<S, Kind>, fallback: F): SelectQuery<CoalescedState<S, F>, Kind>
+  >(this: SelectQuery<S, Binding>, fallback: F): SelectQuery<CoalescedState<S, F>, Binding>
   coalesce(fallback: unknown): unknown {
     this.rejectMapped("coalesce")
     const { node } = this
@@ -853,10 +853,10 @@ export class SelectQuery<
 
   // Grouping changes the values of aggregates selected before it as well as those selected afterwards.
   /** Groups the rows by the listed columns, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`. */
-  groupBy<S extends UnconvertedQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  groupBy<S extends UnconvertedQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     ...keys: (keyof S["table"]["columns"] & string)[]
-  ): SelectQuery<GroupedState<S>, Kind>
+  ): SelectQuery<GroupedState<S>, Binding>
   /**
    * Groups the rows by the keys returned by `callback`, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`.
    *
@@ -865,26 +865,26 @@ export class SelectQuery<
    * Methods that choose rows and read values, such as `limit`, `take`, and `pluck`, apply to the groups, and an aggregate method aggregates them, such as `count` for the number of the groups.
    * The query cannot take a row lock, `update`, or `delete`.
    */
-  groupBy<S extends RecordQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  groupBy<S extends RecordQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     callback: (
       // An intersection rather than one alias of both, as for the callback of `select`.
       columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>,
       selected: SelectedRefs<S["result"]>,
     ) => GroupTerms,
-  ): SelectQuery<GroupedState<S>, Kind>
+  ): SelectQuery<GroupedState<S>, Binding>
   /**
    * Groups the rows of a query made by `get` or `pluck` by the keys returned by `callback`, after the keys of earlier calls.
    *
    * `callback` receives the columns with the queries of the relations of the table, and the expression of the value, and returns what `groupBy` of a query of records takes.
    */
-  groupBy<S extends UnaggregatedValueQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  groupBy<S extends UnaggregatedValueQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     callback: (
       columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>,
       value: AnyExpression<S["result"]>,
     ) => GroupTerms,
-  ): SelectQuery<GroupedState<S>, Kind>
+  ): SelectQuery<GroupedState<S>, Binding>
   groupBy(...args: unknown[]): unknown {
     this.rejectMapped("groupBy")
     this.rejectAggregate("groupBy")
@@ -912,10 +912,10 @@ export class SelectQuery<
    * A callback also receives the fields selected so far, or the value of a query made by `get` or `pluck`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a group that passes the filter, or to `undefined` after `get` or `pluck`.
    */
-  having<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  having<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     filter: QueryHavingFilter<S>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
   having(filter: WhereFilter<AnyRowSource>): unknown {
     return derive(this, {
       having: addHaving(this.node, filter, this.context),
@@ -1015,10 +1015,10 @@ export class SelectQuery<
    * The query must sort by columns of its table only, optionally with `isNull()`, `isNotNull()`, or their negations right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
-  after<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  after<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     values: SortKeyValues<S["table"]>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
   after(values: unknown): unknown {
     return this.filterByKeyset("after", values)
   }
@@ -1038,10 +1038,10 @@ export class SelectQuery<
    * To get the previous record, call `reverseOrderBy(query).after(values).take().optional()`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
-  before<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  before<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     values: SortKeyValues<S["table"]>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
   before(values: unknown): unknown {
     return this.filterByKeyset("before", values)
   }
@@ -1184,9 +1184,9 @@ export class SelectQuery<
   }
 
   /** Makes a query of one row, such as one of `take` or `get`, resolve to `undefined` without a row. */
-  optional<S extends OneRowQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<ChangeState<S, { rows: "optional"; guaranteed: false }>, Kind>
+  optional<S extends OneRowQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<ChangeState<S, { rows: "optional"; guaranteed: false }>, Binding>
   optional(): unknown {
     return this.changeOneRow("optional", "optional")
   }
@@ -1196,9 +1196,9 @@ export class SelectQuery<
    *
    * A value of `get` or `pluck` is never `null` for a missing row, which would read as a `NULL` value, so a query of values does not accept it, unless `map` converts them, and after `get` or `pluck` the query resolves to `undefined` without a row.
    */
-  nullable<S extends OneRecordQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<ChangeState<S, { rows: "nullable"; guaranteed: false }>, Kind>
+  nullable<S extends OneRecordQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<ChangeState<S, { rows: "nullable"; guaranteed: false }>, Binding>
   nullable(): unknown {
     // The result of `map` is no value of a column, so `null` does not read as `NULL`.
     if (this.node.value && this.node.conversion === undefined) {
@@ -1210,9 +1210,9 @@ export class SelectQuery<
   }
 
   /** Makes a query of one row, such as one of `optional` or `nullable`, reject without a row. */
-  required<S extends OneRowQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
-  ): SelectQuery<ChangeState<S, { rows: "one"; guaranteed: false }>, Kind>
+  required<S extends OneRowQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
+  ): SelectQuery<ChangeState<S, { rows: "one"; guaranteed: false }>, Binding>
   required(): unknown {
     return this.changeOneRow("required", "one")
   }
@@ -1226,10 +1226,10 @@ export class SelectQuery<
    * Select the fields that it returns after it, such as `insert(values).get("id")`.
    * To handle a conflict of the record with an existing one on a key, call `onConflict` right after `insert`.
    */
-  insert<S extends QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  insert<S extends QueryStateOf<AnyTable>, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     values: InsertValues<S["table"]>,
-  ): MutationQuery<InitialInsertState<S["table"], S["schema"], "one">, Kind>
+  ): MutationQuery<InitialInsertState<S["table"], S["schema"], "one">, Binding>
   insert(values: unknown): unknown {
     return createInsert(this, [values], "one", "insert")
   }
@@ -1242,10 +1242,10 @@ export class SelectQuery<
    * To handle a conflict of a record with an existing one on a key, call `onConflict` right after `insertMany`.
    * A singleton table, which holds one row, takes `insert` or `upsert` instead.
    */
-  insertMany<S extends QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  insertMany<S extends QueryStateOf<AnyTable>, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     records: readonly InsertValues<S["table"]>[] & InsertManyCheck<S["table"]>,
-  ): MutationQuery<InitialInsertState<S["table"], S["schema"], "many">, Kind>
+  ): MutationQuery<InitialInsertState<S["table"], S["schema"], "many">, Binding>
   insertMany(records: readonly unknown[]): unknown {
     if (!Array.isArray(records)) {
       throw new TypeError("insertMany takes an array of records")
@@ -1263,10 +1263,10 @@ export class SelectQuery<
    * Select the fields that it returns after it, such as `upsert(values).get("id")`.
    * To update the existing record with other values than the inserted ones, such as to increment a counter, call `onConflict` after `insert` instead.
    */
-  upsert<S extends FoundQueryState & QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  upsert<S extends FoundQueryState & QueryStateOf<AnyTable>, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     values: UpsertValues<S["table"], S["foundKey"]>,
-  ): MutationQuery<InitialMutationState<S["table"], S["schema"], "one">, Kind>
+  ): MutationQuery<InitialMutationState<S["table"], S["schema"], "one">, Binding>
   upsert(values: unknown): unknown {
     return createUpsert(this, values)
   }
@@ -1289,16 +1289,16 @@ export class SelectQuery<
    */
   update<
     S extends QueryStateOf<AnyTable>,
-    Kind extends SelectQueryKind,
+    Binding extends QueryBinding,
     F extends (
       columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>,
     ) => UpdateValues<S["table"]>,
   >(
-    this: SelectQuery<S, Kind>,
+    this: SelectQuery<S, Binding>,
     callback: F,
   ): MutationQuery<
     InitialMutationState<S["table"], S["schema"], S["rows"], UpdateUses<ReturnType<F>>>,
-    Kind
+    Binding
   >
   /**
    * Updates the rows that the filters of the query choose with the values of `set`, and resolves to the number of the updated rows.
@@ -1311,10 +1311,10 @@ export class SelectQuery<
    * Values without a column to set change no row and lock none: the query reads the rows that it chooses instead, and resolves to their number or the fields selected after it.
    * Select the fields that it returns after it, with their values after the update, such as `update(set).select("id")`.
    */
-  update<S extends QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  update<S extends QueryStateOf<AnyTable>, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     set: UpdateSet<S["table"], S["schema"]>,
-  ): MutationQuery<InitialMutationState<S["table"], S["schema"], S["rows"]>, Kind>
+  ): MutationQuery<InitialMutationState<S["table"], S["schema"], S["rows"]>, Binding>
   update(set: unknown): unknown {
     return createUpdate(this, set)
   }
@@ -1327,10 +1327,10 @@ export class SelectQuery<
    * A query without a filter must call `all` to delete every row, unless it is a query of a singleton table, which deletes its row.
    * Select the fields that it returns after it, such as `delete().pluck("id")`.
    */
-  delete<S extends QueryStateOf<AnyTable>, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+  delete<S extends QueryStateOf<AnyTable>, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     options?: DeleteOptions,
-  ): MutationQuery<InitialMutationState<S["table"], S["schema"], S["rows"]>, Kind>
+  ): MutationQuery<InitialMutationState<S["table"], S["schema"], S["rows"]>, Binding>
   delete(options?: DeleteOptions): unknown {
     return createDelete(this, options)
   }
@@ -1355,8 +1355,8 @@ export class SelectQuery<
    * The aggregate methods, such as `count`, and `exists` apply too, without `callback`, since they return no rows to convert.
    * A failure of `callback` rejects with `ResultDecodeError`, whose cause is the error.
    */
-  map<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
-    this: SelectQuery<S, Kind>,
+  map<S extends SelectQueryState, Binding extends QueryBinding, R>(
+    this: SelectQuery<S, Binding>,
     callback: (row: S["result"], index: number, rows: S["result"][]) => R & SynchronousResult<R>,
   ): SelectQuery<
     ChangeState<
@@ -1367,7 +1367,7 @@ export class SelectQuery<
         value: "mapped"
       }
     >,
-    Kind
+    Binding
   >
   map(callback: RowConversion): unknown {
     return derive(this, { conversion: addMap(this.node.conversion, callback) })
@@ -1380,15 +1380,15 @@ export class SelectQuery<
    * The SQL stays as it is, so call it after the methods that choose the rows and the fields: the returned query only executes, nests in a selection, and takes further `transform` and `comment`.
    * A failure of `callback` rejects with `ResultDecodeError`, whose cause is the error.
    */
-  transform<S extends SelectQueryState, Kind extends SelectQueryKind, R>(
-    this: SelectQuery<S, Kind>,
+  transform<S extends SelectQueryState, Binding extends QueryBinding, R>(
+    this: SelectQuery<S, Binding>,
     callback: (result: QueryResult<S>) => R & SynchronousResult<R>,
-  ): TransformedQueryOf<S, R, Kind>
+  ): TransformedQueryOf<S, R, Binding>
   transform(callback: (result: unknown) => unknown): unknown {
     return transformQuery(this.node, this.db as AnyDb | undefined, callback)
   }
 
-  // The result is constrained to the kind of this query, so a callback cannot change the binding, and a Promise or another value is rejected.
+  // The result is constrained to a query with the same binding, ruling out a Promise or another value.
   // A state of `any` spares comparing the state of every result with `SelectQueryState` member by member.
   /**
    * Returns the query that `callback` builds from this query, such as one with a conditional clause, or that a helper of `defineHelper` builds with `args`.
@@ -1397,14 +1397,14 @@ export class SelectQuery<
    */
   use<
     Q,
-    Kind extends SelectQueryKind,
-    // oxlint-disable-next-line typescript/no-explicit-any -- a query of any state of this kind
-    R extends SelectQuery<any, Kind>,
+    Binding extends QueryBinding,
+    // oxlint-disable-next-line typescript/no-explicit-any -- a query of any state with this binding
+    R extends SelectQuery<any, Binding>,
     A extends unknown[] = [],
   >(
-    // The whole query, so that the callback receives a union of queries as it is, and its kind.
-    // oxlint-disable-next-line typescript/no-explicit-any -- the kind of a query of any state
-    this: Q & SelectQuery<any, Kind>,
+    // The whole query, so that the callback receives a union of queries as it is, and its binding.
+    // oxlint-disable-next-line typescript/no-explicit-any -- the binding of a query of any state
+    this: Q & SelectQuery<any, Binding>,
     callback: (query: Q, ...args: A) => R,
     ...args: A
   ): R
@@ -1430,7 +1430,7 @@ export class SelectQuery<
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and handles its rejection, as `catch` of a Promise does; `undefined` for an unbound query. */
   // An accessor of the class rather than a member that the constructor assigns, as it assigns `then`, so that deriving a query does not assign it.
-  get catch(): QueryCatch<S, Kind> {
+  get catch(): QueryCatch<S, Binding> {
     return getQueryCatch(this)
   }
 
@@ -1440,12 +1440,12 @@ export class SelectQuery<
    * In a transaction, the statement runs in a nested transaction, so that the transaction continues after its error, and the check and the callback run after its rollback.
    * A lost connection, a serialization failure, a deadlock, and an error of the result reject without the check.
    */
-  get recover(): QueryRecover<S, Kind> {
+  get recover(): QueryRecover<S, Binding> {
     return getQueryRecover(this)
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and calls its callback once the query resolves or rejects, as `finally` of a Promise does; `undefined` for an unbound query. */
-  get finally(): QueryFinally<S, Kind> {
+  get finally(): QueryFinally<S, Binding> {
     return getQueryFinally(this)
   }
 
@@ -1454,7 +1454,7 @@ export class SelectQuery<
    *
    * A query bound to a `Db` compiles as the `Db` executes it, with the PostgreSQL schema of the `Db`, and rejects options.
    */
-  toSQL(...args: ToSQLArgs<Kind>): SqlStatement
+  toSQL(...args: ToSQLArgs<Binding>): SqlStatement
   toSQL(options?: CompileOptions): SqlStatement {
     return compileToSQL(this, options)
   }
@@ -1497,7 +1497,7 @@ export class SelectQuery<
   }
 
   /**
-   * Creates a query of the same kind and `Db` with the node changes applied and then those of `take`, in one derived query.
+   * Applies the node changes and then those of `take` in one derived query with the same binding.
    *
    * It adds the changes of `take` to `changes`, which must leave the limit as it is.
    */
@@ -1679,9 +1679,9 @@ export function requireDerived<R>(
   return result
 }
 
-/** Select query of any state and kind. */
+/** Select query of any state and binding. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any select query regardless of its result
-export type AnySelectQuery = SelectQuery<any, SelectQueryKind>
+export type AnySelectQuery = SelectQuery<any, QueryBinding>
 
 /** Rejects a mutation passed through a helper or a query from a different copy of kern-orm. */
 export function checkSelectQuery(query: AnySelectQuery, name: string): void {
@@ -1703,7 +1703,7 @@ export type ResultOf<Q extends AnyQuery | AnySqlQuery | AnyHelper> = Q extends
     ? HelperResult<E>
     : never
 
-/** Creates a query of the same kind and `Db` with the node changes applied, dropping the key of `find` and `findBy` unless the changes give it. */
+/** Applies the node changes in a query with the same binding, dropping the key of `find` and `findBy` unless the changes give it. */
 export function derive(query: AnySelectQuery, changes: Partial<QueryNode>): AnySelectQuery {
   return new SelectQuery(
     query.table,

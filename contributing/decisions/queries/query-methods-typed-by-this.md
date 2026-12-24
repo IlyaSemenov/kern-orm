@@ -1,19 +1,19 @@
 # Query methods typed by `this`
 
-The methods of a query take the query they are called on from `this` rather than from the parameters of its class, so that a query is covariant in its state and its kind.
+The methods of a query take the query they are called on from `this` rather than from the parameters of its class, so that a query is covariant in its state and its binding.
 
 ```ts
-// Chosen: `where` infers the state and the kind from `this`, so `out` holds
-class SelectQuery<out S extends SelectQueryState, out Kind extends SelectQueryKind = "unbound"> {
-  where<S extends SelectQueryState, Kind extends SelectQueryKind>(
-    this: SelectQuery<S, Kind>,
+// Chosen: `where` infers the state and the binding from `this`, so `out` holds
+class SelectQuery<out S extends SelectQueryState, out Binding extends QueryBinding = "unbound"> {
+  where<S extends SelectQueryState, Binding extends QueryBinding>(
+    this: SelectQuery<S, Binding>,
     filter: QueryWhereFilter<S>,
-  ): SelectQuery<FilteredState<S>, Kind>
+  ): SelectQuery<FilteredState<S>, Binding>
 }
 
 // Alternative: `where` takes the state from the class, also in the type of its parameter
-class SelectQuery<S extends SelectQueryState, Kind extends SelectQueryKind = "unbound"> {
-  where(filter: QueryWhereFilter<S>): SelectQuery<FilteredState<S>, Kind>
+class SelectQuery<S extends SelectQueryState, Binding extends QueryBinding = "unbound"> {
+  where(filter: QueryWhereFilter<S>): SelectQuery<FilteredState<S>, Binding>
 }
 ```
 

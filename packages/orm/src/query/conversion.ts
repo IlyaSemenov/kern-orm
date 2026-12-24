@@ -11,21 +11,21 @@ import type { UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 
 import type {
+  QueryBinding,
   QueryCatch,
   QueryDb,
   QueryFinally,
   QueryRecover,
   QueryThen,
-  SelectQueryKind,
   ToSQLArgs,
-} from "./kind"
+} from "./binding"
 import {
   compileToSQL,
   executeOnAwait,
   getQueryCatch,
   getQueryFinally,
   getQueryRecover,
-} from "./kind"
+} from "./binding"
 import type { QueryNode } from "./node"
 import type { QueryResult } from "./rows"
 import type { QueryState, SelectQueryState } from "./state"
@@ -50,35 +50,35 @@ export interface TransformedQueryState<
  * An unbound query is not thenable, so it can be returned from async functions; it is compiled with `toSQL` or executed by a `Db`.
  * A bound query executes on its `Db` when awaited.
  */
-// Like `SelectQuery`, it is covariant in its state and its kind, so that a `Db` executes it whatever its state.
+// Like `SelectQuery`, it is covariant in its state and its binding, so that a `Db` executes it whatever its state.
 export class TransformedQuery<
   out S extends TransformedQueryState,
-  out Kind extends SelectQueryKind = "unbound",
+  out Binding extends QueryBinding = "unbound",
 > {
   declare readonly types: S
   /** Marks a query of `transform`, for types only, so that TypeScript rejects a query of a table as one by this member, without comparing their states. */
   declare readonly transformed: true
   /** `Db` that executes the query when it is awaited; `undefined` for an unbound query. */
-  readonly db: QueryDb<Kind>
+  readonly db: QueryDb<Binding>
   /** Executes a bound query on its `Db`; `undefined` for an unbound query, so that it is not thenable. */
   // oxlint-disable-next-line unicorn/no-thenable -- awaiting a bound query executes it; unbound queries are not thenable
-  readonly then: QueryThen<S, Kind>
+  readonly then: QueryThen<S, Binding>
 
   constructor(
     readonly node: QueryNode,
     db?: AnyDb,
   ) {
-    this.db = db as QueryDb<Kind>
+    this.db = db as QueryDb<Binding>
     // oxlint-disable-next-line unicorn/no-thenable -- only a bound query gets a function
-    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Kind>
+    this.then = (db === undefined ? undefined : executeOnAwait) as QueryThen<S, Binding>
     Object.freeze(this)
   }
 
   /** Converts the whole result further, after the earlier conversions; see `transform` of a query of a table. */
-  transform<S extends TransformedQueryState, Kind extends SelectQueryKind, R>(
-    this: TransformedQuery<S, Kind>,
+  transform<S extends TransformedQueryState, Binding extends QueryBinding, R>(
+    this: TransformedQuery<S, Binding>,
     callback: (result: QueryResult<S>) => R & SynchronousResult<R>,
-  ): TransformedQueryOf<S, R, Kind>
+  ): TransformedQueryOf<S, R, Binding>
   transform(callback: (result: unknown) => unknown): unknown {
     return transformQuery(this.node, this.db as AnyDb | undefined, callback)
   }
@@ -100,7 +100,7 @@ export class TransformedQuery<
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and handles its rejection, as `catch` of a Promise does; `undefined` for an unbound query. */
   // An accessor of the class rather than a member that the constructor assigns, as it assigns `then`, so that deriving a query does not assign it.
-  get catch(): QueryCatch<S, Kind> {
+  get catch(): QueryCatch<S, Binding> {
     return getQueryCatch(this)
   }
 
@@ -110,12 +110,12 @@ export class TransformedQuery<
    * In a transaction, the statement runs in a nested transaction, so that the transaction continues after its error, and the check and the callback run after its rollback.
    * A lost connection, a serialization failure, a deadlock, and an error of the result reject without the check.
    */
-  get recover(): QueryRecover<S, Kind> {
+  get recover(): QueryRecover<S, Binding> {
     return getQueryRecover(this)
   }
 
   /** Function that executes a bound query on its `Db`, as awaiting it does, and calls its callback once the query resolves or rejects, as `finally` of a Promise does; `undefined` for an unbound query. */
-  get finally(): QueryFinally<S, Kind> {
+  get finally(): QueryFinally<S, Binding> {
     return getQueryFinally(this)
   }
 
@@ -124,7 +124,7 @@ export class TransformedQuery<
    *
    * A query bound to a `Db` compiles as the `Db` executes it, with the PostgreSQL schema of the `Db`, and rejects options.
    */
-  toSQL(...args: ToSQLArgs<Kind>): SqlStatement
+  toSQL(...args: ToSQLArgs<Binding>): SqlStatement
   toSQL(options?: CompileOptions): SqlStatement {
     return compileToSQL(this, options)
   }
@@ -137,16 +137,16 @@ export class TransformedQuery<
   }
 }
 
-/** Query that `transform` returns for a query of state `S` and kind `Kind`, with the result `R`. */
+/** Query that `transform` returns for a query of state `S` and binding `Binding`, with the result `R`. */
 export type TransformedQueryOf<
   S extends SelectQueryState | TransformedQueryState,
   R,
-  Kind extends SelectQueryKind = "unbound",
-> = TransformedQuery<TransformedQueryState<S["table"], R, S["uses"]>, Kind>
+  Binding extends QueryBinding = "unbound",
+> = TransformedQuery<TransformedQueryState<S["table"], R, S["uses"]>, Binding>
 
-/** Query of `transform` of a table of any state and kind. */
+/** Query of `transform` of a table of any state and binding. */
 // oxlint-disable-next-line typescript/no-explicit-any -- any such query regardless of its result
-export type AnyTransformedQuery = TransformedQuery<any, SelectQueryKind>
+export type AnyTransformedQuery = TransformedQuery<any, QueryBinding>
 
 /** Creates the query of `transform` of `node`, a query of a table bound to `db` when given, whose whole result `callback` converts after the earlier conversions. */
 export function transformQuery(

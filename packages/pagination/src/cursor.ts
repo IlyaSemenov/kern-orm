@@ -2,9 +2,9 @@ import { Buffer } from "node:buffer"
 
 import type {
   ListQueryState,
+  QueryBinding,
   RowWithSortKeyValues,
   SelectQuery,
-  SelectQueryKind,
   SortKeyText,
   TransformedQueryOf,
 } from "kern-orm"
@@ -39,11 +39,11 @@ export interface CursorPage<T> {
  * The cursors expose the PostgreSQL text of those columns, even when the selection omits them.
  * Apply access filters on every request.
  */
-export function paginateByCursor<S extends ListQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
+export function paginateByCursor<S extends ListQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
   config: PaginationConfig,
   params?: CursorPaginationParams,
-): TransformedQueryOf<S, CursorPage<S["result"]>, Kind> {
+): TransformedQueryOf<S, CursorPage<S["result"]>, Binding> {
   requireOrderedRows(query)
   const limit = getLimit(config, params?.limit)
   const cursor = params?.cursor

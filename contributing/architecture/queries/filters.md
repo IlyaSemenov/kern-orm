@@ -63,7 +63,7 @@
 
 ## Finding by a key
 
-- `find` and `findBy` are `where` of the values of a key that makes a query of many rows a query of rows `one`, in one derived query, so they apply to a query of any rows, kind, and value, such as of a relation or after `pluck`: the query of rows `one` rejects with `NotFoundError` without a row, and a query of one row keeps its rows mode, such as `optional`, after the filter ends the guarantee of its row.
+- `find` and `findBy` are `where` of the values of a key that makes a query of many rows a query of rows `one`, in one derived query, so they apply to a query of any rows, binding, and value, such as of a relation or after `pluck`: the query of rows `one` rejects with `NotFoundError` without a row, and a query of one row keeps its rows mode, such as `optional`, after the filter ends the guarantee of its row.
   - In a query of a table or of a relation that compares its keys directly, the values of a key match at most one row, so they add no limit, unlike `take`, and keep the limit and the offset of the query; the query rejects several rows, such as where the database lacks the key or a value depends on the row, such as ``find(sql`id`)``, as a query of a relation `one` does.
     A query of a relation through a table takes one row by a limit, as `take` does, since several rows of the table can relate the record of a key; no mutation takes such a query.
     Without a limit, a [mutation](../mutations.md) tells a query of `find` and `findBy` from one of `take`, whose rows it cannot limit.

@@ -13,8 +13,8 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { QueryBinding } from "./binding"
 import { reverseOrderBy } from "./derived/reverse-order-by"
-import type { SelectQueryKind } from "./kind"
 import type { OrderDirection } from "./order"
 import { desc } from "./order"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -645,10 +645,7 @@ function toRankedItemOrder(order: RankOrder): ItemOrder {
 type ItemState = typeof items extends SelectQuery<infer S, "unbound"> ? S : never
 
 /** Sorts `query` of `item` in `order`, by a callback of `orderBy`. */
-function sortByRank<Q extends SelectQuery<ItemState, SelectQueryKind>>(
-  query: Q,
-  order: RankOrder,
-): Q {
+function sortByRank<Q extends SelectQuery<ItemState, QueryBinding>>(query: Q, order: RankOrder): Q {
   return query.orderBy(row => {
     const keys = []
     if (order.prefix !== undefined) {

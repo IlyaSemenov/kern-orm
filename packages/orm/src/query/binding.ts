@@ -1,4 +1,4 @@
-// Kinds of select queries: an unbound query, or a query bound to a `Db` that executes it when awaited.
+// Query binding and the members that depend on whether a query is bound to a `Db`.
 
 import type { QueryError, SqlStatement } from "kern-db"
 import { createStatement } from "kern-db"
@@ -16,10 +16,10 @@ import type { QueryResult } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import type { QueryState, SelectQueryState } from "./state"
 
-/** Kind of a select query: `unbound`, or `bound` to a `Db`. */
-export type SelectQueryKind = "unbound" | "bound"
+/** Whether a query is bound to a `Db` that executes it when awaited. */
+export type QueryBinding = "unbound" | "bound"
 
-// The members of a bound query are interfaces rather than function types written in the conditional types of the kind: they cost fewer instantiations where TypeScript reads the members of a query, such as for a helper.
+// The members of a bound query are interfaces rather than function types written in the conditional types of the binding: they cost fewer instantiations where TypeScript reads the members of a query, such as for a helper.
 /** `then` of a bound query of state `S`, which fits `then` of a Promise of its result; its rejection handler receives the reason as `unknown`. */
 export interface BoundQueryThen<S extends QueryState> {
   <R1 = QueryResult<S>, R2 = never>(
@@ -52,68 +52,70 @@ export interface BoundQueryFinally<S extends QueryState> {
   (onFinally?: (() => void) | null): Promise<QueryResult<S>>
 }
 
-// The members that differ by kind are typed by `Kind` rather than declared by a subclass, so that a query of either kind is one type whose methods TypeScript can call.
-// TypeScript checks only `await` and async functions for a `then` that may be `undefined`: `Awaited`, and so `Promise.resolve` and `Promise.all`, take a query of either kind for the query itself.
+// The members that differ by binding are typed by `Binding` rather than declared by a subclass, so that a query with either binding is one type whose methods TypeScript can call.
+// TypeScript checks only `await` and async functions for a `then` that may be `undefined`: `Awaited`, and so `Promise.resolve` and `Promise.all`, take a query with either binding for the query itself.
 /**
- * `then` of a query of kind `Kind`: a bound query executes when awaited, and an unbound query is not thenable.
+ * `then` of a query whose binding is `Binding`: a bound query executes when awaited, and an unbound query is not thenable.
  *
- * Awaiting a query of either kind or returning it from an async function is a type error, since it may execute.
+ * When the binding is unknown, awaiting the query or returning it from an async function is a type error, since it may execute.
  */
-export type QueryThen<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends ["bound"]
+export type QueryThen<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
+  "bound",
+]
   ? BoundQueryThen<S>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((onFulfilled: never) => unknown) | undefined
 
-// The member of a query of either kind does not name the state, as that of `then` does not, which costs fewer instantiations at the first unbound query.
+// The member of a query with either binding does not name the state, as that of `then` does not, which costs fewer instantiations at the first unbound query.
 /**
- * `catch` of a query of kind `Kind`: a bound query executes as when awaited and handles its rejection, as `catch` of a Promise does, and an unbound query has none.
+ * `catch` of a query whose binding is `Binding`: a bound query executes as when awaited and handles its rejection, as `catch` of a Promise does, and an unbound query has none.
  *
- * A query of either kind may have none, so calling it is a type error.
+ * When the binding is unknown, the member may be `undefined`, so calling it is a type error.
  */
-export type QueryCatch<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends [
+export type QueryCatch<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
   "bound",
 ]
   ? BoundQueryCatch<S>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((onRejected: never) => unknown) | undefined
 
 /**
- * `recover` of a query of kind `Kind`: a bound query executes as when awaited and resolves to the result of its callback on an error of its statement that its check accepts, and an unbound query has none.
+ * `recover` of a query whose binding is `Binding`: a bound query executes as when awaited and resolves to the result of its callback on an error of its statement that its check accepts, and an unbound query has none.
  *
- * A query of either kind may have none, so calling it is a type error.
+ * When the binding is unknown, the member may be `undefined`, so calling it is a type error.
  */
-export type QueryRecover<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends [
+export type QueryRecover<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
   "bound",
 ]
   ? BoundQueryRecover<S>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((predicate: never, handler: never) => unknown) | undefined
 
 /**
- * `finally` of a query of kind `Kind`: a bound query executes as when awaited and calls its callback once it resolves or rejects, as `finally` of a Promise does, and an unbound query has none.
+ * `finally` of a query whose binding is `Binding`: a bound query executes as when awaited and calls its callback once it resolves or rejects, as `finally` of a Promise does, and an unbound query has none.
  *
- * A query of either kind may have none, so calling it is a type error.
+ * When the binding is unknown, the member may be `undefined`, so calling it is a type error.
  */
-export type QueryFinally<S extends QueryState, Kind extends SelectQueryKind> = [Kind] extends [
+export type QueryFinally<S extends QueryState, Binding extends QueryBinding> = [Binding] extends [
   "bound",
 ]
   ? BoundQueryFinally<S>
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : ((onFinally: never) => unknown) | undefined
 
-/** `Db` of a query of kind `Kind`, which only a bound query has. */
-export type QueryDb<Kind extends SelectQueryKind> = [Kind] extends ["bound"]
+/** `Db` of a query whose binding is `Binding`, which only a bound query has. */
+export type QueryDb<Binding extends QueryBinding> = [Binding] extends ["bound"]
   ? AnyDb
-  : [Kind] extends ["unbound"]
+  : [Binding] extends ["unbound"]
     ? undefined
     : AnyDb | undefined
 
-/** Arguments of `toSQL` of a query of kind `Kind`: a bound query compiles with the options of its `Db`. */
-export type ToSQLArgs<Kind extends SelectQueryKind> = [Kind] extends ["bound"]
+/** Arguments of `toSQL` of a query whose binding is `Binding`: a bound query compiles with the options of its `Db`. */
+export type ToSQLArgs<Binding extends QueryBinding> = [Binding] extends ["bound"]
   ? []
   : [options?: CompileOptions]
 
@@ -147,11 +149,11 @@ function executeOnFinally(this: BoundQuery, onFinally?: (() => void) | null): Pr
 }
 
 /** Returns `catch` of `query`, which only a bound query has, as it has `then`. */
-export function getQueryCatch<S extends QueryState, Kind extends SelectQueryKind>(query: {
+export function getQueryCatch<S extends QueryState, Binding extends QueryBinding>(query: {
   readonly types: S
-  readonly db: QueryDb<Kind>
-}): QueryCatch<S, Kind> {
-  return (query.db === undefined ? undefined : executeOnCatch) as QueryCatch<S, Kind>
+  readonly db: QueryDb<Binding>
+}): QueryCatch<S, Binding> {
+  return (query.db === undefined ? undefined : executeOnCatch) as QueryCatch<S, Binding>
 }
 
 // The `Db` holds `recover` rather than this module, so that a bundle that only compiles queries leaves out the classes of the errors that `recover` checks.
@@ -159,23 +161,23 @@ export function getQueryCatch<S extends QueryState, Kind extends SelectQueryKind
 export const recoverKey: unique symbol = /* @__PURE__ */ Symbol("recover")
 
 /** Returns `recover` of `query`, which only a bound query has, as it has `then`. */
-export function getQueryRecover<S extends QueryState, Kind extends SelectQueryKind>(query: {
+export function getQueryRecover<S extends QueryState, Binding extends QueryBinding>(query: {
   readonly types: S
-  readonly db: QueryDb<Kind>
-}): QueryRecover<S, Kind> {
-  const db = query.db as (AnyDb & { readonly [recoverKey]: QueryRecover<S, Kind> }) | undefined
-  return db?.[recoverKey] as QueryRecover<S, Kind>
+  readonly db: QueryDb<Binding>
+}): QueryRecover<S, Binding> {
+  const db = query.db as (AnyDb & { readonly [recoverKey]: QueryRecover<S, Binding> }) | undefined
+  return db?.[recoverKey] as QueryRecover<S, Binding>
 }
 
 /** Returns `finally` of `query`, which only a bound query has, as it has `then`. */
-export function getQueryFinally<S extends QueryState, Kind extends SelectQueryKind>(query: {
+export function getQueryFinally<S extends QueryState, Binding extends QueryBinding>(query: {
   readonly types: S
-  readonly db: QueryDb<Kind>
-}): QueryFinally<S, Kind> {
-  return (query.db === undefined ? undefined : executeOnFinally) as QueryFinally<S, Kind>
+  readonly db: QueryDb<Binding>
+}): QueryFinally<S, Binding> {
+  return (query.db === undefined ? undefined : executeOnFinally) as QueryFinally<S, Binding>
 }
 
-/** Query of any class, state, and kind: a select query of a table, one converted by `transform`, a query of `$select`, or one that inserts, updates, or deletes rows. */
+/** Query of any class, state, and binding: a select query of a table, one converted by `transform`, a query of `$select`, or one that inserts, updates, or deletes rows. */
 export type AnyQuery = AnySelectQuery | AnyTransformedQuery | AnyRecordQuery | AnyMutationQuery
 
 /** Compiles `query` as its `toSQL` does: an unbound query with `options`, and a bound query as its `Db` executes it, which takes no options. */
@@ -193,7 +195,7 @@ export function compileToSQL(query: AnyQuery, options: CompileOptions | undefine
     )
     return createStatement(text, parameters)
   }
-  // A caller holding the query as a query of either kind can still pass options, which the `Db` would not apply.
+  // When the binding is unknown, the caller can still pass options, which the `Db` would not apply.
   if (options !== undefined) {
     throw new Error("A query bound to a Db compiles with the options of its Db")
   }

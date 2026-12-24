@@ -67,7 +67,7 @@ A workspace imports another one only by its name, never a module of it by a rela
 - [Tables, schemas, and Db](architecture/schemas.md)
   - `kern-orm`: `table/`, `schema/`, `execution/db.ts`, and `inspection/`.
 - [Queries](architecture/queries.md)
-  - `kern-orm`: `query/kind.ts`, `query/node.ts`, `query/state.ts`, `query/select.ts`, and `query/select-method-state.ts`.
+  - `kern-orm`: `query/binding.ts`, `query/node.ts`, `query/state.ts`, `query/select.ts`, and `query/select-method-state.ts`.
   - [Selection](architecture/queries/selection.md)
     - `kern-orm`: `query/selection.ts`, `query/projections.ts`, `query/fixed.ts`, `query/column-refs.ts`, `query/relations.ts`, and `query/record.ts`.
     - `kern-db`: `selected-columns.ts`.
@@ -86,7 +86,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Helpers](architecture/queries/helpers.md)
     - `kern-orm`: `query/helper.ts` and `query/reusable-expression.ts`.
   - [Execution](architecture/queries/execution.md)
-    - `kern-orm`: `execution/db.ts`, `query/can-skip-statement.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/kind.ts`.
+    - `kern-orm`: `execution/db.ts`, `query/can-skip-statement.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/binding.ts`.
     - `kern-db`: `sql/comment.ts`.
 - [Mutations](architecture/mutations.md)
   - `kern-orm`: `query/mutation.ts` and `query/values.ts`.

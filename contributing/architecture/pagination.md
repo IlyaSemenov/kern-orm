@@ -9,7 +9,7 @@ The package requires `kern-orm` as a [peer](compatibility.md).
 It imports `createKeysetAnchor`, `requireOrderedRows`, `reverseOrderBy` and `withSortKeyValues` from its root and calls `after`, `limit`, `offset`, `transform`, `count` and `db.$select` through the queries of the application.
 The application and the extension must resolve the same copy of `kern-orm` for the [standalone functions](queries.md#query-objects) to accept the application's queries.
 The package takes a query of `ListQueryState` and reads only `result` of its [state](compatibility.md#public-and-internal-types).
-A page by cursor and a numbered page without totals are queries of `TransformedQueryOf`, which keeps the table, the kind and the uses of relations; a page with totals is a promise.
+A page by cursor and a numbered page without totals are queries of `TransformedQueryOf`, which keeps the table, the binding (`QueryBinding`) and the uses of relations; a page with totals is a promise.
 
 ## List queries
 

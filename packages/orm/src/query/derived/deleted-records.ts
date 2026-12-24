@@ -19,8 +19,8 @@ export interface SoftDeleteQuery {
 export type OnlyDeleted<Q extends AnySelectQuery & SoftDeleteQuery> =
   Q extends QueryOf<UnguaranteedQueryState & { readonly foundKey?: never }>
     ? Q
-    : Q extends SelectQuery<infer S, infer Kind>
-      ? SelectQuery<FilteredState<S>, Kind>
+    : Q extends SelectQuery<infer S, infer Binding>
+      ? SelectQuery<FilteredState<S>, Binding>
       : never
 
 // Standalone functions let a bundler drop them from an application without soft delete: contributing/decisions/mutations/soft-delete.md

@@ -11,9 +11,9 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { QueryBinding } from "./binding"
 import type { ColumnRefs, RelationRefs } from "./column-refs"
 import { defineHelper } from "./helper"
-import type { SelectQueryKind } from "./kind"
 import type { AnyMutationQuery } from "./mutation"
 import type { RequiredScalarQuery } from "./operand"
 import type { ResultOf, SelectQuery } from "./select"
@@ -850,7 +850,7 @@ describe("upsert", () => {
     // @ts-expect-error The query gives `id` but not `tenantId`.
     void upsertByTenant(items.item.find("item-id"))
     const upsertByState = (
-      query: SelectQuery<QueryStateOf<typeof item> & FoundKey<"tenantId" | "id">, SelectQueryKind>,
+      query: SelectQuery<QueryStateOf<typeof item> & FoundKey<"tenantId" | "id">, QueryBinding>,
     ) => query.upsert({ title: "A" })
     void upsertByState(items.item.findBy({ tenantId: "tenant-id", id: "item-id" }))
     // @ts-expect-error The query gives `id` but not `tenantId`.
@@ -995,7 +995,7 @@ describe("use", () => {
     expectTypeOf(db.post.insert(values).use(same)).resolves.toEqualTypeOf<number>()
   })
 
-  test("keeps the kind of the mutation", () => {
+  test("keeps the binding of the mutation", () => {
     expectTypeOf(blog.post.insert(values).use(withTitle).then).toBeUndefined()
   })
 

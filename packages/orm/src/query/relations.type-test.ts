@@ -585,7 +585,7 @@ describe("select", () => {
     }))
   })
 
-  test("accepts a query of either kind, and rejects a Promise", () => {
+  test("accepts a query with either binding, and rejects a Promise", () => {
     const query = tenantDb.form.select(form => ({
       labels: forms.field.where(field => field.formId.eq(form.id)).pluck("label"),
       answers: tenantDb.answer.pluck("value").take().optional(),

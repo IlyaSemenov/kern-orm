@@ -50,7 +50,7 @@
   - The second parameter of its callback holds the references to the selected fields, as in [`orderBy`](sorting.md), with the operators and the values of the types of their fields, such as `having((submission, selected) => selected.submissions.gt(1))`, or the expression of the value of a query of `get` or `pluck` with the operators of `valueType`.
     After an aggregate method, `exists`, or `map`, whose fields are not those of the groups, it is `undefined`, so that a condition cannot read the aggregate of an aggregate method, which in `HAVING` would aggregate the rows of a group.
     A field of nested rows or a fixed field throws when it is read.
-- `groupBy` derives a state whose `aggregate` part is `false & Grouped`, retaining its rows, kind, and other parts while narrowing directly selected aggregate values.
+- `groupBy` derives a state whose `aggregate` part is `false & Grouped`, retaining its rows, binding, and other parts while narrowing directly selected aggregate values.
   A conditional call can assign back to the original variable, but a union of different states rejects the call, as other state-changing methods do.
   It is constrained to a state of `aggregate: false` whose `value` is not `"mapped"`, so it rejects a query made by an aggregate method, `exists`, or `map`, also at runtime.
 - Types do not check the columns outside the keys, which PostgreSQL rejects with SQLSTATE `42803`, naming the column.

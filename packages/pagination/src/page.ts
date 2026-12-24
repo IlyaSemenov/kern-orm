@@ -1,4 +1,4 @@
-import type { ListQueryState, SelectQuery, SelectQueryKind, TransformedQueryOf } from "kern-orm"
+import type { ListQueryState, QueryBinding, SelectQuery, TransformedQueryOf } from "kern-orm"
 import { requireOrderedRows } from "kern-orm"
 
 import type { PaginationConfig } from "./limit"
@@ -35,11 +35,11 @@ export interface NumberedPageWithTotal<T> extends NumberedPage<T> {
 }
 
 /** Builds a lazy query for a numbered page with its items and the previous and next page numbers. */
-export function paginateByPage<S extends ListQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
+export function paginateByPage<S extends ListQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
   config: PagePaginationConfig & { total?: false },
   params?: PagePaginationParams,
-): TransformedQueryOf<S, NumberedPage<S["result"]>, Kind>
+): TransformedQueryOf<S, NumberedPage<S["result"]>, Binding>
 /**
  * Returns a numbered page with `totalItems` and `totalPages` for the whole filtered list.
  * The selection must produce one item per row or group, so avoid set-returning functions such as `generate_series`.
@@ -57,7 +57,7 @@ export function paginateByPage<S extends ListQueryState>(
   params?: PagePaginationParams,
 ): PromiseLike<NumberedPage<S["result"]>>
 export function paginateByPage(
-  query: SelectQuery<ListQueryState, SelectQueryKind>,
+  query: SelectQuery<ListQueryState, QueryBinding>,
   config: PagePaginationConfig,
   params?: PagePaginationParams,
 ): unknown {

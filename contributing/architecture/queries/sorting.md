@@ -39,7 +39,7 @@
   They are filters apart from pagination: they keep the order, the limit, the offset, and the fields of the query, and read no cursor.
   - Each call builds a condition from the current sort keys and adds it to the `user` filter as `where` does.
     A later `orderBy` or `reverseOrderBy` leaves that condition unchanged.
-  - Like `where`, they end the guarantee of the row of a required relation, with the same two overloads, apply to a query of any rows, kind, and value, also after [`map`](results.md#converting-results), and restrict the rows of an aggregate query and of `exists`.
+  - Like `where`, they end the guarantee of the row of a required relation, with the same two overloads, apply to a query of any rows, binding, and value, also after [`map`](results.md#converting-results), and restrict the rows of an aggregate query and of `exists`.
   - The values are an object by column key, `SortKeyValues`, of which each sort key reads its own property, as an object condition reads its keys, so that a column named as a member of `Object` is not read from the prototype.
     The other properties are ignored, so that a record of the table, also with other fields, and the columns of the row of a parent query are such objects.
     A value is one that the type of its column encodes, `null`, an expression, such as a column of the row of a parent query, or a query of one value.

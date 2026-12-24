@@ -1,8 +1,9 @@
 # Mutations
 
 - **Mutation** (`query/mutation.ts`): immutable insert, update, or delete of a table, which `insert`, `insertMany`, `upsert`, `update`, and `delete` of a select query start, as a `MutationQuery` over the semantic mutation node (`MutationNode` of `query/node.ts`).
-  It is a class apart from `SelectQuery`, like `RecordQuery`, with the members that differ by kind, `toSQL`, the methods that return the fields of the changed rows, `select`, `get`, and `pluck`, those that convert them, `map` and `transform`, and `use`, since the methods of a select query do not apply to it.
-  It is covariant in its state and its kind, like `SelectQuery`, and of the same two kinds: an unbound mutation starts from a schema and executes with `$execute`, and a bound one starts from a `Db` and executes when awaited.
+  It is a class apart from `SelectQuery`, like `RecordQuery`, with the members that differ by binding, `toSQL`, the methods that return the fields of the changed rows, `select`, `get`, and `pluck`, those that convert them, `map` and `transform`, and `use`, since the methods of a select query do not apply to it.
+  It is covariant in its state and its binding, like `SelectQuery`, and can be bound or unbound.
+  An unbound mutation starts from a schema and executes with `$execute`, and a bound one starts from a `Db` and executes when awaited.
   Its methods change its state by a mapped type of its own, apart from `ChangeState` of select queries, so that changes of a select query cost no more ([decision](../decisions/mutations/mutation-state-changes.md)).
 - **Conflict** (`ConflictTarget` of `query/mutation.ts`): the conflict of the rows of an insert with existing records on a key, which `onConflict` starts, and whose methods choose its action and return the mutation.
 - **Values** (`query/values.ts`): the records of an insert and the values of an update, their types, and their nodes.

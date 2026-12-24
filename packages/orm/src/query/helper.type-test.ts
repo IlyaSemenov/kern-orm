@@ -11,8 +11,8 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { QueryBinding } from "./binding"
 import { defineHelper } from "./helper"
-import type { SelectQueryKind } from "./kind"
 import { desc } from "./order"
 import type { QueryResult } from "./rows"
 import type { AnySelectQuery, ResultOf, SelectQuery } from "./select"
@@ -42,7 +42,7 @@ const withName = defineHelper(schema.form, form => form.where({ published: true 
 const first = defineHelper(schema.form, form => form.where({ published: true }).take())
 
 describe("defineHelper", () => {
-  test("defines a helper applied to a query of either kind with use or by a call", () => {
+  test("defines a helper for bound and unbound queries, applied with use or by a call", () => {
     const bound = db.form.select("id").use(withName)
     expectTypeOf<Awaited<typeof bound>>().toEqualTypeOf<{ id: string; name: string }[]>()
 
@@ -298,8 +298,8 @@ describe("defineHelper", () => {
     const nullable = defineHelper(schema.form, form => form.take().nullable())
     function applyHelpers<
       S extends QueryStateOf<typeof form> & { readonly value: false },
-      Kind extends SelectQueryKind,
-    >(query: SelectQuery<S, Kind>) {
+      Binding extends QueryBinding,
+    >(query: SelectQuery<S, Binding>) {
       return {
         used: query.use(withName),
         called: withName(query),
@@ -311,8 +311,8 @@ describe("defineHelper", () => {
     expectTypeOf<Awaited<typeof applied.called>>().toEqualTypeOf<{ id: string; name: string }[]>()
     expectTypeOf<Awaited<typeof applied.nullable>>().toEqualTypeOf<{ id: string } | null>()
 
-    function applyToValues<S extends QueryStateOf<typeof form>, Kind extends SelectQueryKind>(
-      query: SelectQuery<S, Kind>,
+    function applyToValues<S extends QueryStateOf<typeof form>, Binding extends QueryBinding>(
+      query: SelectQuery<S, Binding>,
     ) {
       // @ts-expect-error The query may be a query of values.
       void query.use(withName)
@@ -458,9 +458,9 @@ describe("defineHelper", () => {
     ownedBy(db.form)
   })
 
-  test("passes a query of either kind to the helper", () => {
+  test("passes a query with either binding to the helper", () => {
     defineHelper(schema.form, form => {
-      // @ts-expect-error A query of either kind may execute when awaited.
+      // @ts-expect-error A query with either binding may execute when awaited.
       void (async () => await form)()
       return form
     })
@@ -775,8 +775,8 @@ describe("relations", () => {
       S extends QueryStateOf<typeof form, (typeof forms.form)["types"]["schema"]> & {
         readonly value: false
       },
-      Kind extends SelectQueryKind,
-    >(query: SelectQuery<S, Kind>) {
+      Binding extends QueryBinding,
+    >(query: SelectQuery<S, Binding>) {
       return query.use(withFields)
     }
     const query = applyWithFields(tenantDb.form.select("name"))
@@ -786,8 +786,8 @@ describe("relations", () => {
 
     function applyWithoutRelations<
       S extends QueryStateOf<typeof form> & { readonly value: false },
-      Kind extends SelectQueryKind,
-    >(query: SelectQuery<S, Kind>) {
+      Binding extends QueryBinding,
+    >(query: SelectQuery<S, Binding>) {
       // @ts-expect-error The schema of the query may have no relations.
       return query.use(withFields)
     }

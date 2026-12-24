@@ -1,6 +1,6 @@
 // Queries by `id` and by `tenantId` and `id`, which stay distinct for `upsert` with `strictNullChecks` alone.
 
-import type { FoundKey, QueryStateOf, SelectQuery, SelectQueryKind } from "kern-orm"
+import type { FoundKey, QueryBinding, QueryStateOf, SelectQuery } from "kern-orm"
 import { declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 
@@ -26,7 +26,7 @@ function upsertByTenant(query: typeof byTenant) {
 upsertByTenant(schema.item.find("item-id"))
 
 function upsertByState(
-  query: SelectQuery<QueryStateOf<typeof item> & FoundKey<"tenantId" | "id">, SelectQueryKind>,
+  query: SelectQuery<QueryStateOf<typeof item> & FoundKey<"tenantId" | "id">, QueryBinding>,
 ) {
   return query.upsert({ title: "A" })
 }

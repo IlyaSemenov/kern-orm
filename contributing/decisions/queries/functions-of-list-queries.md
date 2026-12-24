@@ -1,10 +1,10 @@
 # Typing functions that take list queries
 
-A function that takes a list query of any table, such as a pagination function, names the state and the kind of the query, and the type of its rows in the callback of `transform`:
+A function that takes a list query of any table, such as a pagination function, names the state and the binding of the query, and the type of its rows in the callback of `transform`:
 
 ```ts
-export function firstRows<S extends ListQueryState, Kind extends SelectQueryKind>(
-  query: SelectQuery<S, Kind>,
+export function firstRows<S extends ListQueryState, Binding extends QueryBinding>(
+  query: SelectQuery<S, Binding>,
   limit: number,
 ) {
   return query.limit(limit + 1).transform((rows: S["result"][]) => ({
@@ -33,11 +33,11 @@ The conversion alone does not tell the change of the query, `limit(limit + 1)`, 
 TypeScript also cannot type the function that it returns, as prototypes on TypeScript 6 and 7 showed:
 
 - When only the row is generic in the returned function, the call gives the right record, but not whether the query is bound to a `Db`, so its result cannot be awaited.
-- When the state and the kind are generic in the returned function, the row of the conversion is not, and `items` is `unknown[]`.
+- When the state and the binding are generic in the returned function, the row of the conversion is not, and `items` is `unknown[]`.
 
 ## The result as an interface
 
-The result of the conversion could be an interface that reads the row from `this`, which keeps both the record and the kind:
+The result of the conversion could be an interface that reads the row from `this`, which keeps both the record and the binding:
 
 ```ts
 interface FirstRows<Row> {

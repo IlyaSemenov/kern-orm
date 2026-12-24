@@ -1,10 +1,10 @@
 # Helpers
 
-- `use` returns the query of its callback, which must have the source occurrence of the query the callback receives at runtime and its kind in types, so the query `use` is called on sets the binding.
+- `use` returns the query of its callback, which must have the source occurrence of the query the callback receives at runtime and the same binding in types.
   The check does not tell a derived query from an ancestor, which drops the clauses added after it.
   A callback can apply a clause in one branch and return the query it receives in the other ([decision](../../decisions/queries/conditional-clauses.md)).
   Branches of a callback that leave different states give a union of queries, which takes the methods that keep the state, such as `orderBy`, and `where` unless one of the queries is guaranteed, but not those that change it, such as `select` and `take`, unless TypeScript reduces the union to a query of fewer fields ([decision](../../decisions/queries/state-changing-methods-on-unions.md), [backlog](../../../backlog/conditional-filters-of-required-relations-in-use.md)).
-- The callback of a helper of `defineHelper` receives a query of either kind whose result is a marker record.
+- The callback of a helper of `defineHelper` receives a query with either binding whose result is a marker record.
   The effect of the helper is read from the query it returns and describes its selection, rows mode, and whether the callback ends the guarantee of the row, which its query starts with.
   - The effect records only the rows mode that the callback ends with: `required` is typed as `take`, so a query of one row keeps its rows mode in types while the helper makes it `one`, and a helper that calls `nullable` before `optional` or `required` passes types on a query of values and fails at runtime.
   - The effect records only whether the callback ends the guarantee, not which call ends it: a helper that calls `required` makes the row of a required relation `nullable` in types, as a filter does, while the helper makes it `one`.
@@ -48,7 +48,7 @@
   - The aggregate fields and values of a helper narrow on a grouped query, whether the helper or the query groups it.
     A helper that groups only conditionally does not narrow them.
   - A helper checks that its callback returns the input query or one derived from it, also when called directly.
-    The returned query keeps the kind and the `Db` of the input query.
+    The returned query keeps the binding and the `Db` of the input query.
 - In types, the callback of a helper defined with a query of a schema or a `Db` receives a query of the relations and the table key of its schema context.
   At runtime, it receives the query the helper is applied to, whose schema shares the definitions of the relations by identity when it includes that schema.
   The callback reads relations by name from the query it is applied to, so applying a helper that selects relations of its schema context requires a query of its table under the same key with those relations, also when it is called directly.

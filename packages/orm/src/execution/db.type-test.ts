@@ -4,7 +4,7 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import type { Database } from "kern-db"
 import { createDatabase } from "kern-db"
 
-import type { SelectQueryKind } from "../query/kind"
+import type { QueryBinding } from "../query/binding"
 import type { SelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { InitialQueryState } from "../query/state"
@@ -97,8 +97,8 @@ describe("$execute and $compile", () => {
     db.$compile(pick(true))
   })
 
-  test("accept a query of either kind", () => {
-    const posts: SelectQuery<InitialQueryState<typeof post>, SelectQueryKind> = db.post
+  test("accept a query with either binding", () => {
+    const posts: SelectQuery<InitialQueryState<typeof post>, QueryBinding> = db.post
 
     expectTypeOf(db.$execute(posts.select("id"))).toEqualTypeOf<Promise<{ id: string }[]>>()
     db.$compile(posts)
