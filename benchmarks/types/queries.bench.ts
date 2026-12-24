@@ -171,6 +171,11 @@ bench.baseline(async () => {
   await storeDb.brand.where(brand => brand.products.count().expr().gt(1)).pluck("id")
   await storeDb.supplier.orderBy(supplier => desc(supplier.email)).pluck("name")
   await storeDb.supplier.orderBy(() => desc(storeDb.review.count())).pluck("email")
+  await storeDb.supplier
+    .select("id", supplier => ({
+      baseline: supplier.email,
+    }))
+    .orderBy({ baseline: "desc" }, "id")
   await storeDb.product.orderBy(product => product.brand.get("name"), "id")
   await storeDb.supplier.where(supplier => supplier.id.in(["baseline"])).pluck("name")
   await storeDb.review
@@ -294,7 +299,7 @@ bench("select of a column key and a callback", async () => {
   await tenantDb.form.select("id", form => ({
     isSurvey: form.name.eq("Survey"),
   }))
-}).types([536, "instantiations"])
+}).types([523, "instantiations"])
 
 bench("select of a column key followed by one of a callback", async () => {
   await tenantDb.form.select("id").select(form => ({
@@ -475,7 +480,7 @@ bench("pluck of an aggregate function after groupBy", async () => {
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
-}).types([266, "instantiations"])
+}).types([272, "instantiations"])
 
 bench("distinctOn of a selected field", async () => {
   await tenantDb.form
@@ -528,23 +533,31 @@ bench("comparison of an aggregate of a relation", async () => {
 
 bench("order of a callback", async () => {
   await tenantDb.form.orderBy(form => desc(form.name)).pluck("name")
-}).types([203, "instantiations"])
+}).types([235, "instantiations"])
 
 bench("order by an aggregate of a relation", async () => {
   await tenantDb.form.orderBy(form => desc(form.fields.count())).pluck("name")
-}).types([346, "instantiations"])
+}).types([378, "instantiations"])
 
 bench("order by a relation and a column", async () => {
   await tenantDb.field.orderBy(field => field.form.get("name"), "position")
-}).types([272, "instantiations"])
+}).types([313, "instantiations"])
 
 bench("order by a relation and a column in two calls", async () => {
   await tenantDb.field.orderBy(field => field.form.get("name")).orderBy("position")
-}).types([272, "instantiations"])
+}).types([313, "instantiations"])
+
+bench("order by a selected field", async () => {
+  await tenantDb.field
+    .select("id", field => ({
+      name: field.label,
+    }))
+    .orderBy({ name: "desc" }, "id")
+}).types([553, "instantiations"])
 
 bench("rows after the values of sort keys", async () => {
   await tenantDb.form.orderBy("name").after({ name: "x" }).pluck("name")
-}).types([199, "instantiations"])
+}).types([205, "instantiations"])
 
 bench("map of records", async () => {
   await tenantDb.form

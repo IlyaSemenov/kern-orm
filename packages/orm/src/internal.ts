@@ -175,7 +175,9 @@ export type {
 export type { ColumnRefKey, MatchCheck, MatchResult, NotAColumn } from "./query/matches"
 export type { KeyCheck, NotAKey } from "./query/find"
 export type {
+  OrderColumnKey,
   OrderColumns,
+  OrderFields,
   Ordering,
   OrderKey,
   OrderTerm,

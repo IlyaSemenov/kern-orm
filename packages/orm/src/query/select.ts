@@ -92,7 +92,7 @@ import type {
   TypedOperand,
   UpdateUses,
 } from "./operand"
-import type { OrderKey, OrderTerms, SelectedRefs } from "./order"
+import type { OrderColumnKey, OrderFields, OrderKey, OrderTerms, SelectedRefs } from "./order"
 import { addOrder } from "./order"
 import { createPageCount } from "./pagination"
 import { coalesceValue, mergeProjections, projectValue } from "./projections"
@@ -968,10 +968,18 @@ export class SelectQuery<
     })
   }
 
+  // Calls that name only columns skip the check of the keys of selected fields (contributing/decisions/queries/mixed-sort-keys.md).
+  /**
+   * Sorts rows by column keys, in ascending order, and objects of columns with directions, such as `{ createdAt: "desc" }`, in argument order, after the sort keys of earlier calls.
+   *
+   * If a column and a selected field have the same key, it names the column.
+   */
+  orderBy<Q extends AnySelectQuery>(this: Q, ...args: OrderColumnKey<StateOf<Q>["table"]>[]): Q
   // Separate overloads for single callbacks cost more when a second orderBy call adds a column.
   /**
-   * Sorts rows by column keys, objects of columns with directions, and callbacks in argument order, after the sort keys of earlier calls.
+   * Sorts rows by keys of columns and of the fields selected so far, objects mapping keys to sort directions, and callbacks in argument order, after the sort keys of earlier calls.
    *
+   * If a column and a selected field have the same key, it names the column.
    * Each callback receives the columns and relations of the table and the fields selected so far.
    * It returns an expression or a query of one value, sorted in ascending order, a sort key made with `asc`, `desc`, or `orderBy`, or an array of these.
    * A selected field sorts by the value of the field, also when it changes from row to row, such as `random()`; a field of nested rows cannot be sorted by.
@@ -979,7 +987,7 @@ export class SelectQuery<
   orderBy<Q extends QueryOf<RecordQueryState>>(
     this: Q,
     ...args: (
-      | OrderKey<StateOf<Q>["table"]>
+      | OrderKey<StateOf<Q>["table"], OrderFields<StateOf<Q>["result"]>>
       | ((
           // An intersection rather than one alias of both, as for the callback of `select`.
           columns: ColumnRefs<StateOf<Q>["table"]> & RelationRefs<StateOf<Q>["schema"]>,

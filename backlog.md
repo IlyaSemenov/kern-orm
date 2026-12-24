@@ -88,6 +88,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [`$select` as a field of a selection](backlog/select-as-a-field-of-a-selection.md): a nested query of `$select`.
 - [Scalar fragments of kern-orm in pages after an offset](backlog/scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking the other fragments known to be scalar.
 - [SQL fragments of users in pages after an offset](backlog/sql-fragments-of-users-in-pages-after-an-offset.md): whether a fragment of a user keeps a page on its table.
+- [Sort keys of fields that generic functions select](backlog/sort-keys-of-fields-that-generic-functions-select.md): `orderBy` takes the key of a field that a generic function adds to the selection.
 - [Column keys of string enums](backlog/column-keys-of-string-enums.md): a key typed as a member of a string enum told as the column of its value.
 - [Members of `Object.prototype` as keys of optional fields](backlog/prototype-members-as-keys-of-optional-fields.md): an optional field of a dynamically selected column reads an inherited member, such as `toString`, that its type does not include.
 - [Unions of queries of `find` and `findBy` by different keys](backlog/unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.

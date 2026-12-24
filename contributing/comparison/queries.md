@@ -93,6 +93,14 @@ The compiler names the source.
 - Drizzle ORM, differs: `selectDistinctOn` takes an empty list of keys and writes `DISTINCT ON ()` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/db.ts#L189-L191), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L512)).
 - Orchid ORM, differs: `distinct` takes the columns of `DISTINCT ON` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#distinct)).
 
+## Sorting by selected fields
+
+`orderBy` takes the keys of columns and of selected fields, with a column first when both have the key.
+
+- Kysely, differs: `orderBy` takes the name of a column or of a selected field and writes it as it is, so PostgreSQL sorts by the field when both have the name ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/order-by-parser.ts#L22-L26), [source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/reference-parser.ts#L159-L164)).
+- Orchid ORM, differs: `order` takes the names of columns and of selected fields other than arrays, objects, and fields computed in code, with a field first when both have the name ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/order/order.ts#L20-L50), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/column-to-sql.ts#L36-L53)).
+- Drizzle ORM, differs: a callback of `orderBy` receives the selected fields ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L988-L1003)).
+
 ## Records in the order of a list
 
 `positionIn(column, list)` as a key of `orderBy` sorts records in the order of the list without filtering them, and `in` filters by the list.

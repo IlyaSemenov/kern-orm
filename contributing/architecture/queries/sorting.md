@@ -3,9 +3,14 @@
 - `orderBy` adds sort keys after those of earlier calls, and applies to a query of any rows: sorting a query of one row is the same as sorting it before `take`.
   - Column keys, objects with directions, and callbacks can appear in any order, and each callback contributes its keys at its position.
     The last [overload for mixed arguments](../../decisions/queries/mixed-sort-keys.md) gives callbacks the columns and relations even when the query type does not specify a result mode.
-  - A string names a column, sorted in ascending order, and an object gives columns with their directions in the order of its keys, which JavaScript gives to integer-like keys first.
+  - A string names a column or a selected field, sorted in ascending order, and an object gives them with their directions in the order of its keys, which JavaScript gives to integer-like keys first.
+    A key names the column of the table under it, or else the field selected when `orderBy` is called ([decision](../../decisions/queries/names-of-sort-keys.md)).
+    A key of a query of values or after `map` names only a column, in types and at runtime.
+    Types take the keys of the fields that every record has, without optional fields and index signatures.
+    For a union of queries of tables without a common column, they take any key, which the runtime checks ([backlog](../../../backlog/union-of-queries-of-several-tables.md)).
+    In a function that adds a field to a selection of a generic query, only a callback can sort by the field ([backlog](../../../backlog/sort-keys-of-fields-that-generic-functions-select.md)).
   - A direction is `asc` or `desc`, optionally followed by `nulls first` or `nulls last`, in lower case.
-    The columns and directions of an object are checked at runtime too, since TypeScript accepts a computed key of type `string` as any column.
+    The keys and directions of an object are checked at runtime too, since TypeScript accepts a computed key of type `string` as any column.
   - The callback receives the columns and the relations of the table, as the other callbacks of a query do ([nested queries and relations](selection.md#nested-queries-and-relations)).
   - The callback returns a sort key or an array of them: an expression or a query of one value, sorted in ascending order, or an `Ordering` made by `asc`, `desc`, or `orderBy` of one, which its class tells apart from them.
     An expression without a type sorts too, since sort keys are never decoded.
@@ -14,7 +19,7 @@
     A field of an aggregate or of `exists` is an expression of its query whose node holds the field, by which lowering finds the projection of the field, so that the statement sorts by it and evaluates the query once: only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query.
     Lowering identifies the selected field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, so a query selected under several keys has a value under each, such as of `random()`.
     A sort key of the query held apart, such as in a variable, is a subquery of its own too.
-    A field of nested rows throws when it is read: nested rows are JSON, which PostgreSQL cannot sort by, and types do not tell them from expressions; so does a field of an aggregate or of `exists` that [`map` or `transform` converts](results.md#converting-results), which holds nested rows too.
+    A field of nested rows throws when it is read, also by its key: nested rows are JSON, which PostgreSQL cannot sort by, and types do not tell them from expressions; so does a field of an aggregate or of `exists` that [`map` or `transform` converts](results.md#converting-results), which holds nested rows too.
     A query of values gets the expression of its value from another overload.
 - The standalone function `reverseOrderBy(query)`, also called as `query.use(reverseOrderBy)`, reverses the direction of each existing sort key and swaps explicit `NULLS FIRST` and `NULLS LAST`.
   When the key omits the placement, PostgreSQL reverses it with the direction.

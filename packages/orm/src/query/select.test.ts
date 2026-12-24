@@ -5,6 +5,7 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase, sql as dbSql } from "kern-db"
 
 import { compileStatement } from "../compiler/postgres/compile"
+import { count } from "../expression/aggregates"
 import { sql } from "../expression/sql"
 import { lowerStatement } from "../lowering/lower"
 import { declareRows, declareTable } from "../table/table"
@@ -865,6 +866,26 @@ describe("orderBy", () => {
       text: 'SELECT "post"."id" AS "id", length("post"."title") + $1 AS "rank" FROM "post" AS "post" ORDER BY 2 DESC, "post"."title", 1',
       parameters: ["1"],
     })
+  })
+
+  it("sorts by the field keys of a joined column and a group aggregate", () => {
+    const joined = from(post)
+      .join({ other: from(post) }, columns => columns.$joined.other.id.eq(columns.id))
+      .select("id", columns => ({
+        otherTitle: columns.$joined.other.title,
+      }))
+      .orderBy("otherTitle", { id: "desc" })
+    const groups = from(post)
+      .groupBy("title")
+      .select("title", () => ({
+        total: count(),
+      }))
+      .orderBy({ total: "desc" }, "title")
+
+    expect(joined.toSQL().text).toEndWith(" ORDER BY 2, 1 DESC")
+    expect(groups.toSQL().text).toBe(
+      'SELECT "post"."title" AS "title", count(*) AS "total" FROM "post" AS "post" GROUP BY 1 ORDER BY 2 DESC, 1',
+    )
   })
 
   it("sorts a query of values by the position of its value", () => {

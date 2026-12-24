@@ -308,7 +308,23 @@ export const ormMatrix = defineMatrix({
             "Sort rows by an expression or a selected field, such as the length of a name or a computed score.",
           cells: {
             kern: { status: "supported", href: "/orm/queries/sorting#expressions" },
+            drizzle: {
+              status: "supported",
+              note: "`orderBy` takes expressions, or a callback that receives the selected fields.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/select.ts#L988-L1003`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`orderBy` takes expressions and names of selected fields.",
+              href: `${kysely}/src/parser/order-by-parser.ts#L22-L26`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`order` takes SQL expressions and names of selected fields.",
+              href: `${orchid}/packages/pqb/src/query/basic-features/order/order.ts#L20-L50`,
+            },
           },
+          research: research("queries.md#sorting-by-selected-fields"),
         },
         {
           id: "sorting-by-a-list",

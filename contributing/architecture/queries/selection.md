@@ -19,7 +19,8 @@
 - A callback of `select` comes last, alone or after column keys or `"*"`, and such a call selects the same fields as a call of the keys followed by one of the callback, in types and at runtime ([decision](../../decisions/queries/keys-before-a-callback-of-select.md)).
   Types take one list of keys and one callback, so a list of keys that may be one of several, such as `[] | ["id"]`, must be in a call of its own before that of the callback.
   A callback before another argument rejects at runtime too, and `"*"` after the first argument is the key of a column, so that a list of keys chosen at runtime does not select all columns after other keys.
-- The key of a field names only the field of a record: the column keys passed to `orderBy` and `groupBy` and column references resolve against the columns of their source, and the keys of an object condition also against its relations, never against selected keys, which only the second parameter of a callback gives.
+- `orderBy` takes the keys of [columns and selected fields](sorting.md).
+  The keys of other methods, such as `groupBy`, and column references name only the columns of their source, and those of an object condition also its relations.
 - A fixed field (`query/fixed.ts`), which `fixed` creates, is a field whose value comes from code and never reaches PostgreSQL, unlike `param` ([decision](../../decisions/queries/name-of-fixed.md)): it has no projection, and its value is in the result plan ([SQL generation](../sql.md#result-decoding)).
   - It is not an expression: types take it only in a selection, and at runtime it rejects as an operand, also as the value of a column of an unknown type, and `get`, `pluck`, and the aggregate methods reject it as their value.
   - Types keep the literal type of a primitive, such as `"none"`, so that a branch beside a column gives a union of its values, and leave objects and arrays mutable.

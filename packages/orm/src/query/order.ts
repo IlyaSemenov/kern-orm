@@ -2,24 +2,17 @@
 
 import type { IsIndexKey } from "kern-db/builder"
 
-import type {
-  ExpressionNode,
-  OrderNode,
-  ProjectionNode,
-  ScalarProjection,
-  TableSourceNode,
-} from "../ast/nodes"
+import type { ExpressionNode, OrderNode, ProjectionNode, ScalarProjection } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { AnyExpression } from "../expression/expression"
 import { isOperandSource, operandNode, toExpression } from "../expression/expression"
-import type { ScalarField } from "../result/result"
 import type { AnyRowSource } from "../table/table"
-import { requireColumn } from "../table/table"
+import { createUnknownColumnError, findColumn } from "../table/table"
 
 import { isSelectedAsValue } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
-import type { NestedSelectionNode, QueryNode } from "./node"
+import type { QueryNode, SelectedNode, SqlSelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection } from "./node"
 import type { ScalarOperand } from "./operand"
 
@@ -36,13 +29,35 @@ export type OrderDirection =
   | "desc nulls first"
   | "desc nulls last"
 
-/** Columns of table `T` with the directions to sort by them, in the order of their keys. */
-export type OrderColumns<T extends AnyRowSource> = {
-  readonly [K in keyof T["columns"]]?: OrderDirection
+/** Sort directions by the keys of the columns of table `T` and of selected fields `Fields`, in the order of the keys. */
+export type OrderColumns<T extends AnyRowSource, Fields extends string = never> = {
+  readonly [K in keyof T["columns"] | Fields]?:
+    | OrderDirection
+    // A column or a field can be named as a member of `Object`, such as `toString`, which an object inherits.
+    // oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
+    | (K extends keyof Object ? Object[K] : never)
 }
 
-/** Column argument of `orderBy` of a query over table `T`: a column key, sorted in ascending order, or columns with directions. */
-export type OrderKey<T extends AnyRowSource> = (keyof T["columns"] & string) | OrderColumns<T>
+/** Argument of `orderBy` that names columns of table `T` and selected fields `Fields`: a key, sorted in ascending order, or directions by key. */
+export type OrderKey<T extends AnyRowSource, Fields extends string = never> =
+  | (keyof T["columns"] & string)
+  | Fields
+  | OrderColumns<T, Fields>
+
+/** `OrderKey` of the columns of table `T` alone. */
+export type OrderColumnKey<T extends AnyRowSource> =
+  | (keyof T["columns"] & string)
+  // Without shared columns, such as of a union of queries of two tables, `OrderColumns` is `{}`, which would take a callback and leave its parameters without types.
+  | ([keyof T["columns"]] extends [never] ? never : OrderColumns<T>)
+
+/** Keys of the fields that every record of `R` has, which `orderBy` takes; a query may lack an optional field and a key of an index signature. */
+export type OrderFields<R> = keyof {
+  // `Record` rather than a check of `{}`, which has the members of `Object`, such as `toString`.
+  [
+    K in keyof R as IsIndexKey<K> extends true ? never : R extends Record<K, unknown> ? K : never
+  ]: never
+} &
+  string
 
 declare const ordering: unique symbol
 
@@ -116,7 +131,7 @@ export function orderBy(value: ScalarOperand, direction: OrderDirection): Orderi
 /**
  * Creates the order of `node` with the sort keys of the arguments of `orderBy` after its own.
  *
- * `args` are column keys, objects of columns with directions, and callbacks that receive the columns with the relations of `context` and the selected fields, and return one sort key or an array of them.
+ * `args` are keys of columns and selected fields, objects mapping keys to sort directions, and callbacks that receive the columns with the relations of `context` and the selected fields, and return one sort key or an array of them.
  */
 export function addOrder(
   node: QueryNode,
@@ -128,12 +143,12 @@ export function addOrder(
   let selected: unknown
   for (const arg of args) {
     if (typeof arg === "string") {
-      order.push(createOrderNode(createColumnNode(node.from, arg), "asc"))
+      order.push(createOrderNode(createKeyNode(node, arg), "asc"))
     } else if (typeof arg === "function") {
       // Build the references only for callbacks and share them within this call.
       if (!refs) {
         refs = createSelectionRefs(node.from, context)
-        selected = createSelectedRefs(node, "sorted by")
+        selected = createSelectedRefs(node, sortPurpose)
       }
       const terms: unknown = (arg as (columns: object, selected: unknown) => unknown)(
         refs,
@@ -143,15 +158,38 @@ export function addOrder(
     } else if (typeof arg === "object" && arg !== null && !Array.isArray(arg)) {
       const columns = arg as Readonly<Record<string, unknown>>
       for (const key of Object.keys(columns)) {
-        order.push(createOrderNode(createColumnNode(node.from, key), columns[key]))
+        order.push(createOrderNode(createKeyNode(node, key), columns[key]))
       }
     } else {
       throw new TypeError(
-        "orderBy takes column keys, objects of columns with directions, and callbacks",
+        "orderBy takes keys of columns and selected fields, objects mapping keys to sort directions, and callbacks",
       )
     }
   }
   return order
+}
+
+const sortPurpose = "sorted by"
+
+/** Creates the expression that `key` names in `orderBy`: a column, or else a selected field (contributing/decisions/queries/names-of-sort-keys.md). */
+function createKeyNode(node: QueryNode, key: string): ExpressionNode {
+  const { from } = node
+  if (findColumn(from.table, key) !== undefined) {
+    return createNode({ kind: "column", source: from, key })
+  }
+  // The only field of a query of values has a key of its own, which users do not see, and the result of `map` can have another value under the key of a field.
+  const field =
+    node.value || node.conversion !== undefined
+      ? undefined
+      : node.projections.find(projection => projection.key === key)
+  if (field === undefined) {
+    throw createUnknownColumnError(from.table, key)
+  }
+  const reason = getUnreadableReason(field)
+  if (reason !== undefined) {
+    throw createUnreadableFieldError(key, reason, sortPurpose)
+  }
+  return createFieldNode(field as SqlSelectedNode)
 }
 
 /** Adds to `order` the sort key nodes of `terms`, `OrderTerms` checked at runtime; `subject` starts the error of another value, such as `The callback of orderBy must return`. */
@@ -194,12 +232,6 @@ function createOrderNode(expression: ExpressionNode, direction: unknown): OrderN
   return Object.freeze({ expression, direction: placement.direction, nulls: placement.nulls })
 }
 
-/** Creates a reference to the column `key` of the table of `source`. */
-export function createColumnNode(source: TableSourceNode, key: string): ExpressionNode {
-  requireColumn(source.table, key)
-  return createNode({ kind: "column", source, key })
-}
-
 /**
  * Creates the references of the callback of `orderBy`, `groupBy`, `distinctOn`, or `having` to the fields selected by `node`; `purpose` completes the error of a field that cannot be read, such as `sorted by`.
  *
@@ -210,50 +242,54 @@ export function createSelectedRefs(node: QueryNode, purpose: string): unknown {
   const { projections } = node
   if (node.value) {
     // `get`, `pluck`, and the aggregate methods select one expression.
-    return toSelectedExpression(projections[0] as ProjectionNode)
+    return toFieldExpression(projections[0] as ProjectionNode)
   }
   const refs: Record<string, unknown> = {}
   for (const projection of projections) {
     const { key } = projection
-    if (isFixedSelection(projection)) {
-      // PostgreSQL does not see a fixed field, and every row has the same value of it.
+    const reason = getUnreadableReason(projection)
+    if (reason === undefined) {
+      refs[key] = toFieldExpression(projection as SqlSelectedNode)
+    } else {
       Object.defineProperty(refs, key, {
         get() {
-          throw new Error(`Field "${key}" is fixed and cannot be ${purpose}`)
+          throw createUnreadableFieldError(key, reason, purpose)
         },
         enumerable: true,
       })
-    } else if (isNestedSelection(projection)) {
-      if (isSelectedAsValue(projection.query)) {
-        refs[key] = toQueryExpression(projection)
-      } else {
-        // Nested rows are JSON, which PostgreSQL can neither sort nor group by.
-        Object.defineProperty(refs, key, {
-          get() {
-            throw new Error(`Field "${key}" holds nested rows and cannot be ${purpose}`)
-          },
-          enumerable: true,
-        })
-      }
-    } else {
-      refs[key] = toSelectedExpression(projection)
     }
   }
   return refs
 }
 
-/** Creates an expression over the node of a projection of a query, which has a type: only lowering adds projections of nested queries. */
-function toSelectedExpression(projection: ProjectionNode): AnyExpression {
-  return toExpression(projection.expression, (projection as ScalarField).type)
+/** Returns why a clause cannot read `field`, or `undefined` if it can. */
+function getUnreadableReason(field: SelectedNode): string | undefined {
+  if (isFixedSelection(field)) {
+    // PostgreSQL does not see a fixed field, and every row has the same value of it.
+    return "is fixed"
+  }
+  // Nested rows are JSON, which PostgreSQL can neither sort nor group by.
+  return isNestedSelection(field) && !isSelectedAsValue(field.query)
+    ? "holds nested rows"
+    : undefined
 }
 
-// Only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query, so the expression holds the field, by which lowering finds its projection.
+function createUnreadableFieldError(key: string, reason: string, purpose: string): Error {
+  return new Error(`Field "${key}" ${reason} and cannot be ${purpose}`)
+}
+
+// Only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query, so the node holds the field, by which lowering finds its projection.
 // The field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, such as one of `random()`.
-/** Creates an expression of the value of `field`, a selected aggregate query or query of `exists`, with the type of its value. */
-function toQueryExpression(field: NestedSelectionNode): AnyExpression {
-  const { query } = field
-  return toExpression(
-    createNode({ kind: "nestedQuery", query, db: field.db, field }),
-    (query.projections[0] as ScalarProjection).type,
-  )
+function createFieldNode(field: SqlSelectedNode): ExpressionNode {
+  return isNestedSelection(field)
+    ? createNode({ kind: "nestedQuery", query: field.query, db: field.db, field })
+    : field.expression
+}
+
+/** Creates an expression of the value of `field`, which has a type: only lowering adds projections without one. */
+function toFieldExpression(field: SqlSelectedNode): AnyExpression {
+  const { type } = (
+    isNestedSelection(field) ? field.query.projections[0] : field
+  ) as ScalarProjection
+  return toExpression(createFieldNode(field), type)
 }

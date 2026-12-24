@@ -180,10 +180,10 @@ Call it after `groupBy`.
 
 ### Sorting groups
 
-To sort the groups by an aggregate, select it and take it from the second parameter of the callback of [`orderBy`](./sorting#selected-fields):
+To sort the groups by an aggregate, select it and pass its key to [`orderBy`](./sorting#selected-fields):
 
 ```ts
-import { count, desc } from "kern-orm"
+import { count } from "kern-orm"
 
 const top = await db.submission
   .groupBy("formId")
@@ -191,7 +191,7 @@ const top = await db.submission
     formId: submission.formId,
     submissions: count(),
   }))
-  .orderBy((submission, selected) => desc(selected.submissions))
+  .orderBy({ submissions: "desc" })
   .limit(10)
 ```
 

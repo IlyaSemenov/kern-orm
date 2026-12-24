@@ -43,7 +43,7 @@
 
 - `groupBy` makes a query give one row of each group of its rows, as `GROUP BY`, whose fields read the [aggregate functions](#aggregate-functions), and `having` filters the groups, as `HAVING`.
   - `groupBy` adds keys after those of earlier calls: column keys, or a callback that returns a key or an array of them, each an expression or a query of one value, with the second parameter as in [`orderBy`](sorting.md), whose field of nested rows or fixed field throws when it is read.
-    A string always names a column, never a selected field, since the key of a field names only the field of a record ([decision](../../decisions/aggregates/group-keys-name-columns.md)).
+    A string always names a column, never a selected field ([decision](../../decisions/aggregates/group-keys-name-columns.md)).
     A call without keys rejects at runtime, since an empty list built in code would leave the rows ungrouped.
     Each key must be an ordinary expression; grouping sets, including `()`, `ROLLUP`, and `CUBE`, are outside the contract, also when written in a SQL fragment.
   - `where` keeps filtering the rows, wherever it is in the chain.

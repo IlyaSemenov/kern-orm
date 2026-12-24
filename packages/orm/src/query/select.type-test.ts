@@ -29,6 +29,7 @@ import type {
   FoundKey,
   InitialQueryState,
   QueryStateOf,
+  RecordListQueryState,
   SingletonQueryState,
   StateOf,
 } from "./state"
@@ -1675,6 +1676,106 @@ describe("orderBy", () => {
     from(post).orderBy("heading")
     // @ts-expect-error A direction is lowercase.
     from(post).orderBy({ title: "DESC" })
+  })
+
+  test("accepts the keys of the selected fields among columns and callbacks", () => {
+    const records = from(post).select("id", columns => ({
+      heading: columns.title.lower(),
+    }))
+    const sorted = records.orderBy(
+      "heading",
+      { heading: "desc", title: "asc nulls last" },
+      columns => columns.id,
+      "hint",
+    )
+    expectTypeOf(sorted).toEqualTypeOf<typeof records>()
+
+    // @ts-expect-error No column or selected field has the key.
+    records.orderBy("headin")
+    // @ts-expect-error A direction is lowercase.
+    records.orderBy({ heading: "DESC" })
+    // @ts-expect-error After pluck, a key names only a column.
+    records.pluck("title").orderBy("heading")
+    // @ts-expect-error After map, a key names only a column.
+    records.map(row => row.heading).orderBy("heading")
+
+    const either = flag ? records : from(post).select("id")
+    either.orderBy("id")
+    // @ts-expect-error Only one of the queries selects the field.
+    either.orderBy("heading")
+  })
+
+  test("rejects the keys of fields that the query may lack", () => {
+    const optional = from(post).select(columns => ({
+      ...(flag ? { heading: columns.title } : {}),
+      upper: columns.title.upper(),
+    }))
+    optional.orderBy("title", { upper: "desc" })
+    // @ts-expect-error The query may lack the field.
+    optional.orderBy("heading")
+    // @ts-expect-error The query may lack the field.
+    optional.orderBy({ heading: "asc" })
+
+    const inherited = from(post).select(columns => ({
+      ...(flag ? { toString: columns.title } : {}),
+      other: columns.id,
+    }))
+    // @ts-expect-error The query may lack the field.
+    inherited.orderBy("toString")
+
+    const open = from(post).select(columns => {
+      const fields: Record<string, typeof columns.title> = {}
+      return fields
+    })
+    open.orderBy("title")
+    // @ts-expect-error The type does not tell the keys of the fields.
+    open.orderBy("heading")
+
+    const patterned = from(post).select(columns => {
+      const fields: Record<`alias_${string}`, typeof columns.title> = {}
+      return fields
+    })
+    // @ts-expect-error The query may lack the field.
+    patterned.orderBy("alias_heading")
+  })
+
+  test("types the callback when the queries of a union share a selected field but no columns", () => {
+    const stat = declareTable("stat", {
+      label: t.text,
+    })
+    const posts = from(post).select(columns => ({
+      sort: columns.title,
+    }))
+    const stats = from(stat).select(columns => ({
+      sort: columns.label,
+    }))
+    const either = flag ? posts : stats
+    either.orderBy("sort", { sort: "desc" }, (_columns, selected) => selected.sort)
+  })
+
+  test("lets the callback read a field that a generic function selects", () => {
+    function sortByHeading<
+      S extends RecordListQueryState<typeof post>,
+      Binding extends QueryBinding,
+    >(query: SelectQuery<S, Binding>) {
+      const named = query.select(columns => ({
+        heading: columns.title.lower(),
+      }))
+      named.orderBy((_columns, selected) => desc(selected.heading), "id")
+    }
+    sortByHeading(from(post).select("id"))
+  })
+
+  test("takes fields named as members of Object", () => {
+    const records = from(post).select(columns => ({
+      toString: columns.title,
+      constructor: columns.id,
+      heading: columns.title,
+    }))
+    records.orderBy({ title: "desc" }, (_columns, selected) => selected.heading)
+    records.orderBy("toString", { constructor: "desc", heading: "asc" })
+    // @ts-expect-error A direction is lowercase.
+    records.orderBy({ toString: "DESC" })
   })
 
   test("mixes columns and callbacks with the references of each result mode", () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import type { OrderNode, ProjectionNode } from "../ast/nodes"
 import { toNode } from "../expression/expression"
 import { sql } from "../expression/sql"
@@ -10,6 +12,7 @@ import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
 import { noContext } from "./column-refs"
+import { fixed } from "./fixed"
 import type { NestedSelectionNode } from "./node"
 import { addOrder, asc, desc, orderBy } from "./order"
 import type { AnySelectQuery } from "./select"
@@ -59,6 +62,36 @@ describe("addOrder", () => {
     ])
   })
 
+  it("sorts by selected fields, and prefers a column to a field with the same key", () => {
+    const query = posts.select(columns => ({
+      upper: sql(t.text)`upper(${columns.title})`,
+      title: sql(t.text)`lower(${columns.title})`,
+      commentCount: from(comment).count(),
+    }))
+    const [upper, , commentCount] = query.node.projections as readonly [
+      ProjectionNode,
+      ProjectionNode,
+      NestedSelectionNode,
+    ]
+
+    expect(
+      addOrder(query.node, noContext, ["upper", { commentCount: "desc nulls last" }, "title"]),
+    ).toEqual([
+      { expression: upper.expression, direction: "asc", nulls: undefined },
+      {
+        expression: {
+          kind: "nestedQuery",
+          query: commentCount.query,
+          db: undefined,
+          field: commentCount,
+        },
+        direction: "desc",
+        nulls: "last",
+      },
+      sortByColumn("title"),
+    ])
+  })
+
   it("expands each callback in place among column keys and directions", () => {
     const query = posts.select("title").orderBy(
       columns => columns.createdAt,
@@ -83,6 +116,36 @@ describe("addOrder", () => {
     expect(node.orderBy).toEqual([sortByColumn("title")])
   })
 
+  it("rejects fixed fields and nested rows", () => {
+    const query = posts.select(() => ({
+      others: from(post).select("id"),
+      source: fixed("post"),
+    }))
+
+    expect(getThrownError(() => addOrder(query.node, noContext, ["others"]))).toEqual(
+      new Error('Field "others" holds nested rows and cannot be sorted by'),
+    )
+    expect(getThrownError(() => addOrder(query.node, noContext, [{ source: "desc" }]))).toEqual(
+      new Error('Field "source" is fixed and cannot be sorted by'),
+    )
+  })
+
+  it("rejects the keys of selected fields in a query of values and after map", () => {
+    const values = posts.pluck(columns => sql(t.text)`upper(${columns.title})`)
+    const { key } = values.node.projections[0]!
+    expect(getThrownError(() => addOrder(values.node, noContext, [key]))).toEqual(
+      new Error(`Unknown column "${key}" of table "post"`),
+    )
+    const mapped = posts
+      .select(columns => ({
+        heading: columns.title.lower(),
+      }))
+      .map(row => ({ heading: row.heading.length }))
+    expect(
+      getThrownError(() => addOrder(mapped.node, noContext, ["title", { heading: "desc" }])),
+    ).toEqual(new Error('Unknown column "heading" of table "post"'))
+  })
+
   it("rejects an unknown column, an unknown direction, and other arguments", () => {
     expect(() => addOrder(posts.node, noContext, ["body"])).toThrow(
       'Unknown column "body" of table "post"',
@@ -101,7 +164,7 @@ describe("addOrder", () => {
     )
     for (const arg of [1, null, ["id"]]) {
       expect(() => addOrder(posts.node, noContext, [arg])).toThrow(
-        "orderBy takes column keys, objects of columns with directions, and callbacks",
+        "orderBy takes keys of columns and selected fields, objects mapping keys to sort directions, and callbacks",
       )
     }
   })

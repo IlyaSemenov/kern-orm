@@ -88,19 +88,33 @@ const forms = await db.form.orderBy(form => sql`${form.name} COLLATE "C"`).selec
 
 ## Selected fields
 
-A string in `orderBy` names a column of the table.
-To sort by a field you select, such as a computed score, take it from the second parameter of the callback.
+To sort by a field you select, such as a computed score, pass its key to `orderBy` after `select`.
 
 ```ts
-import { desc, sql } from "kern-orm"
+import { sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 const forms = await db.form
   .select("id", "name", form => ({
     score: sql(t.real)`similarity(${form.name}, ${search})`,
   }))
-  .orderBy((form, selected) => desc(selected.score))
+  .orderBy({ score: "desc" }, "id")
 ```
+
+If a column of the table has the same key, `orderBy` sorts by the column.
+To sort by the field instead, or to use it in an expression, take it from the second parameter of the callback:
+
+```ts
+const forms = await db.form
+  .select("id", form => ({
+    name: form.name.lower(),
+  }))
+  .orderBy((form, selected) => selected.name)
+```
+
+You cannot sort by fixed fields and fields of nested rows.
+To select and sort by a value of a [related record](#related-records), add `expr()`, as in `formName: field.form.get("name").expr()`.
+Call `orderBy` before `map`: after it, a key names only a column.
 
 PostgreSQL sorts by the value of the selected expression before the [read expression](../custom-types#reading-values-by-an-expression) of its type is applied.
 
@@ -130,13 +144,11 @@ const forms = await db.form.orderBy(form => desc(form.fields.count())).select("i
 To return the count too, select it and sort by the selected field so PostgreSQL counts the fields once.
 
 ```ts
-import { desc } from "kern-orm"
-
 const forms = await db.form
   .select("id", "name", form => ({
     fieldCount: form.fields.count(),
   }))
-  .orderBy((form, selected) => desc(selected.fieldCount))
+  .orderBy({ fieldCount: "desc" })
 // forms: { id: string; name: string; fieldCount: number }[]
 ```
 
