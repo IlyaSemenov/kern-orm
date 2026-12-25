@@ -17,9 +17,11 @@ export function lowerJoins(
 }
 
 function lowerJoin(join: QueryJoinNode, context: LoweringContext): QueryJoinNode {
-  const { type, db } = join
+  const { type, db, lateral } = join
   checkDb(db, context, "A joined source")
   const on = lowerExpression(join.on, context)
-  const source = lowerSource(join.source, context)
-  return on === join.on && source === join.source ? join : Object.freeze({ type, source, on, db })
+  const source = lowerSource(join.source, context, lateral)
+  return on === join.on && source === join.source
+    ? join
+    : Object.freeze({ type, source, on, db, lateral })
 }

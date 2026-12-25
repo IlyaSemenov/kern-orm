@@ -15,6 +15,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import type { ColumnRefs } from "./column-refs"
 import { includeDeleted, onlyDeleted } from "./derived/deleted-records"
 import { defineHelper } from "./helper"
 import { matches } from "./matches"
@@ -262,6 +263,120 @@ describe("the SQL of a join", () => {
   })
 })
 
+describe("the SQL of a join of a callback", () => {
+  const latestFields = schema.form.leftJoin(form => ({
+    latest: from(
+      form.fields
+        .orderBy({ id: "desc" })
+        .limit(3)
+        .select("id", field => ({
+          points: field.score.add(form.id),
+        })),
+    ),
+  }))
+  const latestJoin = `LEFT JOIN LATERAL (SELECT "form_field_2"."id" AS "id", "form_field_2"."score" + "form"."id" AS "points" FROM "form_field" AS "form_field_2" WHERE "form_field_2"."form_id" = "form"."id" ORDER BY 1 DESC LIMIT $1) AS "form_field" ON TRUE`
+
+  it("reads the row of the query in the joined query, which needs no other condition", () => {
+    expect(
+      latestFields
+        .orderBy(form => [form.id, form.$joined.latest.points])
+        .select("id", form => ({
+          points: form.$joined.latest.points,
+        }))
+        .toSQL(),
+    ).toEqual({
+      text: `SELECT "form"."id" AS "id", "form_field"."points" AS "points" FROM "form" AS "form" ${latestJoin} ORDER BY 1, 2`,
+      parameters: ["3"],
+    })
+  })
+
+  it("reads the sources joined before it, and has a condition of its own", () => {
+    const query = inner
+      .join(
+        field => ({
+          higher: from(
+            schema.field
+              .where(other => other.score.gt(field.score))
+              .where({ formId: field.$joined.form.id })
+              .select("id"),
+          ),
+        }),
+        field => field.$joined.higher.id.ne(field.id),
+      )
+      .pluck(field => field.$joined.higher.id)
+
+    expect(query.toSQL().text).toBe(
+      `SELECT "form_field_2"."id" AS "value" FROM "form_field" AS "form_field" ${joinedForm} JOIN LATERAL (SELECT "form_field_3"."id" AS "id" FROM "form_field" AS "form_field_3" WHERE "form_field_3"."score" > "form_field"."score" AND "form_field_3"."form_id" = "form"."id") AS "form_field_2" ON "form_field_2"."id" <> "form_field"."id"`,
+    )
+  })
+
+  it("is LATERAL also when the joined query does not refer to the row", () => {
+    const rows = from(schema.tag.select("id"))
+
+    expect(compileSource(schema.form.join(() => ({ rows })))).toBe(
+      `"form" AS "form" JOIN LATERAL (SELECT "tag_2"."id" AS "id" FROM "tag" AS "tag_2") AS "tag" ON TRUE`,
+    )
+  })
+
+  it("reads the rows of a query, also from a page of them", () => {
+    const query = from(schema.form.limit(5).select("id"))
+      .join(form => ({
+        total: from(
+          schema.field.where({ formId: form.id }).select(() => ({
+            fields: count(),
+          })),
+        ),
+      }))
+      .orderBy("id")
+      .offset(1)
+      .select(form => ({
+        fields: form.$joined.total.fields,
+        labels: schema.field.where({ formId: form.id }).pluck("label"),
+      }))
+
+    expect(compileSource(query)).toContain(
+      `FROM (SELECT "form_3"."id" AS "id" FROM "form" AS "form_3" LIMIT $1) AS "form_2" JOIN LATERAL (SELECT count(*) AS "fields" FROM "form_field" AS "form_field_3" WHERE "form_field_3"."form_id" = "form_2"."id") AS "form_field_2" ON TRUE ORDER BY`,
+    )
+  })
+
+  it("reads the row of a relation, its $through, and the row of the parent query", () => {
+    const query = schema.form.select(form => ({
+      tags: form.tags
+        .join(tag => ({
+          other: from(
+            schema.formTag
+              .where({ tagId: tag.id })
+              .where(other => other.position.gt(tag.$through.position))
+              .where(other => other.formId.ne(form.id))
+              .select("formId"),
+          ),
+        }))
+        .select(tag => ({
+          otherFormId: tag.$joined.other.formId,
+        })),
+    }))
+
+    expect(query.toSQL().text).toContain(
+      `JOIN LATERAL (SELECT "form_tag_3"."form_id" AS "formId" FROM "form_tag" AS "form_tag_3" WHERE "form_tag_3"."tag_id" = "tag"."id" AND "form_tag_3"."position" > "form_tag"."position" AND "form_tag_3"."form_id" <> "form"."id") AS "form_tag_2" ON TRUE`,
+    )
+  })
+
+  it("stays in the joins of aggregates, groups, and exists", () => {
+    const text = `FROM "form" AS "form" ${latestJoin}`
+
+    expect(latestFields.count().toSQL().text).toBe(`SELECT count(*) AS "count" ${text}`)
+    expect(latestFields.exists().toSQL().text).toBe(`SELECT EXISTS (SELECT ${text}) AS "exists"`)
+    expect(
+      latestFields
+        .groupBy("id")
+        .select("id", form => ({
+          points: sum(form.$joined.latest.points),
+        }))
+        .toSQL().text,
+    ).toBe(`SELECT "form"."id" AS "id", sum("form_field"."points") AS "points" ${text} GROUP BY 1`)
+  })
+})
+
 describe("a query with a join", () => {
   it("aggregates, groups, and tests the existence of the joined rows", () => {
     expect(inner.count().toSQL().text).toBe(
@@ -449,7 +564,7 @@ describe("a join rejects", () => {
 
   it("an object without exactly one source", () => {
     const error = new TypeError(
-      "join takes an object of one source under its name, such as { form: db.form }; call it again for another source",
+      "join takes an object of one source under its name, such as { form: db.form }; call the method again for another source",
     )
     for (const source of [
       {},
@@ -481,6 +596,27 @@ describe("a join rejects", () => {
     )
   })
 
+  it("a callback that does not return one named query wrapped in from", () => {
+    const getLateralError = (source: unknown) => getJoinError(() => source)
+
+    for (const source of [
+      schema.form,
+      schema.form.select("id"),
+      from(schema.form.select("id")).limit(1),
+    ]) {
+      expect(getLateralError({ form: source })).toEqual(
+        new TypeError(
+          'The callback of join must return a query passed to from as source "form", with its clauses inside from, such as { field: from(query.limit(1).select("id")) }; pass a table without a callback, with a condition',
+        ),
+      )
+    }
+    expect(getLateralError(from(schema.form.select("id")))).toEqual(
+      new TypeError(
+        'The callback of join must return an object of one source under its name, such as { field: from(form.fields.select("id")) }; call the method again for another source',
+      ),
+    )
+  })
+
   it("a name that the query already has", () => {
     expect(getThrownError(() => inner.leftJoin({ form: schema.form }, () => TRUE))).toEqual(
       new Error('The query already joins a source named "form"; give this one another name'),
@@ -495,6 +631,16 @@ describe("a join rejects", () => {
         ),
       ).toEqual(
         new Error("leftJoin applies only to a query of many rows; call it before take or find"),
+      )
+    }
+  })
+
+  it("a named source without a join condition", () => {
+    for (const source of [schema.form, from(schema.form.select("id"))]) {
+      expect(getThrownError(() => schema.field.join({ form: source } as never))).toEqual(
+        new TypeError(
+          "The condition of join must be a Boolean expression or a query of one Boolean value; match the columns of a source with matches, such as matches(field.$joined.form, { published: true })",
+        ),
       )
     }
   })
@@ -542,6 +688,7 @@ it("rejects a source bound to another Db wherever the query is, when the stateme
       .distinct()
       .count(),
     db.field.join({ form: otherDb.form }, () => TRUE).exists(),
+    db.field.join(() => ({ form: from(otherDb.form.select("id")) })),
     db.form.select(form => ({
       fields: form.fields.join({ form: otherDb.form }, () => TRUE).pluck("id"),
     })),
@@ -653,6 +800,69 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
       ])
     },
   )
+
+  testInTransaction(
+    "joins the last field of each form, and keeps a form without fields only with leftJoin",
+    async () => {
+      const findLast = ({ id }: ColumnRefs<typeof form>) => ({
+        last: from(db.field.where({ formId: id }).orderBy({ id: "desc" }).limit(1).select("label")),
+      })
+
+      expect(
+        await db.form.join(findLast).select("name", form => ({
+          label: form.$joined.last.label,
+        })),
+      ).toEqual([{ name: "Survey", label: "Name" }])
+      expect(
+        await db.form
+          .leftJoin(findLast)
+          .orderBy("id")
+          .select("name", form => ({
+            label: form.$joined.last.label,
+          })),
+      ).toEqual([
+        { name: "Survey", label: "Name" },
+        { name: "Quiz", label: null },
+      ])
+    },
+  )
+
+  testInTransaction(
+    "applies the condition after the limit of a lateral join, so it does not reach the row before the last",
+    async () => {
+      const query = db.form
+        .leftJoin(
+          form => ({
+            last: from(form.fields.orderBy({ id: "desc" }).limit(1).select("label")),
+          }),
+          form => form.$joined.last.label.eq("Email"),
+        )
+        .where({ id: 1 })
+        .select("name", form => ({
+          label: form.$joined.last.label,
+        }))
+
+      expect(await query).toEqual([{ name: "Survey", label: null }])
+    },
+  )
+
+  testInTransaction("pages by a count from a lateral join", async () => {
+    const query = db.form
+      .join(form => ({
+        total: from(
+          form.fields.select(() => ({
+            fields: count(),
+          })),
+        ),
+      }))
+      .select("id", form => ({
+        fields: form.$joined.total.fields,
+      }))
+      .orderBy("fields", "id")
+
+    expect(await query.limit(1)).toEqual([{ id: 2, fields: 0 }])
+    expect(await query.after({ id: 2, fields: 0 })).toEqual([{ id: 1, fields: 2 }])
+  })
 
   testInTransaction("aggregates and groups the joined rows", async () => {
     expect(await joined.count()).toBe(2)

@@ -145,7 +145,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              note: "`join` and `leftJoin` of tables and of queries wrapped in `from`.",
+              note: "`join` and `leftJoin` of tables and of queries wrapped in `from`, including `LATERAL`.",
               href: "/orm/queries/joins",
             },
             drizzle: {

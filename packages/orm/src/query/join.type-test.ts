@@ -303,6 +303,71 @@ describe("the source", () => {
   })
 })
 
+describe("the callback of the source", () => {
+  test("receives the columns, the relations, and the joined sources, and returns the rows of a query", () => {
+    const query = joined
+      .leftJoin(
+        field => ({
+          next: from(
+            field.form
+              .select("id", form => ({
+                title: form.name,
+              }))
+              .where(form => form.name.ne(field.$joined.form.name)),
+          ),
+        }),
+        field => field.$joined.next.id.ne(field.formId),
+      )
+      .join(field => ({
+        total: from(
+          db.submission.where({ formId: field.$joined.next.id }).select(() => ({
+            submissions: count(),
+          })),
+        ),
+      }))
+      .select("id", field => ({
+        title: field.$joined.next.title,
+        submissions: field.$joined.total.submissions,
+      }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<
+      { id: string; title: string | null; submissions: number }[]
+    >()
+  })
+
+  test("can take its query from a generic function, which keeps the fields that the function selects", () => {
+    const byId = from(db.field.select("id"))
+    const joinLast = <Q extends typeof byId>(makeRows: (formId: AnyExpression<string>) => Q) =>
+      db.form.leftJoin(form => ({ last: makeRows(form.id) }))
+    const query = joinLast(formId =>
+      from(db.field.where({ formId }).limit(1).select("id", "label")),
+    ).select(form => ({
+      label: form.$joined.last.label,
+    }))
+
+    expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ label: string | null }[]>()
+  })
+
+  test("must return one named query wrapped in from", () => {
+    // @ts-expect-error A table is not wrapped in from, also as one of two sources.
+    db.form.join(() => ({ field: flag ? db.field : from(db.field.select("id")) }))
+    // @ts-expect-error Also with a condition.
+    db.form.join(() => ({ field: db.field }), TRUE)
+    // @ts-expect-error A table reads no row of the query: pass it without a callback.
+    db.form.join(() => ({ field: db.field }))
+    // @ts-expect-error A relation is passed to from.
+    db.form.join(form => ({ field: form.fields }))
+    // @ts-expect-error A query is passed to from.
+    db.form.leftJoin(form => ({ field: form.fields.select("id") }))
+    // @ts-expect-error The source has no name.
+    db.form.join(form => from(form.fields.select("id")))
+    // @ts-expect-error The object has no source.
+    db.form.join(() => ({}))
+    // @ts-expect-error A call joins one source.
+    db.form.join(() => ({ a: from(db.tag.select("id")), b: from(db.tag.select("id")) }))
+  })
+})
+
 describe("the condition", () => {
   test("is a Boolean expression, SQL text, or a query of one Boolean value, also combined", () => {
     db.field.join({ form: db.form }, TRUE)
@@ -314,6 +379,18 @@ describe("the condition", () => {
         not(field.form.get("published")),
       ),
     )
+  })
+
+  test("is optional only after a callback", () => {
+    db.form.join(form => ({ field: from(form.fields.select("id")) }))
+    db.form.join(
+      form => ({ field: from(form.fields.select("id")) }),
+      form => form.$joined.field.id.ne(form.id),
+    )
+    // @ts-expect-error Without a condition, every row of the table would match.
+    db.field.join({ form: db.form })
+    // @ts-expect-error Without a condition, every row of the query would match.
+    db.field.leftJoin({ form: from(db.form.select("id")) })
   })
 
   test("is not an object of column values, also in and, or, and not, nor another value", () => {

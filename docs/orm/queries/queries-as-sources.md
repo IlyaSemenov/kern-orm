@@ -93,6 +93,8 @@ const submissions = await db.submission
   }))
 ```
 
+To use the columns of the other table in the query, such as to join the latest submissions of each form, pass [a callback](./joins#a-query-for-each-row).
+
 ## Pages by any value
 
 [`after` and `before`](./sorting#rows-after-a-record) cannot compare an aggregate or a query, such as a value of related records.

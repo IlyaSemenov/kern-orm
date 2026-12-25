@@ -14,6 +14,12 @@
   - A name is any string, such as `toString`, so the sources are kept in objects without a prototype.
 - The source is a query without clauses, as `hasNoClauses` tells, such as a table of a `Db` or a schema or a query of `from`, of a table or of the [rows of a query](sources.md), also with `includeDeleted`.
   Types reject a query of values, an aggregate query, a query of `exists`, and a query of `map`, and only the runtime rejects the other clauses, such as `where`, `select`, and `limit`.
+- A callback in place of the object receives the references of the query before the join, and returns the object of a query of `from(query)`, which can read them ([decision](../../decisions/queries/joins.md#a-callback-for-lateral)).
+  - The node of such a join is `lateral`, and [lowering](sources.md#lowering) writes `LATERAL` for every such source, also one that does not refer to the current row.
+  - The condition defaults to `TRUE` when omitted.
+    An object without a condition is rejected, in types by `ObjectNeedsCondition`, a member of the signature of a callback, so that completion shows no signature that only rejects.
+  - A table is rejected, in types by `NotLateralSource`, since it has nothing to read the references with.
+  - The signature of a callback comes before that of an object, so that TypeScript gives the callback the types of its parameters, and the error of an object names the reason of its own signature.
 - Each call creates a new occurrence of the table, so that a query can join one table several times.
 - The node of a join keeps the `Db` that the query of its source is bound to, and `lowerJoins` checks it wherever a statement reads the sources of a query, as lowering checks the `Db` of a nested query.
 

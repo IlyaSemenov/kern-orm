@@ -86,7 +86,7 @@ function startRelated(
     // In `ON`, apart from the filters of the query, so that `includeDeleted` of the query keeps it.
     const scope = createTableScope(joined)
     const on = scope === undefined ? keys : combineNodes("and", [keys, scope])
-    joins = [Object.freeze({ type: "inner", source: joined, on, db: undefined })]
+    joins = [Object.freeze({ type: "inner", source: joined, on, db: undefined, lateral: false })]
     context = Object.freeze({
       relations: context.relations,
       startRelated: context.startRelated,

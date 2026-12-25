@@ -45,6 +45,8 @@ export type SelectedNode = SqlSelectedNode | FixedSelectionNode
 export interface QueryJoinNode extends JoinNode {
   /** `Db` that the query of the source is bound to, which must be the `Db` that runs the statement. */
   readonly db: AnyDb | undefined
+  /** Whether the source, the rows of a query, can read the sources before it, so that lowering makes it `LATERAL`. */
+  readonly lateral: boolean
 }
 
 /** Select query of a table; its result mode applies when it is executed or its rows are nested. */

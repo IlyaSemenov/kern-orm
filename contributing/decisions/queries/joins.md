@@ -39,6 +39,30 @@ The key names the source at the call, in the form in which `$select` takes its f
 - An object of several sources would need a condition for each, or one condition of them all, and the order of its keys would be the order of the joins.
   Types reject it, so that a call joins one source by one condition.
 
+## A callback for `LATERAL`
+
+A source that reads the rows before it comes from a callback, which receives the references that the condition does, apart from the source itself:
+
+```ts
+await db.form
+  .leftJoin(form => ({
+    latest: from(form.submissions.orderBy({ createdAt: "desc", id: "desc" }).limit(3).select("id")),
+  }))
+  .select("id", form => ({
+    submissionId: form.$joined.latest.id,
+  }))
+```
+
+The callback alone gives the query access to the row, so it also tells that the source is `LATERAL`.
+
+- Methods of their own, such as `leftJoinLateral` of Kysely and Drizzle ORM, would name the SQL.
+  But they would add a method for each kind of join, which would take the same arguments as `join` with a callback.
+- `LATERAL` only for a query that reads the row, as Orchid ORM chooses it by the clauses of the query, would make the SQL depend on what a helper in the callback reads.
+
+The condition is optional after a callback, since its query usually matches the rows itself, and `TRUE` would only repeat that in every such join.
+Without a condition, a query that does not read the row joins all its rows to each row, but a required `TRUE` would not prevent that either.
+A join of an object requires a condition, since its source cannot read the row.
+
 ## The condition
 
 The condition is a Boolean expression, a query of one Boolean value, or a callback that returns either.

@@ -57,13 +57,16 @@ import { addGroupKeys, addHaving } from "./group"
 import type { AnyHelper, Helper, HelperResult } from "./helper"
 import type {
   AnyJoinCondition,
+  AnyJoinSource,
   InnerRefs,
   JoinedState,
   JoinedTables,
   JoinedUses,
   JoinSource,
   JoinSourceCheck,
+  LateralSourceCheck,
   LeftRefs,
+  ObjectNeedsCondition,
   QueryJoinCondition,
 } from "./join"
 import { createJoin } from "./join"
@@ -207,6 +210,21 @@ export class SelectQuery<
   }
 
   /**
+   * Joins the rows of a query that can read the current row, as `JOIN LATERAL`, and leaves out the rows without a match.
+   *
+   * The callback of `source` receives the columns, the relations, and the joined sources of the query so far, and returns an object of the rows of a query under their name, such as `{ field: from(form.fields.orderBy("position").limit(3).select("label")) }`.
+   * Match the rows inside the callback; a condition of `on`, if any, applies to the rows that the query gives, such as after its limit.
+   */
+  // Before the other signature, so that the callback gets the types of its parameters, and an error of a call without a callback tells the reason of that signature.
+  join<S extends ManyRowsQueryState, Binding extends QueryBinding, const J extends JoinSource<J>>(
+    this: SelectQuery<S, Binding>,
+    // The check comes first in the intersection, so that an error tells its reason before the members that a query lacks.
+    source:
+      | ((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => LateralSourceCheck<J> & J)
+      | ObjectNeedsCondition,
+    on?: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
+  ): SelectQuery<JoinedState<S, InnerRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
+  /**
    * Joins the rows of another table or query that match the condition of `on`, and leaves out the rows without a match, as `JOIN`; a row with several matches comes once with each of them.
    *
    * `source` is an object of one table without conditions, such as `{ form: db.form }`, or of the rows of a query, such as `{ form: from(query) }`, whose key names it, so that a query can join a table twice.
@@ -219,10 +237,24 @@ export class SelectQuery<
     source: J & JoinSourceCheck<J>,
     on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
   ): SelectQuery<JoinedState<S, InnerRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
-  join(source: JoinSource, on: AnyJoinCondition): unknown {
+  join(source: AnyJoinSource, on?: AnyJoinCondition): unknown {
     return this.addJoin("join", source, on)
   }
 
+  /**
+   * Joins the rows of a query that can read the current row, as `join` of a callback does, but keeps a row without a match, as `LEFT JOIN LATERAL`: every column of the source is `NULL` for it.
+   */
+  leftJoin<
+    S extends ManyRowsQueryState,
+    Binding extends QueryBinding,
+    const J extends JoinSource<J>,
+  >(
+    this: SelectQuery<S, Binding>,
+    source:
+      | ((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => LateralSourceCheck<J> & J)
+      | ObjectNeedsCondition,
+    on?: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
+  ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
   /**
    * Joins the rows of another table or query that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source is `NULL` for it.
    *
@@ -237,7 +269,7 @@ export class SelectQuery<
     source: J & JoinSourceCheck<J>,
     on: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
   ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
-  leftJoin(source: JoinSource, on: AnyJoinCondition): unknown {
+  leftJoin(source: AnyJoinSource, on?: AnyJoinCondition): unknown {
     return this.addJoin("leftJoin", source, on)
   }
 
@@ -1554,8 +1586,8 @@ export class SelectQuery<
   /** Derives a query with the join that `method` adds and the references to its columns. */
   private addJoin(
     method: "join" | "leftJoin",
-    source: JoinSource,
-    on: AnyJoinCondition,
+    source: AnyJoinSource,
+    on: AnyJoinCondition | undefined,
   ): AnySelectQuery {
     const { join, context } = createJoin(method, this.node, this.context, source, on)
     return derive(this, { joins: [...this.node.joins, join] }, context)

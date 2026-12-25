@@ -62,6 +62,8 @@ The type of the query can leave out the fields that only one branch of the callb
 
 `join` and `leftJoin` take an object of one source under a name of its own and a condition, and the callbacks read the columns of the source under `$joined`, nullable after `leftJoin`.
 The source is a table without clauses or a [query](#queries-as-sources) wrapped in `from`, not a relation by its name.
+A callback in place of the object returns an object of one query wrapped in `from`, which can read the current row, as `LATERAL`.
+The condition is optional with a callback.
 
 - Kysely, differs: `innerJoin`, `leftJoin`, `rightJoin`, `fullJoin`, `innerJoinLateral`, and `leftJoinLateral` take a source and a condition, and `crossJoin` and `crossJoinLateral` only a source ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L587-L941)).
   The source is a table by name, optionally with an alias, such as `"pet as p"`, or a subquery.
@@ -74,6 +76,7 @@ The source is a table without clauses or a [query](#queries-as-sources) wrapped 
   Without a list of fields, the result has a record of each table under its name.
 - Orchid ORM, differs: `join`, `leftJoin`, `rightJoin`, `fullJoin`, `joinLateral`, and `leftJoinLateral` take a relation by its name, a table with its columns, a query, or an expression of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md)).
   The later methods name the columns as `"message.text"`, and `"author.*"` selects the joined record.
+  `join` of a callback also writes `LATERAL` when the callback returns a query with more than conditions, such as with a limit ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md#implicit-join-lateral)).
   Two equal joins without dynamic values become one ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/join.md#joins-deduplication)).
 
 ## Queries as sources

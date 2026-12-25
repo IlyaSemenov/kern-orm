@@ -13,7 +13,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ### Unions and common table expressions
 
-- [Lateral joins](backlog/lateral-joins.md): a joined query that reads the columns of the sources before it.
 - [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `UNION ALL` of queries of different fields, tagged by the key of each, sorted and paginated together, such as a feed of messages and events.
 - [Unions and common table expressions](backlog/unions-and-common-table-expressions.md): `UNION ALL` of queries of the same fields, and `WITH`.
 

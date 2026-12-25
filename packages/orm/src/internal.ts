@@ -148,9 +148,12 @@ export type {
   JoinedUses,
   JoinSource,
   JoinSourceCheck,
+  LateralSourceCheck,
   LeftRefs,
+  NotLateralSource,
   NotOneSource,
   NullableExpression,
+  ObjectNeedsCondition,
   QueryJoinCondition,
 } from "./query/join"
 export type {

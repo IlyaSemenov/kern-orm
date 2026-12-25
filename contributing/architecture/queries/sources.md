@@ -46,6 +46,7 @@
 ## Lowering
 
 - The occurrence of the source is a `TableSourceNode`, and `lowerSource` of `lowering/source.ts` turns it into a derived source that replaces the occurrence, as that of a [page](../sql/nested-rows.md) does, in `FROM` and in joins, so that the references to its columns stay as they are.
+  It is `LATERAL` for a [join of a callback](joins.md#sources).
 - Code of lowering that compares sources must use `bindsReference` or `findSource` of `ast/references.ts`, which take the replaced occurrence into account, rather than identity.
 - PostgreSQL can merge the source into the query over it, and then evaluates an expression of the source at each reference.
   So `isTableColumn` does not take a column of such a source for one of a table, and packing reads it from a source of its own unless `isRepeatable` tells that it leads to a column of a table or a view, or that PostgreSQL does not merge its source.

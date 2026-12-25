@@ -141,6 +141,37 @@ const pairs = await db.field
 // pairs: { label: string; nextLabel: string | null }[]
 ```
 
+## A query for each row
+
+To join only some of the matching rows, such as the three latest submissions of each form, pass a callback that returns the object, with a query wrapped in [`from`](./queries-as-sources) under its name:
+
+```ts
+import { from } from "kern-orm"
+
+const rows = await db.form
+  .leftJoin(form => ({
+    latest: from(
+      form.submissions
+        .orderBy({ createdAt: "desc", id: "desc" })
+        .limit(3)
+        .select("id", "createdAt"),
+    ),
+  }))
+  .select("name", form => ({
+    submissionId: form.$joined.latest.id,
+    submittedAt: form.$joined.latest.createdAt,
+  }))
+// rows: { name: string; submissionId: string | null; submittedAt: string | null }[]
+```
+
+The callback receives the columns and the [relations](./relations) of the form, and the tables joined before as `$joined`, as with `LATERAL` in SQL.
+
+Match the submissions to the form inside the callback, as the relation does here.
+The second argument is optional, and its condition applies after the limit.
+So `db.submission` in place of `form.submissions`, matched to the form there, would give only the three latest submissions of all forms.
+
+To get the submissions nested in their form instead, select the relation.
+
 ## Repeated rows
 
 A row with several matches comes once with each of them, and the [aggregates](./aggregates) read every such row, so `count` counts it as many times.

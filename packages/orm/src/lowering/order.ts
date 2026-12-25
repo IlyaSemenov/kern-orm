@@ -54,6 +54,7 @@ export interface OrderedSource {
  * With a limit or an offset, the source sorts by the positions of the sort keys, so that the rows it chooses, their values, and their order in the reader come from one evaluation; so it does with `DISTINCT ON`, whose order chooses the first row of each group, and with a row lock, which takes the rows in the order of its query.
  * Without them, it has no order, unless `keepsOrder`, for sort keys that change the rows, such as an aggregate.
  * `offset` replaces the offset of `query` in the source, such as `OFFSET 0` that keeps PostgreSQL from merging it, and the source replaces the occurrence of a table `replaces` for its reader.
+ * With `lateral`, the source sees the sources before it.
  */
 export function deriveOrderedSource(
   query: SelectNode,
@@ -61,6 +62,7 @@ export function deriveOrderedSource(
   offset: ExpressionNode | undefined = query.offset,
   replaces?: TableSourceNode,
   keepsOrder = false,
+  lateral = false,
 ): OrderedSource {
   const { orderBy } = query
   const projections = query.projections.slice()
@@ -89,8 +91,8 @@ export function deriveOrderedSource(
   const derivedQuery = Object.freeze({ ...query, projections, orderBy: positions, offset })
   const source: DerivedSourceNode = Object.freeze(
     replaces === undefined
-      ? { kind: "derived", query: derivedQuery, lateral: false }
-      : { kind: "derived", query: derivedQuery, lateral: false, replaces },
+      ? { kind: "derived", query: derivedQuery, lateral }
+      : { kind: "derived", query: derivedQuery, lateral, replaces },
   )
   const order: OrderNode[] = []
   for (const { key, direction, nulls } of sortKeys) {
