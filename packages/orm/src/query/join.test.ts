@@ -16,6 +16,7 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import type { ColumnRefs } from "./column-refs"
+import { cte } from "./cte"
 import { includeDeleted, onlyDeleted } from "./derived/deleted-records"
 import { defineHelper } from "./helper"
 import { matches } from "./matches"
@@ -591,12 +592,17 @@ describe("a join rejects", () => {
     ]) {
       expect(getJoinError({ form: source })).toEqual(error)
     }
-    expect(getJoinError({ form })).toEqual(
-      new TypeError('join of source "form" requires a select query from the same copy of kern-orm'),
-    )
+    const rows = cte(schema.form.select("id"))
+    for (const source of [form, { ...rows }]) {
+      expect(getJoinError({ form: source })).toEqual(
+        new TypeError(
+          'join of source "form" requires a select query or a result of cte from the same copy of kern-orm',
+        ),
+      )
+    }
   })
 
-  it("a callback that does not return one named query wrapped in from", () => {
+  it("a callback that does not return one named query wrapped in from or result of cte", () => {
     const getLateralError = (source: unknown) => getJoinError(() => source)
 
     for (const source of [
@@ -606,7 +612,7 @@ describe("a join rejects", () => {
     ]) {
       expect(getLateralError({ form: source })).toEqual(
         new TypeError(
-          'The callback of join must return a query passed to from as source "form", with its clauses inside from, such as { field: from(query.limit(1).select("id")) }; pass a table without a callback, with a condition',
+          'The callback of join must return a query passed to from, with its clauses inside from, such as { field: from(query.limit(1).select("id")) }, or a result of cte, as source "form"; pass a table without a callback, with a condition',
         ),
       )
     }
@@ -636,7 +642,11 @@ describe("a join rejects", () => {
   })
 
   it("a named source without a join condition", () => {
-    for (const source of [schema.form, from(schema.form.select("id"))]) {
+    for (const source of [
+      schema.form,
+      from(schema.form.select("id")),
+      cte(schema.form.select("id")),
+    ]) {
       expect(getThrownError(() => schema.field.join({ form: source } as never))).toEqual(
         new TypeError(
           "The condition of join must be a Boolean expression or a query of one Boolean value; match the columns of a source with matches, such as matches(field.$joined.form, { published: true })",
@@ -689,6 +699,7 @@ it("rejects a source bound to another Db wherever the query is, when the stateme
       .count(),
     db.field.join({ form: otherDb.form }, () => TRUE).exists(),
     db.field.join(() => ({ form: from(otherDb.form.select("id")) })),
+    db.field.join({ form: cte(otherDb.form.select("id")) }, () => TRUE),
     db.form.select(form => ({
       fields: form.fields.join({ form: otherDb.form }, () => TRUE).pluck("id"),
     })),

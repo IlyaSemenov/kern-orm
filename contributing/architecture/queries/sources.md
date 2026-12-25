@@ -2,7 +2,7 @@
 
 - `from(query)` starts a query over the rows of another query, whose columns are the fields that the query selects ([decision](../../decisions/queries/queries-as-sources.md)).
   Its binding, and the relations in `uses` of its state, are those of the query.
-- `unionAll` starts a query over the rows of [several queries](#unions), and `cte` gives the rows of a query to [several reads](#common-table-expressions) of `from`.
+- `unionAll` starts a query over the rows of [several queries](#unions), and `cte` gives the rows of a query to [several reads](#common-table-expressions) of `from` and joins.
   Each function creates a source that holds a list of queries, which has one query for `from` and `cte`.
   They share the runtime checks and the lowering, while the types of `unionAll` have a check of their own.
 - The query over the rows is a `SelectQuery` whose table is a `RowSource` of the kind `"query"` (`query/query-source.ts`), without keys, relations, and a default scope, so every method that reads only the columns of its table works on it.
@@ -62,14 +62,16 @@
 
 ## Common table expressions
 
-`cte` (`query/cte.ts`) returns a `CommonTableExpression`, which holds the source of the rows of its query, and each `from` of it starts a query over a new occurrence of that source ([decision](../../decisions/queries/common-table-expressions.md)).
+`cte` (`query/cte.ts`) returns a `CommonTableExpression`, which holds the source of the rows of its query, and each `from` or join of it reads a new occurrence of that source ([decision](../../decisions/queries/common-table-expressions.md)).
 The outermost query that reads the rows at any depth defines them once, in its [`WITH`](../sql.md#with).
 
 - The source is the identity of the definition, so two calls of `cte` with one query give two definitions.
-- The type holds only what `from` reads: the columns, the tables, the relations in `uses`, and the binding.
-  It is nominal, since `from` takes only an instance of the class.
-- The type is invariant in the columns, also without `strictFunctionTypes`, so that TypeScript does not reduce a choice between two results to the one with fewer columns.
-  `from` takes such a choice, by `CteCheck`, only when both have the same columns, also of different tables.
+- The type holds only what `from` and the joins read: the columns, the tables, the relations in `uses`, and the binding.
+  It is nominal, since they take only an instance of the class.
+  Its `[queryState]` is the state of a query over the rows, so that the types of a join read its source by `StateOf` as they read a query, without a condition, which TypeScript would not resolve for a type parameter.
+- The type is invariant in the columns, by `ExactColumns`, also without `strictFunctionTypes`, so that TypeScript does not reduce a choice between two results to the one with fewer columns.
+  `from` and the joins take such a choice only when both have the same columns, also of different tables: `matches` and `after` would take a value for either type of a column whose types differ.
+  The check is a property, not a conditional type, which TypeScript would not resolve for a type parameter, and `SameColumnsRows` of the joins is an interface, whose members a join of a query does not resolve.
 - `lowerSource` turns an occurrence into a derived source whose query is a `CteNode`, which the context of lowering keeps for the outermost query, so that all the reads share the node.
   SQL text defines the rows in each query that it interpolates, so each lowers them anew, and `copiedParameters` counts the copied clauses of a union in every definition.
 - Walks over the nodes of a query, such as `visitNodes`, and `mayAggregate` must not enter the query of a definition: it reads no source outside it, so its references and aggregates are its own.

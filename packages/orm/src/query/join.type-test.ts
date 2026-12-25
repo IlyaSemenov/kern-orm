@@ -348,7 +348,7 @@ describe("the callback of the source", () => {
     expectTypeOf<Executed<typeof query>>().toEqualTypeOf<{ label: string | null }[]>()
   })
 
-  test("must return one named query wrapped in from", () => {
+  test("must return one named query wrapped in from or result of cte", () => {
     // @ts-expect-error A table is not wrapped in from, also as one of two sources.
     db.form.join(() => ({ field: flag ? db.field : from(db.field.select("id")) }))
     // @ts-expect-error Also with a condition.

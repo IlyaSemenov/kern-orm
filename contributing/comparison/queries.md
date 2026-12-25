@@ -61,8 +61,8 @@ The type of the query can leave out the fields that only one branch of the callb
 ## Joins of tables
 
 `join` and `leftJoin` take an object of one source under a name of its own and a condition, and the callbacks read the columns of the source under `$joined`, nullable after `leftJoin`.
-The source is a table without clauses or a [query](#queries-as-sources) wrapped in `from`, not a relation by its name.
-A callback in place of the object returns an object of one query wrapped in `from`, which can read the current row, as `LATERAL`.
+The source is a table without clauses, a [query](#queries-as-sources) wrapped in `from`, or a result of [`cte`](#common-table-expressions), not a relation by its name.
+A callback in place of the object returns an object of one query wrapped in `from`, which can read the current row, as `LATERAL`, or of a result of `cte`, which cannot.
 The condition is optional with a callback.
 
 - Kysely, differs: `innerJoin`, `leftJoin`, `rightJoin`, `fullJoin`, `innerJoinLateral`, and `leftJoinLateral` take a source and a condition, and `crossJoin` and `crossJoinLateral` only a source ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L587-L941)).
@@ -90,7 +90,7 @@ The compiler names the source.
 
 ## Common table expressions
 
-`cte(query)` gives the rows of a query to any number of `from`, and the outermost query around the reads defines them once at its start, under a name of the compiler.
+`cte(query)` gives the rows of a query to any number of `from` and joins, and the outermost query around the reads defines them once at its start, under a name of the compiler.
 The option `materialized` writes `MATERIALIZED` or `NOT MATERIALIZED`.
 
 - Kysely, differs: `with("name", db => query)` adds the name to the tables of the query that follows ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-creator.ts#L560-L700)).

@@ -81,7 +81,7 @@ describe("the SQL of a query that reads the rows of cte", () => {
         })),
     )
     const query = from(totals)
-      .join({ best: from(best) }, row => row.$joined.best.formId.eq(row.formId))
+      .join({ best }, row => row.$joined.best.formId.eq(row.formId))
       .select("total")
 
     expect(compile(query)).toBe(
@@ -110,23 +110,25 @@ describe("the SQL of a query that reads the rows of cte", () => {
     const prefix = `WITH ${getBestDefinition("submission_2")} SELECT "form"."id" AS "id" FROM "form" AS "form"`
     const name = '"submission_cte" AS "submission" ON "submission"."formId" = "form"."id"'
 
-    expect(
-      compile(
-        schema.form
-          .leftJoin({ best: from(best) }, form => form.$joined.best.formId.eq(form.id))
-          .select("id"),
-      ),
-    ).toBe(`${prefix} LEFT JOIN ${name}`)
-    expect(
-      compile(
-        schema.form
-          .join(
-            () => ({ best: from(best) }),
-            form => form.$joined.best.formId.eq(form.id),
-          )
-          .select("id"),
-      ),
-    ).toBe(`${prefix} JOIN ${name}`)
+    for (const source of [best, from(best)]) {
+      expect(
+        compile(
+          schema.form
+            .leftJoin({ best: source }, form => form.$joined.best.formId.eq(form.id))
+            .select("id"),
+        ),
+      ).toBe(`${prefix} LEFT JOIN ${name}`)
+      expect(
+        compile(
+          schema.form
+            .join(
+              () => ({ best: source }),
+              form => form.$joined.best.formId.eq(form.id),
+            )
+            .select("id"),
+        ),
+      ).toBe(`${prefix} JOIN ${name}`)
+    }
     expect(
       compile(
         schema.form
@@ -142,6 +144,21 @@ describe("the SQL of a query that reads the rows of cte", () => {
       ),
     ).toBe(
       `WITH ${getBestDefinition("submission_3")} SELECT "form"."id" AS "id" FROM "form" AS "form" JOIN LATERAL (SELECT "submission_2"."id" AS "id" FROM "submission_cte" AS "submission_2" WHERE "submission_2"."formId" = "form"."id" LIMIT $2) AS "submission" ON TRUE`,
+    )
+  })
+
+  it("joins one result of cte twice as two occurrences", () => {
+    const best = selectBest()
+
+    expect(
+      compile(
+        from(best)
+          .join({ best }, row => row.$joined.best.formId.eq(row.formId))
+          .leftJoin({ next: best }, row => row.$joined.next.id.gt(row.$joined.best.id))
+          .select("id"),
+      ),
+    ).toBe(
+      `WITH ${getBestDefinition("submission_4")} SELECT "submission"."id" AS "id" FROM "submission_cte" AS "submission" JOIN "submission_cte" AS "submission_2" ON "submission_2"."formId" = "submission"."formId" LEFT JOIN "submission_cte" AS "submission_3" ON "submission_3"."id" > "submission_2"."id"`,
     )
   })
 
@@ -526,7 +543,7 @@ describe("cte rejects", () => {
       schema.form.select(form => ({
         total: from(cte(from(cte(form.submissions.select("id"))).select("id"))).count(),
       })),
-      schema.form.join(form => ({ sent: from(cte(form.submissions.select("id"))) })).select("id"),
+      schema.form.join(form => ({ sent: cte(form.submissions.select("id")) })).select("id"),
       // A page reads the row from a derived source.
       schema.form.offset(1).select(form => ({
         ids: from(cte(form.submissions.select("id"))).select("id"),
@@ -568,12 +585,7 @@ describe("cte rejects", () => {
       expect(getThrownError(() => query.toSQL())).toEqual(error)
     }
     // As a subquery does, the rows of a join without a callback see no source of the query.
-    expect(() =>
-      submissions
-        .join({ rows: from(rows) }, TRUE)
-        .select("id")
-        .toSQL(),
-    ).not.toThrow()
+    expect(() => submissions.join({ rows }, TRUE).select("id").toSQL()).not.toThrow()
   })
 
   it("a query without records of selected values", () => {
@@ -704,7 +716,7 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
     expect(await from(best).select("*")).toEqual([{ formId: 2, best: 9 }])
     expect(
       await db.form
-        .leftJoin({ totals: from(totals) }, form => form.$joined.totals.formId.eq(form.id))
+        .leftJoin({ totals }, form => form.$joined.totals.formId.eq(form.id))
         .orderBy("id")
         .select("name", form => ({
           total: form.$joined.totals.total,
@@ -727,7 +739,7 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
     )
     expect(
       await from(random)
-        .join({ same: from(random) }, row => row.$joined.same.value.eq(row.value))
+        .join({ same: random }, row => row.$joined.same.value.eq(row.value))
         .count(),
     ).toBe(3)
   })
@@ -774,9 +786,7 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
         .select("formId", "person"),
     )
     const ranked = from(withoutRepeated)
-      .join({ form: from(forms) }, row =>
-        or(row.formId.isNull(), row.formId.eq(row.$joined.form.id)),
-      )
+      .join({ form: forms }, row => or(row.formId.isNull(), row.formId.eq(row.$joined.form.id)))
       .select("person", row => ({
         formId: row.$joined.form.id,
         position: sql(

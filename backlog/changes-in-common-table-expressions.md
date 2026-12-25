@@ -8,7 +8,7 @@ const inserted = cte(
 )
 ```
 
-The value is that of [`cte`](../contributing/architecture/queries/sources.md#common-table-expressions) of a query, read by `from`.
+The value is that of [`cte`](../contributing/architecture/queries/sources.md#common-table-expressions) of a query, read by `from` and joins.
 Alternatively, a function lists the changes around the query, such as `withChanges({ removed, audit }, ({ removed }) => from(removed).count())`, so that a change does not depend on a read of its rows.
 Only a change that returns fields, with `RETURNING`, has rows to read.
 

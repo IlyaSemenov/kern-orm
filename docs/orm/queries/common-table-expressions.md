@@ -1,6 +1,6 @@
 # Common Table Expressions
 
-To read the rows of a query in several places of one statement, pass the query to `cte`, and start a query over the rows with `from` in each place.
+To read the rows of a query in several places of one statement, pass the query to `cte`, and pass its result to `from` or to a [join](#joining-the-rows) in each place.
 For example, among the forms that have submissions, get those with the most, including ties:
 
 ```ts
@@ -31,12 +31,26 @@ WHERE ... = (SELECT max(...) FROM "submission_cte" ...)
 Select the fields of the query as for [`from`](./queries-as-sources); `from(totals)` has the same columns and methods as `from(query)`.
 To read the rows in one place, you can usually pass the query to `from` without `cte`.
 
-You can also read the rows in a [join](./joins), in nested queries, and in conditions, also of an [update or a delete](./mutations):
+You can also read the rows in nested queries and in conditions, also of an [update or a delete](./mutations):
 
 ```ts
 await db.form
   .where(form => form.id.in(from(totals).where({ submissions: 1 }).pluck("formId")))
   .update({ archived: true })
+```
+
+## Joining the rows
+
+[`join` and `leftJoin`](./joins) take the result of `cte` itself, without `from`:
+
+```ts
+const forms = await db.form
+  .join({ totals }, form => form.$joined.totals.formId.eq(form.id))
+  .where(form => form.$joined.totals.submissions.eq(from(totals).max("submissions")))
+  .select("id", "name", form => ({
+    submissions: form.$joined.totals.submissions,
+  }))
+// forms: { id: string; name: string; submissions: number }[]
 ```
 
 ## Several common table expressions
@@ -61,9 +75,9 @@ function selectFormStats(userId: string) {
 const { forms, totals } = selectFormStats(userId)
 
 const stats = await from(forms)
-  .leftJoin({ total: from(totals) }, form => form.$joined.total.formId.eq(form.id))
+  .leftJoin({ totals }, form => form.$joined.totals.formId.eq(form.id))
   .select("name", form => ({
-    submissions: coalesce(form.$joined.total.submissions, 0),
+    submissions: coalesce(form.$joined.totals.submissions, 0),
     most: from(totals).max("submissions"),
   }))
 // stats: { name: string; submissions: number; most: number | null }[]

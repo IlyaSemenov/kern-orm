@@ -5,12 +5,12 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { count, max } from "../expression/aggregates"
+import { TRUE } from "../expression/constants"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { CteCheck, NotSameColumns } from "./cte"
 import { cte } from "./cte"
 import { fixed } from "./fixed"
 import { from } from "./select"
@@ -80,6 +80,48 @@ describe("a query over the rows of cte", () => {
     from(forms).delete()
   })
 
+  test("joins them as it joins a query of from, also from a callback", async () => {
+    const ofRows = db.submission
+      .leftJoin({ forms }, row => row.$joined.forms.id.eq(row.formId))
+      .join(
+        () => ({ others: forms }),
+        row => row.$joined.others.total.gt(row.$joined.forms.total),
+      )
+    const ofQuery = db.submission
+      .leftJoin({ forms: from(forms) }, row => row.$joined.forms.id.eq(row.formId))
+      .join(
+        () => ({ others: from(forms) }),
+        row => row.$joined.others.total.gt(row.$joined.forms.total),
+      )
+    expectTypeOf(ofRows).toEqualTypeOf(ofQuery)
+    expectTypeOf(
+      await ofRows.select(row => ({
+        total: row.$joined.forms.total,
+        other: row.$joined.others.total,
+      })),
+    ).toEqualTypeOf<{ total: number | null; other: number }[]>()
+    // @ts-expect-error The query does not select the column.
+    db.submission.join({ forms }, row => row.$joined.forms.name.eq("a"))
+    // @ts-expect-error Without a condition, every row would match.
+    db.submission.join({ forms })
+    // @ts-expect-error The rows have no name.
+    db.submission.join(forms, () => TRUE)
+    // @ts-expect-error A call joins one source.
+    db.submission.join({ forms, others: forms }, () => TRUE)
+  })
+
+  test("can be given by a generic function", async () => {
+    const joinRows = <C extends typeof forms>(rows: C) =>
+      db.submission
+        .join({ rows }, row => row.$joined.rows.id.eq(row.formId))
+        .select(row => ({
+          total: row.$joined.rows.total,
+        }))
+    const readRows = <C extends typeof forms>(rows: C) => from(rows)
+    expectTypeOf(await joinRows(forms)).toEqualTypeOf<{ total: number }[]>()
+    expectTypeOf(await readRows(forms).pluck("total")).toEqualTypeOf<number[]>()
+  })
+
   test("runs on a Db whose schema has the tables and the relations of the query", () => {
     const withSubmissions = schema.form.select("id", form => ({
       submissions: form.submissions.count(),
@@ -87,6 +129,10 @@ describe("a query over the rows of cte", () => {
     const rows = from(cte(withSubmissions)).select("id")
     expectTypeOf<StateOf<typeof rows>["uses"]>().not.toBeNever()
     expectTypeOf<StateOf<typeof rows>["uses"]>().toEqualTypeOf<
+      StateOf<typeof withSubmissions>["uses"]
+    >()
+    const joined = from(submission).join({ rows: cte(withSubmissions) }, () => TRUE)
+    expectTypeOf<StateOf<typeof joined>["uses"]>().toEqualTypeOf<
       StateOf<typeof withSubmissions>["uses"]
     >()
     db.$compile(rows)
@@ -99,13 +145,13 @@ describe("cte", () => {
   test("gives a value that is no query", () => {
     const forms = cte(db.form.select("id"))
     expectTypeOf(forms.table.columns.id.type).toEqualTypeOf(from(forms).table.columns.id.type)
-    // @ts-expect-error The rows are read by from.
+    // @ts-expect-error The rows have no methods of a query.
     forms.where({ id: "a" })
     // @ts-expect-error A spread is not the rows.
     from({ ...forms })
-    // @ts-expect-error A join takes a query of from.
-    db.form.join({ forms }, true)
-    // @ts-expect-error The rows are read by from.
+    // @ts-expect-error Nor does a join take it.
+    db.form.join({ forms: { ...forms } }, () => TRUE)
+    // @ts-expect-error The rows are no query; pass a query of from.
     cte(forms)
   })
 
@@ -160,7 +206,50 @@ describe("a choice", () => {
     from(flag ? views : withId)
     // @ts-expect-error Only the name of one of them can be NULL.
     from(flag ? names : largest)
-    expectTypeOf<CteCheck<typeof views | typeof withId>>().toEqualTypeOf<NotSameColumns<"id">>()
-    expectTypeOf<CteCheck<typeof views>>().toEqualTypeOf<unknown>()
+  })
+
+  test("between results of cte in a join has the same rule", async () => {
+    const formIds = cte(db.form.select("id"))
+    const submissionIds = cte(db.submission.select("id"))
+    const ids = flag ? formIds : submissionIds
+    expectTypeOf(
+      await db.form
+        .join({ ids }, form => form.$joined.ids.id.eq(form.id))
+        .leftJoin(
+          () => ({ others: ids }),
+          form => form.$joined.others.id.ne(form.id),
+        )
+        .select(form => ({
+          id: form.$joined.ids.id,
+          other: form.$joined.others.id,
+        })),
+    ).toEqualTypeOf<{ id: string; other: string | null }[]>()
+
+    const views = cte(db.form.select("views"))
+    const otherViews = cte(db.submission.select("views"))
+    const withId = cte(db.form.select("id", "views"))
+    // @ts-expect-error The types of the column differ.
+    db.form.join({ rows: flag ? views : otherViews }, TRUE)
+    // @ts-expect-error Only one of them has the column "id".
+    db.form.leftJoin({ rows: flag ? views : withId }, TRUE)
+    // @ts-expect-error The types of the column differ, also from a callback.
+    db.form.join(() => ({ rows: flag ? views : otherViews }), TRUE)
+    const either = flag ? { rows: views } : { rows: otherViews }
+    // @ts-expect-error The types of the column differ, also of a choice between objects.
+    db.form.join(either, TRUE)
+    // @ts-expect-error The types of the column differ, also of a choice between objects from a callback.
+    db.form.leftJoin(() => either)
+  })
+
+  test("between a result of cte and a query of from in a join gives the columns of each", async () => {
+    const ids = cte(db.form.select("id"))
+    const names = from(db.form.select("id", "name"))
+    expectTypeOf(
+      await db.form
+        .leftJoin({ rows: flag ? ids : names }, TRUE)
+        .select(form => ({ name: form.views, ...form.$joined.rows })),
+    ).toEqualTypeOf<
+      ({ id: string | null; name: bigint } | { id: string | null; name: string | null })[]
+    >()
   })
 })

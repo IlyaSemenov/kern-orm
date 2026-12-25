@@ -33,7 +33,7 @@ Query objects, their types, and the methods that choose rows.
   Putting single-callback overloads first costs less for one callback but more for a callback and a column in separate calls.
   A final overload for columns alone points to the callback when a column key is misspelled.
 - [Queries as sources](decisions/queries/queries-as-sources.md): `from(query)`, also in a join, with fields selected explicitly and without keys and relations, rather than queries with clauses in `join`, a method of the query, or one API with `WITH`.
-- [Common table expressions](decisions/queries/common-table-expressions.md): `cte(query)`, a value that `from` reads, defined at the start of the outermost query under a name of the compiler, rather than a scope of names in the types of a query, or a definition added to each statement.
+- [Common table expressions](decisions/queries/common-table-expressions.md): `cte(query)`, a value that `from` and joins read, defined at the start of the outermost query under a name of the compiler, rather than a scope of names in the types of a query, or a definition added to each statement.
 - [Unions of queries](decisions/queries/unions-of-queries.md): a function `unionAll` that returns a query over the rows, whose limit can apply inside each query too, rather than a method of a query or of a `Db`, or a function for each set operator.
 - [Columns of joined sources](decisions/queries/joins.md): `join` and `leftJoin` take an object of one source, whose columns the callbacks read under `$joined`, rather than a second parameter of the callbacks, members of the references themselves, names such as `"form.name"`, or aliases of tables.
   A callback in place of the object joins a query that can read the row.

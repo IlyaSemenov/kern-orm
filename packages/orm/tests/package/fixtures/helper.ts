@@ -366,6 +366,11 @@ const rows7 = from(rows6).select("*")
 /** Query over a long chain of sources with a join and a union; see the file header. */
 export const formHighlights = from(rows7).select("id", "name", "total", "lastPosition")
 
+/** Query that selects all the columns of a source of a left join; see the file header. */
+export const totalsOfFields = schema.field
+  .leftJoin({ totals }, field => field.$joined.totals.id.eq(field.formId))
+  .select(field => field.$joined.totals)
+
 const largestTotals = cte(
   from(totals)
     .where(row => row.total.eq(from(totals).max("total")))
@@ -376,7 +381,7 @@ const bothTotals = cte(
 )
 const joinedTotals = cte(
   from(bothTotals)
-    .join({ largest: from(largestTotals) }, row => row.$joined.largest.id.eq(row.id))
+    .join({ largest: largestTotals }, row => row.$joined.largest.id.eq(row.id))
     .select("*", row => ({
       largestTotal: row.$joined.largest.total,
     })),
@@ -385,7 +390,7 @@ const joinedTotals = cte(
 /** Rows of a query that reads those of others, which it repeats neither in its type nor in its declaration; see the file header. */
 export const stepsOfTotals = cte(
   from(joinedTotals)
-    .join({ total: from(totals) }, row => row.$joined.total.id.eq(row.id))
+    .join({ total: totals }, row => row.$joined.total.id.eq(row.id))
     .select("id", "largestTotal"),
 )
 

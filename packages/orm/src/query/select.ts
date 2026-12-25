@@ -49,9 +49,9 @@ import { addMap, transformQuery } from "./conversion"
 import type {
   AnyCommonTableExpression,
   CteBinding,
-  CteCheck,
   CteColumns,
-  usedRelations,
+  ExactColumns,
+  exactColumns,
 } from "./cte"
 import { CommonTableExpression } from "./cte"
 import type { ExistsValueType } from "./exists"
@@ -222,6 +222,7 @@ export class SelectQuery<
    *
    * The callback of `source` receives the columns, the relations, and the joined sources of the query so far, and returns an object of the rows of a query under their name, such as `{ field: from(form.fields.orderBy("position").limit(3).select("label")) }`.
    * Match the rows inside the callback; a condition of `on`, if any, applies to the rows that the query gives, such as after its limit.
+   * A result of `cte` in the object, such as `{ totals }`, is read by its name, without `LATERAL`, so its rows cannot depend on the current one.
    */
   // Before the other signature, so that the callback gets the types of its parameters, and an error of a call without a callback tells the reason of that signature.
   join<S extends ManyRowsQueryState, Binding extends QueryBinding, const J extends JoinSource<J>>(
@@ -235,7 +236,7 @@ export class SelectQuery<
   /**
    * Joins the rows of another table or query that match the condition of `on`, and leaves out the rows without a match, as `JOIN`; a row with several matches comes once with each of them.
    *
-   * `source` is an object of one table without conditions, such as `{ form: db.form }`, or of the rows of a query, such as `{ form: from(query) }`, whose key names it, so that a query can join a table twice.
+   * `source` is an object of one table without conditions, such as `{ form: db.form }`, of the rows of a query, such as `{ form: from(query) }`, or of a result of `cte`, whose key names it, so that a query can join a table twice.
    * The callback of `on`, and those of the later methods that receive the columns of the query, such as `where`, `select`, and `orderBy`, receive the columns of the source as `$joined.form`.
    * Column keys still name the columns of the table of the query, and object conditions of `where` and `having` its columns and relations, also a relation of the name of a source; match several columns of the source by `matches(field.$joined.form, { published: true })`.
    * The join applies before the limit, the offset, and `distinctOn`, also when it is called after them.
@@ -251,6 +252,7 @@ export class SelectQuery<
 
   /**
    * Joins the rows of a query that can read the current row, as `join` of a callback does, but keeps a row without a match, as `LEFT JOIN LATERAL`: every column of the source is `NULL` for it.
+   * A result of `cte` is read by its name, without `LATERAL`, so its rows cannot depend on the current one.
    */
   leftJoin<
     S extends ManyRowsQueryState,
@@ -1794,10 +1796,14 @@ export type AnySelectQuery = SelectQuery<any, QueryBinding>
 export type BindingOf<Q extends AnySelectQuery> =
   Q extends SelectQuery<SelectQueryState, infer B> ? B : never
 
-/** Rejects a mutation passed through a helper or a query from a different copy of kern-orm. */
-export function checkSelectQuery(query: AnySelectQuery, name: string): void {
+/** Rejects a mutation passed through a helper or a query from a different copy of kern-orm; the error names `expected`, what `name` takes. */
+export function checkSelectQuery(
+  query: AnySelectQuery,
+  name: string,
+  expected = "a select query",
+): void {
   if (!(query instanceof SelectQuery)) {
-    throw new TypeError(`${name} requires a select query from the same copy of kern-orm`)
+    throw new TypeError(`${name} requires ${expected} from the same copy of kern-orm`)
   }
 }
 
@@ -1860,12 +1866,12 @@ export function from<T extends AnyDeclaredSource>(
  * Each call reads the rows anew, also inside a query over the same rows, and all the reads in one query share the definition in `WITH`.
  */
 export function from<C extends AnyCommonTableExpression>(
-  rows: C & CteCheck<C>,
+  rows: C & { readonly [exactColumns]: ExactColumns<C["table"]["columns"]> },
 ): SelectQuery<
   InitialQueryState<
     QueryRows<CteColumns<C>, ReadTable<C["table"]>>,
     NoRelations,
-    C[typeof usedRelations]
+    StateOf<C>["uses"]
   >,
   CteBinding<C>
 >
@@ -1877,7 +1883,7 @@ export function from<C extends AnyCommonTableExpression>(
  * Call `orderBy` on the started query to order its rows.
  * Pass the started query to `join` and `leftJoin` to join the rows.
  */
-// `join` takes the rows of a query only from here, since a type annotation could hide the selected fields of a query passed to it directly: contributing/decisions/queries/queries-as-sources.md.
+// A join takes a query of selected fields only from here, since a type annotation could hide the selected fields of a query passed to it directly: contributing/decisions/queries/queries-as-sources.md.
 // An alias of the whole input state here would retain it even after `SourceColumns` resolves.
 export function from<Q extends AnySelectQuery>(
   query: Q & SourceQueryCheck<StateOf<Q>>,

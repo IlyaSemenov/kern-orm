@@ -259,7 +259,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              note: "`cte(query)`, read by `from`.",
+              note: "`cte(query)`, read by `from` and joins.",
               href: "/orm/queries/common-table-expressions",
             },
             drizzle: {

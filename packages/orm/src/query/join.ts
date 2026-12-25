@@ -11,12 +11,14 @@ import { isOperandSource, operandNode } from "../expression/expression"
 import type { OperatorDefinitions } from "../expression/operators/definitions"
 import type { Predicate, PredicateQuery } from "../expression/predicates"
 import type { UsedRelation } from "../schema/relation"
-import type { AnyRowSource } from "../table/table"
+import type { AnyRowSource, ColumnShape } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
+import type { AnyCommonTableExpression, SameColumnsRows } from "./cte"
+import { CommonTableExpression } from "./cte"
 import type { QueryJoinNode, QueryNode } from "./node"
 import { hasNoClauses } from "./node"
 import { isQueryRows } from "./query-source"
@@ -32,9 +34,10 @@ type JoinSourceState = SelectQueryState & {
 }
 
 // Mapped over the keys of `J` rather than over any string, so that an interface, which has no index signature, fits, and an optional key stays optional, for `JoinSourceCheck` to tell.
-/** First argument of a join, which maps the name of a source to a query of a table without clauses, such as `{ form: db.form }`, or of the rows of another query, such as `{ form: from(query) }`. */
-export type JoinSource<J = Record<string, unknown>> = {
-  readonly [N in keyof J]: QueryOf<JoinSourceState>
+// `Whole` stays a union where the mapped type is of each member, so that a choice between objects compares the columns of all of them.
+/** First argument of a join, which maps the name of a source to a query of a table without clauses, such as `{ form: db.form }`, or of the rows of another query, such as `{ form: from(query) }`, or to a result of `cte`. */
+export type JoinSource<J = Record<string, AnyCommonTableExpression>, Whole = J> = {
+  readonly [N in keyof J]: QueryOf<JoinSourceState> | SameColumnsRows<Whole>
 }
 
 /** Type that the first argument of a join is checked against when it does not have exactly one known key, naming the reason. */
@@ -47,9 +50,9 @@ export interface ObjectNeedsCondition extends JoinSource {
   readonly "a join of an object takes a condition as the second argument; only that of a callback can leave it out": never
 }
 
-/** Type that the callback of a join is checked against when it does not return one query of `from` under a known key, naming the reason. */
+/** Type that the callback of a join is checked against when it does not return one query of `from` or result of `cte` under a known key, naming the reason. */
 export interface NotLateralSource {
-  readonly 'the callback of a join returns an object of one query passed to from, such as { field: from(form.fields.select("id")) }; pass a table without a callback, with a condition': never
+  readonly 'the callback of a join returns an object of one query passed to from, such as { field: from(form.fields.select("id")) }, or of a result of cte; pass a table without a callback, with a condition': never
 }
 
 /** Tells whether `K` is one string literal: neither no key, nor a union of several, nor the key of an index signature, nor a number or a symbol. */
@@ -102,11 +105,13 @@ export type InnerRefs<Tables extends Readonly<Record<string, AnyRowSource>>> = {
 
 /** References to the columns of each source name in `Tables` after `leftJoin`; each column is `NULL` without a match. */
 export type LeftRefs<Tables extends Readonly<Record<string, AnyRowSource>>> = {
-  readonly [N in keyof Tables]: {
-    readonly [K in keyof Tables[N]["columns"]]: NullableExpression<
-      ColumnTypesOf<Tables[N]["columns"][K]["type"]>["aggregate"]
-    >
-  }
+  readonly [N in keyof Tables]: LeftColumnRefs<Tables[N]["columns"]>
+}
+
+// A type of its own, so that a choice between sources gives the columns of each, as `ColumnShapeRefs` does, rather than only the common ones, which would hide from a spread the others that it selects.
+/** References to columns `Columns` of a source after `leftJoin`. */
+export type LeftColumnRefs<Columns extends ColumnShape> = {
+  readonly [K in keyof Columns]: NullableExpression<ColumnTypesOf<Columns[K]["type"]>["aggregate"]>
 }
 
 // A column of a row without a match has the types of an aggregate of the column without rows: those of its values or `NULL`.
@@ -165,11 +170,11 @@ interface AddedJoin {
 }
 
 /**
- * Creates the join that `method` adds to the query of `node` and `context`: `sources` names the joined query, or is a callback that does, and `on` gives the condition. Only a callback can leave `on` out.
+ * Creates the join that `method` adds to the query of `node` and `context`: `sources` names the joined query or result of `cte`, or is a callback that does, and `on` gives the condition. Only a callback can leave `on` out.
  *
  * The source is a new occurrence of its table, so that a query can join one query of a table twice, and its default scope is a part of the condition, so that a left join keeps a row whose only match the scope filters out.
  * A callback in place of `sources` receives the references of the query before the join, and the rows of the query that it returns are `LATERAL`, apart from those of `cte`, which the statement reads by name.
- * It rejects a query of one row, whose rows a join could multiply, an object without exactly one source, a source other than a query without clauses of a table or of the rows of another query, a name that the query already joins a source by, and a condition with an object of column values, whose keys could name both the relations of the query and the joined sources.
+ * It rejects a query of one row, whose rows a join could multiply, an object without exactly one source, a source other than a result of `cte` and a query without clauses of a table or of the rows of another query, a name that the query already joins a source by, and a condition with an object of column values, whose keys could name both the relations of the query and the joined sources.
  */
 export function createJoin(
   method: "join" | "leftJoin",
@@ -183,14 +188,20 @@ export function createJoin(
   }
   // Every callback sees the sources before the join, so that the SQL does not depend on what its query reads: contributing/decisions/queries/joins.md#a-callback-for-lateral.
   const lateral = typeof sources === "function"
-  const { name, query } = lateral
-    ? readLateralSource(method, sources, node.from, context)
-    : readSource(method, sources)
+  const named = lateral
+    ? (sources as unknown as (refs: unknown) => JoinSource)(createSelectionRefs(node.from, context))
+    : sources
+  const name = readSourceName(method, named, lateral)
+  const rows = named[name]!
+  const isCte = rows instanceof CommonTableExpression
+  if (!isCte) {
+    checkQuerySource(method, name, rows, lateral)
+  }
   const { joined } = context
   if (joined !== undefined && name in joined) {
     throw new Error(`The query already joins a source named "${name}"; give this one another name`)
   }
-  const { table } = query
+  const { table } = rows
   const type = method === "join" ? "inner" : "left"
   const source: TableSourceNode = Object.freeze(
     type === "left" ? { kind: "table", table, nullable: true } : { kind: "table", table },
@@ -209,70 +220,52 @@ export function createJoin(
   })
   const condition =
     lateral && on === undefined ? trueNode : toJoinCondition(method, on, node.from, joinedContext)
-  // The scope of the source query names its own occurrence of the table.
-  const scope = query.node.filters.scope === undefined ? undefined : createTableScope(source)
+  // The scope of the source query names its own occurrence of the table; the rows of `cte` have none.
+  const scope =
+    isCte || rows.node.filters.scope === undefined ? undefined : createTableScope(source)
   return {
     join: Object.freeze({
       type,
       source,
       on: scope === undefined ? condition : combineNodes("and", [condition, scope]),
-      db: query.db,
+      db: rows.db,
       lateral,
     }),
     context: joinedContext,
   }
 }
 
-/** Reads the name and the query of the single source in `sources`, the first argument of `method`. */
-function readSource(method: string, sources: JoinSource): { name: string; query: AnySelectQuery } {
-  const name = readSourceName(
-    sources,
-    `${method} takes an object of one source under its name, such as { form: db.form }`,
-  )
-  const query = sources[name]!
-  checkSelectQuery(query, `${method} of source "${name}"`)
-  if (!hasNoClauses(query.node)) {
-    throw new TypeError(
-      `${method} takes a table without conditions, such as db.form, as source "${name}"; put the conditions in the second argument, or select the fields of the query and pass it to from, such as { form: from(query.select("id")) }`,
-    )
-  }
-  return { name, query }
-}
-
-/** Reads the name and the query of the source that `callback`, the first argument of `method`, returns for the references of `source` and `context`; only the rows of a query can read them. */
-function readLateralSource(
-  method: string,
-  callback: (columns: never) => JoinSource,
-  source: TableSourceNode,
-  context: QueryContext,
-): { name: string; query: AnySelectQuery } {
-  const sources = (callback as unknown as (refs: unknown) => JoinSource)(
-    createSelectionRefs(source, context),
-  )
-  const name = readSourceName(
-    sources,
-    `The callback of ${method} must return an object of one source under its name, such as { field: from(form.fields.select("id")) }`,
-  )
-  const query = sources[name]!
-  checkSelectQuery(query, `${method} of source "${name}"`)
-  if (!isQueryRows(query.table) || !hasNoClauses(query.node)) {
-    throw new TypeError(
-      `The callback of ${method} must return a query passed to from as source "${name}", with its clauses inside from, such as { field: from(query.limit(1).select("id")) }; pass a table without a callback, with a condition`,
-    )
-  }
-  return { name, query }
-}
-
-/** Returns the only key of `sources`, or throws an error that starts with `expected`, the contract of the value. */
-function readSourceName(sources: JoinSource, expected: string): string {
+/** Returns the name of the single source in `sources`, the first argument of `method`, or what its callback returns when `lateral`. */
+function readSourceName(method: string, sources: JoinSource, lateral: boolean): string {
   const names =
     typeof sources === "object" && sources !== null && !isOperandSource(sources)
       ? Object.keys(sources)
       : []
   if (names.length !== 1) {
+    const expected = lateral
+      ? `The callback of ${method} must return an object of one source under its name, such as { field: from(form.fields.select("id")) }`
+      : `${method} takes an object of one source under its name, such as { form: db.form }`
     throw new TypeError(`${expected}; call the method again for another source`)
   }
   return names[0]!
+}
+
+/** Rejects `query`, the source `name` of `method`, unless it has no clauses and, when `lateral`, reads the rows of a query, which alone can read the references of the callback. */
+function checkQuerySource(
+  method: string,
+  name: string,
+  query: AnySelectQuery,
+  lateral: boolean,
+): void {
+  checkSelectQuery(query, `${method} of source "${name}"`, "a select query or a result of cte")
+  if (hasNoClauses(query.node) && (!lateral || isQueryRows(query.table))) {
+    return
+  }
+  throw new TypeError(
+    lateral
+      ? `The callback of ${method} must return a query passed to from, with its clauses inside from, such as { field: from(query.limit(1).select("id")) }, or a result of cte, as source "${name}"; pass a table without a callback, with a condition`
+      : `${method} takes a table without conditions, such as db.form, as source "${name}"; put the conditions in the second argument, or select the fields of the query and pass it to from, such as { form: from(query.select("id")) }`,
+  )
 }
 
 /** Creates the node of the condition `on` of `method`; a callback receives the references of `source` and `context`. */

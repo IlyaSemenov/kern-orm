@@ -1,6 +1,6 @@
 # Common table expressions
 
-`cte(query)` returns the rows of a query as a value, which `from` takes as it takes a declared table, and all the reads in one outermost query share a definition in `WITH`:
+`cte(query)` returns the rows of a query as a value, which `from` takes as it takes a declared table and a join takes as its source, and all the reads in one outermost query share a definition in `WITH`:
 
 ```ts
 const totals = cte(totalsQuery)
@@ -28,6 +28,9 @@ A helper can create the value, read it, and return a query over it, and the stat
 The result has no methods of a query, and awaiting it runs nothing.
 A query would have one occurrence of its rows for all its reads, so a read inside another could not tell its columns from those of the outer one.
 Each `from(totals)` is an occurrence of its own.
+
+A join makes the occurrence itself, so it takes the value without `from`, as `join({ totals }, on)`.
+The reasons to [wrap a query in `from`](queries-as-sources.md#one-entry-point) there do not apply: the value has only the selected columns, and TypeScript rejects a type annotation that omits any of them.
 
 ## The start of the statement
 

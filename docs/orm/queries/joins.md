@@ -26,7 +26,7 @@ await db.submission
 `where({ form: { published: true } })` would check the form of the relation `form` instead of the joined one.
 
 Pass a table of the same `Db`, without conditions or other clauses, and put the conditions of the joined rows in the second argument.
-To join the rows of a query, such as the totals of groups, [pass the query to `from`](./queries-as-sources#joining-the-rows-of-a-query) first.
+To join the rows of a query, such as the totals of groups, [pass the query to `from`](./queries-as-sources#joining-the-rows-of-a-query) first, or join a result of [`cte`](./common-table-expressions#joining-the-rows).
 In a query that starts from a schema, join a table of the schema too, as for [queries without a Db](./composing#queries-without-a-db).
 
 ## Relations or joins

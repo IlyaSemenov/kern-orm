@@ -149,6 +149,7 @@ export type {
   JoinSource,
   JoinSourceCheck,
   LateralSourceCheck,
+  LeftColumnRefs,
   LeftRefs,
   NotLateralSource,
   NotOneSource,
@@ -160,9 +161,10 @@ export type {
   AnyCommonTableExpression,
   CommonTableExpression,
   CteBinding,
-  CteCheck,
   CteColumns,
-  NotSameColumns,
+  ExactColumns,
+  exactColumns,
+  SameColumnsRows,
 } from "./query/cte"
 export type {
   NotColumnFields,
