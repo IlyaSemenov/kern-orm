@@ -30,7 +30,7 @@
 - The callbacks after a join receive the columns of the sources by their names under `$joined`, a getter of the prototype of the references, as [`$through`](selection.md#nested-queries-and-relations) is, so that returned or spread references select no field of it.
   - The [context of the query](selection.md#nested-queries-and-relations) holds the sources at runtime, and the `refs` of the schema context their references in types, as `JoinedRefs` of each join, whose intersection gives the sources of every join.
   - `$joined.form` has no relations.
-    Column keys and the values of `after` and `before` name only the columns of the table of the query, and object conditions of `where` and `having` its columns and relations, also a relation of the name of a source.
+    Column keys name only the columns of the table of the query, and object conditions of `where` and `having` its columns and relations, also a relation of the name of a source.
 - After `leftJoin`, each column has the types of an aggregate of it without rows (`NullableExpression`): the values of its type or `null`, or the value that the type reads `NULL` as.
   At runtime, the source is `nullable`, so that the conditions of [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) of another query do not take its columns for values that are never `NULL`.
 - The state keeps the tables of the sources rather than their queries, so that the emitted declaration of a query with joins does not repeat the types of whole queries.
@@ -40,6 +40,6 @@
 - The aggregate methods, `exists`, `groupBy`, `distinct`, and `distinctOn` read the joined rows, in which a record of the query can come several times.
 - `find` and `findBy` take [one row by a limit](filters.md#finding-by-a-key).
 - A [row lock](locks.md) locks only the rows of the table of the query.
-- `after` and `before` take only sort keys of the table of the query, and `withSortKeyValues` too, so a list whose rows repeat a record has no unique order for them; kern-orm does not check it.
+- `after`, `before`, and `withSortKeyValues` take a sort key of a joined column from the [selected field](sorting.md#rows-after-the-values-of-sort-keys) of the column.
 - A [mutation](../mutations.md#rows-to-change) rejects a query with joins.
 - A page after an offset stays on its table when a [nested query reads a joined source](../sql/nested-rows.md).

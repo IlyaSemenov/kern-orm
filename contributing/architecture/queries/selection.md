@@ -39,7 +39,7 @@
   - The references of the callbacks of such a query, but not of the queries nested in it, have the columns of the joined table under `$through`, a getter of the prototype of the references, so that returned or spread references select no field of it.
     The context of the query holds the joined source at runtime and the type of these references as `refs` in types, which every callback intersects with its references without a condition of its own ([decision](../../decisions/schemas/many-to-many-relations.md#columns-of-the-join-table)).
     `ThroughRefs` declares `$through` as an accessor of a class, which TypeScript leaves out of a spread; it still rejects references returned without a copy, since it takes `$through` for a field of them.
-    - `$through` has no relations, and [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) reject a sort key of it, since the keys of their values name columns of the target.
+    - `$through` has no relations, and [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) read the value of a sort key of it by the key of its selected field.
     - A helper of the target table applies to such a query, and its callback has [no `$through` in types](helpers.md).
     - The checks of the query that an expression or an aggregate reads take the joined sources of the query beside its table (`QuerySources` of `ast/references.ts`).
   - The references of a query with [joins](joins.md) have the columns of its sources under `$joined` in the same way.

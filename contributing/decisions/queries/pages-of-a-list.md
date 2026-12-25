@@ -29,7 +29,7 @@ The two functions leave those rules with the keyset filter.
 
 ## Cursor contents
 
-The token carries the direction and the PostgreSQL text by column key.
+The token carries the direction and the PostgreSQL text by the key of the column, or of the selected field for a column of a joined table.
 The keys detect missing and extra columns and keep values associated with their columns through reversal.
 An order fingerprint could detect direction changes too, but a change of filters, permissions or tenant still requires the caller to choose when to restart a list.
 

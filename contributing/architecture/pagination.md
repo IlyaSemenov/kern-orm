@@ -24,7 +24,7 @@ A page by cursor and a numbered page without totals are queries of `TransformedQ
 
 ## Cursor pages
 
-- A token is unpadded base64url of UTF-8 JSON `[1, reverse, values]` with the format version, a Boolean and [sort values](queries/sorting.md#text-of-sort-columns) by column key.
+- A token is unpadded base64url of UTF-8 JSON `[1, reverse, values]` with the format version, a Boolean and [sort values](queries/sorting.md#text-of-sort-columns) by the key of the column or of its selected field.
   Only `undefined` requests the beginning.
   Invalid encoding, structure, version or values of the wrong shape throw `TypeError`, and PostgreSQL validates the contents of the text parameters.
   The token authenticates nothing and reveals all sort values.

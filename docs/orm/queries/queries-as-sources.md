@@ -95,8 +95,8 @@ const submissions = await db.submission
 
 ## Pages by any value
 
-[`after` and `before`](./sorting#rows-after-a-record) compare only columns of the table of the query.
-To get pages in the order of another value, such as an aggregate, select the value and pass the query to `from`, where it is a column:
+[`after` and `before`](./sorting#rows-after-a-record) cannot compare an aggregate or a query, such as a value of related records.
+To get pages in such an order, select the value and pass the query to `from`, where it is a column:
 
 ```ts
 const totalsQuery = db.submission.groupBy("formId").select("formId", () => ({
@@ -110,8 +110,6 @@ const page = await from(totalsQuery)
   .limit(20)
   .select("*")
 ```
-
-To sort by a column of a joined table, see [Joins](./joins#pagination).
 
 Such an order can be slow in a large list: PostgreSQL may compute the value for many more rows than the page has, unless it can read them in this order from an index.
 

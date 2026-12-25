@@ -707,32 +707,6 @@ describe("relation queries through a join table", () => {
     )
   })
 
-  it("reject a keyset of a column of $through, whose key names a column of the target", () => {
-    const item = declareTable("item", { id: t.integer })
-    // Both tables have the column `id`.
-    const link = declareTable("link", {
-      id: t.integer,
-      fromId: t.integer,
-      toId: t.integer,
-    })
-    const items = defineSchema({ item, link }).$relations({
-      item: {
-        linked: many(item, {
-          from: "id",
-          through: { table: link, from: "fromId", to: "toId" },
-          to: "id",
-        }),
-      },
-    })
-
-    items.item.select(source => {
-      expect(() => source.linked.orderBy(linked => linked.$through.id).after({ id: 1 })).toThrow(
-        'after takes only sort keys of columns of table "item"',
-      )
-      return {}
-    })
-  })
-
   it("lock only the rows of the target", () => {
     expect(
       teams.team

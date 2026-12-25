@@ -96,6 +96,53 @@ test("passes text as parameters with casts from the columns and keeps NULL visib
   expect(query.before(anchor).toSQL().parameters).toEqual(["1'::text"])
 })
 
+test("takes a joined column by the key of its field, with NULL only after leftJoin, and rejects another expression", () => {
+  const query = schema.item
+    .leftJoin({ parent: schema.item }, row => row.$joined.parent.id.eq(row.score))
+    .select(row => ({
+      parentId: row.$joined.parent.id,
+      next: row.id.add(1),
+    }))
+    .orderBy("parentId", "id")
+  const innerQuery = schema.item
+    .join({ parent: schema.item }, row => row.$joined.parent.id.eq(row.score))
+    .select(row => ({
+      parentId: row.$joined.parent.id,
+    }))
+    .orderBy("parentId", "id")
+
+  expect(withSortKeyValues(query).toSQL().text).toStartWith(
+    'SELECT "item_2"."id" AS "parentId", "item"."id" + $1 AS "next", "item"."id" AS "$sort1" FROM',
+  )
+  expect(
+    query.after(createKeysetAnchor(query, { parentId: null, id: "2" })).toSQL().text,
+  ).toContain(' WHERE "item_2"."id" IS NULL AND "item"."id" > $2::integer ORDER BY')
+  expect(getThrownError(() => createKeysetAnchor(innerQuery, { parentId: null, id: "2" }))).toEqual(
+    new TypeError('Invalid sort value for column "parentId"'),
+  )
+  expect(getThrownError(() => withSortKeyValues(query.orderBy("next")))).toEqual(
+    new Error(
+      "withSortKeyValues sorts only by columns, or by counts of a query passed to from; sort key 3 of the query is another expression",
+    ),
+  )
+})
+
+test("selects a joined column once for the keys of two fields that the order names", () => {
+  const query = schema.item
+    .join({ parent: schema.item }, row => row.$joined.parent.id.eq(row.score))
+    .select("id", row => ({
+      parentId1: row.$joined.parent.id,
+      parentId2: row.$joined.parent.id,
+    }))
+    .orderBy("parentId1", "parentId2", "id")
+
+  expect(withSortKeyValues(query).toSQL().text).toBe(query.toSQL().text)
+  expect(
+    query.after(createKeysetAnchor(query, { parentId1: "1", parentId2: "2", id: "3" })).toSQL()
+      .parameters,
+  ).toEqual(["1", "2", "3"])
+})
+
 test("rejects malformed or mismatched values before compiling", () => {
   const query = schema.item.orderBy("id")
   const mismatched: Record<string, string | null>[] = [{}, { id: "1", other: null }]
@@ -123,7 +170,7 @@ test("rejects orders outside the keyset contract and projections that could chan
   ]) {
     expect(getThrownError(() => withSortKeyValues(query))).toEqual(
       new Error(
-        'withSortKeyValues takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
+        "withSortKeyValues sorts only by columns, or by counts of a query passed to from; sort key 1 of the query is another expression",
       ),
     )
   }

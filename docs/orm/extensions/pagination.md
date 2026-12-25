@@ -47,6 +47,9 @@ The list itself can change between requests, so a link can lead to an empty page
 
 Start without a cursor whenever you change the filters or order: a cursor from another list can give you the wrong page without an error.
 
+A cursor stores the value of a [joined](#joins-and-groups) column under the key of its selected field.
+If you rename that field, such as `formName` to `form`, `paginateByCursor` throws a `TypeError` for the old cursors.
+
 ### Cursors in URLs
 
 Cursors are neither signed nor encrypted, so anyone with the URL can read or change the sort values:
@@ -57,14 +60,14 @@ Cursors are neither signed nor encrypted, so anyone with the URL can read or cha
 
 ### Sort columns
 
-Sort by the [columns that `after` takes](../queries/sorting#rows-after-a-record), in any directions and with any place of `NULL`.
+Sort by columns of the table and selected columns of [joined tables](../queries/joins#pagination), in any directions and with any place of `NULL`.
 For custom types, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
 
 ### Joins and groups
 
-In a query with [joins](../queries/joins#pagination), start from a table whose key identifies each row of the list.
+In a query with [joins](../queries/joins#pagination), several rows can have the same form, so end the order with keys that together tell every row apart, such as those of the form and of the field in a list of forms with their fields.
 
-To sort by a column of a joined table, or to paginate groups or the rows of `distinct` and `distinctOn`, pass the query to [`from`](../queries/queries-as-sources):
+To paginate groups or the rows of `distinct` and `distinctOn`, pass the query to [`from`](../queries/queries-as-sources):
 
 ```ts
 import { count, from } from "kern-orm"

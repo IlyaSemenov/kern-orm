@@ -120,7 +120,7 @@ test("keeps an invalid sort expression distinct from an invalid cursor", () => {
   ] as const) {
     expect(getThrownError(() => paginateByCursor(query, config, params))).toEqual(
       new Error(
-        `${method} takes only sort keys of columns of table "form_submission", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression`,
+        `${method} sorts only by columns, or by counts of a query passed to from; sort key 1 of the query is another expression`,
       ),
     )
   }
@@ -203,6 +203,27 @@ describePostgres("cursor traversal", ({ database, useTestFixture, testTransactio
           expect(backward).toEqual(reference)
         }
       }
+    })
+  })
+
+  test("pages in the order of a joined column that the query selects", async () => {
+    await testTransaction(async () => {
+      const query = db.submission
+        .leftJoin({ other: db.submission }, row => row.$joined.other.id.eq(row.score))
+        .orderBy(row => [row.$joined.other.createdAt, row.id])
+        .select("id", row => ({
+          otherCreatedAt: row.$joined.other.createdAt,
+        }))
+      const reference = await query
+      expect(new Set(reference.map(row => row.otherCreatedAt)).size).toBe(3)
+      const items = []
+      let cursor: string | undefined
+      do {
+        const page = await paginateByCursor(query, config, { cursor })
+        items.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor !== undefined)
+      expect(items).toEqual(reference)
     })
   })
 

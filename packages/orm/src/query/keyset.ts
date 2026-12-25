@@ -1,39 +1,70 @@
 // Keyset filters of queries: the conditions of `after` and `before`, which keep the rows that come after or before the values of the sort keys of a query in its order.
 
+import type { IsIndexKey } from "kern-db/builder"
+
 import { combineNodes, negateNode } from "../ast/boolean"
-import type { ColumnRefNode, ComparisonNode, ExpressionNode, NullTestNode } from "../ast/nodes"
+import type { ComparisonNode, ExpressionNode, NullTestNode, ScalarProjection } from "../ast/nodes"
 import { createList, createNode, createNullTestNode, falseNode, trueNode } from "../ast/nodes"
 import { isSameValue } from "../ast/projections"
+import { visitNodes } from "../ast/references"
 import { isOperandSource, toValueNode } from "../expression/expression"
+import type { SqlOperand } from "../expression/operators/comparison"
 import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
-import { requireColumn } from "../table/table"
-import type { AnyType, ColumnTypesOf } from "../type/type"
+import { findColumn, requireColumn } from "../table/table"
+import type { ColumnTypesOf } from "../type/type"
 
 import type { QueryNode } from "./node"
+import { isFixedSelection, isNestedSelection } from "./node"
 import { getKeyExpression } from "./order"
 import { isQueryRows, mayBeNull } from "./query-source"
+import type { EmptyRecord, QueryValueType } from "./state"
 
 /**
- * Values of the columns that a query over table `T` sorts by, by column key, which `after` and `before` take.
+ * Values of the sort keys of a query over table `T`, which `after` and `before` take, under the keys of the columns of the table and of the other selected fields, whose types are `Fields`.
  *
- * A value is one that the column takes, an expression, such as a column of the row of a parent query, or a query of one value.
+ * A value is one that the column or the field takes, an expression, such as a column of the row of a parent query, or a query of one value.
  * The value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
  *
- * The object may have other properties, which are ignored, so that it can be a record of the table or the columns of a parent query.
+ * The object may have other properties, which are ignored, so that it can be a record of the query or the columns of a parent query.
  */
-export type SortKeyValues<T extends AnyRowSource> = {
+export type SortKeyValues<T extends AnyRowSource, Fields = EmptyRecord> = {
   readonly [K in keyof T["columns"]]?:
     | ColumnTypesOf<T["columns"][K]["type"]>["operand"]
     | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]
+} & ([keyof Fields] extends [never]
+  ? unknown
+  : FieldSortValues<Fields, FieldSortKeys<Fields, keyof T["columns"]>>)
+
+// An index signature, such as of a field under a key of type string, would check the values of the columns too.
+/** Keys of the selected fields `Fields` that are neither keys of columns nor those of an index signature. */
+type FieldSortKeys<Fields, Columns> = keyof {
+  [K in keyof Fields as IsIndexKey<K> extends true ? never : Exclude<K, Columns>]: never
 }
+
+/** Values of the selected fields under `Keys`. */
+type FieldSortValues<Fields, Keys extends PropertyKey> = [Keys] extends [never]
+  ? unknown
+  : {
+      readonly [K in Keys & keyof Fields]?:
+        | FieldSortValue<Exclude<Fields[K], undefined>>
+        // A field can be named as a member of `Object`, such as `toString`, which an object inherits.
+        // oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
+        | (K extends keyof Object ? Object[K] : never)
+    }
+
+// The type of a field does not always tell whether it may be `NULL`, so it takes `null`, which the runtime rejects for a column that never is.
+/** Value of a selected field of type `D`; any value of a field without a type, such as of nested rows and a fixed field, which no query sorts by but a record has. */
+type FieldSortValue<D> = D extends QueryValueType
+  ? D["input"] | null | SqlOperand<D extends { readonly output: infer O } ? O : unknown>
+  : unknown
 
 /**
  * Creates the condition of `after` or `before`, named by `method`, of query `node`.
  *
  * The condition keeps the rows that come strictly after, or before, `values` of the sort keys in the order that the query has; `values` is `SortKeyValues`, checked at runtime.
- * It rejects a query without an order, a query of `distinctOn`, and a sort key other than a column of the table or the rank of `NULL` of such a column right before it.
- * It also rejects an object without the value of a sort key, and `NULL` for a column of a table that is not nullable.
+ * It rejects a query without an order, a query of `distinctOn`, and a sort key that `findKeyFields` rejects.
+ * It also rejects an object without the value of a sort key, and `NULL` for a column that is never `NULL`.
  * A column of the rows of a query takes `NULL`, also where it is never `NULL`, since its type does not tell whether it may be.
  */
 export function createKeysetFilter(
@@ -41,9 +72,7 @@ export function createKeysetFilter(
   method: "after" | "before",
   values: unknown,
 ): ExpressionNode {
-  const { orderBy, from } = node
-  const { table } = from
-  const readsQuery = isQueryRows(table)
+  const { orderBy } = node
   const count = orderBy.length
   if (count === 0) {
     throw new Error(`${method} requires an order of the query; call orderBy before it`)
@@ -53,11 +82,9 @@ export function createKeysetFilter(
       `${method} cannot be used with distinctOn: it filters the rows before distinctOn chooses the first row of each group`,
     )
   }
-  // An expression or a query would read as an object of column values, whose keys are its properties.
+  // An expression or a query would read as an object of values, whose keys are its properties.
   if (isOperandSource(values) || !isColumnValues(values)) {
-    throw new TypeError(
-      `${method} takes an object of the values of the columns that the query sorts by`,
-    )
+    throw new TypeError(`${method} takes an object of the values that the query sorts by`)
   }
   const given = values as Readonly<Record<string, unknown>>
   // The rows before the values are those after them in the opposite order.
@@ -68,28 +95,27 @@ export function createKeysetFilter(
   // The conditions of a sort key that reads `NULL`; a sort key without them compares as its operator does.
   const afters: (ExpressionNode | undefined)[] = []
   const ties: (ExpressionNode | undefined)[] = []
-  /** Returns the value of `column` as a node, whether it is `NULL`, and whether the column or the value may be; it rejects a missing value, and `NULL` for a column of a table that is not nullable. */
-  const readValue = (column: ColumnRefNode, type: AnyType) => {
-    const { key } = column
-    // An own property, as an object condition reads it, so that a column named as a member of `Object` is not read from the prototype.
-    const value = Object.hasOwn(given, key) ? given[key] : undefined
-    if (value === undefined) {
-      throw new TypeError(
-        `${method} got no value of column "${key}" of ${table.kind} "${table.name}", which the query sorts by`,
-      )
-    }
-    const anchor = toValueNode(value, type)
+  /** Returns the value given for the sort key at `index` as a node, whether it is `NULL`, and whether the sort key or the value may be; it rejects a missing value, and `NULL` for a column of a table that is never `NULL`. */
+  const readValue = (index: number) => {
+    const expression = getKeyExpression(orderBy[index]!.expression)
+    const column = getOwnKey(node, expression)
+    const own = column === undefined ? undefined : readOwn(given, column)
+    // The value of a column under its own key, the most common one, needs no search of the selected fields.
+    const field = own === undefined ? findGivenField(node, index, given, method) : undefined
+    const type = field === undefined ? requireColumn(node.from.table, column!).type : field.type
+    const anchor = toValueNode(field === undefined ? own : given[field.key], type)
     const isNull = isNullValue(anchor)
-    if (isNull === true && !readsQuery && !type.isNullable) {
+    const readsQuery = isQueryRowsColumn(expression)
+    const nullable =
+      field === undefined && !readsQuery
+        ? type.isNullable
+        : expression.kind !== "column" || mayBeNull(expression)
+    if (isNull === true && !readsQuery && !nullable) {
       throw new TypeError(
-        `${method} got NULL for column "${key}" of ${table.kind} "${table.name}", which is not nullable`,
+        `${method} got NULL for ${describeValue(node, column, field?.key)}, which is not nullable`,
       )
     }
-    return {
-      anchor,
-      isNull,
-      nullable: readsQuery ? isNull !== false || mayBeNull(column) : type.isNullable,
-    }
+    return { anchor, isNull, nullable: nullable || (readsQuery && isNull !== false) }
   }
   const push = (
     key: ExpressionNode,
@@ -108,11 +134,11 @@ export function createKeysetFilter(
     const order = orderBy[index]!
     const key = getKeyExpression(order.expression)
     const operator = (order.direction === "asc") !== reverse ? ">" : "<"
-    const column = getKeysetColumn(node, index, method)
-    if (key !== column) {
+    if (isNullRank(node, index)) {
       const next = orderBy[index + 1]!
-      // The rank of `NULL` of a column and the column, such as `score IS NULL, score`, sort as the column does with its rows of `NULL` apart, which an index of both reads by one comparison of rows, so the rank is compared as a sort key that is never `NULL`.
-      const { anchor, isNull, nullable } = readValue(column, requireColumn(table, column.key).type)
+      const column = getKeyExpression(next.expression)
+      // The rank of `NULL` of a column or a field and its value, such as `score IS NULL, score`, sort as the column does with its rows of `NULL` apart, which an index of both reads by one comparison of rows, so the rank is compared as a sort key that is never `NULL`.
+      const { anchor, isNull, nullable } = readValue(index + 1)
       const columnOperator = (next.direction === "asc") !== reverse ? ">" : "<"
       // Skips the sort key of the column, which is compared here.
       index++
@@ -121,7 +147,7 @@ export function createKeysetFilter(
         push(column, anchor, columnOperator, undefined, undefined)
         continue
       }
-      // getKeysetColumn checked that the key is a null test of this column, possibly negated.
+      // isNullRank checked that the key is a null test of this column, possibly negated.
       const test = getNullTest(key)!
       const negated = key.kind === "not"
       if (isNull === undefined) {
@@ -155,7 +181,7 @@ export function createKeysetFilter(
       }
       continue
     }
-    const { anchor, isNull, nullable } = readValue(column, requireColumn(table, column.key).type)
+    const { anchor, isNull, nullable } = readValue(index)
     // Whether `NULL` comes before the other values in the order that the rows are compared in.
     const nullsFirst =
       (order.nulls === undefined ? order.direction === "desc" : order.nulls === "first") !== reverse
@@ -243,28 +269,140 @@ function isNullValue(node: ExpressionNode): boolean | undefined {
   }
 }
 
-/** Returns a sort column or the column immediately following its NULL rank, rejecting other expressions. */
-export function getKeysetColumn(node: QueryNode, index: number, method: string): ColumnRefNode {
-  const { orderBy, from } = node
-  const key = getKeyExpression(orderBy[index]!.expression)
-  // A selected column sorts by its column too, which a condition reads where it cannot read a selected field.
-  if (key.kind === "column" && key.source === from) {
-    return key
+/** Returns the key of the column of the table of `node` that `expression`, of a sort key, is, or `undefined` for another expression. */
+export function getOwnKey(node: QueryNode, expression: ExpressionNode): string | undefined {
+  return expression.kind === "column" && expression.source === node.from
+    ? expression.key
+    : undefined
+}
+
+/** Tells whether the sort key of `node` at `index` is the rank of `NULL` of the value of the next one. */
+export function isNullRank({ orderBy }: QueryNode, index: number): boolean {
+  const expression = getKeyExpression(orderBy[index]!.expression)
+  if (expression.kind === "column") {
+    return false
   }
-  const ranked = getNullTest(key)?.operand
+  const ranked = getNullTest(expression)?.operand
   const next = orderBy[index + 1]
-  if (
-    ranked?.kind === "column" &&
-    ranked.source === from &&
+  return (
+    ranked !== undefined &&
     next !== undefined &&
-    isSameValue(next.expression, ranked)
-  ) {
-    return ranked
-  }
-  const { table } = from
-  throw new Error(
-    `${method} takes only sort keys of columns of ${table.kind} "${table.name}", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key ${index + 1} of the query is another expression`,
+    isSameValue(getKeyExpression(next.expression), ranked)
   )
+}
+
+/**
+ * Returns the selected fields, at least one, under whose keys `SortKeyValues` holds the value of the sort key of `node` at `index`, which is not a column of the table.
+ *
+ * It rejects a value that no field has, or only one with the key of a column of the table.
+ * It also rejects an aggregate, which `WHERE` cannot compare, and a query, which the condition would repeat, also inside an expression.
+ */
+export function findKeyFields(
+  node: QueryNode,
+  index: number,
+  method: string,
+): readonly ScalarProjection[] {
+  const { table } = node.from
+  const key = node.orderBy[index]!.expression
+  if (holdsAggregateOrQuery(getKeyExpression(key))) {
+    throw new Error(
+      `${method} cannot compare an aggregate or a query, which sort key ${index + 1} of the query holds; select it as a field and pass the query to from, where the field is a column`,
+    )
+  }
+  const found = findFields(node, key)
+  const fields = dropColumnKeys(found, table)
+  if (fields.length === 0) {
+    throw new Error(
+      found.length === 0
+        ? `${method} reads the value of a sort key other than a column of ${table.kind} "${table.name}" from a selected field; select the value of sort key ${index + 1} of the query, and sort by the field`
+        : `${method} cannot read the value of sort key ${index + 1} of the query from the selected field "${found[0]!.key}", since ${table.kind} "${table.name}" has a column of this key; select the value under another key`,
+    )
+  }
+  return fields
+}
+
+/** Drops the fields that have the key of a column of `table`, under which `SortKeyValues` holds the value of the column. */
+function dropColumnKeys(
+  fields: readonly ScalarProjection[],
+  table: AnyRowSource,
+): readonly ScalarProjection[] {
+  return fields.filter(field => findColumn(table, field.key) === undefined)
+}
+
+/** Returns the selected field that `key`, a sort key of `node`, names, or else every field of the same value. */
+function findFields(node: QueryNode, key: ExpressionNode): ScalarProjection[] {
+  const fields: ScalarProjection[] = []
+  // The only field of a query of values has a key of its own, which users do not see.
+  if (node.value) {
+    return fields
+  }
+  const expression = getKeyExpression(key)
+  for (const field of node.projections) {
+    if (
+      isFixedSelection(field) ||
+      isNestedSelection(field) ||
+      !isSameValue(field.expression, expression)
+    ) {
+      continue
+    }
+    if (key.kind === "selectedField" && field.key === key.key) {
+      return [field as ScalarProjection]
+    }
+    fields.push(field as ScalarProjection)
+  }
+  return fields
+}
+
+/** Returns the first selected field of the value of the sort key of `node` at `index` that `given` has, and rejects `given` without one. */
+function findGivenField(
+  node: QueryNode,
+  index: number,
+  given: Readonly<Record<string, unknown>>,
+  method: string,
+): ScalarProjection {
+  const key = node.orderBy[index]!.expression
+  const column = getOwnKey(node, getKeyExpression(key))
+  const fields =
+    column === undefined
+      ? findKeyFields(node, index, method)
+      : dropColumnKeys(findFields(node, key), node.from.table)
+  const found = fields.find(field => readOwn(given, field.key) !== undefined)
+  if (found === undefined) {
+    const name = describeValue(node, column, column === undefined ? fields[0]!.key : undefined)
+    throw new TypeError(`${method} got no value of ${name}, which the query sorts by`)
+  }
+  return found
+}
+
+/** Names the value of a sort key of `node` in an error: the selected field under the key `field`, or else the column `column` of the table. */
+function describeValue(
+  { from: { table } }: QueryNode,
+  column: string | undefined,
+  field: string | undefined,
+): string {
+  return field === undefined
+    ? `column "${column}" of ${table.kind} "${table.name}"`
+    : `field "${field}"`
+}
+
+/** Reads an own property of `given`, as an object condition does, so that a key named as a member of `Object` is not read from the prototype. */
+function readOwn(given: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(given, key) ? given[key] : undefined
+}
+
+/** Tells whether `node` is a column of the rows of a query. */
+export function isQueryRowsColumn(node: ExpressionNode): boolean {
+  return node.kind === "column" && node.source.kind === "table" && isQueryRows(node.source.table)
+}
+
+/** Tells whether `node` holds an aggregate or a query at any depth. */
+function holdsAggregateOrQuery(node: ExpressionNode): boolean {
+  let found = false
+  visitNodes(node, child => {
+    found ||= child.kind === "aggregate" || child.kind === "nestedQuery" || child.kind === "inQuery"
+    return found
+  })
+  return found
 }
 
 /** Returns the null test of a sort key, including one inside an explicit `NOT`. */
@@ -274,14 +412,17 @@ function getNullTest(node: ExpressionNode): NullTestNode | undefined {
 }
 
 /**
- * Creates `left IS NOT DISTINCT FROM right`, with `right` in parentheses.
+ * Creates `left IS NOT DISTINCT FROM right`, with `right`, and `left` unless it is a column, in parentheses.
  *
- * A raw node interpolates its values as they are, so without the parentheses an operator of the value, such as `OR`, would bind to `IS NOT DISTINCT FROM`.
+ * A raw node interpolates its values as they are, so without the parentheses an operator of a value, such as `OR`, would bind to `IS NOT DISTINCT FROM`.
  */
 function createNotDistinctNode(left: ExpressionNode, right: ExpressionNode): ExpressionNode {
   return createNode({
     kind: "raw",
-    fragments: ["", " IS NOT DISTINCT FROM (", ")"],
+    fragments:
+      left.kind === "column"
+        ? ["", " IS NOT DISTINCT FROM (", ")"]
+        : ["(", ") IS NOT DISTINCT FROM (", ")"],
     values: [left, right],
     scalar: true,
   })

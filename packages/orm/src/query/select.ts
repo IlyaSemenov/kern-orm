@@ -135,6 +135,7 @@ import type {
   MappedFieldTypes,
   MergeSelection,
   SelectedFieldTypes,
+  SelectedFieldTypesOf,
   Selection,
   SelectionFieldTypes,
   SelectionResult,
@@ -1045,31 +1046,33 @@ export class SelectQuery<
 
   // A query whose row no relation guarantees keeps its state, as for `where`.
   /**
-   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the columns that the query sorts by when it is called, combined with `AND` with the previous ones.
+   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the values that the query sorts by when it is called, combined with `AND` with the previous ones.
    *
-   * `values` holds the values of those columns by key, among other properties, such as a record of the table or the columns of the row of a parent query.
-   * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
-   * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
+   * `values` holds them under the keys of the columns and the selected fields, among other properties, such as a record of the query or the columns of the row of a parent query.
+   * For a column of the table, it can have the key of the column or of its selected field; for another value, such as a joined column, only that of the selected field.
+   * A value is what `where` compares the column or the field with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
+   * It leaves out the rows whose values are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
-   * The query must sort by columns of its table only, optionally with `isNull()`, `isNotNull()`, or their negations right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   * The query must sort only by columns of its table and selected fields without aggregates and queries, optionally with `isNull()`, `isNotNull()`, or their negations right before the value, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
    */
   after<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    values: SortKeyValues<StateOf<Q>["table"]>,
+    values: SortKeyValues<StateOf<Q>["table"], SelectedFieldTypesOf<StateOf<Q>["fieldTypes"]>>,
   ): Q
   /**
-   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the columns that the query sorts by when it is called, combined with `AND` with the previous ones.
+   * Keeps the rows that come after `values` in the order of the query, such as the records of a list after the last one of its previous page: a filter by the values that the query sorts by when it is called, combined with `AND` with the previous ones.
    *
-   * `values` holds the values of those columns by key, among other properties, such as a record of the table or the columns of the row of a parent query.
-   * A value is what `where` compares the column with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
-   * It leaves out the rows whose values of the columns are equal to `values`, so sort by columns that tell every row apart.
+   * `values` holds them under the keys of the columns and the selected fields, among other properties, such as a record of the query or the columns of the row of a parent query.
+   * For a column of the table, it can have the key of the column or of its selected field; for another value, such as a joined column, only that of the selected field.
+   * A value is what `where` compares the column or the field with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
+   * It leaves out the rows whose values are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
-   * The query must sort by columns of its table only, optionally with `isNull()`, `isNotNull()`, or their negations right before the column, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
+   * The query must sort only by columns of its table and selected fields without aggregates and queries, optionally with `isNull()`, `isNotNull()`, or their negations right before the value, such as `[row.score.isNull(), row.score, row.id]` for an index of both, and cannot use `distinctOn`.
    * A query of the record of a required relation, such as `field.form`, resolves to `null` without a record that passes the filter, or to `undefined` after `get` or `pluck`.
    */
   after<S extends SelectQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
-    values: SortKeyValues<S["table"]>,
+    values: SortKeyValues<S["table"], SelectedFieldTypesOf<S["fieldTypes"]>>,
   ): SelectQuery<FilteredState<S>, Binding>
   after(values: unknown): unknown {
     return this.filterByKeyset("after", values)
@@ -1082,7 +1085,7 @@ export class SelectQuery<
    */
   before<Q extends QueryOf<UnguaranteedQueryState>>(
     this: Q,
-    values: SortKeyValues<StateOf<Q>["table"]>,
+    values: SortKeyValues<StateOf<Q>["table"], SelectedFieldTypesOf<StateOf<Q>["fieldTypes"]>>,
   ): Q
   /**
    * Keeps the rows that come before `values` in the order of the query, as `after` keeps those after them, without reversing the order.
@@ -1092,7 +1095,7 @@ export class SelectQuery<
    */
   before<S extends SelectQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
-    values: SortKeyValues<S["table"]>,
+    values: SortKeyValues<S["table"], SelectedFieldTypesOf<S["fieldTypes"]>>,
   ): SelectQuery<FilteredState<S>, Binding>
   before(values: unknown): unknown {
     return this.filterByKeyset("before", values)

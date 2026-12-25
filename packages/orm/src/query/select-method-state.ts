@@ -97,6 +97,7 @@ export type OperandValueType<E extends TypedOperand, Aggregate = false> = {
     ? WithSqlNullability<OperandMapping<E>, unknown>
     : OperandMapping<E>
   readonly input: TypedOperandInput<E>
+  readonly output: OperandValue<E>
   readonly operators: TypedOperandOperators<E>
 }
 

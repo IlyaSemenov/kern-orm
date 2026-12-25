@@ -1,10 +1,9 @@
 # Expressions as sort keys of `after` and `before`
 
-[`after` and `before`](../contributing/architecture/queries/sorting.md#rows-after-the-values-of-sort-keys) of a query that sorts by an expression other than the rank of `NULL` of a column, such as a selected field of an expression, an aggregate, or related records, which they reject, with a positional form of the values, since an expression has no column key ([decision](../contributing/decisions/queries/rows-after-the-values-of-sort-keys.md)).
+[`after` and `before`](../contributing/architecture/queries/sorting.md#rows-after-the-values-of-sort-keys) compare a selected field of an expression, but not of an aggregate or a query, and know less of an expression than of a column.
 
-- A query over the [rows of the query](../contributing/architecture/queries/sources.md) sorts by such an expression as a column, with its key, but PostgreSQL may compute it for many more rows than those of a page, so decide which cases still need it.
-- Encoding a value needs the type of each sort expression, which the order of the node does not keep.
 - A sort key of an aggregate of the groups of the query compares in `HAVING`, not in `WHERE`.
-- A sort key of a subquery, such as of related records, is evaluated at every comparison, up to three times for each row, unless the condition reads it once, such as from a derived source.
-- Whether an expression is `NULL` is unknown, so the condition compares it as a nullable column.
-- An array is rejected, so `after([...])` stays free for the positional form.
+- A sort key of a query, such as of related records, would be in the condition several times, and PostgreSQL may evaluate each apart.
+- A query over the [rows of the query](../contributing/architecture/queries/sources.md) sorts by both as columns, but PostgreSQL may compute them for many more rows than those of a page, so decide which cases still need a direct form.
+- Whether an expression is `NULL` is unknown, so the condition compares it as a nullable column, whose alternatives of `NULL` an index does not bound, also for one that is never `NULL`, such as `lower()` of a column that is not nullable.
+- `withSortKeyValues`, `createKeysetAnchor`, and `paginateByCursor` reject an expression, since its type tells how to decode it, not its PostgreSQL type, to which they cast the text.

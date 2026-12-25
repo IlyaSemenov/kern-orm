@@ -125,9 +125,9 @@ const forms = await db.form.select("id", form => ({
 Aggregates and [groups](./aggregates#grouping) take them too, such as `form.editors.max(user => user.$through.addedAt)`.
 
 `$through` exposes the columns of the join table but not its relations.
-For [`after` and `before`](./sorting#rows-after-a-record), sort by columns of the target table.
+For [`after` and `before`](./sorting#rows-after-a-record), select the columns of the join table that you sort by.
 
-To page through individual rows of the join table, or to order the pages by one of its columns, query the join table directly and end the sort order with a unique key.
+To page through individual rows of the join table, query it directly and end the sort order with a unique key.
 Relate it to the user with `one` to select the user of each row:
 
 ```ts

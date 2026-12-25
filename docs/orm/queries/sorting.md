@@ -248,27 +248,40 @@ const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 const page = await formsQuery.after(lastForm).limit(20)
 ```
 
-For `after` and `before`, sort by columns of the query's own table, not of a [joined](./joins) one.
-You can also put `isNull()` or `isNotNull()` immediately before the corresponding [nullable column](#nullable-sort-columns).
-You can negate either test with `not`.
-Other [expressions](#expressions), including those referenced through [selected fields](#selected-fields), and values from [related records](#related-records) cannot be used as sort keys for these methods.
-Queries with [`distinctOn`](./selecting#first-row-of-each-group) cannot use these methods either.
+To sort by another value, such as a column of a [joined table](./joins#pagination) or an [expression](#expressions), select it and sort by the selected field:
 
+```ts
+const titlesQuery = db.form
+  .select("id", form => ({
+    title: form.name.lower(),
+  }))
+  .orderBy("title", "id")
+
+const page = await titlesQuery.after({ title: "survey", id: formId }).limit(20)
+```
+
+Do not give a selected value the key of another column of the table, such as `name` here: `after` takes the value under `name` for the column.
+
+You can also put `isNull()` or `isNotNull()`, optionally negated with `not`, immediately before a [nullable value](#nullable-sort-columns).
+
+`after` and `before` cannot compare aggregates and queries, such as values of [related records](#related-records), and cannot be used with [`distinctOn`](./selecting#first-row-of-each-group).
 For such an order or query, see [Pages by any value](./queries-as-sources#pages-by-any-value).
 
 Inserting or deleting records before `lastForm` does not shift the page.
-With an index on the sort columns, PostgreSQL can start reading at the values in `lastForm`.
+With an index on the sort columns of the table, PostgreSQL can start reading at the values in `lastForm`.
 If the sort directions differ, the scan starts at the values of the leading columns that share a direction.
 For nullable columns, see [Nullable sort columns](#nullable-sort-columns).
 
 Call `after` after defining the order.
-Pass a record with all the sort columns or just their values, such as `after({ name: "Survey", id: formId })`.
+Pass a record with all the values that the query sorts by or just these values, such as `after({ name: "Survey", id: formId })`.
 The values need not match an existing record.
 `after` skips every row that ties on all sort keys, so include a unique key such as `id` to break ties.
-Where a query repeats a record in several rows, such as with [joins](./joins#pagination), start it from a table whose key identifies each row of the result, since a page that ends between the repeated rows would lose the rest of them.
+Where a query repeats a record in several rows, such as with [joins](./joins#pagination), also sort by the key of the joined table, since a page that ends between the repeated rows would lose the rest of them.
 The value that a nullable column stores as `NULL`, `null` unless its type [converts it](../types#values-that-stand-for-null), stands for the rows of `NULL` in the place that the order gives them.
 
 Sort by columns whose values the query returns exactly, and pass them unchanged: a value read with less precision than the column stores, such as of a `timestamptz` column of a [type](../types#deriving-types) that reads a `Date`, which drops the microseconds, is not the value of its record, so a page would repeat or skip records.
+A column of `leftJoin` can also have one value in the record both for a [stored value](../types#values-that-stand-for-null) that its type reads as `null` and for a missing match.
+For such columns, [keep the values that PostgreSQL compares](#keeping-the-values-of-sort-columns).
 
 `before` keeps the rows that come before the values instead, in the same order, such as to count the records before a record in a list:
 
@@ -360,7 +373,7 @@ if (last) {
 The format of the text may change between versions, so do not parse it: only pass `sortKeyValues` to `createKeysetAnchor`, whose result `after` and `before` take.
 Only share these values with callers allowed to see the underlying columns.
 
-In a query over [the rows of another query](./queries-as-sources), sort only by fields that are columns of tables or `count`.
+Sort only by columns of the table and selected columns of [joined tables](./joins), or, in a query over [the rows of another query](./queries-as-sources), by fields that are columns of tables or `count`.
 
 Use columns whose PostgreSQL output reads back as the same value of the column's cast type.
 Keep compatible session settings across requests, including ISO `DateStyle` for timestamps and positive `extra_float_digits` for floating-point values.

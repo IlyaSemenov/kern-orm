@@ -111,7 +111,7 @@ The compiler names the source.
 
 ## Rows after the values of sort keys
 
-`after` and `before` keep the rows after, or before, the values of the sort keys of a query in its order, given by column key, such as in a record, as a filter that keeps the order, the limit, and the fields of the query; it builds no cursors or pages.
+`after` and `before` keep the rows after, or before, the values of the sort keys of a query in its order, given under the keys of columns and selected fields, such as in a record, as a filter that keeps the order, the limit, and the fields of the query; it builds no cursors or pages.
 
 - MikroORM, differs: `em.findByCursor(Entity, { first, after, orderBy })` reads a page and its cursors, whose anchor is the values of the sort keys, as a `Cursor`, its string of base64url, or an object or an entity; an object or an entity without the value of a sort key throws `CursorError` ([docs](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/docs/docs/entity-manager.md?plain=1#L306-L366), [source](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/packages/core/src/EntityManager.ts#L1126-L1167), [source](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/packages/core/src/drivers/DatabaseDriver.ts#L300-L329)).
   It builds `a >= ? AND (a > ? OR ...)`, and handles `NULL` with `IS NULL`, `IS NOT NULL`, and `OR col IS NULL` ([source](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/packages/core/src/drivers/DatabaseDriver.ts#L583-L584), [source](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/packages/core/src/drivers/DatabaseDriver.ts#L603-L655)).

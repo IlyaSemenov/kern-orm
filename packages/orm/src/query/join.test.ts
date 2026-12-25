@@ -390,18 +390,6 @@ describe("a query with a join", () => {
     )
   })
 
-  it("rejects a sort key of a joined source in after and before", () => {
-    const query = inner.orderBy(field => field.$joined.form.id)
-
-    for (const method of ["after", "before"] as const) {
-      expect(getThrownError(() => query[method]({ id: 1 }))).toEqual(
-        new Error(
-          `${method} takes only sort keys of columns of table "form_field", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression`,
-        ),
-      )
-    }
-  })
-
   it("leaves the query that it joins to unchanged", () => {
     schema.field.join({ form: schema.form }, TRUE)
 

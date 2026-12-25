@@ -379,7 +379,7 @@ export const ormMatrix = defineMatrix({
           cells: {
             kern: {
               status: "supported",
-              note: "`after` of the last record, for sort keys that are columns of the table.",
+              note: "`after` of the last record, for columns of the table and selected fields other than aggregates and subqueries.",
               href: "/orm/queries/sorting#rows-after-a-record",
             },
             drizzle: {

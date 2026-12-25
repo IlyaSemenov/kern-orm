@@ -9,6 +9,7 @@ import { bindSchema } from "../execution/db"
 import { max } from "../expression/aggregates"
 import { not } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
+import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
@@ -27,6 +28,7 @@ const item = declareTable("item", {
   level: t.integer.nullable(),
 })
 const items = from(item)
+const joined = items.join({ parent: from(item) }, row => row.$joined.parent.id.eq(row.level))
 
 /** Compiles `query` and returns the condition of its `WHERE` with the parameters of its statement. */
 function compileFilter(query: AnySelectQuery): { filter: string; parameters: readonly unknown[] } {
@@ -336,6 +338,164 @@ describe("createKeysetFilter", () => {
     })
   })
 
+  describe("of a selected field", () => {
+    it("reads the value of a joined column and of an expression by the key of the field, encoded with its type", () => {
+      const query = joined.select("id", row => ({
+        parentRank: row.$joined.parent.rank,
+      }))
+      const nextQuery = query.select(row => ({
+        next: row.rank.add(1),
+      }))
+
+      expect(
+        compileFilter(query.orderBy("parentRank", "id").after({ parentRank: 2, id: 5 })),
+      ).toEqual({
+        filter: '("item_2"."rank", "item"."id") > ($1, $2)',
+        parameters: ["2", "5"],
+      })
+      expect(
+        compileFilter(nextQuery.orderBy({ next: "desc" }, "id").before({ next: 3, id: 5 })),
+      ).toEqual({
+        filter:
+          '"item"."rank" + $2 > $3 OR "item"."rank" + $4 IS NULL OR ("item"."rank" + $5 = $6 AND "item"."id" < $7)',
+        parameters: ["1", "1", "3", "1", "1", "3", "5"],
+      })
+    })
+
+    it("reads a column of the table by its key, and without that value by the key of its field", () => {
+      const query = items
+        .select(row => ({
+          position: row.rank,
+          place: row.rank,
+        }))
+        .orderBy("rank")
+
+      for (const values of [{ rank: 2, position: 3 }, { position: 2, place: 3 }, { place: 2 }]) {
+        expect(compileFilter(query.after(values))).toEqual({
+          filter: '"item"."rank" > $1',
+          parameters: ["2"],
+        })
+      }
+    })
+
+    it("takes NULL where the value may be NULL, such as of a column of leftJoin, and rejects it for another column", () => {
+      const query = items
+        .leftJoin({ parent: from(item) }, row => row.$joined.parent.id.eq(row.level))
+        .select(row => ({
+          parentRank: row.$joined.parent.rank,
+        }))
+        .orderBy("parentRank", "id")
+      const innerQuery = joined
+        .select(row => ({
+          parentRank: row.$joined.parent.rank,
+        }))
+        .orderBy("parentRank", "id")
+
+      expect(compileFilter(query.after({ parentRank: null, id: 5 })).filter).toBe(
+        '"item_2"."rank" IS NULL AND "item"."id" > $1',
+      )
+      expect(getThrownError(() => innerQuery.after({ parentRank: null, id: 5 }))).toEqual(
+        new TypeError('after got NULL for field "parentRank", which is not nullable'),
+      )
+    })
+
+    it("reads the rank of NULL right before the field from the value of the field", () => {
+      const query = joined.select(row => ({
+        parentScore: row.$joined.parent.score,
+      }))
+
+      for (const sorted of [
+        query.orderBy(row => row.$joined.parent.score.isNull(), "parentScore", "id"),
+        query
+          .select(row => ({
+            isOrphan: row.$joined.parent.score.isNull(),
+          }))
+          .orderBy("isOrphan", "parentScore", "id"),
+      ]) {
+        expect(compileFilter(sorted.after({ parentScore: 3, id: 5 }))).toEqual({
+          filter: '(("item_2"."score" IS NULL), "item_2"."score", "item"."id") > (FALSE, $1, $2)',
+          parameters: ["3", "5"],
+        })
+      }
+    })
+
+    it("reads the field that the sort key names of two fields of one expression or joined column", () => {
+      const next = sql(t.integer)`${1} + 1`
+      const query = items
+        .select(() => ({
+          next1: next,
+          next2: next,
+        }))
+        .orderBy("next2")
+
+      expect(query.after({ next1: 3, next2: 4 }).toSQL().parameters).toContain("4")
+      expect(getThrownError(() => query.after({ next1: 3 }))).toEqual(
+        new TypeError('after got no value of field "next2", which the query sorts by'),
+      )
+      const parents = joined.select(row => ({
+        rank1: row.$joined.parent.rank,
+        rank2: row.$joined.parent.rank,
+      }))
+      for (const sorted of [
+        parents.orderBy("rank2"),
+        parents.orderBy((_row, selected) => selected.rank2),
+      ]) {
+        expect(sorted.after({ rank1: 3, rank2: 4 }).toSQL().parameters).toEqual(["4"])
+      }
+    })
+
+    it("reads the expression that the query sorts by after another one replaces it under its key", () => {
+      const next = sql(t.integer)`1 + 1`
+      const query = items
+        .select(() => ({
+          next,
+        }))
+        .orderBy("next")
+        .select(row => ({
+          next: row.rank,
+        }))
+      const renamed = query.select(() => ({
+        other: next,
+      }))
+
+      for (const method of ["after", "before"] as const) {
+        expect(getThrownError(() => query[method]({ next: 3 }))).toEqual(
+          new Error(
+            `${method} reads the value of a sort key other than a column of table "item" from a selected field; select the value of sort key 1 of the query, and sort by the field`,
+          ),
+        )
+        expect(compileFilter(renamed[method]({ next: 3, other: 4 })).parameters).toContain("4")
+      }
+    })
+
+    it("reads a column of $through of a query of a relation", () => {
+      const link = declareTable("link", {
+        fromId: t.integer,
+        toId: t.integer,
+        weight: t.integer,
+      })
+      const schema = defineSchema({ item, link }).$relations({
+        item: {
+          linked: many(item, {
+            from: "id",
+            through: { table: link, from: "fromId", to: "toId" },
+            to: "id",
+          }),
+        },
+      })
+      const query = schema.item.select(row => ({
+        linked: row.linked
+          .select(linked => ({
+            weight: linked.$through.weight,
+          }))
+          .orderBy("weight", "id")
+          .after({ weight: 2, id: 5 }),
+      }))
+
+      expect(query.toSQL().text).toContain('("link"."weight", "item_2"."id") > ($1, $2)')
+    })
+  })
+
   it("compares a column that is not nullable with an expression as it is, also where the expression may be NULL", () => {
     const others = from(item)
     const query = others.select(other => ({
@@ -498,57 +658,62 @@ describe("createKeysetFilter", () => {
     )
   })
 
-  it("rejects a sort key other than a column of the table of the query", () => {
-    const expression = new Error(
-      'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 2 of the query is another expression',
-    )
-    expect(
-      getThrownError(() =>
-        items.orderBy(columns => [columns.rank, sql`abs(${columns.score})`]).after({ rank: 2 }),
-      ),
-    ).toEqual(expression)
-    expect(
-      getThrownError(() =>
-        items.orderBy(columns => [columns.rank, items.count()]).after({ rank: 2 }),
-      ),
-    ).toEqual(expression)
-    expect(
-      getThrownError(() =>
-        items
-          .select(columns => ({
-            score: sql(t.integer)`coalesce(${columns.score}, 0)`,
-          }))
-          .orderBy((_columns, selected) => selected.score)
-          .before({ score: 3 }),
-      ),
-    ).toEqual(
+  it("rejects a sort key other than a column of the table that no field has selected", () => {
+    const createError = (position: number) =>
       new Error(
-        'before takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
-      ),
-    )
-    // A column of the row of a parent query is the same for every row of the query.
-    const others = from(item)
-    expect(
-      getThrownError(() =>
-        others.select(other => ({
-          next: items.orderBy(() => other.rank).after({ rank: 2 }),
-        })),
-      ),
-    ).toEqual(
+        `after reads the value of a sort key other than a column of table "item" from a selected field; select the value of sort key ${position} of the query, and sort by the field`,
+      )
+
+    for (const [query, position] of [
+      [items.orderBy(row => [row.rank, sql`abs(${row.score})`]), 2],
+      [joined.orderBy(row => row.$joined.parent.rank), 1],
+      // A rank of NULL without its column after it is an expression as any other, and a rank before a value reads the value.
+      [items.orderBy(row => [row.score.isNull(), row.id]), 1],
+      [joined.orderBy(row => [row.$joined.parent.score.isNull(), row.$joined.parent.score]), 2],
+      // A query of values has no key for its value.
+      [items.pluck(row => row.rank.add(1)).orderBy((_row, value) => value), 1],
+    ] as const) {
+      expect(getThrownError(() => query.after({ id: 2, rank: 2 }))).toEqual(createError(position))
+    }
+  })
+
+  it("rejects a sort key whose only field has the key of a column of the table", () => {
+    const query = joined
+      .select(row => ({
+        rank: row.$joined.parent.rank,
+      }))
+      .orderBy((_row, selected) => selected.rank)
+
+    expect(getThrownError(() => query.before({ rank: 2 }))).toEqual(
       new Error(
-        'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
+        'before cannot read the value of sort key 1 of the query from the selected field "rank", since table "item" has a column of this key; select the value under another key',
       ),
     )
-    // A rank of NULL compares only before its column, from which it reads its value.
-    expect(
-      getThrownError(() =>
-        items.orderBy(columns => [columns.score.isNull(), columns.id]).after({ id: 2 }),
-      ),
-    ).toEqual(
+  })
+
+  it("rejects a sort key of an aggregate or a query, also inside an expression", () => {
+    const totals = items.groupBy("rank").select("rank", row => ({
+      highest: max(row.score),
+      next: max(row.score).add(1),
+    }))
+    const related = items.select(row => ({
+      total: items.count(),
+      isLast: row.id.in(items.pluck("id")),
+    }))
+    const createError = (position: number) =>
       new Error(
-        'after takes only sort keys of columns of table "item", each optionally preceded by its isNull() or isNotNull() test, with or without not(); sort key 1 of the query is another expression',
-      ),
-    )
+        `after cannot compare an aggregate or a query, which sort key ${position} of the query holds; select it as a field and pass the query to from, where the field is a column`,
+      )
+
+    for (const query of [
+      totals.orderBy("rank", "highest"),
+      totals.orderBy("rank", "next"),
+      related.orderBy("rank", "total"),
+      related.orderBy("rank", "isLast"),
+      items.orderBy(row => [row.rank, items.count()]),
+    ]) {
+      expect(getThrownError(() => query.after({ rank: 2 }))).toEqual(createError(2))
+    }
   })
 
   it("rejects values without the value of a sort key", () => {
@@ -587,9 +752,7 @@ describe("createKeysetFilter", () => {
 
   it("rejects values other than an object of column values", () => {
     const sorted = items.orderBy("id")
-    const error = new TypeError(
-      "after takes an object of the values of the columns that the query sorts by",
-    )
+    const error = new TypeError("after takes an object of the values that the query sorts by")
 
     for (const values of [5, null, undefined, [5], sql`5`, items.find(5).get("id"), new Date(0)]) {
       expect(getThrownError(() => sorted.after(values as never))).toEqual(error)
@@ -977,6 +1140,46 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
               before: await db.$execute(sort(items).before(values).pluck("id")),
             })
           }
+        }
+      })
+    })
+
+    it("are those after and before each row in the order of a joined column, an expression, or the rank of NULL of either", async () => {
+      const query = db.item
+        .leftJoin({ parent: db.item }, row => row.$joined.parent.id.eq(row.level))
+        .select("id", row => {
+          const remainder = sql(t.integer.nullable())`${row.score} % ${3}`
+          return {
+            parentScore: row.$joined.parent.score,
+            remainder,
+            hasRemainder: remainder.isNotNull(),
+            isLow: sql(t.boolean.nullable())`${row.rank} < 25 AND ${row.score} > 2`,
+          }
+        })
+      await testTransaction(async () => {
+        for (const sorted of [
+          query.orderBy("parentScore", "id"),
+          query.orderBy({ parentScore: "desc", id: "desc" }),
+          query.orderBy({ remainder: "asc nulls first" }, "id"),
+          query.orderBy({ remainder: "desc nulls last", parentScore: "asc" }, "id"),
+          query.orderBy(row => row.$joined.parent.score.isNull(), { parentScore: "desc" }, "id"),
+          query.orderBy("hasRemainder", "remainder", "id"),
+          query.orderBy("isLow", "id"),
+          query.orderBy("hasRemainder", "id"),
+        ]) {
+          const all = await sorted
+          expect(all).toHaveLength(rows.length)
+          for (const [index, row] of all.entries()) {
+            expect(await sorted.after(row)).toEqual(all.slice(index + 1))
+            expect(await sorted.before(row)).toEqual(all.slice(0, index))
+          }
+        }
+        // Only PostgreSQL knows whether an expression is `NULL`, so the condition tests it.
+        const sorted = query.orderBy("isLow", "id")
+        const all = await sorted
+        for (const [index, row] of all.entries()) {
+          const values = { ...row, isLow: sql(t.boolean.nullable())`${row.isLow}::boolean` }
+          expect(await sorted.after(values)).toEqual(all.slice(index + 1))
         }
       })
     })

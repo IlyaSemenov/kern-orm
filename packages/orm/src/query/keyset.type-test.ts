@@ -10,6 +10,7 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
 import type { SortKeyValues } from "./keyset"
 import type { QueryResult } from "./rows"
@@ -90,6 +91,72 @@ test("after and before reject a value that the column does not take, null of a c
   const name = from(form).orderBy("name").get("name")
   // @ts-expect-error A query of a value of another type is no value of the column.
   from(field).orderBy("position").after({ position: name })
+})
+
+test("after and before take the values of selected fields, with null, and a record of the query", () => {
+  const sorted = from(field)
+    .join({ form: from(form) }, row => row.$joined.form.id.eq(row.formId))
+    .select("id", row => ({
+      formName: row.$joined.form.name,
+      lowerName: row.$joined.form.name.lower(),
+      forms: from(form).select("id"),
+      fixed: fixed(true),
+    }))
+    .orderBy("formName", "id")
+
+  expectTypeOf(sorted.after({ formName: "Survey", id: 1 })).toEqualTypeOf(sorted)
+  sorted.before({ lowerName: null, formName: sql`'Survey'`, id: 1 })
+  sorted.after({} as Executed<typeof sorted>[number])
+  sorted.map(row => row.id).after({ formName: "Survey", id: 1 })
+  // @ts-expect-error The field is text.
+  sorted.after({ formName: 1, id: 1 })
+  // @ts-expect-error The query has no such column or field.
+  sorted.after({ formTitle: "Survey", id: 1 })
+  // @ts-expect-error The type of a column applies to its key also where a field has it.
+  sorted.select(row => ({ id: row.$joined.form.name })).after({ id: "Survey" })
+})
+
+test("after and before check the values of selected fields as those of columns", () => {
+  const code = declareTable("code", {
+    id: t.integer.primaryKey(),
+    value: t.text.transformWithNull({
+      decode: (value: string) => value.toUpperCase(),
+      encode: (value: string) => value.toLowerCase(),
+    }),
+  })
+  const sorted = from(field)
+    .leftJoin({ code: from(code) }, row => row.$joined.code.id.eq(row.formId))
+    .select("id", row => ({
+      codeId: row.$joined.code.id,
+      codeValue: row.$joined.code.value,
+      toString: row.position,
+    }))
+    .orderBy("codeValue", "id")
+
+  sorted.after({ codeValue: null, id: 1 })
+  sorted.before({} as Executed<typeof sorted>[number])
+  const byCodeId = sorted.orderBy("codeId")
+  byCodeId.after({ codeId: from(form).take().get("id"), codeValue: "a", id: 1 })
+  // @ts-expect-error The field is an integer.
+  byCodeId.after({ codeId: sql(t.text)`'a'`, id: 1 })
+  // @ts-expect-error The field is an integer.
+  byCodeId.after({ codeId: from(form).take().get("name"), id: 1 })
+
+  const isSorted: boolean = true
+  const optional = from(field)
+    .select("id", row => ({ ...(isSorted ? { sortId: row.formId } : undefined) }))
+    .orderBy("id")
+  optional.after({ id: 1, sortId: 2 })
+  // @ts-expect-error The field is an integer.
+  optional.after({ id: 1, sortId: "a" })
+
+  const key: string = "label"
+  const dynamic = from(form)
+    .select(row => ({ [key]: row.name }))
+    .orderBy("id")
+  dynamic.after({ id: 1 })
+  // @ts-expect-error The column is an integer.
+  dynamic.after({ id: "1" })
 })
 
 test("after and before keep the binding of the query and the result of map", async () => {

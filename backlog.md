@@ -67,14 +67,15 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Composite columns in keyset pagination](backlog/composite-sort-columns.md): distinguishing a missing value from a value with missing fields in `after` and `before`.
 - [Shorter pagination cursors](backlog/shorter-pagination-cursors.md): values by position in public URLs, with a choice of how to validate the keys.
 - [Pagination cursors across PostgreSQL sessions](backlog/portable-pagination-cursors.md): checking that dates and timestamps preserve the page boundary across session settings.
-- [Expressions as sort keys of `after` and `before`](backlog/expressions-as-sort-keys-of-after-and-before.md): sort keys of expressions, aggregates, and related records, with values by position.
+- [Expressions as sort keys of `after` and `before`](backlog/expressions-as-sort-keys-of-after-and-before.md): sort keys of aggregates and related records, and an index and cursors for other expressions.
 - [Index bounds of nullable sort keys](backlog/index-bounds-of-nullable-sort-keys.md): a condition of `after` that an index bounds by every column after `NULL` of a rank of `NULL` that comes first, or last after other sort keys.
-- [Further capabilities of joins](backlog/further-capabilities-of-joins.md): joined sort keys of `after` and `before`, row locks of joined sources, a record of a left join that is `null` without a match, and other kinds of joins.
+- [Further capabilities of joins](backlog/further-capabilities-of-joins.md): row locks of joined sources, a record of a left join that is `null` without a match, and other kinds of joins.
 - [Sorting by a relation through a join](backlog/sorting-by-a-relation-through-a-join.md): a benchmark of a join against the scalar subquery of a sort key of a relation.
 - [Relations in `matches`](backlog/relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](backlog/helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
+- [Fields selected by a helper that calls `map`](backlog/fields-after-map-of-a-helper.md): keeping their types for `after` and `before`.
 - [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.

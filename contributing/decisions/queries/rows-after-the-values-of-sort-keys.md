@@ -1,6 +1,7 @@
 # Rows after the values of sort keys
 
-`after` and `before` are filters that keep the rows after, or before, the values of the sort keys of a query, read by column key against the order that the query has when the method is called:
+`after` and `before` are filters that keep the rows after, or before, the values of the sort keys of a query, in the order that the query has when the method is called.
+The values are an object with the keys of columns and selected fields:
 
 ```ts
 const formsQuery = db.form.orderBy("name", "id").select("id", "name")
@@ -15,17 +16,37 @@ const page = await formsQuery.after(["Survey", formId]).limit(20)
 const page = await formsQuery.paginate({ first: 20, after: cursor })
 ```
 
-## Values by column key
+## Values by key
 
-Each sort key reads its value from the property of its column key, so a record of the table, or the columns of the row of a parent query, is the object of values as it is.
+For a column of the table, `after` and `before` look up the column key first, then a selected field of the column, so a record of the table, or the columns of the row of a parent query, is the object of values as it is.
 
-Positional values, such as `after([3, 17])`, would also serve sort keys of expressions, which have no column key.
+Positional values, such as `after([3, 17])`, would also serve sort keys that no field has selected.
 But a value would be compared with another sort key when the order changes, such as when a helper adds a sort key before the others, the values of a record would have to be listed in the order of the sort keys, and types could not check them, since they do not know the order.
-An array is rejected, so a positional form stays free for sort keys of expressions ([backlog](../../../backlog/expressions-as-sort-keys-of-after-and-before.md)).
+An array is rejected, so a positional form stays free.
+
+## Values of selected fields
+
+For another sort key, such as a joined column or an expression, they look up the key of its selected field, so that the last record of a page is the object of values here too:
+
+```ts
+const page = await db.field
+  .join({ form: db.form }, field => field.$joined.form.id.eq(field.formId))
+  .select("id", field => ({
+    formName: field.$joined.form.name,
+  }))
+  .orderBy("formName", "id")
+  .after(lastField)
+  .limit(20)
+```
+
+- With values of only the columns of the table, such a list would need `from(query)`, although `orderBy` takes its sort keys.
+- A field under the key of a column of the table, such as `name` of the form in a query of fields with a column `name`, is rejected as such a sort key rather than read.
+  The types and a record of the table give the value of the column under this key, so one key would have two meanings.
+- An aggregate and a query are rejected rather than compared, since `WHERE` cannot hold an aggregate, and the condition would repeat a query.
 
 ## Types without the order
 
-Types do not track the order of a query, so every property of `SortKeyValues` is optional, and an object that lacks the value of a sort key is rejected at runtime, naming the column.
+Types do not track the order of a query, so every property of `SortKeyValues` is optional, and an object that lacks the value of a sort key is rejected at runtime, naming the column or the field.
 
 A part of the state that tracked the order could require the values of the sort keys.
 But `orderBy` would then change the state, so that, as a [method that changes the state](state-changing-methods-on-unions.md), it would no longer apply to a union of queries, and a conditional order would no longer assign back in `query = query.orderBy(...)`.

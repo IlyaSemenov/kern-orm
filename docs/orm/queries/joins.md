@@ -175,38 +175,18 @@ const page = await db.form
   }))
 ```
 
-For [`after` and `before`](./sorting#rows-after-a-record), start from a table whose key identifies each row of the result, and order the query by the columns of that table.
-For the list of the fields of all forms, it is the table of fields, since each field has one form:
+For [`after` and `before`](./sorting#rows-after-a-record), end the order in the same way, and select the columns of the joined tables that you sort by.
+In a list of fields, each with its form, the key of the field is enough:
 
 ```ts
 const page = await db.field
   .join({ form: db.form }, field => field.$joined.form.id.eq(field.formId))
-  .orderBy("id")
-  .after(lastField)
-  .limit(20)
   .select("id", "label", field => ({
     formName: field.$joined.form.name,
   }))
-```
-
-Started from the forms, a page that ends between two fields of a form would lose the rest of them.
-
-To order such pages by a column of the joined table, select it as a field and pass the query to [`from`](./queries-as-sources), where the field is a column:
-
-```ts
-import { from } from "kern-orm"
-
-const page = await from(
-  db.field
-    .join({ form: db.form }, field => field.$joined.form.id.eq(field.formId))
-    .select("id", "label", field => ({
-      formName: field.$joined.form.name,
-    })),
-)
   .orderBy("formName", "id")
-  .after({ formName: lastField.formName, id: lastField.id })
+  .after(lastField)
   .limit(20)
-  .select("*")
 ```
 
 ## Limitations

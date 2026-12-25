@@ -19,9 +19,10 @@
     A whole sort key of such an expression names the field in a `selectedField` node, and lowering sorts by the projection of the field, also when other fields have the same expression.
     A part of an expression, a condition, or a selected value takes the expression alone, since its kind and identity decide, for example, whether a mutation changes all rows.
     A key of `groupBy` and of `distinctOn` names its field in the same way.
+    A key of a selected column of a joined source names the field too, although all its fields have one value, since [`after`, `before`](#rows-after-the-values-of-sort-keys), and the [text of sort columns](#text-of-sort-columns) take its value under the key of the field.
     An aggregate and `exists` take the expression in place of the name of a field that their statement does not select ([backlog](../../../backlog/aggregates-over-fields-of-one-expression.md)).
     An aggregate of a query of `distinctOn` whose argument is the expression of one group key reads that key, whichever field the key names.
-    A column and a `param` with a type have one value under every key, so their expressions name no field.
+    A column of the table of the query and a `param` with a type have one value under every key, so their expressions name no field.
     A later selection that replaces the field leaves the order on the old expression, which is the first field that still has it, if any, as for an expression held apart, such as in a variable.
     A field of an aggregate or of `exists` is an expression of its query whose node holds the field, by which lowering finds the projection of the field, so that the statement sorts by it and evaluates the query once: only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query.
     Lowering identifies the selected field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, so a query selected under several keys has a value under each, such as of `random()`.
@@ -52,20 +53,29 @@
   - Each call builds a condition from the current sort keys and adds it to the `user` filter as `where` does.
     A later `orderBy` or `reverseOrderBy` leaves that condition unchanged.
   - Like `where`, they end the guarantee of the row of a required relation, with the same two overloads, apply to a query of any rows, binding, and value, also after [`map`](results.md#converting-results), and restrict the rows of an aggregate query and of `exists`.
-  - The values are an object by column key, `SortKeyValues`, of which each sort key reads its own property, as an object condition reads its keys, so that a column named as a member of `Object` is not read from the prototype.
-    The other properties are ignored, so that a record of the table, also with other fields, and the columns of the row of a parent query are such objects.
-    A value is one that the type of its column encodes, `null`, an expression, such as a column of the row of a parent query, or a query of one value.
-  - Types do not track the order of a query, so every property of `SortKeyValues` is optional, and they check only the values of the columns that the object gives; the runtime rejects an object that lacks the value of a sort key, also one of `undefined`, naming the column ([decision](../../decisions/queries/rows-after-the-values-of-sort-keys.md)).
-  - The query must have an order, and each of its sort keys must be a column of its table, also one given as a selected field, whose expression is the column, or the rank of `NULL` of such a column right before it; the runtime rejects a query without an order and a sort key of another expression, such as of a relation, a [joined source](joins.md), an aggregate, or SQL text, which a query over the [rows of the query](sources.md) sorts by as a column ([backlog](../../../backlog/expressions-as-sort-keys-of-after-and-before.md)).
+  - The values are an object, `SortKeyValues`, of which each sort key reads its own property, as an object condition reads its keys, so that a column named as a member of `Object` is not read from the prototype.
+    The other properties are ignored, so that a record of the query, also with other fields, and the columns of the row of a parent query are such objects.
+    A value is one that the type of its column or field encodes, `null`, an expression, such as a column of the row of a parent query, or a query of one value.
+  - Types do not track the order of a query, so every property of `SortKeyValues` is optional, and they check only the values that the object gives; the runtime rejects an object that lacks the value of a sort key, also one of `undefined`, naming the column or the field ([decision](../../decisions/queries/rows-after-the-values-of-sort-keys.md)).
+    So they also check the values that the query does not sort by, and reject a record with a field whose type does not encode the values that it decodes to.
+    For such a record, users pass only the sort values.
+  - The value of a sort key comes from one of these properties (`findKeyFields`):
+    - A column of the table of the query reads the key of the column, or, when the object lacks it, the key of a selected field of the column.
+    - Another value, such as a column of a [joined source](joins.md) or of `$through`, or an expression, reads the key of the selected field that the sort key names (`needsName` in `query/order.ts`), or else of a field of the same value (`isSameValue`).
+      The runtime rejects one that no field has selected, also in a query of values, whose field has no key for users.
+    - A field under the key of a column of the table is not read, since the object and its types give the value of the column there; the runtime rejects a sort key that only such a field has.
+  - The runtime rejects a query without an order, a sort key of an aggregate, which `WHERE` cannot compare, and one of a query, such as of a relation, which the condition would repeat; a query over the [rows of the query](sources.md) sorts by either as a column ([backlog](../../../backlog/expressions-as-sort-keys-of-after-and-before.md)).
+  - The condition repeats the expression of a selected field, since `WHERE` cannot refer to a projection, so a volatile expression has another value there than in the result.
   - The rows that tie with the values in every sort key are left out, so the sort keys must identify a row of the result, such as by ending with the primary key, for the rows after a record to be all the rows that follow it.
-    The primary key does not identify a row of a query with joins that repeat a record, and kern-orm does not check it.
+    The primary key does not identify a row of a query with joins that repeat a record, which needs the key of the joined table too, and kern-orm does not check it.
 - `before` is `after` in the opposite order, of the opposite directions and places of `NULL`, so it keeps the rows before the values without changing the order of the query, in which the rows nearest to the values come last.
 - `NULL` has the place that PostgreSQL gives it: after the other values in ascending order and before them in descending order, unless the sort key says `nulls first` or `nulls last`.
   - The value that the type of a nullable column passes as `NULL`, `null` unless the type converts it with `transformWithNull`, is the place of the rows of `NULL`, which tie with each other, as they do in `ORDER BY`.
-  - A column of a table that is not nullable has no such place: the runtime rejects a value passed as `NULL` for it, and an expression that is `NULL` for it compares as unknown, so the condition keeps only the rows that the sort keys before it put after their values.
-    A column of the [rows of a query](sources.md#columns) takes `NULL`.
+  - A column of a table that is never `NULL` (`mayBeNull`) has no such place: the runtime rejects a value passed as `NULL` for it, and an expression that is `NULL` for it compares as unknown, so the condition keeps only the rows that the sort keys before it put after their values.
+    A column of the [rows of a query](sources.md#columns) takes `NULL`, and so does an expression, which is compared as a nullable column.
+    Types accept `null` for every selected field whose key is not that of a column of the table.
   - Whether a value is `NULL` is known when the method is called for a value that the type of the column encodes and for a column that is not nullable, unless a left join fills its occurrence of the table with `NULL` without a match (`nullable` of `TableSourceNode`); for another expression only PostgreSQL knows, so the condition of a nullable column compares both, and its rows tie by `IS NOT DISTINCT FROM`.
-- The rank of `NULL` of a column is `isNull()`, `isNotNull()`, or the negation of either as a sort key right before the column, such as `orderBy(row => [row.score.isNull(), row.score, row.id])`, which sorts the rows of `NULL` apart, as the place of `NULL` of the column does, and lets an index of the rank and the column, such as `((score IS NULL), score, id)`, start the scan of a page at its values where the rows of `NULL` come after them ([decision](../../decisions/queries/rows-after-the-values-of-sort-keys.md#a-rank-of-null-chosen-by-the-order)).
+- The rank of `NULL` of a column, or of another value that a sort key can have, is `isNull()`, `isNotNull()`, or the negation of either as a sort key right before the column, such as `orderBy(row => [row.score.isNull(), row.score, row.id])`, which sorts the rows of `NULL` apart, as the place of `NULL` of the column does, and lets an index of the rank and the column, such as `((score IS NULL), score, id)`, start the scan of a page at its values where the rows of `NULL` come after them ([decision](../../decisions/queries/rows-after-the-values-of-sort-keys.md#a-rank-of-null-chosen-by-the-order)).
   - Both the implicit checks for nullable sort columns and an explicit rank must distinguish `NULL` from every other value, which a test of a [composite column](../../../backlog/composite-sort-columns.md) cannot guarantee.
   - The rank and the column read the value of the column.
     The rank of a known value follows from whether it is `NULL` and the test in the order.
@@ -78,19 +88,20 @@
   - The rank continues the comparison of rows of the sort keys of its direction before it, `(rank, score IS NOT NULL, score, id) > ($1, TRUE, $2, $3)`, rather than selecting the rows of its rank, which an index would bound only by the sort keys before it.
   - `NULL` of a rank that comes before the other rank, such as of `row.score.isNotNull()` in ascending order, is compared without the column, `(score IS NOT NULL, id) > (FALSE, $1)`, which an index bounds only by the rank, so PostgreSQL reads the rows of `NULL` before the values too; so does `NULL` of a rank that comes last after sort keys of its direction, within their values ([backlog](../../../backlog/index-bounds-of-nullable-sort-keys.md)).
   - A value is in the condition once for each comparison of its sort key, up to three times, and up to four times for a column after its rank, as a parameter of its own or as its expression, so a query given as a value is a subquery at each place, and a volatile expression has a value at each.
-- The rows that `groupBy` and `distinct` read are filtered before them, which keeps the groups and the distinct rows after the values, since a sort key that is a column has one value in each group and is one of the fields that `distinct` compares.
+- The rows that `groupBy` and `distinct` read are filtered before them, which keeps the groups and the distinct rows after the values, since a sort key without aggregates has one value in each group and is one of the fields that `distinct` compares.
   `distinctOn` chooses the first row of each group among the rows that pass the filters, so a filter by the values would change the first rows rather than keep those after the values: `after` and `before` reject a query of `distinctOn`, and `distinctOn` rejects a query of them, which its node marks with `keyset` ([backlog](../../../backlog/first-rows-after-the-values-of-sort-keys.md)).
 
 ## Text of sort columns
 
-- `withSortKeyValues` in `query/derived/sort-key-values.ts` pairs each item of a query of many rows with the PostgreSQL text of its sort columns by column key, with `null` for SQL NULL ([decision](../../decisions/queries/pages-of-a-list.md)).
+- `withSortKeyValues` in `query/derived/sort-key-values.ts` pairs each item of a query of many rows with the PostgreSQL text of its sort columns, by the keys that `after` reads their values under, with `null` for SQL NULL ([decision](../../decisions/queries/pages-of-a-list.md)).
   It returns a `TransformedQuery`, so it closes the selection and the order, preserves the binding and nests as `transform` does.
   It rejects `distinct`, `distinctOn`, groups and possible aggregates, since extra projections or filtering before grouping can change the rows.
-- The columns are those of `getKeysetColumn` in `query/keyset.ts`, shared with `after` and `before`, once per column key even with a NULL rank or a repeated key.
+- The columns have the keys of `getOwnKey` and `findKeyFields` in `query/keyset.ts`, shared with `after` and `before`, once per key even with a NULL rank or a repeated key: by column key for the table of the query, and by the key of the selected field for a joined source.
+  An expression other than a column is rejected, since its type does not tell its PostgreSQL type.
   A column of the rows of a query must have a [known PostgreSQL type](sources.md#columns).
   A scalar field of the column without a read expression supplies its text by position.
   Any other column gets a separate projection of the column itself without a read expression, under a fresh key for SQL alone ([result decoding](../sql.md#result-decoding)).
-- `createKeysetAnchor` requires exactly those keys, each with a string or, for a nullable column and any column of the rows of a query, `null`.
+- `createKeysetAnchor` requires exactly those keys, each with a string or, for a column that may be `NULL` and any column of the rows of a query, `null`.
   It creates expressions of parameters without application encoding, cast to the declared cast type of each column.
   The keyset filter sees the parameter's nullness through the cast.
   The type and session settings must give a PostgreSQL output that its input function reads as the same value.

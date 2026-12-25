@@ -2,7 +2,7 @@
 
 import type { IsIndexKey } from "kern-db/builder"
 
-import type { ExpressionNode, OrderNode, ScalarProjection } from "../ast/nodes"
+import type { ExpressionNode, OrderNode, ScalarProjection, SourceNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { AnyExpression } from "../expression/expression"
 import {
@@ -198,7 +198,9 @@ function createKeyNode(node: QueryNode, key: string): ExpressionNode {
     return createNestedFieldNode(field)
   }
   const { expression } = field as ScalarProjection
-  return mayDiffer(expression) ? createNode({ kind: "selectedField", key, expression }) : expression
+  return needsName(expression, from)
+    ? createNode({ kind: "selectedField", key, expression })
+    : expression
 }
 
 /** Returns the expression of `key`, a sort key or a key of a group or of `distinctOn`: that of the field for a key that names a selected field. */
@@ -272,7 +274,7 @@ export function createSelectedRefs(node: QueryNode, purpose: string): unknown {
     const { key } = projection
     const reason = getUnreadableReason(projection)
     if (reason === undefined) {
-      refs[key] = createFieldExpression(projection as SqlSelectedNode)
+      refs[key] = createFieldExpression(projection as SqlSelectedNode, node.from)
     } else {
       Object.defineProperty(refs, key, {
         get() {
@@ -301,14 +303,14 @@ function createUnreadableFieldError(key: string, reason: string, purpose: string
   return new Error(`Field "${key}" ${reason} and cannot be ${purpose}`)
 }
 
-/** Creates an expression of the value of `field`, which has a type, since only lowering adds projections without one, and names the field if other fields of its expression may have other values. */
-function createFieldExpression(field: SqlSelectedNode): AnyExpression {
+/** Creates an expression of the value of `field`, which has a type, since only lowering adds projections without one, and names the field where `needsName` tells. */
+function createFieldExpression(field: SqlSelectedNode, from: SourceNode): AnyExpression {
   if (isNestedSelection(field)) {
     const { type } = field.query.projections[0] as ScalarProjection
     return toExpression(createNestedFieldNode(field), type)
   }
   const { key, expression, type } = field as ScalarProjection
-  return mayDiffer(expression)
+  return needsName(expression, from)
     ? toFieldExpression(expression, type, key)
     : toExpression(expression, type)
 }
@@ -319,10 +321,14 @@ function createNestedFieldNode(field: NestedSelectionNode): ExpressionNode {
   return createNode({ kind: "nestedQuery", query: field.query, db: field.db, field })
 }
 
-/** Tells whether two fields of `expression` may have different values, such as of `random()`, unlike those of a column and of a parameter with a type. */
-function mayDiffer(expression: ExpressionNode): boolean {
-  return (
-    expression.kind !== "column" &&
-    (expression.kind !== "cast" || expression.operand.kind !== "param")
-  )
+/**
+ * Tells whether a sort key or another key of a selected field of `expression`, in a query from `from`, names the field.
+ *
+ * Two fields of one expression may have different values, such as of `random()`, unlike those of a column and of a parameter with a type.
+ * A column of another source is named too, since `after` and `before` read its value by the key of the field.
+ */
+function needsName(expression: ExpressionNode, from: SourceNode): boolean {
+  return expression.kind === "column"
+    ? expression.source !== from
+    : expression.kind !== "cast" || expression.operand.kind !== "param"
 }

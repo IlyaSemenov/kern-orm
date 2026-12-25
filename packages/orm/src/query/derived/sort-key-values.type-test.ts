@@ -30,6 +30,18 @@ test("keeps mapped values and binding and gives operands of both keyset filters"
   query.after(sortKeyValues)
   // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.
   query.before(sortKeyValues)
+  const item = declareTable("item", {
+    id: t.integer,
+  })
+  const selected = from(item)
+    .join({ parent: from(item) }, row => row.$joined.parent.id.eq(row.id))
+    .select(row => ({
+      parentId: row.$joined.parent.id,
+    }))
+    .orderBy("parentId")
+  selected.after(createKeysetAnchor(selected, { parentId: "1" }))
+  // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.
+  selected.after(sortKeyValues)
   // @ts-expect-error A query of one row has no list of sort values.
   withSortKeyValues(query.take())
   // @ts-expect-error The selection is closed.
