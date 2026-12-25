@@ -318,7 +318,7 @@ bench("filter of matches", async () => {
 
 bench("filter of whereDefined", async () => {
   await tenantDb.form.whereDefined({ name: undefined }).pluck("name")
-}).types([264, "instantiations"])
+}).types([269, "instantiations"])
 
 bench("find", async () => {
   await tenantDb.form.find("x").select("name")
@@ -481,7 +481,7 @@ bench("pluck of an aggregate function after groupBy", async () => {
 
 bench("distinctOn of a column", async () => {
   await tenantDb.form.distinctOn("name").orderBy("name").select("id")
-}).types([272, "instantiations"])
+}).types([266, "instantiations"])
 
 bench("distinctOn of a selected field", async () => {
   await tenantDb.form
@@ -534,11 +534,11 @@ bench("comparison of an aggregate of a relation", async () => {
 
 bench("order of a callback", async () => {
   await tenantDb.form.orderBy(form => desc(form.name)).pluck("name")
-}).types([235, "instantiations"])
+}).types([229, "instantiations"])
 
 bench("order by an aggregate of a relation", async () => {
   await tenantDb.form.orderBy(form => desc(form.fields.count())).pluck("name")
-}).types([378, "instantiations"])
+}).types([372, "instantiations"])
 
 bench("order by a relation and a column", async () => {
   await tenantDb.field.orderBy(field => field.form.get("name"), "position")
@@ -554,11 +554,11 @@ bench("order by a selected field", async () => {
       name: field.label,
     }))
     .orderBy({ name: "desc" }, "id")
-}).types([553, "instantiations"])
+}).types([556, "instantiations"])
 
 bench("rows after the values of sort keys", async () => {
   await tenantDb.form.orderBy("name").after({ name: "x" }).pluck("name")
-}).types([212, "instantiations"])
+}).types([206, "instantiations"])
 
 bench("rows after the value of a selected field", async () => {
   await tenantDb.field
@@ -567,7 +567,7 @@ bench("rows after the value of a selected field", async () => {
     }))
     .orderBy("name", "id")
     .after({ name: "x", id: "a" })
-}).types([959, "instantiations"])
+}).types([1023, "instantiations"])
 
 bench("map of records", async () => {
   await tenantDb.form

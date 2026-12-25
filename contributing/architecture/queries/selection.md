@@ -1,12 +1,12 @@
 # Selection
 
-- A query returns only explicitly selected fields, and `select("*")` selects all columns of the table.
+- A query returns only explicitly selected fields, and `select("*")` selects all columns of the table, except over [`unionAll`](sources.md#varying-fields), which rejects it.
   A query starts without fields, except that of `unionAll`, which starts with [those of its queries](sources.md#unions).
   A fixed argument that names a single column guarantees its field.
   Keys chosen from a union, an index signature, or an array of unknown length are optional in the result and in references to selected fields unless another selection or argument guarantees them ([decision](../../decisions/queries/dynamic-column-keys.md)).
   A key must be typed as string literals, `string`, or a template: a key typed as a member of a string enum is not told as the column of its value, so that it loses or mistypes the field beside a key or a selected field of that value ([decision](../../decisions/queries/string-literal-column-keys.md)).
   A record is a plain object, so reading an optional field whose key names a member of `Object.prototype`, such as `toString`, gives the inherited member when the query does not select it, which its type does not include ([backlog](../../../backlog/prototype-members-as-keys-of-optional-fields.md)).
-- A selected field other than a fixed field is a projection: an expression, the key of the field, and the type of the expression, which decodes its values; the projections are the result fields of the compiled query.
+- A selected field other than a fixed field and a [varying field of a union](sources.md#varying-fields) is a projection: an expression, the key of the field, and the type of the expression, which decodes its values; the projections are the result fields of the compiled query.
   A projection of nested rows has the result plan of their query instead of a type.
   An expression without a type, such as a raw fragment of `sql`, cannot be selected, since a TypeScript type does not determine how to decode its values; it is rejected at runtime by its missing type and in types by the mark of `TypedExpression`, which selection requires, `Expression` includes, and `AnyExpression`, such as an operand of a generic operator, lacks.
 - Each `select` appends fields under new keys and replaces fields under existing keys without moving them; the same expression can be selected under several keys.
@@ -31,7 +31,7 @@
 
 ## Nested queries and relations
 
-- The references of the callbacks of a query, of `select`, `where`, `having`, `groupBy`, `orderBy`, `get`, `pluck`, the aggregate methods, and `update`, have the columns of the query source and the relations of its table in the schema context of the query, all as own enumerable properties, so returning or spreading them in `select` selects every field their type has.
+- The references of the callbacks of a query, of `select`, `where`, `having`, `groupBy`, `orderBy`, `get`, `pluck`, the aggregate methods, and `update`, have the columns of the query source and the relations of its table in the schema context of the query, all as own enumerable properties, so returning or spreading them in `select` selects every field their type has; those of a union also have a property that throws an error then.
   The relations make each call with a callback cost more in types ([decision](../../decisions/queries/relations-in-callbacks.md)).
   A relation gives an unbound query of its related records over a new occurrence of the target table, in the context of the target table in the same schema, even for a query of a `Db`.
   Its relation filter compares the columns of the keys with SQL `=` in order, built from SQL nodes rather than by calling the `eq` operators of their types.

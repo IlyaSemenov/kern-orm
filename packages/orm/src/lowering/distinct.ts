@@ -12,14 +12,15 @@ import { noOrder } from "../ast/nodes"
 import { findValueProjection, isSameValue } from "../ast/projections"
 import { isSelectedAsValue } from "../query/aggregate"
 import type { QueryNode, SqlSelectedNode } from "../query/node"
-import { isNestedSelection } from "../query/node"
+import { isNestedSelection, isVaryingSelection } from "../query/node"
 import { getKeyExpression } from "../query/order"
+import { checkNoVaryingField } from "../query/query-source"
 import { text } from "../type/builtins/text"
 
 import type { LoweringContext } from "./context"
 import { lowerFilters, lowerKeys, lowerOrder, lowerSelectedValue, lowerValue } from "./expression"
 import { lowerJoins } from "./join"
-import { dropFixedFields, lowerProjections, separateNamedFields } from "./projection"
+import { getSqlFields, lowerProjections, separateNamedFields } from "./projection"
 import { lowerSource } from "./source"
 
 /**
@@ -154,13 +155,16 @@ export function lowerDistinctRows(
   argument: ExpressionNode | undefined,
   sorted: boolean,
 ): DistinctRows {
-  const fields = dropFixedFields(node.distinctFields!)
+  if (node.distinct) {
+    checkNoVaryingField(node.distinctFields!, "distinct")
+  }
+  const fields = getSqlFields(node.distinctFields!)
   let selected = fields
   if (!node.distinct) {
-    // A field of an aggregate or of `exists` is a scalar, which a key or a sort key reads.
+    // A field of an aggregate or of `exists` is a scalar, which a key or a sort key reads, unlike a varying field of a union.
     const scalars: SqlSelectedNode[] = []
     for (const field of fields) {
-      if (!isNestedSelection(field) || isSelectedAsValue(field.query)) {
+      if (isNestedSelection(field) ? isSelectedAsValue(field.query) : !isVaryingSelection(field)) {
         scalars.push(field)
       }
     }

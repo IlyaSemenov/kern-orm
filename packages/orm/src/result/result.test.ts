@@ -92,6 +92,52 @@ describe("records", () => {
     ).toThrow(ResultDecodeError)
   })
 
+  /** Creates the plan of a union whose second field is a Boolean value, nested rows, or absent by the query, and that of the rows of the union nested in a field. */
+  const createVariantPlans = () => {
+    const nested = createRecordsPlan(fields)
+    const plan: ResultPlan = {
+      fields: [
+        { key: "id", type: t.integer },
+        { key: "value", format: "text" },
+        { key: "$query", format: "text" },
+      ],
+      variants: new Map([
+        [
+          "0",
+          { fields: [fields[0], { key: "value", type: t.boolean }], recordTemplate: undefined },
+        ],
+        [
+          "1",
+          {
+            fields: [fields[0], { key: "value", nested, asText: true }],
+            recordTemplate: undefined,
+          },
+        ],
+        ["2", { fields: [fields[0], undefined], recordTemplate: [{ key: "kind", value: "none" }] }],
+      ]),
+      rows: "many",
+      value: false,
+    }
+    return { plan, packed: createRecordsPlan([{ key: "rows", nested: plan }]) }
+  }
+
+  it("decodes a row of a union by the variant of its last value, also in packed rows", () => {
+    const { plan, packed } = createVariantPlans()
+    const rows = [
+      ["1", "t", "0"],
+      ["2", '[["3","Draft"]]', "1"],
+      ["4", null, "2"],
+    ]
+    const records = [
+      { id: 1, value: true },
+      { id: 2, value: [{ id: 3, title: "Draft" }] },
+      { kind: "none", id: 4 },
+    ]
+
+    expect(decodeResult(plan, rows)).toStrictEqual(records)
+    expect(decodeResult(packed, [[JSON.stringify(rows)]])).toStrictEqual([{ rows: records }])
+  })
+
   it("rejects a row of another width than the result fields", () => {
     expect(() => decodeResult(createRecordsPlan(fields), [["1"]])).toThrow(ResultDecodeError)
     expect(() => decodeResult(createRecordsPlan(fields), [["1"]])).toThrow(
@@ -99,6 +145,42 @@ describe("records", () => {
     )
     expect(() => decodeResult(createRecordsPlan(fields), [["1", "Draft", "extra"]])).toThrow(
       "Driver returned a row of 3 values for 2 result fields",
+    )
+  })
+
+  it("rejects a row of a union that does not match a variant", () => {
+    const { plan, packed } = createVariantPlans()
+
+    for (const row of [
+      ["1", "t", "3"],
+      ["1", "t", null],
+    ]) {
+      expect(getThrownError(() => decodeResult(plan, [row]))).toEqual(
+        new ResultDecodeError(
+          "Driver returned a row without the position of a query of its union",
+          undefined,
+        ),
+      )
+      expect(getThrownError(() => decodeResult(packed, [[JSON.stringify([row])]]))).toEqual(
+        new ResultDecodeError(
+          'Cannot decode result field "[0].rows[0]": Nested row without the position of a query of its union',
+          "[0].rows[0]",
+          { cause: new Error("Nested row without the position of a query of its union") },
+        ),
+      )
+    }
+    const extraValue = "Got a value of a field that the query of the row does not select"
+    expect(() => decodeResult(plan, [["4", "Draft", "2"]])).toThrow(
+      `Cannot decode result field "[0].value": ${extraValue}`,
+    )
+    expect(() => decodeResult(packed, [[JSON.stringify([["4", "Draft", "2"]])]])).toThrow(
+      `Cannot decode result field "[0].rows[0].value": ${extraValue}`,
+    )
+    expect(() => decodeResult(packed, [[JSON.stringify([["2", ["[]"], "1"]])]])).toThrow(
+      'Cannot decode result field "[0].rows[0].value": Nested value must be text, not an array',
+    )
+    expect(getThrownError(() => decodeResult(plan, [["1", "t"]]))).toEqual(
+      new ResultDecodeError("Driver returned a row of 2 values for 3 result fields", undefined),
     )
   })
 

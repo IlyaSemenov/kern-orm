@@ -78,6 +78,7 @@ export function compileStatement(
         // A projection is a result field, so the result needs no copy of the projections.
         fields: node.projections,
         recordTemplate: node.recordTemplate,
+        variants: node.variants,
         conversion: node.conversion,
         rows: node.rows,
         value: node.value,

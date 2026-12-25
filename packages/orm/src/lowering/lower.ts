@@ -12,6 +12,8 @@ import type { AnyDb } from "../execution/db"
 import { isAggregateQuery } from "../query/aggregate"
 import { isExistsQuery } from "../query/exists"
 import type { MutationNode, QueryNode, RecordQueryNode } from "../query/node"
+import type { QueryRowsNode } from "../query/query-source"
+import { checkNoVaryingField } from "../query/query-source"
 import type { RelationDefinition } from "../schema/relation"
 import { formatRelationName } from "../schema/relation"
 
@@ -28,14 +30,15 @@ import { sortByPositions } from "./order"
 import { lowerPage } from "./page"
 import {
   createRecordTemplate,
-  dropFixedFields,
+  getSqlFields,
   lowerProjections,
   projectExists,
   separateNamedFields,
 } from "./projection"
 import { readFields, readRows } from "./read"
-import { lowerSource } from "./source"
+import { lowerSource, lowerUnion } from "./source"
 import { moveClauses } from "./union"
+import { addPosition, createVariants, findVaryingFields } from "./varying"
 
 /**
  * Lowers a query to the SQL statement that executes it: the select statement of `lowerQuery` that sorts by the positions of the projections that have the values of its sort expressions, the statement without a source of a query of `$select`, or the statement of a mutation.
@@ -172,8 +175,15 @@ function lowerSelectStatement(
       ? aggregate
       : Object.freeze({ ...aggregate, projections: fields })
   }
-  const recordTemplate = createRecordTemplate(node.projections, node.conversion?.attach?.extra)
-  const selected = dropFixedFields(node.projections)
+  const extra = node.conversion?.attach?.extra
+  const varying = findVaryingFields(node)
+  let selected = getSqlFields(node.projections)
+  if (varying.length > 0) {
+    if (node.distinct || node.groupBy.length > 0) {
+      checkNoVaryingField(varying, node.distinct ? "distinct" : "groupBy")
+    }
+    selected = addPosition(selected, node.from)
+  }
   const projections = separateNamedFields(lowerProjections(selected, context), selected, node)
   if (node.groupBy.length > 0) {
     checkGroupAggregates(projections, node)
@@ -196,9 +206,12 @@ function lowerSelectStatement(
       ? formatRelationName(relation.key, relation.name)
       : undefined
   const moved = moveClauses(node, filters, orderBy, context)
+  // Only a union has varying fields.
+  const union =
+    varying.length === 0 ? undefined : lowerUnion(node.from, context, false, moved, varying)
   const statement: UnfrozenSelectNode<SourceNode> = {
     kind: "select",
-    from: lowerSource(node.from, context, false, moved),
+    from: union === undefined ? lowerSource(node.from, context, false, moved) : union.source,
     joins: lowerJoins(node.joins, context),
     projections,
     filters: moved === undefined ? filters : noFilters,
@@ -213,7 +226,17 @@ function lowerSelectStatement(
     rows: node.rows,
     value: node.value,
     guaranteedBy,
-    recordTemplate,
+    recordTemplate: union === undefined ? createRecordTemplate(node.projections, extra) : undefined,
+    variants:
+      union === undefined
+        ? undefined
+        : createVariants(
+            node.projections,
+            extra ?? 0,
+            projections,
+            (node.from.table as QueryRowsNode).queries,
+            union.queries,
+          ),
   }
   // Resolve sort expressions against the final projections because `lowerPage` and `readRows` can replace both the projections and the sort keys.
   let lowered: UnfrozenSelectNode<SourceNode> = lowerPage(statement, selected) ?? statement
@@ -249,7 +272,7 @@ function lowerRecord(node: RecordQueryNode, context: LoweringContext): SelectNod
     kind: "select",
     from: undefined,
     joins: noJoins,
-    projections: readFields(lowerProjections(dropFixedFields(node.projections), context)),
+    projections: readFields(lowerProjections(getSqlFields(node.projections), context)),
     filters: noFilters,
     orderBy: noOrder,
     limit: undefined,

@@ -10,11 +10,8 @@ Work whose result may break code that works with the current versions, to settle
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
-
-### Unions and common table expressions
-
-- [Tagged unions of queries](backlog/tagged-unions-of-queries.md): `unionAll` of queries of different fields, told apart by a fixed field, such as a feed of messages and events.
 - [Common table expressions](backlog/common-table-expressions.md): `WITH` queries.
+- [Hidden columns of queries chosen by a condition](backlog/hidden-columns-of-queries-chosen-by-a-condition.md): `select("*")` over `from(flag ? query1 : query2)` can select a column that types do not see, in place of another field.
 
 ### Release
 

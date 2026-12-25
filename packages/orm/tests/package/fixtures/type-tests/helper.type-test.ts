@@ -24,6 +24,7 @@ import {
   findFormByName,
   firstFormByName,
   firstForms,
+  formAndSurveyFeed,
   formAndSurveyIds,
   formHighlights,
   formsWithTotals,
@@ -158,6 +159,14 @@ describe("emitted declarations of the rows of a query", () => {
     expectTypeOf<ResultOf<typeof ids>>().toEqualTypeOf<{ id: string }>()
     // @ts-expect-error The filter accepts only the values of the field.
     formAndSurveyIds.where({ id: 1 })
+
+    const feed = formAndSurveyFeed.orderBy("id").after({ id: "1" })
+    expectTypeOf<ResultOf<typeof feed>>().toEqualTypeOf<
+      | { id: string; name: string; kind: "form"; fields: { id: string }[] }
+      | { id: string; status: "draft" | "live"; kind: "survey" }
+    >()
+    // @ts-expect-error A fixed field, which is not a column.
+    formAndSurveyFeed.where({ kind: "form" })
   })
 
   test("take further joins, and keep the columns of the joined rows", () => {
@@ -174,7 +183,7 @@ describe("emitted declarations of the rows of a query", () => {
     }>()
   })
 
-  test("keep the columns through a chain of sources with a join", () => {
+  test("keep the columns through a chain of sources with a join and a union", () => {
     const highlights = formHighlights.where(row => row.total.gt(0)).where({ lastPosition: null })
     expectTypeOf<ResultOf<typeof highlights>>().toEqualTypeOf<{
       id: string

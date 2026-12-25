@@ -5,6 +5,7 @@ import type { RelatedContext, SchemaContext, UsedRelation } from "../schema/rela
 import type { AnyRowSource, ColumnShape } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 
+import { createAllColumnsError, isQueryRows, isUnionRows } from "./query-source"
 import type { GuaranteesRow, RelationRows } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import type { InitialQueryState } from "./state"
@@ -90,11 +91,30 @@ export function createSelectionRefs(source: TableSourceNode, context: QueryConte
     through === undefined && joined === undefined
       ? {}
       : Object.create(createSourceGetters(through, joined))
-  const { columns } = source.table
+  const { table } = source
+  const { columns } = table
+  const unreadable = isQueryRows(table) ? table.unreadable : undefined
+  if (isUnionRows(table)) {
+    // No column has a key that starts with `$`.
+    Object.defineProperty(refs, "$all", allColumnsGuard)
+  }
   for (const key of Object.keys(columns)) {
-    refs[key] = toExpression(createNode({ kind: "column", source, key }), columns[key]!.type)
+    // Its getter throws only when a callback reads it.
+    if (unreadable !== undefined && Object.hasOwn(unreadable, key)) {
+      Object.defineProperty(refs, key, unreadable[key]!)
+    } else {
+      refs[key] = toExpression(createNode({ kind: "column", source, key }), columns[key]!.type)
+    }
   }
   return Object.defineProperties(refs, context.relations)
+}
+
+/** Property of the references of a union that rejects reading all of them, such as a spread, or returning them from `select`. */
+const allColumnsGuard: PropertyDescriptor = {
+  enumerable: true,
+  get(): never {
+    throw createAllColumnsError()
+  },
 }
 
 // `$through` and `$joined` are getters of the prototype that are not enumerable, as the accessors of a class such as `ThroughRefs` are: they are not fields, so neither a spread nor `for...in` gives them, and most callbacks do not read them.

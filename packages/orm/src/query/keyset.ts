@@ -11,13 +11,14 @@ import { isOperandSource, toValueNode } from "../expression/expression"
 import type { SqlOperand } from "../expression/operators/comparison"
 import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
-import { findColumn, requireColumn } from "../table/table"
+import { isColumnKey, requireColumn } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 
 import type { QueryNode } from "./node"
-import { isFixedSelection, isNestedSelection } from "./node"
+import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
 import { getKeyExpression } from "./order"
-import { isQueryRows, mayBeNull } from "./query-source"
+import { isQueryRows, isReplacedColumn, isUnionRows, mayBeNull } from "./query-source"
+import type { VaryingFieldMarker } from "./selection"
 import type { EmptyRecord, QueryValueType } from "./state"
 
 /**
@@ -37,9 +38,16 @@ export type SortKeyValues<T extends AnyRowSource, Fields = EmptyRecord> = {
   : FieldSortValues<Fields, FieldSortKeys<Fields, keyof T["columns"]>>)
 
 // An index signature, such as of a field under a key of type string, would check the values of the columns too.
-/** Keys of the selected fields `Fields` that are neither keys of columns nor those of an index signature. */
-type FieldSortKeys<Fields, Columns> = keyof {
-  [K in keyof Fields as IsIndexKey<K> extends true ? never : Exclude<K, Columns>]: never
+// The mapped type is over each member of a union of `Fields`, such as of a query chosen by a condition, and `All[K]` is of all of them.
+/** Keys of the selected fields `Fields` that are neither keys of columns nor those of an index signature, without the fields that only the records of a union have. */
+type FieldSortKeys<Fields, Columns, All = Fields> = keyof {
+  [
+    K in keyof Fields as IsIndexKey<K> extends true
+      ? never
+      : [All[K & keyof All]] extends [VaryingFieldMarker]
+        ? never
+        : Exclude<K, Columns>
+  ]: never
 }
 
 /** Values of the selected fields under `Keys`. */
@@ -57,7 +65,10 @@ type FieldSortValues<Fields, Keys extends PropertyKey> = [Keys] extends [never]
 /** Value of a selected field of type `D`; any value of a field without a type, such as of nested rows and a fixed field, which no query sorts by but a record has. */
 type FieldSortValue<D> = D extends QueryValueType
   ? D["input"] | null | SqlOperand<D extends { readonly output: infer O } ? O : unknown>
-  : unknown
+  : // A field that replaces one of a union by a condition has its own type beside the marker.
+    D extends VaryingFieldMarker
+    ? never
+    : unknown
 
 /**
  * Creates the condition of `after` or `before`, named by `method`, of query `node`.
@@ -100,6 +111,12 @@ export function createKeysetFilter(
     const expression = getKeyExpression(orderBy[index]!.expression)
     const column = getOwnKey(node, expression)
     const own = column === undefined ? undefined : readOwn(given, column)
+    // An expression has a type of its own, such as the operands of `createKeysetAnchor`.
+    if (own !== undefined && !isOperandSource(own) && isReplacedColumn(node, column!)) {
+      throw new Error(
+        `${method} cannot tell whether the value of "${column}" is that of the column of the queries of unionAll, which the query sorts by, or of the field selected in its place; select the field under another key`,
+      )
+    }
     // The value of a column under its own key, the most common one, needs no search of the selected fields.
     const field = own === undefined ? findGivenField(node, index, given, method) : undefined
     const type = field === undefined ? requireColumn(node.from.table, column!).type : field.type
@@ -315,7 +332,7 @@ export function findKeyFields(
     throw new Error(
       found.length === 0
         ? `${method} reads the value of a sort key other than a column of ${table.kind} "${table.name}" from a selected field; select the value of sort key ${index + 1} of the query, and sort by the field`
-        : `${method} cannot read the value of sort key ${index + 1} of the query from the selected field "${found[0]!.key}", since ${table.kind} "${table.name}" has a column of this key; select the value under another key`,
+        : `${method} cannot read the value of sort key ${index + 1} of the query from the selected field "${found[0]!.key}", since ${isUnionRows(table) ? "each query of unionAll selects a value under this key" : `${table.kind} "${table.name}" has a column of this key`}; select the value under another key`,
     )
   }
   return fields
@@ -326,7 +343,7 @@ function dropColumnKeys(
   fields: readonly ScalarProjection[],
   table: AnyRowSource,
 ): readonly ScalarProjection[] {
-  return fields.filter(field => findColumn(table, field.key) === undefined)
+  return fields.filter(field => !isColumnKey(table, field.key))
 }
 
 /** Returns the selected field that `key`, a sort key of `node`, names, or else every field of the same value. */
@@ -341,6 +358,7 @@ function findFields(node: QueryNode, key: ExpressionNode): ScalarProjection[] {
     if (
       isFixedSelection(field) ||
       isNestedSelection(field) ||
+      isVaryingSelection(field) ||
       !isSameValue(field.expression, expression)
     ) {
       continue

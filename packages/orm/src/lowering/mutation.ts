@@ -12,7 +12,7 @@ import type { AnyRowSource } from "../table/table"
 
 import type { LoweringContext } from "./context"
 import { lowerEach, lowerExpression, lowerFilters, lowerValue } from "./expression"
-import { createRecordTemplate, dropFixedFields, lowerProjections } from "./projection"
+import { createRecordTemplate, getSqlFields, lowerProjections } from "./projection"
 import { readFields } from "./read"
 
 /**
@@ -26,7 +26,7 @@ export function lowerMutation(node: MutationNode, context: LoweringContext): Mut
   const lowered =
     returning === undefined
       ? undefined
-      : readFields(lowerProjections(dropFixedFields(returning), context))
+      : readFields(lowerProjections(getSqlFields(returning), context))
   switch (node.kind) {
     case "insert": {
       // Defaults of kern-orm are added when the insert runs, as the database adds its own, so that the mutation keeps the records as given, which `merge` reads.

@@ -194,6 +194,35 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "tagged-unions",
+          title: "Unions of records with different fields",
+          description:
+            "Combine records with different fields and nested records in one query, typed as a union that a constant field tells apart.",
+          research: research("queries.md#unions-of-queries"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`fixed` tags the records of each query of `unionAll`.",
+              href: "/orm/queries/unions#records-of-different-kinds",
+            },
+            drizzle: {
+              status: "unsupported",
+              note: "The queries select the same fields.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/query-builders/select.ts#L606-L636`,
+            },
+            kysely: {
+              status: "unsupported",
+              note: "The records have the type of the first query.",
+              href: `${kysely}/src/query-builder/select-query-builder.ts#L1328-L1385`,
+            },
+            orchid: {
+              status: "unsupported",
+              note: "The records have the type of the first query.",
+              href: `${orchid}/packages/pqb/src/query/basic-features/union/union.ts`,
+            },
+          },
+        },
+        {
           id: "queries-as-sources",
           title: "Queries as sources",
           description:

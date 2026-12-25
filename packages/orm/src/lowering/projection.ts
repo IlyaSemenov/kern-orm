@@ -4,8 +4,13 @@ import type { ExpressionNode, ProjectionNode, ScalarProjection, SelectNode } fro
 import { createNode } from "../ast/nodes"
 import { isSelectedAsValue } from "../query/aggregate"
 import { isExistsQuery } from "../query/exists"
-import type { QueryNode, SelectedNode, SqlSelectedNode } from "../query/node"
-import { isFixedSelection, isNestedSelection } from "../query/node"
+import type { QueryNode, SelectedNode, SqlSelectedNode, VaryingSelectionNode } from "../query/node"
+import {
+  isFixedSelection,
+  isNestedSelection,
+  isSelectedInSql,
+  isVaryingSelection,
+} from "../query/node"
 import type { RecordTemplateField } from "../result/result"
 
 import type { LoweringContext } from "./context"
@@ -16,7 +21,7 @@ import { projectRows } from "./nested"
 /**
  * Lowers the fields of a query to projections, packing the rows of each nested query into the value of its field, or selecting the value of an aggregate query or `EXISTS` of a query of `exists`, and replacing the queries in the expressions of the other fields; checks them as `lowerQuery` does.
  *
- * Without queries, it returns `selected` itself.
+ * Without queries and varying fields, it returns `selected` itself.
  */
 export function lowerProjections(
   selected: readonly SqlSelectedNode[],
@@ -29,6 +34,8 @@ export function lowerProjections(
     if (isNestedSelection(field)) {
       checkDb(field.db, context, `Selected field "${field.key}"`)
       projection = projectQuery(field.key, field.query, context)
+    } else if (isVaryingSelection(field)) {
+      projection = projectVaryingField(field)
     } else {
       const expression = lowerExpression(field.expression, context)
       // Only lowering adds projections of nested rows, so the field is scalar.
@@ -129,18 +136,20 @@ function projectAggregateValue(key: string, query: SelectNode): ProjectionNode {
   })
 }
 
-/** Returns the fields of `selected` that a statement selects, or `selected` itself without fixed fields. */
-export function dropFixedFields(selected: readonly SelectedNode[]): readonly SqlSelectedNode[] {
-  if (!selected.some(isFixedSelection)) {
-    return selected as readonly SqlSelectedNode[]
-  }
-  const fields: SqlSelectedNode[] = []
-  for (const field of selected) {
-    if (!isFixedSelection(field)) {
-      fields.push(field)
-    }
-  }
-  return fields
+/** Creates the projection of `field`, a varying field that a statement selects from the rows of its union. */
+function projectVaryingField({ key, union, format }: VaryingSelectionNode): ProjectionNode {
+  return Object.freeze({
+    key,
+    expression: createNode({ kind: "column", source: union, key }),
+    format: format!,
+  })
+}
+
+/** Returns the fields of `selected` that a statement selects, as `isSelectedInSql` tells, or `selected` itself when it selects all of them. */
+export function getSqlFields(selected: readonly SelectedNode[]): readonly SqlSelectedNode[] {
+  return (
+    selected.every(isSelectedInSql) ? selected : selected.filter(isSelectedInSql)
+  ) as readonly SqlSelectedNode[]
 }
 
 /**

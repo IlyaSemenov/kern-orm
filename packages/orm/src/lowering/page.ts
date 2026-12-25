@@ -148,6 +148,7 @@ export function lowerPage(
     value: query.value,
     guaranteedBy: query.guaranteedBy,
     recordTemplate: query.recordTemplate,
+    variants: query.variants,
   }
 }
 

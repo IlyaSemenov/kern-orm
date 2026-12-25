@@ -438,7 +438,7 @@ describe("from rejects", () => {
 
   it("a query without fields, whose rows have no columns", () => {
     const error = new TypeError(
-      'from takes a query with selected fields; select them, such as with select("*")',
+      'from takes a query with selected fields; select them, such as with select("id")',
     )
 
     expect(getFromError(schema.form)).toEqual(error)

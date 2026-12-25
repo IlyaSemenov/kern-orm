@@ -307,7 +307,8 @@ const forms = await db.form.select(form => ({
 // forms: { kind: "form"; id: string; name: string }[]
 ```
 
-The field has the type of the value, such as `"form"` rather than `string`, so the records of a query that selects `kind: fixed("field")` make a union with these that TypeScript tells apart by `kind`.
+The field has the type of the value, such as `"form"` rather than `string`.
+So in one list of [`unionAll`](./unions#records-of-different-kinds), TypeScript can tell these records from those with `kind: fixed("field")`.
 
 The value stays out of the SQL statement, and every record gets that value itself rather than a copy, whatever it is, such as an object or a `Date`.
 To skip a column or a nested query that a call does not need, fill its field with `fixed` in that case, as [Conditional fields](./composing#conditional-fields) shows.

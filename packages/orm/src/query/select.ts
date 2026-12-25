@@ -330,7 +330,7 @@ export class SelectQuery<
     return derive(this, this.toFilteredChanges(addUserCondition(this.node.filters, falseNode)))
   }
 
-  /** Selects all columns of the table, replacing fields under their keys. */
+  /** Selects all columns of the table, replacing fields under their keys; a query over `unionAll` rejects it, so name its columns instead. */
   select<S extends RecordQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
     all: "*",
@@ -393,7 +393,7 @@ export class SelectQuery<
     >,
     Binding
   >
-  /** Selects the listed columns, or all columns of the table for `"*"`, and then the fields returned by `callback`, as calls of `select` one after another. */
+  /** Selects the listed columns, or all columns of the table for `"*"`, which a query over `unionAll` rejects, and then the fields returned by `callback`, as calls of `select` one after another. */
   select<
     S extends RecordQueryState,
     Binding extends QueryBinding,
@@ -1005,14 +1005,14 @@ export class SelectQuery<
   /**
    * Sorts rows by column keys, in ascending order, and objects of columns with directions, such as `{ createdAt: "desc" }`, in argument order, after the sort keys of earlier calls.
    *
-   * If a column and a selected field have the same key, it names the column.
+   * If a column and a selected field have the same key, it names the column; a query over `unionAll` rejects a key under which each of its queries selects a value and another field is selected in its place.
    */
   orderBy<Q extends AnySelectQuery>(this: Q, ...args: OrderColumnKey<StateOf<Q>["table"]>[]): Q
   // Separate overloads for single callbacks cost more when a second orderBy call adds a column.
   /**
    * Sorts rows by keys of columns and of the fields selected so far, objects mapping keys to sort directions, and callbacks in argument order, after the sort keys of earlier calls.
    *
-   * If a column and a selected field have the same key, it names the column.
+   * If a column and a selected field have the same key, it names the column; a query over `unionAll` rejects a key under which each of its queries selects a value and another field is selected in its place.
    * Each callback receives the columns and relations of the table and the fields selected so far.
    * It returns an expression or a query of one value, sorted in ascending order, a sort key made with `asc`, `desc`, or `orderBy`, or an array of these.
    * A selected field sorts by the value of the field, also when it changes from row to row, such as `random()`; a field of nested rows cannot be sorted by.
@@ -1082,6 +1082,7 @@ export class SelectQuery<
    *
    * `values` holds them under the keys of the columns and the selected fields, among other properties, such as a record of the query or the columns of the row of a parent query.
    * For a column of the table, it can have the key of the column or of its selected field; for another value, such as a joined column, only that of the selected field.
+   * A query over `unionAll` cannot compare a value under a key that its `orderBy` rejects, except an expression for the column that it sorts by.
    * A value is what `where` compares the column or the field with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
    * It leaves out the rows whose values are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
@@ -1096,6 +1097,7 @@ export class SelectQuery<
    *
    * `values` holds them under the keys of the columns and the selected fields, among other properties, such as a record of the query or the columns of the row of a parent query.
    * For a column of the table, it can have the key of the column or of its selected field; for another value, such as a joined column, only that of the selected field.
+   * A query over `unionAll` cannot compare a value under a key that its `orderBy` rejects, except an expression for the column that it sorts by.
    * A value is what `where` compares the column or the field with; the value that a nullable column passes as `NULL`, such as `null`, stands for its rows of `NULL`.
    * It leaves out the rows whose values are equal to `values`, so sort by columns that tell every row apart.
    * The order, the limit, and the offset apply to the rows that it keeps, and sort keys added after it do not change it.
@@ -1868,7 +1870,7 @@ export function from(source: AnyDeclaredSource | AnySelectQuery): AnySelectQuery
   if (source instanceof SelectQuery) {
     const { node } = source
     // The rows of a query have no name of their own; the name of its table gives the SQL alias.
-    const rows = createQueryRows(node.from.table.name, [node], createQueryColumns(node, "from"))
+    const rows = createQueryRows("from", node.from.table.name, [node], createQueryColumns(node))
     const query = startQuery(rows, noContext)
     const db = source.db as AnyDb | undefined
     return db === undefined ? query : bindQuery(query, db)

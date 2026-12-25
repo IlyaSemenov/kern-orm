@@ -8,7 +8,7 @@ import type { NoRelations, SchemaContext, TableContext } from "../schema/relatio
 import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
 import { requireColumn } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
-import type { IsAny } from "../utils/type-helpers"
+import type { IsAny, noKey } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
@@ -25,10 +25,12 @@ export type WhereValues<T extends AnyRowSource> = {
 }
 
 /** Object condition of `where` over table `T` with schema context `C`: values of the columns, and object conditions on the related tables under the names of the relations. */
-export type WhereObject<
-  T extends AnyRowSource,
-  C extends SchemaContext = NoRelations,
-> = WhereValues<T> & RelationValues<C>
+export type WhereObject<T extends AnyRowSource, C extends SchemaContext = NoRelations> = ([
+  keyof T["columns"],
+] extends [never]
+  ? NoValues
+  : WhereValues<T>) &
+  RelationValues<C>
 
 // `unknown` rather than `EmptyRecord`, whose intersection with the values of columns would take a value such as `false`.
 /**
@@ -53,8 +55,13 @@ type RelationObjects<R extends SchemaContext["relations"], K extends keyof R & s
 }
 
 /** Argument of `whereDefined` of a query over table `T`: an object of column values, as `where` takes, any of which can be `undefined`, also with `exactOptionalPropertyTypes`. */
-export type WhereDefinedValues<T extends AnyRowSource> = {
-  [K in keyof WhereValues<T>]: WhereValues<T>[K] | undefined
+export type WhereDefinedValues<T extends AnyRowSource> = [keyof T["columns"]] extends [never]
+  ? NoValues
+  : { [K in keyof WhereValues<T>]: WhereValues<T>[K] | undefined }
+
+/** Object of column values of a source without columns, such as a union of queries without a common column. */
+interface NoValues {
+  readonly [noKey]?: never
 }
 
 /** Operand of the `eq` operator of column `K` of table `T` in an object passed to `where`, such as an expression. */

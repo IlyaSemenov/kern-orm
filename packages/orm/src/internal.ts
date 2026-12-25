@@ -167,7 +167,8 @@ export type {
 export type {
   NotOneBinding,
   NotRecordsInUnion,
-  NotUnionFields,
+  NotColumnsOfUnion,
+  NotUnionKeys,
   UnionCheck,
   UnionColumns,
   UnionState,
@@ -220,6 +221,8 @@ export type {
   SelectionUses,
   UnmarkedResult,
   UnmarkedValue,
+  UntypedFieldMarker,
+  VaryingFieldMarker,
 } from "./query/selection"
 export type { DbMutationState, DbQueryState } from "./execution/db"
 export type {

@@ -1,13 +1,15 @@
 // Packs the rows of a nested query as positional JSON arrays in one value of the row of its parent, which result decoding reads by the result plan of the nested query.
 
 import type {
+  DerivedSourceNode,
   ExpressionNode,
   ProjectionNode,
   RawSqlNode,
   ScalarProjection,
   SelectNode,
+  SourceNode,
 } from "../ast/nodes"
-import { createList, createNode, createSelectNode, noOrder } from "../ast/nodes"
+import { createList, createNode, createSelectNode, noFilters, noJoins, noOrder } from "../ast/nodes"
 import {
   bindsReference,
   findSource,
@@ -15,9 +17,10 @@ import {
   readsOnlySources,
 } from "../ast/references"
 import type { NestedField, ResultPlan } from "../result/result"
+import { text } from "../type/builtins/text"
 import type { AnyType } from "../type/type"
 
-import { deriveSeparateSource, isMergeable, isTableColumn } from "./order"
+import { deriveSeparateSource, isMergeable, isTableColumn, zeroNode } from "./order"
 import { readValue } from "./read"
 
 /** Maximum number of arguments of a PostgreSQL function, `FUNC_MAX_ARGS` of its default build. */
@@ -56,11 +59,12 @@ export function packRows(query: SelectNode): SelectNode {
       derived === undefined
         ? projection.expression
         : createNode({ kind: "column", source: derived.source, key: projection.key })
-    if (projection.nested !== undefined) {
+    if (projection.nested !== undefined || projection.format === "json") {
       // Nested rows are JSON already, so they stay JSON in the packed row.
       values.push(value)
     } else {
-      const scalar = packScalar(value, projection)
+      // A varying field of a union is text already.
+      const scalar = projection.type === undefined ? value : packScalar(value, projection)
       values.push(wide ? createList("to_json(", [scalar], ")") : scalar)
     }
   }
@@ -94,6 +98,7 @@ export function packRows(query: SelectNode): SelectNode {
     value: query.value,
     guaranteedBy: query.guaranteedBy,
     recordTemplate: query.recordTemplate,
+    variants: query.variants,
     conversion: query.conversion,
   })
   const projection: ProjectionNode = Object.freeze({
@@ -172,6 +177,45 @@ function isRepeatableField(key: string, query: SelectNode): boolean {
   }
   const projection = query.projections.find(field => field.key === key)
   return projection !== undefined && isRepeatable(projection.expression, query)
+}
+
+/**
+ * Packs the field of `projection`, a scalar of `query`, as `packScalar` does, over `rows`, the source of the rows of `query`.
+ *
+ * PostgreSQL may merge `rows` into the statement that reads it, and would then evaluate an expression at each of the two references of `packScalar`, so a subquery that it does not merge reads such an expression once.
+ */
+export function packField(
+  rows: SourceNode,
+  projection: ScalarProjection,
+  query: SelectNode,
+): ExpressionNode {
+  const { key, type } = projection
+  const value = createNode<ExpressionNode>({ kind: "column", source: rows, key })
+  if (getTextCast(projection) !== undefined || isRepeatableField(key, query)) {
+    return packScalar(value, projection)
+  }
+  const source: DerivedSourceNode<SelectNode> = Object.freeze({
+    kind: "derived",
+    query: Object.freeze({
+      kind: "select",
+      from: undefined,
+      joins: noJoins,
+      projections: [Object.freeze({ key, expression: value, type })],
+      filters: noFilters,
+      orderBy: noOrder,
+      limit: undefined,
+      offset: zeroNode,
+      rows: "many",
+      value: false,
+      guaranteedBy: undefined,
+    }),
+    lateral: false,
+  })
+  const packed = packScalar(createNode({ kind: "column", source, key }), projection)
+  return createNode({
+    kind: "subquery",
+    query: createSelectNode(source, [Object.freeze({ key, expression: packed, type: text })]),
+  })
 }
 
 /** Tells whether `node` is a column of a source of `query`, also of the table that the source replaces. */

@@ -19,6 +19,7 @@ export interface ScalarField {
   readonly key: string
   readonly type: AnyType
   readonly nested?: undefined
+  readonly format?: undefined
 }
 
 /**
@@ -30,6 +31,26 @@ export interface ScalarField {
 export interface NestedField {
   readonly key: string
   readonly nested: ResultPlan
+  readonly type?: undefined
+  readonly format?: undefined
+  /** Whether a packed row holds the JSON of the nested rows as text, such as beside the scalars that the other queries of a union have under the key. */
+  readonly asText?: true
+}
+
+/** Field of the rows of a union whose value, text or JSON, only the variant of the row tells how to decode. */
+export interface VaryingField {
+  readonly key: string
+  readonly type?: undefined
+  readonly nested?: undefined
+  readonly format: "json" | "text"
+}
+
+/** Records that one query of a union gives. */
+export interface ResultVariant {
+  /** Field of each value of a row, in their order, or `undefined` for a value that the records of the query do not have. */
+  readonly fields: readonly (ResultField | undefined)[]
+  /** Fields of a record as `ResultPlan.recordTemplate` lists them, without those that the records of the query do not have. */
+  readonly recordTemplate: readonly RecordTemplateField[] | undefined
 }
 
 /** Field of a record in the template of a result plan: its key and its value before the values of a row are assigned. */
@@ -43,7 +64,7 @@ export type RowConversion = (row: unknown, index: number, rows: unknown[]) => un
 
 /** How code converts the decoded result of a query, by `maps` of each item, attaching extra values to it, and `transform` of the whole result. */
 export interface ResultConversion {
-  /** Reads extra values from the original row of a query of many rows, after mapping the item decoded without the last `extra` fields. */
+  /** Reads extra values from the original row of a query of many rows, after mapping the item decoded without the last `extra` fields, which only the position of the query of a union follows. */
   readonly attach?:
     | {
         readonly extra: number
@@ -63,8 +84,10 @@ export interface ResultConversion {
 
 /** Fields of the rows of a query and how its rows become its result. */
 export interface ResultPlan extends ResultMode {
-  /** Fields of a row, in the order of its values. */
-  readonly fields: readonly ResultField[]
+  /** Fields of a row, in the order of its values; only a plan with `variants` has varying ones. */
+  readonly fields: readonly (ResultField | VaryingField)[]
+  /** Variants of the rows of a union with varying fields, by the text of the last value of a row, which is the position of its query; `undefined` for any other query. */
+  readonly variants?: ReadonlyMap<unknown, ResultVariant> | undefined
   /** Required relation that guarantees the row of nested rows `one`, such as `field.form`, whose missing row is a `RequiredRelationError` rather than a `NotFoundError`. */
   readonly guaranteedBy?: string | undefined
   /**
@@ -146,11 +169,11 @@ function decodeCount(plan: StatementPlan, counted: "number" | "records", count: 
   }
   // Records without values of a row for the changed rows, which PostgreSQL cannot return, since it rejects `RETURNING` without fields.
   if (plan.rows !== "many") {
-    return createRecord(plan)
+    return createRecord(plan.recordTemplate)
   }
   const records: object[] = []
   for (let index = 0; index < count; index++) {
-    records.push(createRecord(plan))
+    records.push(createRecord(plan.recordTemplate))
   }
   return records
 }
@@ -239,11 +262,12 @@ function mapRows(rows: unknown[], map: RowConversion): unknown[] {
 }
 
 /**
- * Number of fields to decode into each record, excluding trailing projections used only by the result conversion.
+ * Number of fields to decode into each record, excluding the trailing projections: those used only by the result conversion, and the position of the query of a union.
  * Compute it once per result to keep the conversion lookup out of the row loop.
  */
 function getRecordWidth(plan: ResultPlan): number {
-  return plan.fields.length - (plan.conversion?.attach?.extra ?? 0)
+  const extra = plan.conversion?.attach?.extra ?? 0
+  return plan.fields.length - extra - (plan.variants === undefined ? 0 : 1)
 }
 
 /** Decodes driver rows into the result of a query before its conversion: an array of rows `many`, one row, or the result of a missing row. */
@@ -333,7 +357,9 @@ function decodeRow(
   packed: boolean,
   width: number,
 ): unknown {
-  const { fields } = plan
+  const { variants } = plan
+  // Only a plan with variants has varying fields.
+  let fields = plan.fields as ResultVariant["fields"]
   // Validate the entire row, including any projections beyond the record width.
   if (row.length !== fields.length) {
     // The field that holds a packed row adds the path to its failure.
@@ -345,31 +371,48 @@ function decodeRow(
       undefined,
     )
   }
+  let { recordTemplate } = plan
+  if (variants !== undefined) {
+    const variant = variants.get(row[row.length - 1])
+    if (variant === undefined) {
+      const message = "without the position of a query of its union"
+      throw packed
+        ? new Error(`Nested row ${message}`)
+        : new ResultDecodeError(`Driver returned a row ${message}`, undefined)
+    }
+    ;({ fields, recordTemplate } = variant)
+  }
   // One try per row rather than per value; the index tells which field failed.
   let index = 0
   try {
     if (plan.value) {
       return packed ? decodePackedValue(fields[0]!, row[0]) : decodeDriverValue(fields[0]!, row[0])
     }
-    const record = createRecord(plan)
+    const record = createRecord(recordTemplate)
     for (; index < width; index++) {
-      const field = fields[index]!
+      const field = fields[index]
+      if (field === undefined) {
+        if (row[index] !== null) {
+          throw new Error("Got a value of a field that the query of the row does not select")
+        }
+        continue
+      }
       record[field.key] = packed
         ? decodePackedValue(field, row[index])
         : decodeDriverValue(field, row[index])
     }
     return record
   } catch (error) {
-    const { key } = fields[index]!
+    // A variant can lack the field.
+    const { key } = plan.fields[index]!
     // A query of rows `many` adds the index of the row of the driver before the path.
     throw prefixPath(packed ? `.${key}` : key, error)
   }
 }
 
-/** Creates a record of `plan` before the values of a row are assigned: empty, or with the fields of its template. */
-function createRecord(plan: ResultPlan): Record<string, unknown> {
+/** Creates a record before the values of a row are assigned: empty, or with the fields of its template. */
+function createRecord(recordTemplate: ResultPlan["recordTemplate"]): Record<string, unknown> {
   const record: Record<string, unknown> = {}
-  const { recordTemplate } = plan
   if (recordTemplate !== undefined) {
     for (let index = 0; index < recordTemplate.length; index++) {
       const { key, value } = recordTemplate[index]!
@@ -393,15 +436,20 @@ function decodeDriverValue(field: ResultField, value: unknown): unknown {
 /** Decodes the value of a field in a packed row: a scalar from its text, JSON `null`, which stands for `NULL`, as `decodeNull` gives it, or nested rows from parsed JSON. */
 function decodePackedValue(field: ResultField, value: unknown): unknown {
   if (field.nested !== undefined) {
-    return decodeNested(field.nested, value)
+    return decodeNested(
+      field.nested,
+      field.asText === true && value !== null ? JSON.parse(checkText(value)) : value,
+    )
   }
-  if (value === null) {
-    return decodeNull(field.type)
-  }
+  return value === null ? decodeNull(field.type) : field.type.decode(checkText(value))
+}
+
+/** Returns `value` of a packed row, rejecting one that is not text. */
+function checkText(value: unknown): string {
   if (typeof value !== "string") {
     throw new TypeError(`Nested value must be text, not ${describeJson(value)}`)
   }
-  return field.type.decode(value)
+  return value
 }
 
 /** Decodes the rows of a nested query from JSON, as `decodeNestedRows` does, and converts them as the conversion of `plan` tells. */

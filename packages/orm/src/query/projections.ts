@@ -16,6 +16,7 @@ import { Fixed } from "./fixed"
 import { MutationQuery } from "./mutation"
 import type { SelectedNode } from "./node"
 import { getScalarExpression } from "./operand"
+import { createAllColumnsError, isUnionRows } from "./query-source"
 import { RecordQuery } from "./record"
 import { SelectQuery } from "./select"
 
@@ -46,6 +47,9 @@ export function mergeProjections(
         ),
       )
     } else if (index === 0 && arg === "*") {
+      if (isUnionRows(source.table)) {
+        throw createAllColumnsError()
+      }
       for (const key of Object.keys(source.table.columns)) {
         setProjection(result, projectValue(source, key, "select", context))
       }

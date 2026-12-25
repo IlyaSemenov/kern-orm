@@ -92,6 +92,8 @@ The compiler names the source.
 
 `unionAll` matches the fields of its queries by key, in any order, and later calls of `where`, `orderBy`, and `limit` apply to the combined rows.
 It can apply a limit inside each query too, where that gives the same rows.
+Each query can also select fields that the others lack, nested rows, and fixed fields, and its records have only its own fields, typed as a union.
+In the other projects below, all the records have the type of the first query, so an application selects `NULL` for the fields that a query lacks.
 
 - Kysely, differs: `unionAll` is a method that takes queries or raw expressions of the output type of the query, and writes its fields as they are, so that PostgreSQL matches them by position ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L1328-L1385), [source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/set-operation-parser.ts)).
 - Drizzle ORM, differs: `unionAll` is a method and a function, and rejects queries whose fields are in another order ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L606-L636)).

@@ -11,7 +11,8 @@ import type {
 import { createNode, createNullTestNode } from "../ast/nodes"
 import { isExistsQuery } from "../query/exists"
 import type { SqlSelectedNode } from "../query/node"
-import { isNestedSelection } from "../query/node"
+import { isNestedSelection, isVaryingSelection } from "../query/node"
+import { checkNoVaryingField } from "../query/query-source"
 
 import type { LoweringContext } from "./context"
 import { checkDb } from "./context"
@@ -153,6 +154,7 @@ function lowerNestedQuery(node: NestedQueryNode, context: LoweringContext): Expr
   if (isExistsQuery(query)) {
     return context.lowerExists(query)
   }
+  checkNoVaryingField(query.projections, "A query in SQL text")
   return createNode({
     kind: query.value && query.rows !== "many" ? "subquery" : "textSubquery",
     query: context.lowerSelect(query, true),
@@ -162,6 +164,7 @@ function lowerNestedQuery(node: NestedQueryNode, context: LoweringContext): Expr
 /** Lowers the query of the values of `IN` to its statement, whatever its rows. */
 function lowerQueryOfValues(node: NestedQueryNode, context: LoweringContext): SelectNode {
   checkDb(node.db, context, "A query in an expression")
+  checkNoVaryingField(node.query.projections, "A query in SQL text")
   return context.lowerSelect(node.query, true)
 }
 
@@ -264,6 +267,9 @@ export function lowerSelectedValue(
 export function isFieldValue(field: SqlSelectedNode, expression: ExpressionNode): boolean {
   if (isNestedSelection(field)) {
     return expression.kind === "nestedQuery" && expression.field === field
+  }
+  if (isVaryingSelection(field)) {
+    return false
   }
   return expression.kind === "selectedField"
     ? field.key === expression.key && field.expression === expression.expression

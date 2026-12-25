@@ -68,6 +68,8 @@ const median = await db.$query`
 // median: number | null
 ```
 
+A query over [`unionAll`](./unions#common-columns) must first drop the fields of its queries that are only in the records.
+
 A query of one value, such as of [`count`](./aggregates#aggregates), becomes its value, as in a [condition](./filtering#values-of-other-queries).
 Start the query from the same `Db` as the statement.
 

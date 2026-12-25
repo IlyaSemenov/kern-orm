@@ -1,7 +1,7 @@
 // Instantiations that one more query with joins or over the rows of queries adds to a consumer that already runs a query of each kind on other tables, as `queries.bench.ts` counts them for the other queries.
 
 import { bench } from "@ark/attest"
-import { and, count, from, matches, unionAll } from "kern-orm"
+import { and, count, fixed, from, matches, unionAll } from "kern-orm"
 
 import { storeDb, tenantDb } from "./fixture.ts"
 
@@ -45,6 +45,17 @@ bench.baseline(async () => {
   await unionAll(storeDb.brand.select("id", "name"), storeDb.supplier.select("id", "name"))
     .where(row => row.name.eq("baseline"))
     .orderBy("id")
+  await unionAll(
+    storeDb.product.select("id", "brandId", product => ({
+      kind: fixed("product"),
+      brand: product.brand.select("name"),
+    })),
+    storeDb.supplier.select("id", "name", () => ({
+      kind: fixed("supplier"),
+    })),
+  )
+    .where(row => row.id.eq("baseline"))
+    .orderBy("id")
   await storeDb.brand
     .where(brand => brand.name.eq("baseline"))
     .select("id", brand => ({
@@ -58,7 +69,7 @@ bench("query without a join", async () => {
     .select("id", field => ({
       form: field.label,
     }))
-}).types([813, "instantiations"])
+}).types([819, "instantiations"])
 
 bench("join", async () => {
   await tenantDb.field
@@ -67,7 +78,7 @@ bench("join", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1164, "instantiations"])
+}).types([1170, "instantiations"])
 
 bench("leftJoin", async () => {
   await tenantDb.field
@@ -76,7 +87,7 @@ bench("leftJoin", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1264, "instantiations"])
+}).types([1270, "instantiations"])
 
 bench("leftJoin by a condition of matches", async () => {
   await tenantDb.field
@@ -87,7 +98,7 @@ bench("leftJoin by a condition of matches", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1877, "instantiations"])
+}).types([1883, "instantiations"])
 
 bench("three joins", async () => {
   await storeDb.orderLine
@@ -111,7 +122,7 @@ bench("join of the rows of a query", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([2180, "instantiations"])
+}).types([2161, "instantiations"])
 
 bench("leftJoin of a callback", async () => {
   await tenantDb.form
@@ -122,7 +133,7 @@ bench("leftJoin of a callback", async () => {
     .select("id", form => ({
       label: form.$joined.last.label,
     }))
-}).types([2354, "instantiations"])
+}).types([2352, "instantiations"])
 
 bench("query over the rows of a query", async () => {
   await from(
@@ -132,7 +143,7 @@ bench("query over the rows of a query", async () => {
   )
     .where(row => row.total.gt(1))
     .select("formId", "total")
-}).types([2021, "instantiations"])
+}).types([2027, "instantiations"])
 
 bench("query over the rows of two queries", async () => {
   await unionAll(
@@ -145,4 +156,18 @@ bench("query over the rows of two queries", async () => {
   )
     .where(row => row.text.eq("a"))
     .orderBy("id")
-}).types([4481, "instantiations"])
+}).types([3492, "instantiations"])
+
+bench("query over the rows of two queries with different fields", async () => {
+  await unionAll(
+    tenantDb.field.select("id", "label", field => ({
+      kind: fixed("field"),
+      form: field.form.select("name"),
+    })),
+    tenantDb.answer.select("id", "value", () => ({
+      kind: fixed("answer"),
+    })),
+  )
+    .where(row => row.id.eq("a"))
+    .orderBy("id")
+}).types([4005, "instantiations"])

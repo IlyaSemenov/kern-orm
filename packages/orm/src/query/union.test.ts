@@ -7,11 +7,11 @@ import { explainStatement } from "kern-db/testing"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
-import { avg, count, sum } from "../expression/aggregates"
+import { avg, count, max, sum } from "../expression/aggregates"
 import type { Expression } from "../expression/expression"
 import { and } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
-import { many } from "../schema/relation"
+import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
@@ -58,6 +58,12 @@ const schema = defineSchema({ task, message, event }).$relations({
   task: {
     messages: many(message, { from: "id", to: "taskId" }),
     events: many(event, { from: "id", to: "taskId" }),
+  },
+  message: {
+    task: one(task, { from: "taskId", to: "id", required: true }),
+  },
+  event: {
+    task: one(task, { from: "taskId", to: "id", required: true }),
   },
 })
 
@@ -294,6 +300,98 @@ describe("the SQL of a union", () => {
   })
 })
 
+describe("the SQL of a union of queries with different fields", () => {
+  const messages = schema.message.select("id", "author", message => ({
+    kind: fixed("message"),
+    task: message.task.select("name"),
+    amount: message.score,
+  }))
+  const events = schema.event.select("id", event => ({
+    kind: fixed("event"),
+    amount: event.id.add(1),
+  }))
+  const feed = unionAll(messages, events)
+
+  /** Returns the select lists of the queries of the union in `query`, and that of `query` before them. */
+  const getSelectLists = (query: { toSQL(): { text: string } }) => {
+    const [outer, member1, member2] = compile(query).split(/\(\(SELECT | UNION ALL \(SELECT /)
+    return {
+      outer: outer!.slice("SELECT ".length, outer!.lastIndexOf(" FROM ")),
+      members: [member1!, member2!].map(member => member.slice(0, member.indexOf(" FROM (SELECT"))),
+    }
+  }
+
+  it("selects them as text or JSON, with NULL where a query lacks one, and the position of the query last", () => {
+    expect(getSelectLists(unionAll(messages, schema.event.select("id")))).toEqual({
+      outer: `"union"."id" AS "id", "union"."author" AS "author", "union"."task" AS "task", "union"."amount" AS "amount", "union"."$query" AS "$query"`,
+      members: [
+        `"union_2"."id" AS "id", "union_2"."author"::text AS "author", "union_2"."task" AS "task", "union_2"."amount"::text AS "amount", '0'::text AS "$query"`,
+        `"union_3"."id" AS "id", NULL::text AS "author", NULL::json AS "task", NULL::text AS "amount", '1'::text AS "$query"`,
+      ],
+    })
+  })
+
+  it("selects nested rows as text beside a scalar", () => {
+    const { members } = getSelectLists(
+      unionAll(
+        messages.clearSelect().select(message => ({
+          task: message.task.select("name"),
+        })),
+        schema.event.select(event => ({
+          task: event.taskId,
+        })),
+      ),
+    )
+
+    expect(members).toEqual([
+      `"union_2"."task"::text AS "task", '0'::text AS "$query"`,
+      `"union_3"."task"::text AS "task", '1'::text AS "$query"`,
+    ])
+  })
+
+  it("selects only the position for fixed fields", () => {
+    const kinds = unionAll(
+      schema.message.select(() => ({
+        kind: fixed("message"),
+      })),
+      schema.event.select(() => ({
+        kind: fixed("event"),
+      })),
+    )
+
+    expect(getSelectLists(kinds)).toEqual({
+      outer: `"union"."$query" AS "$query"`,
+      members: [`'0'::text AS "$query"`, `'1'::text AS "$query"`],
+    })
+  })
+
+  it("selects only the fields that the query over the union keeps", () => {
+    const ids = [`"union_2"."id" AS "id"`, `"union_3"."id" AS "id"`]
+
+    expect(getSelectLists(feed.clearSelect().select("id")).members).toEqual(ids)
+    expect(getSelectLists(feed.count()).members).toEqual(ids)
+    expect(
+      getSelectLists(
+        feed.select(row => ({
+          author: row.id,
+          task: fixed(null),
+          amount: row.id,
+          $query: row.id,
+        })),
+      ),
+    ).toEqual({
+      outer: `"union"."id" AS "id", "union"."id" AS "author", "union"."id" AS "amount", "union"."id" AS "$query", "union"."$query" AS "$query_2"`,
+      members: [`${ids[0]}, '0'::text AS "$query"`, `${ids[1]}, '1'::text AS "$query"`],
+    })
+  })
+
+  it("reads an expression once to test it for NULL and to convert it to text", () => {
+    expect(compile(feed)).toContain(
+      `(SELECT CASE WHEN "subquery"."amount" IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', "subquery"."amount") END AS "amount" FROM (SELECT "union_3"."amount" AS "amount" OFFSET 0) AS "subquery") AS "amount"`,
+    )
+  })
+})
+
 describe("unionAll", () => {
   const messages = schema.message.select("id")
 
@@ -343,7 +441,7 @@ describe("unionAll", () => {
 
     for (const sum1 of sums) {
       for (const sum2 of sums) {
-        unionAll(sum1, sum2)
+        unionAll(sum1, sum2).orderBy("total")
       }
     }
   })
@@ -366,8 +464,8 @@ describe("unionAll", () => {
   it("takes an average of integers beside numeric values with the same read expression", () => {
     const { averages, values } = createAmounts(value => `-(${value})`)
 
-    unionAll(averages, values)
-    unionAll(values, averages)
+    unionAll(averages, values).orderBy("amount")
+    unionAll(values, averages).orderBy("amount")
   })
 
   it("gives withSortKeyValues only fields that are columns of tables or counts in each query", () => {
@@ -395,7 +493,7 @@ describe("unionAll", () => {
     )
     expect(getError(schema.message)).toEqual(
       new TypeError(
-        'unionAll takes a query with selected fields; select them, such as with select("*")',
+        'unionAll takes a query with selected fields; select them, such as with select("id")',
       ),
     )
     expect(getError(schema.message.pluck("id"))).toEqual(
@@ -411,65 +509,219 @@ describe("unionAll", () => {
     )
     expect(
       getError(
-        schema.message.select(() => ({
-          id: fixed(1),
+        schema.message.select(message => ({
+          $id: message.id,
         })),
       ),
-    ).toEqual(
-      new TypeError(
-        `Field "id" of the query passed to unionAll is fixed; select it in the new query instead`,
-      ),
+    ).toEqual(new Error(`Field "$id" of the query passed to unionAll must not start with "$"`))
+  })
+
+  describe("of a varying field", () => {
+    const tagged = unionAll(
+      schema.message.select("id", message => ({
+        kind: fixed("message"),
+        task: message.task.select("name"),
+      })),
+      schema.event.select("id", "author", () => ({
+        kind: fixed("event"),
+      })),
     )
-  })
 
-  it("rejects queries of different fields", () => {
-    const error = (key: string) =>
-      new TypeError(
-        `Field "${key}" is not selected by every query passed to unionAll; select the same fields in each`,
+    it("rejects it in every clause", () => {
+      const getError = (sort: (query: any) => unknown) => getThrownError(() => sort(tagged))
+
+      for (const key of ["kind", "task", "author"]) {
+        const reason = `Field "${key}" is not a common column of the queries of unionAll`
+        expect(getError(query => query.orderBy(key))).toEqual(
+          new Error(`${reason} and cannot be sorted by`),
+        )
+        expect(getError(query => query.orderBy((_: unknown, row: any) => row[key]))).toEqual(
+          new Error(`${reason} and cannot be sorted by`),
+        )
+        for (const read of [
+          (query: any) => query.where({ [key]: 1 }),
+          (query: any) => query.clearSelect().select(key),
+          (query: any) => query.groupBy(key),
+          (query: any) => query.distinctOn(key),
+        ]) {
+          expect(getError(read)).toEqual(new Error(`Unknown column "${key}" of query "union"`))
+        }
+      }
+    })
+
+    it("rejects it where SQL would read the selected fields, also when each query fixes it", () => {
+      const kinds = unionAll(
+        schema.message.select("id", () => ({
+          kind: fixed("message"),
+        })),
+        schema.event.select("id", () => ({
+          kind: fixed("event"),
+        })),
       )
+      const error = (subject: string) =>
+        new TypeError(
+          `${subject} cannot read the selected field "kind", which is not a common column of the queries of unionAll; select only their columns, such as with clearSelect().select("id")`,
+        )
 
-    expect(
-      getThrownError(() => unionAll(messages, schema.event.select("id", "author") as never)),
-    ).toEqual(error("author"))
-    expect(
-      getThrownError(() =>
-        (unionAll as (...queries: unknown[]) => unknown)(
-          schema.event.select("id", "author"),
-          schema.event.select("id", "author"),
-          messages,
-        ),
-      ),
-    ).toEqual(error("author"))
+      for (const query of [tagged, kinds] as (typeof kinds)[]) {
+        expect(getThrownError(() => from(query as never))).toEqual(error("from"))
+        expect(getThrownError(() => unionAll(messages, query as never))).toEqual(error("unionAll"))
+        expect(getThrownError(() => compile(query.distinct()))).toEqual(error("distinct"))
+        expect(getThrownError(() => compile(query.distinct().count()))).toEqual(error("distinct"))
+        expect(getThrownError(() => compile(query.groupBy("id")))).toEqual(error("groupBy"))
+        expect(
+          getThrownError(() =>
+            compile(
+              schema.task.select(() => ({
+                total: sql(t.integer)`(SELECT count(*) FROM ${query} AS rows)`,
+              })),
+            ),
+          ),
+        ).toEqual(error("A query in SQL text"))
+      }
+      compile(kinds.clearSelect().select("id").distinct())
+      compile(kinds.groupBy("id").count())
+      compile(kinds.distinctOn("id").orderBy("id"))
+    })
   })
 
-  it("rejects a field of incompatible types, in any order of the queries", () => {
+  describe("with another field selected in place of a column", () => {
+    const query = unionAll(
+      schema.message.select("id", "author", message => ({
+        value: message.author,
+      })),
+      schema.event.select("id", "author", event => ({
+        value: event.id,
+      })),
+    ).select(row => ({
+      author: row.id.mul(-1),
+      value: row.id.mul(-1),
+    }))
+
+    it("sorts by either of them in a callback, and rejects the key", () => {
+      expect(compile(query.orderBy(row => row.author))).toEndWith(` ORDER BY "union"."author"`)
+      expect(compile(query.orderBy((_, row) => row.author))).toEndWith(" ORDER BY 2")
+      expect(compile(query.orderBy((_, row) => row.value))).toEndWith(" ORDER BY 3")
+      for (const key of ["author", "value"] as const) {
+        expect(getThrownError(() => query.orderBy(key))).toEqual(
+          new Error(
+            `orderBy cannot tell whether "${key}" is the field of the queries of unionAll or the one selected in its place; select the new field under another key`,
+          ),
+        )
+      }
+    })
+
+    it("takes only an expression as a boundary of the column", () => {
+      const sorted = query.orderBy(row => row.author)
+
+      for (const method of ["after", "before"] as const) {
+        sorted[method]({ author: param(t.text, "a") })
+        expect(getThrownError(() => sorted[method]({ author: "a" }))).toEqual(
+          new Error(
+            `${method} cannot tell whether the value of "author" is that of the column of the queries of unionAll, which the query sorts by, or of the field selected in its place; select the field under another key`,
+          ),
+        )
+      }
+    })
+
+    it("rejects a boundary of the field", () => {
+      for (const key of ["author", "value"] as const) {
+        const sorted = query.orderBy((_, row) => row[key])
+        for (const method of ["after", "before"] as const) {
+          expect(getThrownError(() => sorted[method]({ [key]: 1 } as never))).toEqual(
+            new Error(
+              `${method} cannot read the value of sort key 1 of the query from the selected field "${key}", since each query of unionAll selects a value under this key; select the value under another key`,
+            ),
+          )
+        }
+      }
+    })
+
+    it("puts the column back by its key", () => {
+      const restored = query.select("author")
+
+      expect(compile(restored)).toBe(
+        compile(
+          query.select(row => ({
+            author: row.author,
+          })),
+        ),
+      )
+      expect(compile(restored.orderBy("author"))).toEndWith(" ORDER BY 2")
+    })
+  })
+
+  it("rejects a selection of all the columns at once", () => {
+    const query = unionAll(messages, schema.event.select("id"))
+    const error = new TypeError(
+      'A query over unionAll cannot select all its columns at once, by "*" or by a spread; name the columns, such as select("id")',
+    )
+
+    for (const select of [
+      () => query.select("*"),
+      () => query.select("*", () => ({})),
+      () => query.select(row => ({ ...row })),
+      () => query.select(row => row),
+      () => query.select(({ id: _id, ...rest }) => rest),
+    ]) {
+      expect(getThrownError(select)).toEqual(error)
+    }
+  })
+
+  describe("of a field that every query selects as a value of another type", () => {
     const error = (key: string) =>
       new TypeError(
-        `Field "${key}" of the queries passed to unionAll has incompatible types; select values of one type in each, and define an array type or a type with conversions, such as t.array(t.text), once for all their tables`,
+        `Field "${key}" of unionAll is not a common column, since its values differ between the queries, such as in PostgreSQL types, conversions, or operators, or come from get; select values of one type, define an array type or a type with conversions, such as t.array(t.text), once for all the tables, and add expr() to a query of get`,
       )
     const customEq = t.integer.withOperators({ eq: self => self.isNull() })
-    const eventIds = (selection: (row: any) => object) => schema.event.select(selection as never)
-
-    for (const other of [
-      eventIds(row => ({ id: row.tenths })),
-      eventIds(row => ({ id: row.author })),
-      eventIds(() => ({ id: count() })),
-      eventIds(() => ({ id: sql(customEq)`1` })),
-    ]) {
-      expect(getThrownError(() => unionAll(messages, other as never))).toEqual(error("id"))
-      expect(getThrownError(() => unionAll(other as never, messages))).toEqual(error("id"))
-    }
-    // Only the sum of the averages checks its range.
     const { averages, values } = createAmounts()
-    expect(getThrownError(() => unionAll(averages, values))).toEqual(error("amount"))
-    expect(getThrownError(() => unionAll(values, averages))).toEqual(error("amount"))
-    // Each call of `t.array` creates conversions of its own.
-    expect(
-      getThrownError(() =>
-        unionAll(schema.message.select("ownTags"), schema.event.select("ownTags")),
-      ),
-    ).toEqual(error("ownTags"))
-    unionAll(schema.message.select("tags"), schema.event.select("tags"))
+    const eventIds = (selection: (row: any) => object) => schema.event.select(selection as never)
+    /** Pairs of queries with a field under `key` that differs in its conversions, its operators, or its SQL type, or that `get` selects. */
+    const cases = [
+      { key: "id", queries: [messages, eventIds(row => ({ id: row.tenths }))] },
+      { key: "id", queries: [messages, eventIds(row => ({ id: row.author }))] },
+      { key: "id", queries: [messages, eventIds(() => ({ id: count() }))] },
+      { key: "id", queries: [messages, eventIds(() => ({ id: sql(customEq)`1` }))] },
+      { key: "id", queries: [messages, eventIds(row => ({ id: row.task.get("id") }))] },
+      // Only the sum of the averages checks its range.
+      { key: "amount", queries: [averages, values] },
+      // Each call of `t.array` creates conversions of its own.
+      {
+        key: "ownTags",
+        queries: [schema.message.select("ownTags"), schema.event.select("ownTags")],
+      },
+    ]
+
+    it("rejects reading it, in any order of the queries", () => {
+      for (const { key, queries } of cases) {
+        for (const ordered of [queries, queries.toReversed()]) {
+          const query = (unionAll as (...queries: unknown[]) => any)(...ordered)
+          compile(query)
+          for (const read of [
+            () => query.where({ [key]: 1 }),
+            () => query.where((row: any) => row[key].isNull()),
+            () => query.orderBy(key),
+            () => query.clearSelect().select(key),
+          ]) {
+            expect(getThrownError(read)).toEqual(error(key))
+          }
+        }
+      }
+    })
+
+    it("reads the other columns", () => {
+      const query = unionAll(
+        schema.message.select("id", "tags", "ownTags"),
+        schema.event.select("id", "tags", "ownTags"),
+      )
+
+      query.where({ tags: [] }).orderBy(row => row.id)
+      schema.task
+        .join({ row: from(query.clearSelect().select("id", "tags")) }, task =>
+          task.$joined.row.id.eq(task.id),
+        )
+        .select("*")
+    })
   })
 
   it("requires from in a join", () => {
@@ -760,6 +1012,323 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
     expect(await page).toEqual([{ id: 2, ids: [1, 3] }])
   })
 
+  describe("with queries with different fields", () => {
+    const messages = db.message.select("id", "score", message => ({
+      kind: fixed("message"),
+      author: message.author,
+      task: message.task.select("name"),
+    }))
+    const events = db.event.select("id", event => ({
+      kind: fixed("event"),
+      author: event.author,
+      at: event.sentAt,
+      task: event.taskId,
+      score: event.id.gt(2),
+      tags: event.ownTags,
+    }))
+    const tagged = unionAll(messages, events).orderBy("id")
+    const tag = { kind: fixed("task"), task: fixed({ name: "None" }) }
+
+    testInTransaction("gives the record of each query, with its keys in their order", async () => {
+      const rows = await tagged
+      const message = {
+        id: 1,
+        score: 0.1,
+        kind: "message" as const,
+        author: "Ann",
+        task: { name: "Plan" },
+      }
+      const event = {
+        id: 3,
+        kind: "event" as const,
+        author: null,
+        at: "2025-01-03T10:00:00.000000Z",
+        task: 2,
+        score: true,
+        tags: [],
+      }
+
+      expect(rows).toHaveLength(6)
+      expect(rows[0]).toStrictEqual(message)
+      expect(rows[2]).toStrictEqual(event)
+      expect(Object.keys(rows[0]!)).toEqual(Object.keys(message))
+      // The fields come in the order of the first query, and then in that of the new ones of the others.
+      expect(Object.keys(rows[2]!)).toEqual(["id", "score", "kind", "author", "task", "at", "tags"])
+      expect(await unionAll(messages.where({ id: 1 }))).toStrictEqual([message])
+    })
+
+    testInTransaction("nests the same records in a field", async () => {
+      const [task] = await db.task.where({ id: 1 }).select(() => ({
+        feed: tagged,
+        firstItem: tagged.take(),
+        kinds: tagged.map(row => row.kind),
+      }))
+      const rows = await tagged
+
+      expect(task!.feed).toStrictEqual(rows)
+      expect(task!.firstItem).toStrictEqual(rows[0]!)
+      expect(task!.kinds).toEqual(rows.map(row => row.kind))
+    })
+
+    testInTransaction(
+      "combines a scalar, nested rows, NULL, a fixed value, and no field",
+      async () => {
+        const query = unionAll(
+          db.message.where({ id: 1 }).select("id", message => ({
+            value: message.task.select("name"),
+          })),
+          db.event.where({ id: 2 }).select("id", "author", event => ({
+            value: event.score,
+          })),
+          db.event.where({ id: 3 }).select("id", () => ({
+            value: param(t.text.nullable(), null),
+          })),
+          db.event.where({ id: 6 }).select("id", () => ({
+            value: fixed("none"),
+          })),
+          db.message.where({ id: 4 }).select("id"),
+          db.task.where({ id: 1 }).select(task => ({
+            id: task.id.add(6),
+            value: db.message.where({ taskId: task.id }).count(),
+          })),
+        ).orderBy("id")
+        const expected = [
+          { id: 1, value: { name: "Plan" } },
+          { id: 2, value: 0.1, author: "Ann" },
+          { id: 3, value: null },
+          { id: 4 },
+          { id: 6, value: "none" },
+          { id: 7, value: 3 },
+        ]
+
+        expect(await query).toStrictEqual(expected)
+        expect(
+          await db.task.find(1).select(() => ({
+            rows: query,
+          })),
+        ).toStrictEqual({ rows: expected })
+      },
+    )
+
+    testInTransaction("decodes a field by the type of its query", async () => {
+      const query = unionAll(
+        db.message.where({ id: 1 }).select("id", message => ({
+          value: message.id,
+        })),
+        db.message.where({ id: 5 }).select("id", message => ({
+          value: sql(t.timestamptzPortable)`${message.sentAt}`,
+        })),
+        db.event.where({ id: 6 }).select("id", event => ({
+          value: event.tenths,
+        })),
+      ).orderBy("id")
+
+      expect(await query).toEqual([
+        { id: 1, value: 1 },
+        { id: 5, value: "2025-01-05T10:00:00.000000Z" },
+        { id: 6, value: 0.6 },
+      ])
+    })
+
+    testInTransaction(
+      "replaces and adds fields, without a change of the rows of a query",
+      async () => {
+        // Only the replaced score tells the two rows of Ann apart.
+        const authors = db.message.distinct().select("author", "taskId", "score", () => ({
+          kind: fixed("message"),
+        }))
+        const query = unionAll(authors, db.event.where({ id: 2 }).select("author", "taskId"))
+
+        expect(
+          await query.orderBy("author").select(row => ({
+            kind: fixed("author"),
+            score: row.taskId,
+            task: db.task.find(row.taskId).select("name"),
+          })),
+        ).toEqual(
+          ["Ann", "Ann", "Ann", "Bob"].map(author => ({
+            author,
+            taskId: 1,
+            kind: "author",
+            score: 1,
+            task: { name: "Plan" },
+          })),
+        )
+      },
+    )
+
+    testInTransaction("gives the first row of each key of distinctOn", async () => {
+      const query = unionAll(
+        db.message.select("id", "taskId", () => tag),
+        db.event.select("id", "taskId", "author"),
+      )
+
+      expect(await query.distinctOn("taskId").orderBy("taskId", "id")).toStrictEqual([
+        { id: 1, taskId: 1, kind: "task", task: { name: "None" } },
+        { id: 3, taskId: 2, author: null },
+      ])
+    })
+
+    testInTransaction("nests rows in the records of a page and of distinctOn", async () => {
+      const query = unionAll(messages, events).select(row => ({
+        events: db.event.where({ id: row.id }).select("taskId"),
+      }))
+      const taskIds = new Map([
+        [2, 1],
+        [3, 2],
+        [6, 1],
+      ])
+      const records = (await tagged).map(item => ({
+        ...item,
+        events: taskIds.has(item.id) ? [{ taskId: taskIds.get(item.id)! }] : [],
+      }))
+
+      expect(await query.orderBy("id").offset(1).limit(3)).toStrictEqual(records.slice(1, 4))
+      expect(await query.distinctOn("author").orderBy("author", "id")).toStrictEqual([
+        records[0]!,
+        records[3]!,
+        records[2]!,
+      ])
+    })
+
+    testInTransaction("sorts by an expression that its type reads by another one", async () => {
+      const query = unionAll(
+        db.message.select("id", "sentAt", () => ({
+          kind: fixed("message"),
+        })),
+        db.event.select("id", "sentAt", event => ({
+          kind: fixed("event"),
+          next: event.id.add(1),
+        })),
+      )
+        .select(row => ({
+          sentAt: fixed("replaced"),
+          nextDay: sql(t.timestamptzPortable)`${row.sentAt} + interval '1 day'`,
+        }))
+        .orderBy({ nextDay: "desc" }, "id")
+
+      expect(await query.limit(3)).toStrictEqual([
+        {
+          id: 5,
+          sentAt: "replaced",
+          kind: "message",
+          nextDay: "2025-01-06T10:00:00.000000Z",
+        },
+        {
+          id: 6,
+          sentAt: "replaced",
+          kind: "event",
+          next: 7,
+          nextDay: "2025-01-06T10:00:00.000000Z",
+        },
+        {
+          id: 4,
+          sentAt: "replaced",
+          kind: "message",
+          nextDay: "2025-01-05T10:00:00.000000Z",
+        },
+      ])
+    })
+
+    testInTransaction("aggregates and groups the common columns", async () => {
+      expect(await tagged.count()).toBe(6)
+      expect(await tagged.limit(4).max("id")).toBe(4)
+      expect(await tagged.groupBy("id").count()).toBe(6)
+      expect(
+        await tagged
+          .clearSelect()
+          .groupBy("id")
+          .select(row => ({
+            last: max(row.id),
+          }))
+          .limit(1),
+      ).toEqual([{ last: 1 }])
+    })
+
+    testInTransaction("pages by columns, also with the text of the sort keys", async () => {
+      const latest = (await tagged).toReversed()
+      const sorted = unionAll(messages, events).orderBy({ id: "desc" })
+      const [{ items }] = (await db.task.where({ id: 1 }).select(() => ({
+        items: withSortKeyValues(sorted.limit(3)),
+      }))) as [{ items: { item: unknown; sortKeyValues: object }[] }]
+
+      expect(await sorted.offset(1).limit(3)).toStrictEqual(latest.slice(1, 4))
+      expect(await sorted.after(latest[1]!).limit(3)).toStrictEqual(latest.slice(2, 5))
+      expect(await sorted.before(latest[4]!).limit(9)).toStrictEqual(latest.slice(0, 4))
+      expect(items).toStrictEqual(
+        latest.slice(0, 3).map(item => ({ item, sortKeyValues: { id: String(item.id) } })),
+      )
+    })
+
+    testInTransaction(
+      "pages by the text of a column with a read expression and of a replaced one",
+      async () => {
+        const columns = {
+          id: t.integer,
+          sentAt: t.timestamptzPortable.columnName("sent_at"),
+        }
+        const portableDb = bindSchema(
+          defineSchema({
+            task,
+            message: declareTable("message", columns),
+            event: declareTable("event", columns),
+          }),
+          database,
+        )
+        const query = unionAll(
+          portableDb.message.select("id", "sentAt", () => ({
+            kind: fixed("message"),
+          })),
+          portableDb.event.select("id", "sentAt", event => ({
+            kind: fixed("event"),
+            next: event.id.add(1),
+          })),
+        )
+          .orderBy({ sentAt: "desc" }, "id")
+          .select(() => ({
+            id: fixed("replaced"),
+          }))
+        const page = withSortKeyValues(query.limit(2))
+        const sentAt = "2025-01-05T10:00:00.000000Z"
+        // The text that PostgreSQL gives for the column, rather than that of the read expression.
+        const { sentAtText } = await db.message.find(5).select(message => ({
+          sentAtText: sql(t.text)`${message.sentAt}::text`,
+        }))
+        const [messageRow, eventRow] = await page
+
+        expect(messageRow).toStrictEqual({
+          item: { id: "replaced", sentAt, kind: "message" },
+          sortKeyValues: { sentAt: sentAtText, id: "5" },
+        })
+        expect(eventRow).toStrictEqual({
+          item: { id: "replaced", sentAt, kind: "event", next: 7 },
+          sortKeyValues: { sentAt: sentAtText, id: "6" },
+        })
+        expect(
+          await portableDb.task.find(1).select(() => ({
+            page,
+          })),
+        ).toStrictEqual({ page: [messageRow!, eventRow!] })
+        const anchor = createKeysetAnchor(query, messageRow!.sortKeyValues)
+        expect(await query.after(anchor)).toStrictEqual((await query).slice(1))
+        expect(await query.before(anchor)).toEqual([])
+      },
+    )
+
+    testInTransaction("sorts and pages by a field that replaces a varying field", async () => {
+      // One of the queries has no field `at`.
+      const query = unionAll(messages, events)
+        .select(row => ({
+          at: row.id.mul(-1),
+        }))
+        .orderBy("at")
+
+      expect((await query).map(row => row.id)).toEqual([6, 5, 4, 3, 2, 1])
+      expect((await query.after({ at: -4 }).limit(2)).map(row => row.id)).toEqual([3, 2])
+      expect((await query.before({ at: -4 })).map(row => row.id)).toEqual([6, 5])
+    })
+  })
+
   testInTransaction(
     "splits the whole list into the same rows by offset, after, and before",
     async () => {
@@ -834,6 +1403,34 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
           .findNodes(node => node["Relation Name"] === "task")
           .map(node => node["Actual Loops"]),
       ).toEqual([20])
+
+      const selectOwnTask = (row: { taskId: Expression<number> }) => ({
+        kind: fixed("row"),
+        task: db.task.where(task => task.id.eq(row.taskId)).select("name"),
+        lastTask: db.task.where(task => task.id.eq(row.taskId)).max("id"),
+      })
+      const tagged = unionAll(
+        db.message.select("id", selectOwnTask),
+        db.event.select("id", selectOwnTask).select(() => ({
+          kind: fixed("event"),
+        })),
+        db.task.where({ id: 1 }).select("id"),
+      )
+        .orderBy({ id: "desc" })
+        .after({ id: 4001 })
+        .limit(20)
+      const explainedTagged = await explainStatement(database, db.$compile(tagged), {
+        plan: "custom",
+      })
+
+      const loops = explainedTagged
+        .findNodes(node => node["Relation Name"] === "task")
+        .map(node => node["Actual Loops"])
+
+      expect(await tagged).toHaveLength(20)
+      // The scan of the third query, and two nested queries in each of the others, each of which runs at most once for a row of the page.
+      expect(loops).toHaveLength(5)
+      expect(Math.max(...loops)).toBeLessThanOrEqual(20)
     },
   )
 })

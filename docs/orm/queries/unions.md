@@ -1,6 +1,6 @@
 # Unions of Queries
 
-To show rows of several tables as one list, such as the latest actions of a user, who created some forms and submitted others, select the same fields from each table and pass the queries to `unionAll`:
+To show rows of several tables as one list, such as the latest actions of a user, who created some forms and submitted others, select the fields from each table and pass the queries to `unionAll`:
 
 ```ts
 import { unionAll } from "kern-orm"
@@ -26,17 +26,72 @@ To decide in code which queries to combine, spread the optional ones after the f
 const optionalQuery = unionAll(createdQuery, ...(withSubmissions ? [submittedQuery] : []))
 ```
 
-## Fields
+## Records of different kinds
 
-Select the same fields in each query, in any order.
-Each must be a column, an expression, an aggregate, or `exists`, as for [`from`](./queries-as-sources).
+To show records of different kinds in one list, select what each kind needs, with a field of [`fixed`](./selecting#values-from-code) that tells them apart:
 
-A field must have the same type in every query, but it can be nullable in only some of them.
-It cannot be [related records](./relations) or a [value from code](./selecting#values-from-code) of `fixed`.
+```ts
+import { fixed, unionAll } from "kern-orm"
 
-To combine columns of different types, convert one of them in its query, such as by an [expression](./expressions) or an [SQL fragment](./sql-fragments).
+const feedQuery = unionAll(
+  db.form.where({ authorId: userId }).select("id", "createdAt", "name", () => ({
+    kind: fixed("form"),
+  })),
+  db.submission.where({ userId }).select("id", "createdAt", submission => ({
+    kind: fixed("submission"),
+    form: submission.form.select("name"),
+  })),
+)
 
-If a table lacks a field, select a constant or `null` for it with [`param`](../types#types-in-queries), which takes the type of the value:
+const feed = await feedQuery.orderBy({ createdAt: "desc" }, "id").limit(20)
+// feed: (
+//   | { id: string; createdAt: string; name: string; kind: "form" }
+//   | { id: string; createdAt: string; kind: "submission"; form: { name: string } }
+// )[]
+```
+
+Each record has only the fields of its query, and TypeScript tells the records apart by `kind`:
+
+```ts
+const titles = feed.map(item =>
+  item.kind === "form" ? `Created ${item.name}` : `Submitted ${item.form.name}`,
+)
+```
+
+## Common columns
+
+Of the fields of the combined queries, methods such as `where`, `orderBy`, and `groupBy` read only the common columns, such as `id` and `createdAt` of the feed.
+A common column is a column, an expression, an aggregate, or `exists` that every query selects under the same key with the same type.
+It can be nullable in only some of the queries.
+
+Any other field is only in the records:
+
+- a field that a query does not select, such as `name` of the feed;
+- a field of different types;
+- [related records](./relations), such as `form`;
+- a field of `fixed`, such as `kind`.
+
+Such a field cannot stay selected for [`distinct`](./selecting#distinct-rows), the records of `groupBy`, [`from`](./queries-as-sources), another `unionAll`, and [SQL text](./sql-statements#queries-in-statements), so drop it first:
+
+```ts
+import { count } from "kern-orm"
+
+const totals = await feedQuery
+  .clearSelect()
+  .groupBy("createdAt")
+  .select("createdAt", () => ({
+    total: count(),
+  }))
+// totals: { createdAt: string; total: number }[]
+```
+
+After `clearSelect`, select the common columns by name.
+`select("*")` and `{ ...row }` in a callback throw an error in a query of `unionAll`.
+
+When you add a field to the query of `unionAll`, give it a key that the combined queries do not select.
+Otherwise, `orderBy`, `after`, and `before` can throw an error for the key.
+
+To sort or filter by a field that a table lacks, select a constant or `null` for it with [`param`](../types#types-in-queries), which takes the type of the value:
 
 ```ts
 import { param, unionAll } from "kern-orm"
@@ -56,7 +111,9 @@ const activityQuery = unionAll(
 // Its records: { createdAt: string; formId: string; submissionId: string | null; action: string }
 ```
 
-Define an array type, or a type with [conversions](../types#deriving-types), once and use it in all the tables:
+To read columns of different types, convert one of them in its query, such as by an [expression](./expressions) or an [SQL fragment](./sql-fragments).
+
+To read a column of an array type, or of a type with [conversions](../types#deriving-types), define the type once and use it in all the tables:
 
 ```ts
 import { declareTable } from "kern-orm"
@@ -75,12 +132,12 @@ export const submission = declareTable("submission", {
 })
 ```
 
-PostgreSQL converts the values of a field to one type.
+PostgreSQL converts the values of a common column to one type.
 For example, `0.1` of a `real` column reads as `0.10000000149011612` beside `avg` of such a column, which is `double precision`.
 
 ## Related records
 
-Select related records after `unionAll`, by a [query of another table](./relations#other-queries):
+Select related records in each query, as in [the feed](#records-of-different-kinds), or for all the rows after `unionAll`, by a [query of another table](./relations#other-queries):
 
 ```ts
 const activity = await unionAll(createdQuery, submittedQuery)
@@ -125,7 +182,7 @@ const forms = await unionAll(createdQuery, submittedQuery)
 ## Pagination
 
 Sort by fields that together tell the rows apart, and get the [rows after](./sorting#rows-after-a-record) the last one of the previous page.
-For example, `activityQuery` of [Fields](#fields) also sorts by `submissionId`, since a user can submit a form several times:
+For example, `activityQuery` of [Common columns](#common-columns) also sorts by `submissionId`, since a user can submit a form several times:
 
 ```ts
 const page = await activityQuery

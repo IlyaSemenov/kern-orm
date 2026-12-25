@@ -5,6 +5,7 @@ import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { count, max } from "../expression/aggregates"
+import { sql } from "../expression/sql"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -13,10 +14,17 @@ import * as t from "../types"
 import type { QueryBinding } from "./binding"
 import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
+import type { NotColumnFields, SourceQueryCheck } from "./query-source"
 import type { AnySelectQuery, BindingOf } from "./select"
 import { from } from "./select"
 import type { StateOf } from "./state"
-import type { NotOneBinding, NotRecordsInUnion, NotUnionFields, UnionCheck } from "./union"
+import type {
+  NotColumnsOfUnion,
+  NotOneBinding,
+  NotRecordsInUnion,
+  NotUnionKeys,
+  UnionCheck,
+} from "./union"
 import { unionAll } from "./union"
 
 interface Price {
@@ -70,6 +78,7 @@ const otherDb = bindSchema(
 )
 
 declare const flag: boolean
+declare const otherFlag: boolean
 
 const feed = unionAll(db.message.select("id", "sentAt"), db.event.select("id", "sentAt"))
 
@@ -219,47 +228,290 @@ describe("a union of queries", () => {
   })
 })
 
-describe("unionAll rejects", () => {
-  test("queries of different fields", () => {
-    // @ts-expect-error The first query lacks a field.
-    unionAll(db.message.select("id"), db.event.select("id", "sentAt"))
-    // @ts-expect-error The second query lacks a field.
-    unionAll(db.message.select("id", "sentAt"), db.event.select("id"))
-    // @ts-expect-error A query lacks the field when the flag is false.
-    unionAll(db.message.select("id"), db.event.select(flag ? "id" : "sentAt"))
-    const chosenKeys = db.message.select(row => {
-      const byId = { value: row.content, id: row.id }
-      const byDate = { value: row.content, sentAt: row.sentAt }
-      return flag ? byId : byDate
-    })
-    // @ts-expect-error Fields that only some records have.
-    unionAll(chosenKeys, chosenKeys)
+describe("a union of queries with different fields", () => {
+  const messages = db.message.select("id", "authorId", "content", "position", message => ({
+    kind: fixed("message"),
+    author: message.author.select("name"),
+  }))
+  const events = db.event.select("id", "authorId", "type", "position", () => ({
+    kind: fixed("event"),
+  }))
+  const tagged = unionAll(messages, events)
+
+  // Drizzle, Kysely, and Orchid ORM give all the records one type: contributing/comparison/queries.md#unions-of-queries.
+  test("gives the records of each query, told apart by a fixed field", async () => {
+    const rows = await tagged
+    expectTypeOf(rows).toEqualTypeOf<
+      (
+        | {
+            id: string
+            authorId: string
+            content: string
+            position: number
+            kind: "message"
+            author: { name: string }
+          }
+        | {
+            id: string
+            authorId: string | null
+            type: "created" | "closed"
+            position: string
+            kind: "event"
+          }
+      )[]
+    >()
+    const row = rows[0]!
+    if (row.kind === "message") {
+      expectTypeOf(row.author.name).toEqualTypeOf<string>()
+    } else {
+      expectTypeOf(row.type).toEqualTypeOf<"created" | "closed">()
+      // @ts-expect-error A field of the other query.
+      void row.author
+    }
+    expectTypeOf(
+      await tagged.map(item => (item.kind === "message" ? item.position : item.type)),
+    ).toEqualTypeOf<(number | "created" | "closed")[]>()
   })
 
-  test("a field of different types", () => {
-    // @ts-expect-error A number and a string.
-    unionAll(db.message.select("position"), db.event.select("position"))
-    const prices = db.message.select(message => ({ position: message.price }))
-    // @ts-expect-error A number and a price.
-    unionAll(db.message.select("position"), prices)
-    const chosenValue = db.message.select(row => ({ value: flag ? row.content : row.position }))
-    // @ts-expect-error A string or a number in one query.
-    unionAll(chosenValue, chosenValue)
-    const chosenField = db.message.select(row =>
-      flag ? { value: row.content } : { value: row.position },
+  test("reads only the common columns", () => {
+    tagged
+      .where({ authorId: null })
+      .where(row => row.id.gt("a"))
+      .orderBy({ authorId: "desc" }, row => row.id)
+      .after({ authorId: null, id: "a" })
+      .limit(50)
+    // @ts-expect-error A field of one query.
+    tagged.where({ content: "a" })
+    // @ts-expect-error A field of different types.
+    tagged.where({ position: 1 })
+    // @ts-expect-error A fixed field.
+    tagged.where(row => row.kind.eq("event"))
+    // @ts-expect-error Nested rows of one query.
+    tagged.orderBy("author")
+    // @ts-expect-error A fixed field.
+    tagged.groupBy("kind")
+    // @ts-expect-error A field of different types.
+    tagged.orderBy("id").after({ id: "a", position: 1 })
+    // @ts-expect-error A field of one query.
+    tagged.clearSelect().select("content")
+  })
+
+  test("adds fields to the records of each query, and replaces and drops them", async () => {
+    const [row] = await tagged.select(item => ({
+      sender: db.user.where(user => user.id.eq(item.authorId)).select("name"),
+      position: item.id,
+    }))
+    expectTypeOf(row!.sender).toEqualTypeOf<{ name: string }[]>()
+    expectTypeOf(row!.position).toEqualTypeOf<string>()
+    if (row!.kind === "event") {
+      expectTypeOf(row!.type).toEqualTypeOf<"created" | "closed">()
+    }
+    expectTypeOf(await tagged.clearSelect().select("id", "authorId")).toEqualTypeOf<
+      { id: string; authorId: string | null }[]
+    >()
+    expectTypeOf(await tagged.pluck("id")).toEqualTypeOf<string[]>()
+    expectTypeOf(await tagged.count()).toEqualTypeOf<number>()
+  })
+
+  test("reads a field of operators that extend those of another query only in the records", async () => {
+    const extended = t.integer.withOperators({ isPositive: self => self.gt(0) })
+    const positions = db.message.select("id", "position")
+    const checked = db.message.select("id", () => ({
+      position: sql(extended)`1`,
+    }))
+    for (const query of [unionAll(positions, checked), unionAll(checked, positions)]) {
+      expectTypeOf((await query)[0]!.position).toEqualTypeOf<number>()
+      query.where({ id: "a" })
+      // @ts-expect-error A field of different operators.
+      query.where({ position: 1 })
+      // @ts-expect-error A field of different operators.
+      query.where(row => row.position.gt(0))
+    }
+  })
+
+  test("takes a field for a column whose type of() narrows in one query", () => {
+    const kinds = db.message.select("id", () => ({
+      kind: sql(t.text.of<"a" | "b">())`'a'`,
+    }))
+    const contents = db.message.select("id", row => ({
+      kind: row.content,
+    }))
+    for (const query of [unionAll(kinds, contents), unionAll(contents, kinds)]) {
+      query.where({ kind: "c" }).orderBy("kind").after({ kind: "c" })
+      query.where(row => row.kind.eq("c"))
+      query.groupBy("id", "kind").having((_, row) => row.kind.eq("c"))
+      from(query).where(row => row.kind.eq("c"))
+    }
+  })
+
+  test("checks the boundary of a field that replaces another by a condition", () => {
+    const query = tagged
+      .select(row => ({
+        ...(flag ? { kind: row.id } : undefined),
+      }))
+      .orderBy((row, selected) => (flag ? [selected.kind, row.id] : row.id))
+    query.after({ kind: "a", id: "a" })
+    // @ts-expect-error A value of another type.
+    query.after({ kind: 1, id: "a" })
+    // @ts-expect-error A value of another type.
+    query.before({ kind: {}, id: "a" })
+  })
+
+  test("checks the boundary of a field that only one of two chosen queries replaces", () => {
+    const replaced = tagged
+      .select(row => ({
+        kind: row.id,
+      }))
+      .orderBy("kind", "id")
+    const query = flag ? replaced : tagged.orderBy("id")
+    query.after({ kind: "a", id: "a" })
+    query.before({ kind: "a", id: "a" })
+    // @ts-expect-error A value of another type.
+    query.after({ kind: 1, id: "a" })
+    const values = { kind: 1, id: "a" }
+    // @ts-expect-error A value of another type.
+    query.before(values)
+  })
+
+  test("nests its rows in a field", async () => {
+    const [row] = await db.user.select(user => ({
+      feed: unionAll(
+        messages.where({ authorId: user.id }),
+        events.where({ authorId: user.id }),
+      ).limit(3),
+    }))
+    expectTypeOf(row!.feed[0]!.kind).toEqualTypeOf<"message" | "event">()
+  })
+
+  test("accepts queries without a common column, and fields that only some records have", async () => {
+    expectTypeOf(
+      await unionAll(db.message.select("content"), db.event.select("type")),
+    ).toEqualTypeOf<({ content: string } | { type: "created" | "closed" })[]>()
+    expectTypeOf(
+      await unionAll(db.message.select("id"), db.event.select("id", "sentAt")),
+    ).toEqualTypeOf<({ id: string } | { id: string; sentAt: string })[]>()
+    const chosen = unionAll(
+      db.message.select("id", row => ({
+        value: flag ? row.content : row.position,
+      })),
     )
-    // @ts-expect-error A string or a number in one query.
-    unionAll(chosenField, chosenField)
+    expectTypeOf(await chosen).toEqualTypeOf<{ id: string; value: string | number }[]>()
+    chosen.where({ id: "a" })
+    // @ts-expect-error A string or a number.
+    chosen.where({ value: "a" })
+    const either = db.message.select(row => {
+      const byId = { id: row.id }
+      const byTime = { sentAt: row.sentAt }
+      return flag ? byId : byTime
+    })
+    expectTypeOf(await unionAll(either)).toEqualTypeOf<({ id: string } | { sentAt: string })[]>()
+    const optional = db.message.select("id", row => ({
+      ...(flag ? { content: row.content } : undefined),
+    }))
+    expectTypeOf(await unionAll(optional, db.event.select("id"))).toEqualTypeOf<
+      ({ id: string; content?: string } | { id: string })[]
+    >()
+  })
+})
+
+describe("a union without a common column", () => {
+  const query = unionAll(db.message.select("content"), db.event.select("type"))
+
+  test("sorts and filters by a callback, and takes an empty object", () => {
+    query
+      .select(() => ({
+        one: sql(t.integer)`1`,
+      }))
+      .orderBy("one", (_, row) => row.one)
+      .where(() => sql(t.boolean)`TRUE`)
+    query.orderBy({}).where({}).whereDefined({})
   })
 
-  test("fields that cannot become columns", () => {
-    const messageKinds = db.message.select(() => ({ kind: fixed("message") }))
-    const eventKinds = db.event.select(() => ({ kind: fixed("event") }))
-    // @ts-expect-error Fixed fields.
-    unionAll(messageKinds, eventKinds)
-    const authors = db.message.select(message => ({ author: message.author.select("name") }))
-    // @ts-expect-error Nested rows.
-    unionAll(authors, authors)
+  test("rejects any key and any other value", () => {
+    const values = { content: "a" }
+    const directions = { content: "desc" as const }
+    // @ts-expect-error A field of one query.
+    query.orderBy("content")
+    // @ts-expect-error A field of one query.
+    query.orderBy({ content: "desc" })
+    // @ts-expect-error A field of one query.
+    query.orderBy(directions)
+    // @ts-expect-error Not a key.
+    query.orderBy(1)
+    // @ts-expect-error A field of one query.
+    query.where({ content: "a" })
+    // @ts-expect-error A field of one query.
+    query.where(values)
+    // @ts-expect-error Not a condition.
+    query.where("content")
+    // @ts-expect-error A field of one query.
+    query.whereDefined({ content: "a" })
+    // @ts-expect-error A field of one query.
+    query.whereDefined(values)
+  })
+})
+
+describe("unionAll rejects", () => {
+  test("the fields of another union that are not its columns", () => {
+    const fields = unionAll(db.message.select("id", "content"), db.event.select("id"))
+    // @ts-expect-error A field that one query of the union lacks.
+    unionAll(fields)
+    // @ts-expect-error A field that one query of the union lacks.
+    from(fields)
+    unionAll(fields.clearSelect().select("id"), db.event.select("id"))
+    const replaced = fields.select(row => ({
+      content: row.id,
+    }))
+    unionAll(replaced)
+    from(replaced)
+  })
+
+  test("the fields of another union that a condition may leave in place", () => {
+    const kinds = unionAll(
+      db.message.select("id", () => ({
+        kind: fixed("message"),
+      })),
+      db.event.select("id", "type", () => ({
+        kind: fixed("event"),
+      })),
+    )
+    const replacedKind = kinds.clearSelect().select("id", row => ({
+      ...(flag ? { kind: row.id } : undefined),
+    }))
+    unionAll(replacedKind)
+    const maybeReplaced = kinds.select(row => ({
+      type: row.id,
+      ...(flag ? { kind: row.id } : undefined),
+    }))
+    // @ts-expect-error The field of the queries stays without the flag.
+    unionAll(maybeReplaced)
+    // @ts-expect-error The field of the queries stays without the flag.
+    from(maybeReplaced)
+    const maybeReplacedType = kinds.select(row => ({
+      kind: row.id,
+      ...(flag ? { type: row.id } : undefined),
+    }))
+    // @ts-expect-error The field of one of the queries stays without the flag.
+    unionAll(maybeReplacedType)
+    const maybeFixed = kinds.clearSelect().select("id")
+    unionAll(maybeFixed)
+    const maybeFixedKind = kinds.select(row => ({
+      type: row.id,
+      ...(flag ? { kind: fixed("other") } : undefined),
+    }))
+    // @ts-expect-error The field of the queries stays without the flag.
+    unionAll(maybeFixedKind)
+    const keys: "content"[] = otherFlag ? ["content"] : []
+    const maybeSelected = unionAll(db.message.select("id", ...keys), db.event.select("id")).select(
+      row => ({
+        ...(flag ? { content: row.id } : undefined),
+      }),
+    )
+    // @ts-expect-error The field that a query has with the other flag stays without this one.
+    unionAll(maybeSelected)
+  })
+
+  test("keys that a source cannot have", () => {
     // @ts-expect-error A key that columns reserve.
     unionAll(db.message.select(message => ({ $id: message.id })))
     // @ts-expect-error Keys that the type does not tell.
@@ -277,6 +529,15 @@ describe("unionAll rejects", () => {
     const mapped = db.event.select("id").map(row => ({ id: row.id }))
     // @ts-expect-error The query converts its rows.
     unionAll(messages, mapped)
+  })
+
+  test("a query that selects no field by a condition", () => {
+    // The annotation keeps both the empty and the other selection in the type.
+    const maybeEmpty = db.message.select((row): { id: typeof row.id } | {} =>
+      flag ? { id: row.id } : {},
+    )
+    // @ts-expect-error A query without fields.
+    unionAll(maybeEmpty)
   })
 
   test("a query of a helper, whose other fields are unknown", () => {
@@ -299,15 +560,22 @@ describe("unionAll rejects", () => {
     >
     const ids = db.message.select("id")
     const values = db.message.pluck("id")
-    const fields = db.event.select("id", "sentAt")
-    const messagePositions = db.message.select("position")
-    const eventPositions = db.event.select("position")
+    const reserved = db.message.select(message => ({
+      $id: message.id,
+    }))
+    const varying = unionAll(db.message.select("id", "content"), db.event.select("id"))
+    const onlyVarying = unionAll(db.message.select("content"), db.event.select("type"))
     expectTypeOf<Check<typeof ids | typeof values>>().toEqualTypeOf<NotRecordsInUnion>()
     expectTypeOf<Check<typeof ids | typeof db.event>>().toEqualTypeOf<NotRecordsInUnion>()
     expectTypeOf<Check<typeof ids, QueryBinding>>().toEqualTypeOf<NotOneBinding>()
-    expectTypeOf<Check<typeof ids | typeof fields>>().toEqualTypeOf<NotUnionFields<"sentAt">>()
-    expectTypeOf<Check<typeof messagePositions | typeof eventPositions>>().toEqualTypeOf<
-      NotUnionFields<"position">
+    expectTypeOf<Check<typeof ids | typeof reserved>>().toEqualTypeOf<NotUnionKeys<"$id">>()
+    expectTypeOf<Check<typeof ids | typeof varying>>().toEqualTypeOf<NotColumnsOfUnion<"content">>()
+    expectTypeOf<Check<typeof onlyVarying>>().toEqualTypeOf<NotColumnsOfUnion<"content" | "type">>()
+    expectTypeOf<
+      Check<ReturnType<typeof onlyVarying.clearSelect>>
+    >().toEqualTypeOf<NotRecordsInUnion>()
+    expectTypeOf<SourceQueryCheck<StateOf<typeof onlyVarying>>>().toEqualTypeOf<
+      NotColumnFields<"content" | "type">
     >()
     expectTypeOf<Check<typeof ids>>().toEqualTypeOf<unknown>()
   })

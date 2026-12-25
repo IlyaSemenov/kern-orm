@@ -11,11 +11,12 @@ import type {
   ProjectionNode,
   QueryFilters,
   RowLockNode,
+  ScalarProjection,
   TableSourceNode,
 } from "../ast/nodes"
 import { noJoins } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
-import type { ResultConversion } from "../result/result"
+import type { ResultConversion, VaryingField } from "../result/result"
 import type { RelationDefinition } from "../schema/relation"
 
 import { getRelationRows, getTableRows, guaranteesRow } from "./rows"
@@ -35,8 +36,21 @@ export interface FixedSelectionNode {
   readonly fixed: unknown
 }
 
-/** Field that a statement selects: an expression, or the rows of a nested query. */
-export type SqlSelectedNode = ProjectionNode | NestedSelectionNode
+/**
+ * Selection of a varying field of `unionAll`: one that is not a column of the same type in every query, such as nested rows, a fixed field, or a field that a query lacks.
+ *
+ * Only the records have it, each as its query gives it, and no clause reads it.
+ */
+export interface VaryingSelectionNode {
+  readonly key: string
+  /** Occurrence of the rows of the queries. */
+  readonly union: TableSourceNode
+  /** What the union selects as the value: JSON when every query that selects it in SQL nests rows, text otherwise, or `undefined` when no query selects it in SQL, such as a field that is fixed in all of them. */
+  readonly format: VaryingField["format"] | undefined
+}
+
+/** Field that a statement selects: an expression, the rows of a nested query, or a varying field of a union. */
+export type SqlSelectedNode = ProjectionNode | NestedSelectionNode | VaryingSelectionNode
 
 /** Field selected by a query: one that its statement selects, or a fixed field. */
 export type SelectedNode = SqlSelectedNode | FixedSelectionNode
@@ -189,7 +203,22 @@ export function isNestedSelection(node: SelectedNode): node is NestedSelectionNo
   return "query" in node
 }
 
+/** Tells whether a selected field is a scalar expression, which has a type. */
+export function isScalarSelection(node: SelectedNode): node is ScalarProjection {
+  return "type" in node && node.type !== undefined
+}
+
 /** Tells whether a selected field is a fixed field. */
 export function isFixedSelection(node: SelectedNode): node is FixedSelectionNode {
   return "fixed" in node
+}
+
+/** Tells whether a selected field is a varying field of `unionAll`. */
+export function isVaryingSelection(node: SelectedNode): node is VaryingSelectionNode {
+  return "union" in node
+}
+
+/** Tells whether a statement selects a value of a selected field: not of a fixed field, nor of a varying field that no query of the union selects in SQL. */
+export function isSelectedInSql(node: SelectedNode): boolean {
+  return !isFixedSelection(node) && (!isVaryingSelection(node) || node.format !== undefined)
 }

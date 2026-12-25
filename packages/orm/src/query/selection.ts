@@ -344,12 +344,23 @@ export type SelectionFieldTypes<Sel> = {
   [K in keyof Sel as K extends number ? `${K}` : K]: FieldType<Exclude<Sel[K], undefined>>
 }
 
+// Not `unknown`, which would hide the types of the other members of a union, such as `VaryingFieldMarker`.
+/** Stands for the type of the value of a selected field without one: a fixed field, or the rows of a nested query. */
+export interface UntypedFieldMarker {
+  readonly field: "untyped"
+}
+
+/** Stands for the type of the value of a selected field of a query over `unionAll` that is only in the records, since the queries do not have it as a common column. */
+export interface VaryingFieldMarker {
+  readonly field: "varying"
+}
+
 /** Type of the value of a selected field `F`, for each member of a union of them, so that each keeps its own operators and values. */
 type FieldType<F> = F extends TypedOperand
   ? F extends GroupValue<infer T, infer M>
     ? OperandValueType<F> & { readonly group: T; readonly groupMapping: M }
     : OperandValueType<F>
-  : unknown
+  : UntypedFieldMarker
 
 /** Record `R` of a query whose rows become groups, with field types `F`. */
 export type GroupedRecord<R, F> =

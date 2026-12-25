@@ -745,7 +745,12 @@ function hasSameColumns(key: KeyColumns, other: KeyColumns): boolean {
 
 /** Finds the column of `table` under `key`, ignoring properties inherited from the object prototype, such as `toString`. */
 export function findColumn(table: AnyRowSource, key: string): AnyColumn | undefined {
-  return Object.hasOwn(table.columns, key) ? table.columns[key] : undefined
+  return isColumnKey(table, key) ? table.columns[key] : undefined
+}
+
+/** Tells whether `key` is that of a column of `table`, or of a field among `unreadable` of a union, which `findColumn` throws for. */
+export function isColumnKey(table: AnyRowSource, key: string): boolean {
+  return Object.hasOwn(table.columns, key)
 }
 
 /** Tells whether the columns of `table` under `columns` are exactly a key of it, primary or unique, in any order, as `IsKey` does in types. */

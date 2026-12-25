@@ -13,7 +13,8 @@
 ## Columns
 
 - `createQueryColumns` creates a column of each projection of the query, by its key and of its type, and rejects what is no value of a column: a query without fields, of values, of an aggregate, of `exists`, or of `map`, nested rows, a fixed field, and a key that starts with `$`.
-  The types of `from` reject the same by `SourceQueryCheck`, whose error names the fields, and those of `unionAll` by `UnionCheck`.
+  The types of `from` reject the same by `SourceQueryCheck`, whose error names the fields.
+  `unionAll` takes nested rows and fixed fields as [varying fields](#varying-fields), and rejects the rest by `UnionCheck` and `checkRecordQuery`.
   - `from` infers the type of the query as a whole, so that the check sees every query of a union.
   - The node does not tell a query that selected nothing from one with an empty list of fields, so a query must have selected fields.
   - Only the runtime rejects a field of a query of `get`, whose type does not tell that it is `NULL` without a row; its `expr()` has a type that does.
@@ -24,7 +25,7 @@
   - An optional field, an index key, and the fields of a query inside a helper that its marker does not tell are rejected, since not every record has them.
   - A column takes `null` where the value of its field may be `NULL` in the result of the query, such as of a left join or of an aggregate.
     In a query of groups, an aggregate without a filter that the query selects directly has the nullability of its argument, whose conversions `GroupValue` keeps.
-- In emitted declarations, `SourceColumns` must resolve to the columns alone, and the state of `from` to the state of the outer query.
+- In emitted declarations, `SourceColumns` and `UnionColumns` must resolve to the columns alone, and the states of `from` and `unionAll` to the state of the outer query.
   An alias that keeps the inner state in the columns repeats it in both `table` and `fieldTypes` after a selection by key, doubling the size at each step until TypeScript fails with TS7056.
   `ColumnsFromEntries` builds the columns from pairs of keys and types so that checking a chain of sources also avoids instantiating the earlier queries at each step (TS2589).
 - `mayBeNull` tells whether a column may be `NULL` at runtime, conservatively: it is never `NULL` when it leads, through any sources that no left join fills, to a column that is not nullable of a table, to a count, or to `exists`.
@@ -58,10 +59,10 @@
 
 - `unionAll` (`query/union.ts`) takes one or more queries, either all unbound or all bound to one `Db`.
   It returns a query over their rows that has selected all the fields, so that a later `select` adds fields and replaces them by key ([decision](../../decisions/queries/unions-of-queries.md)).
-- Every query must select the same fields, each as a value of one type in all of them.
-  It is nullable when it is nullable in one of the queries, and `mayBeNull` is true when it is for one of them, while `hasKnownSqlType` must be for each.
-  - `UnionCheck` compares the values, the inputs, the operators, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
-  - Only the runtime rejects those: it compares two types by the identity of their conversions and operators, and by `castType`, among which `text` and `varchar` are the same.
+- A field that every query selects as a value of one type is a column of the union, and any other is a [varying field](#varying-fields).
+  A column is nullable when it is nullable in one of the queries, and `mayBeNull` is true when it is for one of them, while `hasKnownSqlType` must be for each.
+  - `UnionColumns` compares the values, the inputs, the operators, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
+  - The runtime compares two types by the identity of their conversions and operators, and by `castType`, among which `text` and `varchar` are the same.
     A type whose call creates conversions, such as `t.array(t.text)` or one of `transform`, passes only when the tables share it.
     The sums that check their range share the decoder of `toSumDecoder` when their arguments share one, so the sums of an integer column and of a nullable one are alike.
     An average of integers and a `numeric` value of the same conversions differ where only the sum of the averages checks its range, as `hasCheckedSumOfAverages` tells.
@@ -70,7 +71,35 @@
 - Each query stays as it is in a derived source, over which its member of `UNION ALL` selects the columns by key in one order, so the order of the fields of a query does not matter.
   This order, also of the fields that `unionAll` selects, is that of the projections of the first query rather than of the keys of the columns, where those of integers come first: SQL text names the columns of an interpolated query by their positions.
   Every column of the union refers to one occurrence, a `TableSourceNode`, which the derived source in each member and that of the union replace, each in its scope, so the clauses can move into the members as they are.
-- A union of one query lowers as the rows of that query.
+- A union of one query lowers as the rows of that query, unless the query over it selects varying fields.
+
+### Varying fields
+
+A varying field is one that a query lacks, that has different types, of nested rows, or fixed.
+Only the records have it, each as its query gives it.
+
+- A `VaryingSelectionNode` selects it from the occurrence of the union, so a later `select` replaces it by key, and `clearSelect` drops it.
+- No clause reads it: the columns of the union lack it, and the references to selected fields throw for it.
+  Whatever reads the selected fields as SQL rejects a query that selects one, through `createVaryingFieldError`: `distinct`, `groupBy`, whose groups can hold rows of several queries, `from`, `unionAll`, and SQL text.
+  Types of the selected fields (`fieldTypes`) mark it as `VaryingFieldMarker`, also beside the type of a field that replaces it only by a condition, by which `NotColumnsOfUnion` finds it.
+  The keys that `orderBy` takes in types still include a varying field that every record has, as they include fixed fields and nested rows of any query: leaving it out would make every `orderBy` of records cost more instantiations.
+- `unreadable` of the source holds a getter for each varying field that every query selects as a value, also by a query of `get`, which throws with the reason, among the columns and among the references of callbacks.
+  Types take such a field for a column when its types differ only in what types cannot tell, or when `get` selects it, so reading it must fail at runtime.
+- Types can also take a common column for a varying field, such as one that a query selects by a condition, so nothing reads a column that types do not see:
+  - A selection of all the columns, by `"*"` or by a spread of the references, is rejected ([decision](../../decisions/queries/unions-of-queries.md#columns-selected-by-name)).
+  - `orderBy` rejects the key of a column, or of a field with such a getter, in whose place `select` has put another field, as `isReplacedColumn` tells, and takes the column or the field from a callback, if it can be sorted by.
+  - `after` and `before` cannot compare a value under such a key, except an expression for the column, which has a type of its own.
+
+Lowering (`lowering/varying.ts`) selects the fields so that PostgreSQL converts no value of them to a common type:
+
+- Each query stays as it is, since its rows can depend on its fields, such as with `distinct`.
+  The member of `UNION ALL` over it selects, after the columns, only the varying fields that the query over the union still selects:
+  - a scalar as the text that a [packed row](../sql/nested-rows.md) has for it;
+  - nested rows as JSON, or as the text of the JSON when another query has a scalar under the key;
+  - `NULL` of the same type for a field that the query lacks or has as a fixed one, and nothing for a field that no query selects in SQL.
+- A scalar that packing reads twice, to test it for `NULL`, is read from a subquery with `OFFSET 0` when PostgreSQL would merge the query into the member and evaluate an expression twice, as `isRepeatableField` tells: neither for a column of a table nor for a query that it does not merge, such as one with a limit.
+  `OFFSET 0` in the query itself would keep PostgreSQL from applying filters and sort keys inside it.
+- The last field of the member and of the query over the union is the position of the query, by which the [result plan](../sql.md#result-decoding) chooses the variant of the row.
 
 ### Clauses inside the queries
 

@@ -70,9 +70,9 @@ export function readRows(
     const value = createNode<ColumnRefNode>({ kind: "column", source, key })
     read.push(
       Object.freeze(
-        field.nested === undefined
-          ? { key, expression: readValue(value, field.type), type: field.type }
-          : { key, expression: value, nested: field.nested },
+        field.type === undefined
+          ? { ...field, expression: value }
+          : { key, expression: readValue(value, field.type), type: field.type },
       ),
     )
   }
@@ -89,6 +89,7 @@ export function readRows(
     value: statement.value,
     guaranteedBy: statement.guaranteedBy,
     recordTemplate: statement.recordTemplate,
+    variants: statement.variants,
   }
 }
 
@@ -99,7 +100,7 @@ type ReadField = ScalarProjection & {
 
 /** Tells whether `field` is a scalar of a type with a read expression, which a result reads by it. */
 function isReadField(field: ProjectionNode): field is ReadField {
-  return field.nested === undefined && field.type.read !== undefined
+  return field.type?.read !== undefined
 }
 
 /**

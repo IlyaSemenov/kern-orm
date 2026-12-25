@@ -9,3 +9,7 @@ export type KeysOfEach<T> = T extends unknown ? keyof T : never
 
 /** Tells whether `T` is a union of several types. */
 export type IsUnion<T, Whole = T> = T extends unknown ? ([Whole] extends [T] ? false : true) : false
+
+// A type without properties, `{}`, takes any value, such as a string or an object of other keys, while TypeScript rejects a value that has none of the properties of a type whose properties are all optional.
+/** Key that no object has, for an optional property of a type of objects that may have no other keys. */
+export declare const noKey: unique symbol

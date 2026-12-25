@@ -331,14 +331,27 @@ export const surveyRows = from(from(surveys.select("*")).select("id", "status"))
 /** Query over the rows of queries of two tables; see the file header. */
 export const formAndSurveyIds = unionAll(schema.form.select("id"), surveys.select("id"))
 
+/** Query over the rows of queries with different fields; see the file header. */
+export const formAndSurveyFeed = unionAll(
+  schema.form.select("id", "name", form => ({
+    kind: fixed("form"),
+    fields: form.fields.select("id"),
+  })),
+  surveys.select("id", "status", () => ({
+    kind: fixed("survey"),
+  })),
+)
+
 const totals = formsWithTotals.select("id", "name", form => ({
   total: form.$joined.totals.total,
   lastPosition: form.$joined.totals.lastPosition,
 }))
 const largest = from(totals).orderBy({ total: "desc" }, "id").limit(10).select("*")
+const smallest = from(totals).orderBy("total", "id").limit(10).select("*")
+const extremes = unionAll(largest, smallest).distinct()
 
 // Keep enough steps for TS7056 if each source repeats the previous query in its table and its field types.
-const rows1 = from(largest).select("*")
+const rows1 = from(extremes).select("*")
 const rows2 = from(rows1).select("*")
 const rows3 = from(rows2).select("*")
 const rows4 = from(rows3).select("*")
@@ -346,7 +359,7 @@ const rows5 = from(rows4).select("*")
 const rows6 = from(rows5).select("*")
 const rows7 = from(rows6).select("*")
 
-/** Query over a long chain of sources with a join; see the file header. */
+/** Query over a long chain of sources with a join and a union; see the file header. */
 export const formHighlights = from(rows7).select("id", "name", "total", "lastPosition")
 
 /** Query of `map` and `transform`, also nested, whose state names the table of the query and the relations it selects; see the file header. */

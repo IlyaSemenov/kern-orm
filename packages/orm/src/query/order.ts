@@ -13,13 +13,15 @@ import {
 } from "../expression/expression"
 import type { AnyRowSource } from "../table/table"
 import { createUnknownColumnError, findColumn } from "../table/table"
+import type { noKey } from "../utils/type-helpers"
 
 import { isSelectedAsValue } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
 import type { NestedSelectionNode, QueryNode, SelectedNode, SqlSelectedNode } from "./node"
-import { isFixedSelection, isNestedSelection } from "./node"
+import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
 import type { ScalarOperand } from "./operand"
+import { isReplacedColumn } from "./query-source"
 
 /**
  * Direction of a sort key, optionally with the placement of `NULL`.
@@ -34,9 +36,10 @@ export type OrderDirection =
   | "desc nulls first"
   | "desc nulls last"
 
+// `noKey` keeps the type without other keys from taking a callback too, which would leave its parameters without types; it costs less than a conditional type.
 /** Sort directions by the keys of the columns of table `T` and of selected fields `Fields`, in the order of the keys. */
 export type OrderColumns<T extends AnyRowSource, Fields extends string = never> = {
-  readonly [K in keyof T["columns"] | Fields]?:
+  readonly [K in keyof T["columns"] | Fields | typeof noKey]?:
     | OrderDirection
     // A column or a field can be named as a member of `Object`, such as `toString`, which an object inherits.
     // oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
@@ -50,10 +53,7 @@ export type OrderKey<T extends AnyRowSource, Fields extends string = never> =
   | OrderColumns<T, Fields>
 
 /** `OrderKey` of the columns of table `T` alone. */
-export type OrderColumnKey<T extends AnyRowSource> =
-  | (keyof T["columns"] & string)
-  // Without shared columns, such as of a union of queries of two tables, `OrderColumns` is `{}`, which would take a callback and leave its parameters without types.
-  | ([keyof T["columns"]] extends [never] ? never : OrderColumns<T>)
+export type OrderColumnKey<T extends AnyRowSource> = OrderKey<T>
 
 /** Keys of the fields that every record of `R` has, which `orderBy` takes; a query may lack an optional field and a key of an index signature. */
 export type OrderFields<R> = keyof {
@@ -179,6 +179,11 @@ const sortPurpose = "sorted by"
 /** Creates the expression that `key` names in `orderBy`: a column, or else a selected field (contributing/decisions/queries/names-of-sort-keys.md). */
 function createKeyNode(node: QueryNode, key: string): ExpressionNode {
   const { from } = node
+  if (isReplacedColumn(node, key)) {
+    throw new Error(
+      `orderBy cannot tell whether "${key}" is the field of the queries of unionAll or the one selected in its place; select the new field under another key`,
+    )
+  }
   if (findColumn(from.table, key) !== undefined) {
     return createNode({ kind: "column", source: from, key })
   }
@@ -292,6 +297,9 @@ function getUnreadableReason(field: SelectedNode): string | undefined {
   if (isFixedSelection(field)) {
     // PostgreSQL does not see a fixed field, and every row has the same value of it.
     return "is fixed"
+  }
+  if (isVaryingSelection(field)) {
+    return "is not a common column of the queries of unionAll"
   }
   // Nested rows are JSON, which PostgreSQL can neither sort nor group by.
   return isNestedSelection(field) && !isSelectedAsValue(field.query)

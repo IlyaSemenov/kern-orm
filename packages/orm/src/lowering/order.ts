@@ -104,7 +104,7 @@ export function deriveOrderedSource(
 }
 
 /** Number `0`, the offset that keeps PostgreSQL from merging a derived source into its query. */
-const zeroNode = /* @__PURE__ */ createNode<RawSqlNode>({
+export const zeroNode = /* @__PURE__ */ createNode<RawSqlNode>({
   kind: "raw",
   fragments: ["0"],
   values: [],
@@ -171,14 +171,20 @@ function projectSortKey(
   }
   // A sort key is never decoded, so its type `text` only completes the projection; it adds no cast, so the key keeps the SQL type of its expression.
   projections.push(
-    Object.freeze({ key: createSortProjectionKey(projections, index), expression, type: text }),
+    Object.freeze({
+      key: createProjectionKey(projections, `$order${index + 1}`),
+      expression,
+      type: text,
+    }),
   )
   return projections.length - 1
 }
 
-/** Creates the key of the sort key projection at `index` of the sort keys, which no other projection has. */
-function createSortProjectionKey(projections: readonly ProjectionNode[], index: number): string {
-  const base = `$order${index + 1}`
+/** Creates a key of a projection that none of `projections` has: `base`, or `base` with a number. */
+export function createProjectionKey(
+  projections: readonly { readonly key: string }[],
+  base: string,
+): string {
   let key = base
   for (let number = 2; projections.some(projection => projection.key === key); number++) {
     key = `${base}_${number}`

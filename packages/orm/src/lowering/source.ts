@@ -7,15 +7,18 @@ import type {
   SelectNode,
   SourceNode,
   TableSourceNode,
+  UnionNode,
 } from "../ast/nodes"
 import { createNode, noFilters, noJoins, noOrder } from "../ast/nodes"
 import { visitNodes } from "../ast/references"
-import type { QueryNode } from "../query/node"
-import { isQueryRows } from "../query/query-source"
+import type { VaryingSelectionNode } from "../query/node"
+import type { QueryRowsNode } from "../query/query-source"
+import { hasReadableColumn, isQueryRows } from "../query/query-source"
 
 import type { LoweringContext } from "./context"
 import { deriveOrderedSource, sortByPositions } from "./order"
 import type { UnionClauses } from "./union"
+import { addQueryFields } from "./varying"
 
 /**
  * Lowers `source` of `FROM` or of a join: queries become a derived source, which replaces the occurrence for the references to its columns, and a table stays as it is.
@@ -33,13 +36,39 @@ export function lowerSource(
   if (source.kind !== "table" || !isQueryRows(source.table)) {
     return source
   }
-  const { queries, columns } = source.table
-  if (queries.length === 1) {
-    return deriveRows(queries[0]!, source, context, lateral)
-  }
-  const projections: ScalarProjection[] = []
+  const { queries } = source.table
+  return queries.length === 1
+    ? deriveRows(context.lowerSelect(queries[0]!, false), source, lateral)
+    : lowerUnion(source, context, lateral, clauses, []).source
+}
+
+/** Lowered union: its derived source, and the statements of its queries by their positions. */
+interface LoweredUnion {
+  readonly source: DerivedSourceNode<UnionNode>
+  readonly queries: readonly SelectNode[]
+}
+
+/**
+ * Lowers `source`, the rows of a union, as `lowerSource` does, also of a single query.
+ *
+ * Its queries select every column, and, when there are `varying` fields that the statement over the union selects, those and the position of the query.
+ */
+export function lowerUnion(
+  source: TableSourceNode,
+  context: LoweringContext,
+  lateral: boolean,
+  clauses: UnionClauses | undefined,
+  varying: readonly VaryingSelectionNode[],
+): LoweredUnion {
+  const table = source.table as QueryRowsNode
+  const { queries, columns } = table
+  const statements: SelectNode[] = []
+  const shared: ScalarProjection[] = []
   for (const { key } of queries[0]!.projections) {
-    projections.push(
+    if (!hasReadableColumn(table, key)) {
+      continue
+    }
+    shared.push(
       Object.freeze({
         key,
         expression: createNode({ kind: "column", source, key }),
@@ -48,16 +77,21 @@ export function lowerSource(
     )
   }
   const members: SelectNode[] = []
-  for (const query of queries) {
+  for (let position = 0; position < queries.length; position++) {
+    const statement = context.lowerSelect(queries[position]!, false)
+    statements.push(statement)
     members.push(
       Object.freeze({
         kind: "select",
         // It replaces the occurrence of the union inside its member, so that the clauses refer to its columns without a change.
-        from: deriveRows(query, source, context, false),
+        from: deriveRows(statement, source, false),
         joins: noJoins,
-        projections,
+        projections:
+          varying.length === 0
+            ? shared
+            : addQueryFields(shared, varying, position, source, statement),
         filters: clauses?.filters ?? noFilters,
-        orderBy: clauses === undefined ? noOrder : sortByPositions(clauses.orderBy, projections),
+        orderBy: clauses === undefined ? noOrder : sortByPositions(clauses.orderBy, shared),
         limit: clauses?.limit,
         offset: undefined,
         rows: "many",
@@ -66,32 +100,33 @@ export function lowerSource(
       }),
     )
   }
-  return Object.freeze({
-    kind: "derived",
-    query: Object.freeze({ kind: "union", queries: members }),
-    lateral,
-    replaces: source,
-  })
+  return {
+    source: Object.freeze({
+      kind: "derived",
+      query: Object.freeze({ kind: "union", queries: members }),
+      lateral,
+      replaces: source,
+    }),
+    queries: statements,
+  }
 }
 
 /**
- * Creates the derived source of the rows of `query` that replaces `source`.
+ * Creates the derived source of the rows of `query`, the statement of a query, that replaces `source`.
  *
  * It is sorted only when the order chooses its rows, such as with a limit, or may change them, as `mayChangeRows` tells.
  */
 function deriveRows(
-  query: QueryNode,
+  query: SelectNode,
   source: TableSourceNode,
-  context: LoweringContext,
   lateral: boolean,
-): DerivedSourceNode {
-  const lowered = context.lowerSelect(query, false)
+): DerivedSourceNode<SelectNode> {
   return deriveOrderedSource(
-    lowered,
+    query,
     false,
-    lowered.offset,
+    query.offset,
     source,
-    lowered.orderBy.some(mayChangeRows),
+    query.orderBy.some(mayChangeRows),
     lateral,
   ).source
 }

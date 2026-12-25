@@ -12,7 +12,7 @@ import type { SortKeyValues } from "../keyset"
 import { findKeyFields, getOwnKey, isNullRank, isQueryRowsColumn } from "../keyset"
 import { mayAggregate } from "../may-aggregate"
 import type { QueryNode, SelectedNode } from "../node"
-import { isFixedSelection, isNestedSelection } from "../node"
+import { isScalarSelection, isSelectedInSql } from "../node"
 import { getKeyExpression } from "../order"
 import { hasKnownSqlType, mayBeNull } from "../query-source"
 import type { AnySelectQuery, SelectQuery } from "../select"
@@ -73,9 +73,9 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
   const positions: number[] = []
   let width = 0
   for (const field of node.projections) {
-    if (isFixedSelection(field)) continue
+    if (!isSelectedInSql(field)) continue
     // An application read expression can replace the SQL value before it reaches the driver.
-    if (!isNestedSelection(field) && field.nested === undefined && field.type.read === undefined) {
+    if (isScalarSelection(field) && field.type.read === undefined) {
       // Two keys of the order can name fields of one column.
       for (let index = 0; index < columns.length; index++) {
         if (isSameValue(field.expression, columns[index]!.column)) positions[index] = width

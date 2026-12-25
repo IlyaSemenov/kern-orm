@@ -4,7 +4,7 @@ import { bindsReference, visitNodes } from "../ast/references"
 
 import { isAggregateProjection } from "./aggregate"
 import type { QueryNode, SelectedNode } from "./node"
-import { isFixedSelection, isNestedSelection } from "./node"
+import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
 import { isQueryRows } from "./query-source"
 
 /** Statement whose aggregates are looked for. */
@@ -40,7 +40,8 @@ export function mayAggregate(
 
 /** Tells whether `field` may aggregate the rows of the sources of `scope`, as `holdsAggregate` tells of an expression, also of a fallback of `coalesce` of an aggregate; nested rows hold a query nested in the statement. */
 function fieldMayAggregate(field: SelectedNode, scope: AggregateScope, own: boolean): boolean {
-  if (isFixedSelection(field)) {
+  // A varying field is read from the rows of a union, whose queries `sourceMayAggregate` checks.
+  if (isFixedSelection(field) || isVaryingSelection(field)) {
     return false
   }
   if (isNestedSelection(field)) {

@@ -120,6 +120,8 @@
 
 - The result plan of a query with fixed fields has a record template, which gives every field in its order and the value of each fixed field.
   Decoding creates each record from the template, so its keys keep the order of the selection, and assigns the values of a row by position among the fields that SQL selects.
+- The result plan of a union with [varying fields](queries/sources.md#varying-fields) has a variant for each of its queries, with the field that decodes each value of a row, or none for a value that the records of the query lack, and a record template of its own.
+  The last value of a row, the position of its query, chooses the variant once for the row; decoding rejects a row whose last value is not such a position, or that has a value where the records of the query lack one.
 - Result decoding rejects a driver row or a packed row that does not match the result fields instead of reading a missing value as `NULL`.
   A query of one row rejects more than one row, since it may have no limit; a `NULL` value of a query of values is `null`, or the value that its type [decodes `NULL` to](types.md#values-of-null), not a missing row.
 - The class of a decoding error tells which contract the result breaks, wherever its query is nested:
@@ -137,7 +139,7 @@
     A failure of `map` of an executed query of rows `many` has the index, such as `[2]`, and one of the only row or the whole result of an executed query has no `path`.
 - A conversion of [sort columns](queries/sorting.md#text-of-sort-columns) of many rows holds the number of trailing projections outside the item and a function that pairs the mapped item with values from the original driver or packed row.
   The decoder [computes the record width once per result](../decisions/results/record-width.md), including for each nested result.
-  It checks each row against all projections, while the record template and item decoder exclude the extra ones.
+  It checks each row against all projections, while the record template and item decoder exclude the extra ones, which come before the position of the query of a union.
   The original rows belong only to the execution and the pairing precedes any whole-result transformation.
 
 ## Nested rows

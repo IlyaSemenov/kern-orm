@@ -10,7 +10,9 @@ import type {
   RecordTemplateField,
   ResultConversion,
   ResultField,
+  ResultVariant,
   ScalarField,
+  VaryingField,
 } from "../result/result"
 import type { SchemaObject } from "../schema/schema"
 import type { AnyRowSource } from "../table/table"
@@ -311,7 +313,9 @@ export interface QueryFilters {
  *
  * The key names only the field of the result record: it never shadows a column of a source.
  */
-export type ProjectionNode = ResultField & { readonly expression: ExpressionNode }
+export type ProjectionNode = (ResultField | VaryingField) & {
+  readonly expression: ExpressionNode
+}
 
 /** Projection of a scalar expression, decoded by its type. */
 export type ScalarProjection = ScalarField & { readonly expression: ExpressionNode }
@@ -367,6 +371,8 @@ export interface SelectNode<
   readonly guaranteedBy: string | undefined
   /** Template of the records of a query with fixed fields; see `ResultPlan`. */
   readonly recordTemplate?: readonly RecordTemplateField[] | undefined
+  /** Variants of the records of a union with varying fields; see `ResultPlan`. */
+  readonly variants?: ReadonlyMap<unknown, ResultVariant> | undefined
   /** How code converts the decoded result of the query; see `ResultPlan`. */
   readonly conversion?: ResultConversion | undefined
   /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering sets on the statement that it returns, for the compiler to reserve; `undefined` without them. */

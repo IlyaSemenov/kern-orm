@@ -101,7 +101,7 @@ const forms = await db.form
   .orderBy({ score: "desc" }, "id")
 ```
 
-If a column of the table has the same key, `orderBy` sorts by the column.
+If a column of the table has the same key, `orderBy` sorts by the column; in a query of [`unionAll`](./unions#common-columns), it can throw an error instead.
 To sort by the field instead, or to use it in an expression, take it from the second parameter of the callback:
 
 ```ts

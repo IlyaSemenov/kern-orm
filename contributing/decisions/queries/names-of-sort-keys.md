@@ -17,3 +17,5 @@ forms.orderBy((form, selected) => selected.name) // the field
 - Columns alone, as in [`groupBy`](../aggregates/group-keys-name-columns.md), would need the callback for a field with a key of its own, such as an aggregate or a column of a joined table, which lists often sort by.
 
 A column added to the table under the key of a selected field takes the key over from the field.
+
+A query over `unionAll` rejects the key of a column in whose place it has selected another field: types do not see every column that the queries have in common, such as one that a query selects by a condition, so the key could mean the field in types and the column in SQL.
