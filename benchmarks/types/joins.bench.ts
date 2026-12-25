@@ -111,7 +111,7 @@ bench("leftJoin by a condition of matches", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1879, "instantiations"])
+}).types([1695, "instantiations"])
 
 bench("three joins", async () => {
   await storeDb.orderLine
@@ -135,7 +135,7 @@ bench("join of the rows of a query", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([2165, "instantiations"])
+}).types([2115, "instantiations"])
 
 bench("leftJoin of a callback", async () => {
   await tenantDb.form
@@ -193,7 +193,7 @@ bench("query over the rows of two queries", async () => {
   )
     .where(row => row.text.eq("a"))
     .orderBy("id")
-}).types([3492, "instantiations"])
+}).types([3504, "instantiations"])
 
 bench("query over the rows of two queries with different fields", async () => {
   await unionAll(

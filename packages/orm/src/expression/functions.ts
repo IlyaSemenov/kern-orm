@@ -5,12 +5,13 @@ import { createList, createNode } from "../ast/nodes"
 import type { TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput, ExpressionValue } from "../query/selection"
-import type { StateOf } from "../query/state"
+import type { QueryValueType, StateOf } from "../query/state"
 import { array } from "../type/builtins/array"
 import type { ExactNumberTypeOperators } from "../type/number"
 import { getIntegerType } from "../type/number"
 import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
+import type { ArgumentOfEach } from "../utils/type-helpers"
 
 import type { AnyExpression, Expression, ExpressionOperators, TypedExpression } from "./expression"
 import {
@@ -28,10 +29,18 @@ import type { HasEquality } from "./operators/equality"
 import { hasEquality } from "./operators/equality"
 import type { Predicate, PredicateQuery } from "./predicates"
 
-/** Values that the type of the first operand `F` encodes. */
-export type TypedOperandInput<F> = F extends TypedScalarQuery
-  ? StateOf<F>["valueType"]["input"]
-  : ExpressionInput<F>
+/** Values that the type of the first operand `F` encodes; of a union, those that the type of every operand encodes. */
+export type TypedOperandInput<F> = ArgumentOfEach<EncodedByOperand<F>>
+
+/** Function of the values that the type of operand `F` encodes, one for each operand of a union. */
+type EncodedByOperand<F> = F extends TypedScalarQuery
+  ? EncodedByValueType<StateOf<F>["valueType"]>
+  : F extends AnyExpression<unknown, infer I>
+    ? (value: I) => void
+    : never
+
+/** Function of the values that the type `D` of the value of a query encodes, one for each type of a union, such as of `get` of a key chosen by a condition. */
+type EncodedByValueType<D> = D extends QueryValueType ? (value: D["input"]) => void : never
 
 /** Operators of the type of the first operand F. */
 export type TypedOperandOperators<F> = F extends TypedScalarQuery

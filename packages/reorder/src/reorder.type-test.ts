@@ -185,6 +185,40 @@ describe("reorder", () => {
     void reorder(db.item.all(), { id: 1, column: "position", before: sql`2` })
   })
 
+  test("takes values that fit every table chosen by a condition", () => {
+    const booleanGroup = declareTable("boolean_group", {
+      id: t.integer.primaryKey(),
+      groupId: t.boolean,
+      position: t.integer,
+    })
+    const textGroup = declareTable("text_group", {
+      code: t.integer.primaryKey(),
+      id: t.text,
+      groupId: t.text,
+      position: t.integer,
+    })
+    const flag = Math.random() > 0.5
+    const database = createDatabase({ driver: createRecordingDriver().driver })
+    const { chosen } = bindSchema(
+      defineSchema({ chosen: flag ? booleanGroup : textGroup }),
+      database,
+    )
+    const { mixed } = bindSchema(defineSchema({ mixed: flag ? booleanGroup : task }), database)
+
+    void reorder(chosen.all(), { id: 1, column: "position", after: 2 })
+    // @ts-expect-error A value of the column of only one table.
+    void reorder(chosen.all(), { id: 1, column: "position", index: 0, group: { groupId: "no" } })
+    // @ts-expect-error A value of the key of only one table.
+    void reorder(mixed.all(), { id: "task-id", column: "position", index: 0 })
+
+    const keyless = declareTable("keyless", {
+      position: t.integer,
+    })
+    const { either } = bindSchema(defineSchema({ either: flag ? booleanGroup : keyless }), database)
+    // @ts-expect-error One of the tables has no primary key.
+    void reorder(either.all(), { id: 1, column: "position", after: 2 })
+  })
+
   test("takes a query of many records", () => {
     // @ts-expect-error -- a query of one record
     void reorder(db.item.find(1), { id: 1, column: "position", index: 0 })

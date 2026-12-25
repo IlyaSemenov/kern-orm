@@ -408,6 +408,23 @@ describe("values", () => {
     blog.post.find("post-id").update(set)
   })
 
+  test("fit the columns of every table chosen by a condition", () => {
+    const page = declareTable("page", {
+      title: t.text.nullable(),
+      status: t.boolean,
+    })
+    const chosen = from(flag ? post : page)
+
+    chosen.insert({ title: "Hello", status: sql`DEFAULT` })
+    chosen.where({ title: "Hello" }).update({ title: "World" })
+    // @ts-expect-error A value of the column of only one table.
+    chosen.insert({ title: "Hello", status: "draft" })
+    // @ts-expect-error `null` of the nullable column of only one table.
+    chosen.where({ title: "Hello" }).update({ title: null })
+    // @ts-expect-error A value of the column of only one table.
+    chosen.where({ title: "Hello" }).update(() => ({ status: "draft" }))
+  })
+
   test("reject a key that is not a column", () => {
     // @ts-expect-error Not a column.
     blog.post.insert({ title: "Hello", body: "World" })

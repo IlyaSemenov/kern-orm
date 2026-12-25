@@ -13,6 +13,7 @@ import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
 import { isColumnKey, requireColumn } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
+import type { ArgumentOfEach } from "../utils/type-helpers"
 
 import type { QueryNode } from "./node"
 import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
@@ -30,12 +31,17 @@ import type { EmptyRecord, QueryValueType } from "./state"
  * The object may have other properties, which are ignored, so that it can be a record of the query or the columns of a parent query.
  */
 export type SortKeyValues<T extends AnyRowSource, Fields = EmptyRecord> = {
-  readonly [K in keyof T["columns"]]?:
-    | ColumnTypesOf<T["columns"][K]["type"]>["operand"]
-    | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]
+  readonly [K in keyof T["columns"]]?: ArgumentOfEach<
+    SortedByColumn<ColumnTypesOf<T["columns"][K]["type"]>>
+  >
 } & ([keyof Fields] extends [never]
   ? unknown
   : FieldSortValues<Fields, FieldSortKeys<Fields, keyof T["columns"]>>)
+
+/** Function of the value that `after` and `before` take for a column of types `C`, one for each column of a union. */
+type SortedByColumn<C> = C extends { readonly operand: unknown; readonly nullInput: unknown }
+  ? (value: C["operand"] | C["nullInput"]) => void
+  : never
 
 // An index signature, such as of a field under a key of type string, would check the values of the columns too.
 // The mapped type is over each member of a union of `Fields`, such as of a query chosen by a condition, and `All[K]` is of all of them.
@@ -62,13 +68,21 @@ type FieldSortValues<Fields, Keys extends PropertyKey> = [Keys] extends [never]
     }
 
 // The type of a field does not always tell whether it may be `NULL`, so it takes `null`, which the runtime rejects for a column that never is.
-/** Value of a selected field of type `D`; any value of a field without a type, such as of nested rows and a fixed field, which no query sorts by but a record has. */
-type FieldSortValue<D> = D extends QueryValueType
-  ? D["input"] | null | SqlOperand<D extends { readonly output: infer O } ? O : unknown>
+/** Value of a selected field of type `D`, which fits every field of a union; any value of a field without a type, such as of nested rows and a fixed field, which no query sorts by but a record has. */
+type FieldSortValue<D> = ArgumentOfEach<EncodedByField<D>> | FieldSqlOperand<D>
+
+/** Function of the values that the type `D` of a field encodes, one for each field of a union. */
+type EncodedByField<D> = D extends QueryValueType
+  ? (value: D["input"]) => void
   : // A field that replaces one of a union by a condition has its own type beside the marker.
     D extends VaryingFieldMarker
     ? never
-    : unknown
+    : (value: unknown) => void
+
+/** SQL operand of a field of type `D`, or `null`. */
+type FieldSqlOperand<D> = D extends QueryValueType
+  ? null | SqlOperand<D extends { readonly output: infer O } ? O : unknown>
+  : never
 
 /**
  * Creates the condition of `after` or `before`, named by `method`, of query `node`.

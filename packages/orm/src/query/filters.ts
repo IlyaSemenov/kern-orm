@@ -8,7 +8,7 @@ import type { NoRelations, SchemaContext, TableContext } from "../schema/relatio
 import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
 import { requireColumn } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
-import type { IsAny, noKey } from "../utils/type-helpers"
+import type { ArgumentOfEach, IsAny, noKey } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
@@ -21,8 +21,13 @@ import type { SelectQueryState } from "./state"
  * For a mapped type with a custom `eq`, the operator receives its own operand including any null it accepts.
  */
 export type WhereValues<T extends AnyRowSource> = {
-  [K in keyof T["columns"]]?: EqValue<T, K> | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]
+  [K in keyof T["columns"]]?: ArgumentOfEach<MatchedByColumn<T, K>>
 }
+
+/** Function of the value of column `K` in an object passed to `where`, one for each table of a union `T`. */
+type MatchedByColumn<T extends AnyRowSource, K extends keyof T["columns"]> = T extends unknown
+  ? (value: EqValue<T, K> | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]) => void
+  : never
 
 /** Object condition of `where` over table `T` with schema context `C`: values of the columns, and object conditions on the related tables under the names of the relations. */
 export type WhereObject<T extends AnyRowSource, C extends SchemaContext = NoRelations> = ([

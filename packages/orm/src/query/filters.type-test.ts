@@ -45,6 +45,29 @@ test("a function generic over its query keeps its type", () => {
   filterBy(forms, { published: true })
 })
 
+test("a value fits the column of every table chosen by a condition", () => {
+  const draft = declareTable("draft", {
+    name: t.boolean,
+    published: t.boolean,
+    hint: t.text,
+  })
+  const flag = Math.random() > 0.5
+  const chosen = from(flag ? form : draft)
+
+  chosen.where({ published: true, hint: "Optional" }).whereDefined({ published: undefined })
+  // @ts-expect-error A value of the column of only one table.
+  chosen.where({ name: "Survey" })
+  // @ts-expect-error `null` of the nullable column of only one table.
+  chosen.where({ hint: null })
+  // @ts-expect-error A value of the column of only one table.
+  chosen.whereDefined({ name: "Survey" })
+
+  const query = flag ? from(form) : from(draft)
+  query.where({ published: true })
+  // @ts-expect-error A value of the column of only one table, also of a choice between queries.
+  query.where({ name: "Survey" })
+})
+
 describe("whereDefined", () => {
   test("takes the values that where takes or undefined, and keeps the type of the query", () => {
     const forms = from(form)

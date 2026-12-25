@@ -15,6 +15,7 @@ import type { CompileOptions } from "../compiler/postgres/compile"
 import type { AnyDb } from "../execution/db"
 import type { AnyExpression, Expression, sqlValue } from "../expression/expression"
 import { operandNode, toExpression } from "../expression/expression"
+import type { TypedOperandInput } from "../expression/functions"
 import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
 import type { RowConversion } from "../result/result"
@@ -929,7 +930,7 @@ export class SelectQuery<
   ): Expression<
     ScalarQueryValue<Q>,
     StateOf<Q>["valueType"]["operators"],
-    StateOf<Q>["valueType"]["input"],
+    TypedOperandInput<Q>,
     ScalarMapping<StateOf<Q>>
   >
   expr(): unknown {

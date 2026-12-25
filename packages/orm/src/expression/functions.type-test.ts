@@ -245,6 +245,26 @@ describe("rejected operands", () => {
     from(form).select(form => ({ value: coalesce(form.limit, undefined) }))
   })
 
+  test("a value fits every first operand chosen by a condition", () => {
+    const flag = Math.random() > 0.5
+
+    from(form).select(form => ({ value: coalesce(flag ? form.hint : form.name, "") }))
+    // @ts-expect-error A value of only the text column.
+    from(form).select(form => ({ value: coalesce(flag ? form.hint : form.limit, "") }))
+    // @ts-expect-error A value of only the text column.
+    from(form).orderBy(form => positionIn(flag ? form.name : form.position, ["a"]))
+    const chosen = from(form).get(form => (flag ? form.name : form.position))
+    // @ts-expect-error A value of only the text column, also of a query of one value.
+    coalesce(chosen, "")
+    // @ts-expect-error A value of only the text column, also of a query of a key chosen by a condition.
+    coalesce(from(form).get(flag ? "name" : "position"), "")
+    const mapped = sql(t.text.nullable().transformWithNull({ encodeNull: () => "none" }))`NULL`
+    // @ts-expect-error A plain `null` has no effect on the column without a conversion of it.
+    from(form).select(form => ({ value: coalesce(flag ? mapped : form.hint, null) }))
+    // @ts-expect-error A value of only the text column, also of the result of a function.
+    from(form).where(form => assumeNotNull(flag ? form.name : form.position).eq("a"))
+  })
+
   test("a query is of one value", () => {
     // @ts-expect-error A query of rows `many` has no value.
     coalesce(from(form).pluck("position"), 0)

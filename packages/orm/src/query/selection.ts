@@ -4,7 +4,7 @@ import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"
 import type { OperandValue } from "../expression/operators/comparison"
 import type { AnyRowSource } from "../table/table"
-import type { IsAny, Simplify } from "../utils/type-helpers"
+import type { ArgumentOfEach, IsAny, Simplify } from "../utils/type-helpers"
 
 import type { QueryBinding } from "./binding"
 import type { TransformedQuery, TransformedQueryState } from "./conversion"
@@ -79,8 +79,11 @@ export type SelectionUses<S extends Selection> = S extends unknown
 /** Value of a selected expression. */
 export type ExpressionValue<E> = E extends AnyExpression<infer T> ? T : never
 
-/** Values that the type of an expression encodes, such as in place of its value. */
-export type ExpressionInput<E> = E extends AnyExpression<unknown, infer I> ? I : never
+/** Values that the type of an expression encodes, such as in place of its value; of a union, those that the type of every expression encodes. */
+export type ExpressionInput<E> = ArgumentOfEach<EncodedBy<E>>
+
+/** Function of the values that the type of expression `E` encodes, one for each expression of a union. */
+type EncodedBy<E> = E extends AnyExpression<unknown, infer I> ? (value: I) => void : never
 
 /** Marker of the input fields of a helper, carrying the keys of the fields that its callback has selected, also through another helper, and of those that the `map` of that helper removes. */
 export interface HelperFields<Keys extends PropertyKey = PropertyKey> {

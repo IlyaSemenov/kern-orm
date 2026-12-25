@@ -1178,12 +1178,27 @@ describe("coalesce", () => {
     // @ts-expect-error A fallback is a value of the type of the value.
     from(stat).max("page").coalesce(1)
   })
+
+  test("takes a value that fits every column chosen by a condition", () => {
+    from(stat)
+      .get(columns => (flag ? columns.page : columns.page.lower()))
+      .coalesce("none")
+    from(stat)
+      .get(columns => (flag ? columns.page : columns.bytes))
+      // @ts-expect-error A value of only the text column.
+      .coalesce("none")
+    from(stat)
+      .max(columns => (flag ? columns.page : columns.bytes))
+      // @ts-expect-error A value of only the text column.
+      .coalesce("none")
+  })
 })
 
 describe("expr", () => {
   const stat = declareTable("stat", {
     page: t.text,
     hits: t.integer,
+    total: t.bigint,
     opened: t.timestamptz,
     tag: t.uuid.nullable(),
     near: t.integer.withOperators({
@@ -1258,6 +1273,19 @@ describe("expr", () => {
     from(stat).get("size").expr().gt(1)
     // @ts-expect-error A count has no operators of text.
     from(stat).count().expr().ilike("x%")
+  })
+
+  test("compares a value chosen by a condition with the values that both types take", () => {
+    const number = from(stat).get(columns => (flag ? columns.hits : columns.total))
+    number.expr().eq(1)
+    // @ts-expect-error A value of only the `bigint` column.
+    number.expr().eq(1n)
+    const mixed = from(stat).get(columns => (flag ? columns.page : columns.hits))
+    // @ts-expect-error A value of only the text column.
+    mixed.expr().eq("home")
+    const query = flag ? from(stat).get("page") : from(stat).get("hits")
+    // @ts-expect-error A value of only the text column, also of a choice between queries.
+    query.expr().eq("home")
   })
 })
 

@@ -4,12 +4,14 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
+import { TRUE } from "../expression/constants"
 import { sql } from "../expression/sql"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { cte } from "./cte"
 import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
 import type { SortKeyValues } from "./keyset"
@@ -157,6 +159,37 @@ test("after and before check the values of selected fields as those of columns",
   dynamic.after({ id: 1 })
   // @ts-expect-error The column is an integer.
   dynamic.after({ id: "1" })
+})
+
+test("after and before take a value that fits every column or field chosen by a condition", () => {
+  const flag = Math.random() > 0.5
+  const draft = declareTable("draft", {
+    id: t.integer.primaryKey(),
+    name: t.boolean,
+  })
+  const chosen = flag ? from(form) : from(draft)
+  chosen.orderBy("id").after({ id: 1 })
+  // @ts-expect-error A value of the column of only one table.
+  chosen.orderBy("name", "id").after({ name: "Survey", id: 1 })
+
+  const selected = from(form).select(row => ({
+    text: flag ? row.name : row.name.lower(),
+    mixed: flag ? row.name : row.id,
+  }))
+  selected.orderBy("text").after({ text: "Survey" })
+  // @ts-expect-error A value of only the text field.
+  selected.orderBy("mixed").after({ mixed: "Survey" })
+  // @ts-expect-error A value of only the integer field.
+  selected.orderBy("mixed").before({ mixed: 1 })
+
+  const ids = cte(from(form).select("id"))
+  const named = from(from(form).select("id", "name"))
+  const replaced = from(field)
+    .leftJoin({ rows: flag ? ids : named }, TRUE)
+    .select(row => ({ name: row.position, ...row.$joined.rows }))
+    .orderBy("name")
+  // @ts-expect-error A value of the field of only one of the joined sources.
+  replaced.after({ name: "Survey" })
 })
 
 test("after and before keep the binding of the query and the result of map", async () => {

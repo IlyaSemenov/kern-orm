@@ -4,6 +4,7 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
+import { TRUE } from "../expression/constants"
 import { caseWhen } from "../expression/functions"
 import { or } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
@@ -77,6 +78,19 @@ describe("result", () => {
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ value: boolean | null }>()
   })
 
+  test("includes null of a comparison with one of the columns chosen by a condition", () => {
+    const flag = Math.random() > 0.5
+    const note = declareTable("note", {
+      text: t.text.nullable(),
+      mapped: t.text.nullable().transformWithNull({ encodeNull: () => "none" }),
+    })
+    const query = from(note).select(note => ({
+      value: matches({ text: flag ? note.text : note.mapped }, { text: null }),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ value: boolean | null }>()
+  })
+
   test("is the result of a custom eq", () => {
     const custom = declareTable("custom", {
       raw: t.text.withOperators({ eq: (_self, _value: string) => sql`NULL` }),
@@ -144,5 +158,63 @@ describe("object of column values", () => {
     from(form).where(form => matches(form, { settings: { theme: "dark" } }))
 
     from(form).where(form => matches(form, { settings: null }))
+  })
+
+  test("takes null that every column chosen by a condition takes, with its own eq or without", () => {
+    const flag = Math.random() > 0.5
+    const mapped = t.text.nullable().transformWithNull({ decodeNull: () => "none" })
+    const note = declareTable("note", {
+      text: t.text.nullable(),
+      mapped,
+      nullEq: mapped.withOperators({
+        eq: (_self, _value: string | null) => param(t.boolean, true),
+      }),
+      numberEq: mapped.withOperators({
+        eq: (_self, _value: number) => param(t.boolean, true),
+      }),
+    })
+
+    from(note).where(note => matches({ value: flag ? note.mapped : note.nullEq }, { value: null }))
+    // @ts-expect-error The own `eq` of the other column takes no `null`.
+    from(note).where(note => matches({ value: flag ? note.text : note.numberEq }, { value: null }))
+  })
+
+  test("takes a value common to every candidate enum column", () => {
+    const pet = declareTable("pet", {
+      a: t.enum("a", ["same", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]),
+      b: t.enum("b", ["same", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"]),
+      c: t.enum("c", ["same", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]),
+      d: t.enum("d", ["same", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"]),
+      e: t.enum("e", ["same", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8"]),
+      f: t.enum("f", ["same", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"]),
+      g: t.enum("g", ["same", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"]),
+      h: t.enum("h", ["same", "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"]),
+    })
+    const key = "a" as keyof typeof pet.columns
+
+    from(pet).where(pet => matches({ value: pet[key] }, { value: "same" }))
+    // @ts-expect-error A value of only one column.
+    from(pet).where(pet => matches({ value: pet[key] }, { value: "a1" }))
+  })
+
+  test("takes a value that fits every column chosen by a condition", () => {
+    const flag = Math.random() > 0.5
+
+    from(form).where(form => matches({ text: flag ? form.name : form.hint }, { text: "Survey" }))
+    // @ts-expect-error A value of only the text column.
+    from(form).where(form => matches({ value: flag ? form.name : form.published }, { value: "no" }))
+    from(form).where(form =>
+      // @ts-expect-error A value of only the text column, also of a choice between objects.
+      matches(flag ? { value: form.name } : { value: form.published }, { value: "no" }),
+    )
+
+    const draft = declareTable("draft", {
+      name: t.boolean,
+      published: t.boolean,
+    })
+    const joined = from(field).join({ source: flag ? from(form) : from(draft) }, TRUE)
+    joined.where(field => matches(field.$joined.source, { published: true }))
+    // @ts-expect-error A value of the column of only one table.
+    joined.where(field => matches(field.$joined.source, { name: "Survey" }))
   })
 })

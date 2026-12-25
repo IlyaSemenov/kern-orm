@@ -11,6 +11,7 @@ import type { Operand, OperandMapping, SqlOperandValue } from "../expression/ope
 import type { EqualityOperators } from "../expression/operators/equality"
 import { isColumnValues } from "../expression/predicates"
 import { requireColumn } from "../table/table"
+import type { ArgumentOfEach, IsAny } from "../utils/type-helpers"
 
 import type { EqOperand } from "./filters"
 import { matchColumn } from "./resolve-values"
@@ -27,18 +28,37 @@ export interface NotAColumn<Keys> {
 type FilterNull<E> = null extends ExpressionInput<E> ? null : never
 
 // The operand of the `eq` of `equalityOperators` is read from the expression, as `EqValue` reads it from a column.
-/** An operand accepted by the column’s equality operator or a value known to encode SQL NULL. */
+// Expressions with this `eq` share one operand of the values that all of them encode, since TypeScript fails to intersect the operands of many columns of literals, such as of enums.
+/** Value that `matches` takes for expression `E`, which fits every expression of a union. */
 type MatchValue<E> =
-  | (E extends TypedExpression
+  // References of a table of any columns are `any`, and match any values.
+  IsAny<E> extends true
+    ? unknown
+    : [E] extends [TypedExpression]
       ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
-        ? Operand<ExpressionValue<E>, ExpressionInput<E>, OperandMapping<E>> | FilterNull<E>
-        : EqOperand<E>
-      : EqOperand<E>)
-  | (OperandMapping<E> extends { nullInput: infer N }
-      ? "eq" extends keyof E
-        ? never
-        : N
-      : FilterNull<E>)
+        ? EqualityValue<E>
+        : ArgumentOfEach<MatchedBy<E>>
+      : ArgumentOfEach<MatchedBy<E>>
+
+/** Value for an expression with the `eq` of `equalityOperators`. */
+type EqualityValue<E> =
+  | Operand<ExpressionValue<E>, ExpressionInput<E>, OperandMapping<E>>
+  | FilterNull<E>
+
+/** Function of the value that `matches` takes for expression `E`, an operand accepted by the column’s equality operator or a value known to encode SQL NULL, one for each expression of a union. */
+type MatchedBy<E> = E extends TypedExpression
+  ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
+    ? (value: EqualityValue<E>) => void
+    : (value: EqOperand<E> | NullValue<E>) => void
+  : (value: EqOperand<E> | NullValue<E>) => void
+
+/** Value that matches `NULL` of expression `E` without calling its `eq`. */
+type NullValue<E> =
+  OperandMapping<E> extends { nullInput: infer N }
+    ? "eq" extends keyof E
+      ? never
+      : N
+    : FilterNull<E>
 
 /**
  * Check of object `V` of `matches` against references `R`, which gives each of its keys the value of its column.
@@ -52,23 +72,25 @@ export type MatchCheck<R, V> = {
 }
 
 /** `null` that matching expression `E` with value `V` adds to the result, excluding comparisons resolved as `IS NULL`. */
-type MatchNull<E, V> = V extends (
-  OperandMapping<E> extends { nullInput: infer N }
-    ? E extends TypedExpression
+type MatchNull<E, V> = E extends unknown
+  ? V extends (
+      OperandMapping<E> extends { nullInput: infer N }
+        ? E extends TypedExpression
+          ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
+            ? N & null
+            : never
+          : never
+        : FilterNull<E>
+    )
+    ? never
+    : E extends TypedExpression
       ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
-        ? N & null
-        : never
-      : never
-    : FilterNull<E>
-)
-  ? never
-  : E extends TypedExpression
-    ? ExpressionOperators<E> extends { readonly eq: EqualityOperators["eq"] }
-      ? null extends SqlOperandValue<E> | SqlOperandValue<V, OperandMapping<E>>
-        ? null
-        : never
+        ? null extends SqlOperandValue<E> | SqlOperandValue<V, OperandMapping<E>>
+          ? null
+          : never
+        : CustomEqNull<E>
       : CustomEqNull<E>
-    : CustomEqNull<E>
+  : never
 
 /** `null` of the result of a custom `eq` of expression `E`. */
 type CustomEqNull<E> = E extends { eq: (...args: never[]) => AnyExpression<infer O> }

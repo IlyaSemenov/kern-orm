@@ -25,7 +25,8 @@ export type SqlOperand<T> = UntypedExpression | AnyExpression<T | null> | Scalar
 /** An operand accepted by the expression, including the accepted JS null of a type with a value mapping. */
 export type Operand<T, I = T, M = undefined> =
   | SqlOperand<T>
-  | (M extends { nullInput: {} } ? I & ({} | null) : NonNullable<I>)
+  // Not distributive, so that `null` fits every expression of a union.
+  | ([M] extends [{ nullInput: {} }] ? I & ({} | null) : NonNullable<I>)
 
 // The value of a query is read rather than inferred from `ScalarQuery<infer T>`, which would instantiate it for each operand.
 /** Value of an operand, unwrapping the decoded value of an expression or scalar query. */

@@ -72,6 +72,20 @@ A type of either package may convert its values with `transformWithNull`, such a
     Read them through `ColumnTypesOf<T>` so that consumers can emit declarations of generic selections ([internal types](compatibility.md#public-and-internal-types)).
   - The signature of `encode` tells only that some of its values pass `NULL`, not which, so a key or a plain fallback that `encode` converts to `NULL` passes types and is rejected when the query is built.
 
+## Values for a table, a column, or an expression chosen by a condition
+
+- A plain value for a column, a field, or an expression that code chooses by a condition, such as `flag ? form.name : form.published`, must fit the type of every branch: the type of the chosen one encodes the value, and `t.boolean` would encode the text `"false"` as true.
+- The accepted values of a union of types are the union of those of its members, so `ArgumentOfEach` of `utils/type-helpers.ts` intersects them.
+  - `ExpressionInput` and `TypedOperandInput` give the values that every expression of a union encodes, so operands, functions, aggregates, and queries of `get` and `pluck` take only such values.
+  - `WhereValues`, `SortKeyValues`, and `ColumnValue` intersect the values of a column over the tables of a union.
+- A value of a branch that another branch accepts too, such as a number of `integer` and `bigint`, stays accepted.
+- `matches` and the functions of expressions take an expression or a query of the values of any branch, since PostgreSQL rejects one of an incompatible SQL type.
+- Types do not check a value of only one branch in these places:
+  - `find` and `findBy` of a union of tables, and the method `coalesce` of a query of a column key chosen by a condition or of such a union, such as `from(form).get(flag ? "name" : "published")`;
+  - a column that a table declares by a condition, in `where`, `find`, and `findBy`;
+  - `param` with an expression chosen by a condition, since the check would cost each type with an operator half as many instantiations again;
+  - a branch that TypeScript drops from the union, as for [the columns of a query](queries/sources.md#columns).
+
 ## Database types, expressions, and SQL fragments
 
 - [Types of the database layer](types/database-layer.md): the contract of a type of `kern-db`, its read expression and `castToText`, and the built-in types of both packages with their decoders; open it to define or change a type or a built-in type.

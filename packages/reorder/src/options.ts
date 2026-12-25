@@ -25,6 +25,14 @@ interface ReorderRecord<T extends AnyTable, K extends string> {
   readonly group?: ReorderGroup<T, NoInfer<K>>
 }
 
+// TypeScript infers the parameter of a union of functions as the intersection of theirs.
+/** Values that `C`, the type of a column, encodes; of a union, such as of the columns of a table chosen by a condition, those that every type encodes. */
+type InputOfEach<C extends AnyType> = [
+  C extends unknown ? (value: TypeInput<C>) => void : never,
+] extends [(value: infer V) => void]
+  ? V
+  : never
+
 /** Values that can both select a group by equality and assign the moved record to it. */
 type GroupValues<T extends AnyTable, K extends string> = {
   readonly [
@@ -33,7 +41,7 @@ type GroupValues<T extends AnyTable, K extends string> = {
     > extends { eq: EqualityOperators["eq"] }
       ? C
       : never
-  ]: Exclude<TypeInput<T["columns"][C]["type"]>, undefined>
+  ]: Exclude<InputOfEach<T["columns"][C]["type"]>, undefined>
 }
 
 /** Type of `group` with at least one key of `GroupValues`, excluding the primary key and sort column even in a variable with extra keys. */
@@ -107,15 +115,28 @@ export interface NotASortColumn<Keys> {
 }
 
 // A value of the type of the key rather than what `find` takes, which includes SQL fragments and queries that could choose another record in each statement; an input type that a query matches structurally, such as that of `jsonb`, any object, still takes them.
+/** Whether table `T` has no primary key, for each table of a union. */
+type LacksPrimaryKey<T extends AnyTable> = T extends unknown
+  ? [PrimaryKeyValues<T>] extends [never]
+    ? true
+    : false
+  : never
+
+/** Type of the column of the primary key of table `T`, one for each table of a union, whose keys can have different names. */
+type PrimaryKeyType<T extends AnyTable> = T extends unknown
+  ? T["columns"][PrimaryKeyColumn<T>]["type"]
+  : never
+
 /** Value of the primary key of one column of table `T`, or the error of a table without such a key. */
-type RecordId<T extends AnyTable> = [PrimaryKeyValues<T>] extends [never]
-  ? NotASingleColumnPrimaryKey<never>
-  : [PrimaryKeyValues<T>] extends [readonly [unknown]]
-    ? // `reorder` compares the key by `eq`, `ne`, and `in`.
-      TypeOperators<T["columns"][PrimaryKeyColumn<T>]["type"]> extends EqualityOperators
-      ? NonNullable<TypeInput<T["columns"][PrimaryKeyColumn<T>]["type"]>>
-      : NotAComparablePrimaryKey<PrimaryKeyColumn<T>>
-    : NotASingleColumnPrimaryKey<PrimaryKeyColumn<T>>
+type RecordId<T extends AnyTable> =
+  true extends LacksPrimaryKey<T>
+    ? NotASingleColumnPrimaryKey<never>
+    : [PrimaryKeyValues<T>] extends [readonly [unknown]]
+      ? // `reorder` compares the key by `eq`, `ne`, and `in`.
+        TypeOperators<PrimaryKeyType<T>> extends EqualityOperators
+        ? NonNullable<InputOfEach<PrimaryKeyType<T>>>
+        : NotAComparablePrimaryKey<PrimaryKeyColumn<T>>
+      : NotASingleColumnPrimaryKey<PrimaryKeyColumn<T>>
 
 /** Type that `id` is checked against when the table has no primary key of one column, naming the columns of its primary key, or `never` without one. */
 export interface NotASingleColumnPrimaryKey<Columns> {
