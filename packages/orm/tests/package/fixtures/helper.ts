@@ -16,6 +16,7 @@ import {
   coalesce,
   count,
   createTableFactory,
+  cte,
   declareTable,
   defineExpression,
   defineHelper,
@@ -342,10 +343,13 @@ export const formAndSurveyFeed = unionAll(
   })),
 )
 
-const totals = formsWithTotals.select("id", "name", form => ({
-  total: form.$joined.totals.total,
-  lastPosition: form.$joined.totals.lastPosition,
-}))
+/** Rows of a query for several reads; see the file header. */
+export const totals = cte(
+  formsWithTotals.select("id", "name", form => ({
+    total: form.$joined.totals.total,
+    lastPosition: form.$joined.totals.lastPosition,
+  })),
+)
 const largest = from(totals).orderBy({ total: "desc" }, "id").limit(10).select("*")
 const smallest = from(totals).orderBy("total", "id").limit(10).select("*")
 const extremes = unionAll(largest, smallest).distinct()
@@ -361,6 +365,29 @@ const rows7 = from(rows6).select("*")
 
 /** Query over a long chain of sources with a join and a union; see the file header. */
 export const formHighlights = from(rows7).select("id", "name", "total", "lastPosition")
+
+const largestTotals = cte(
+  from(totals)
+    .where(row => row.total.eq(from(totals).max("total")))
+    .select("*"),
+)
+const bothTotals = cte(
+  unionAll(from(totals).select("*"), from(largestTotals).select("*")).distinct(),
+)
+const joinedTotals = cte(
+  from(bothTotals)
+    .join({ largest: from(largestTotals) }, row => row.$joined.largest.id.eq(row.id))
+    .select("*", row => ({
+      largestTotal: row.$joined.largest.total,
+    })),
+)
+
+/** Rows of a query that reads those of others, which it repeats neither in its type nor in its declaration; see the file header. */
+export const stepsOfTotals = cte(
+  from(joinedTotals)
+    .join({ total: from(totals) }, row => row.$joined.total.id.eq(row.id))
+    .select("id", "largestTotal"),
+)
 
 /** Query of `map` and `transform`, also nested, whose state names the table of the query and the relations it selects; see the file header. */
 export const convertedFormCount = schema.form

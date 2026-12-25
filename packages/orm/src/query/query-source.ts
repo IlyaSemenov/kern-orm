@@ -1,4 +1,4 @@
-// Queries as sources, which `from(query)` and `unionAll` make: their columns in types and at runtime.
+// Queries as sources, which `from(query)`, `unionAll`, and `cte` make: their columns in types and at runtime.
 
 import type { IsIndexKey } from "kern-db/builder"
 
@@ -21,9 +21,9 @@ import type { Grouped, QueryValueType, SelectQueryState } from "./state"
 declare const readTables: unique symbol
 
 /**
- * Source of the rows of the queries passed to `from` or `unionAll`, without keys, relations, and a default scope.
+ * Source of the rows of the queries passed to `from`, `cte`, or `unionAll`, without keys, relations, and a default scope.
  *
- * It has a column for each field of the query of `from`, and for each common column of the queries of `unionAll`: a field that every one of them selects as a value of the same type.
+ * It has a column for each field of the query of `from` or `cte`, and for each common column of the queries of `unionAll`: a field that every one of them selects as a value of the same type.
  *
  * `T` is the union of the tables that the queries read, through any number of such sources, which the schema of a `Db` that executes them must have.
  */
@@ -39,17 +39,17 @@ export interface QueryRows<
 /** Table that a query over `T` reads: `T` itself, or the one that the query of a source reads. */
 export type ReadTable<T extends AnyRowSource> = T extends QueryRows<ColumnShape, infer R> ? R : T
 
-/** Type that a query passed to `from` is checked against when its rows are not records of selected fields, naming the reason. */
+/** Type that a query passed to `from` or `cte` is checked against when its rows are not records of selected fields, naming the reason. */
 export interface NotRecordSource {
-  readonly 'from takes a query of records with selected fields, such as select("id"), without map': never
+  readonly 'from and cte take a query of records with selected fields, such as select("id"), without map': never
 }
 
-/** Type that a query passed to `from` is checked against when some of its fields cannot be columns, naming the reason and the fields. */
+/** Type that a query passed to `from` or `cte` is checked against when some of its fields cannot be columns, naming the reason and the fields. */
 export interface NotColumnFields<Keys> {
-  readonly "from takes fields that can be columns, not nested rows, fixed or optional fields, unions of types, or keys that are not literal or start with $": Keys
+  readonly "from and cte take fields that can be columns, not nested rows, fixed or optional fields, unions of types, or keys that are not literal or start with $": Keys
 }
 
-/** Check of a query of state `S` passed to `from`: it must return records of selected fields, each of which can be a column. */
+/** Check of a query of state `S` passed to `from` or `cte`: it must return records of selected fields, each of which can be a column. */
 export type SourceQueryCheck<S extends SelectQueryState> = [S["value"]] extends [false]
   ? true extends HasNoFields<S["fieldTypes"]>
     ? NotRecordSource
@@ -143,7 +143,7 @@ export interface QueryRowsNode extends AnyRowSource {
   readonly kind: "query"
   /** Function that made the source. */
   readonly method: SourceFunctionName
-  /** Queries passed to `from` or `unionAll`, at least one, each with a field for every column. */
+  /** Queries passed to `method`, at least one, each with a field for every column. */
   readonly queries: readonly QueryNode[]
   /**
    * Getters of the fields that each query of a union selects as a value and that are no common columns, such as of different types, each of which throws an error that names the field; `undefined` without such fields.
@@ -151,10 +151,20 @@ export interface QueryRowsNode extends AnyRowSource {
    * They are among `columns` too, so that a clause that reads such a key throws, also where types take the field for a column, such as one of types that differ only in conversions.
    */
   readonly unreadable: PropertyDescriptorMap | undefined
+  /** Option `materialized` of `cte`; `undefined` without it, and for the other functions. */
+  readonly materialized: boolean | undefined
+}
+
+/** Rows of `cte`, whose identity is that of the definition in `WITH`. */
+export interface CteRowsNode extends QueryRowsNode {
+  readonly method: "cte"
 }
 
 /** Function that the errors about a query name. */
-type SourceFunctionName = "from" | "unionAll"
+type SourceFunctionName = "from" | "unionAll" | "cte"
+
+/** Function whose source has the rows of one query. */
+type SingleSourceFunctionName = Exclude<SourceFunctionName, "unionAll">
 
 /** Tells whether `source` is the rows of queries rather than a table or a view. */
 export function isQueryRows(source: AnyRowSource): source is QueryRowsNode {
@@ -164,6 +174,11 @@ export function isQueryRows(source: AnyRowSource): source is QueryRowsNode {
 /** Tells whether `source` is the rows of `unionAll`. */
 export function isUnionRows(source: AnyRowSource): source is QueryRowsNode {
   return isQueryRows(source) && source.method === "unionAll"
+}
+
+/** Tells whether `source` is the rows of `cte`. */
+export function isCteRows(source: QueryRowsNode): source is CteRowsNode {
+  return source.method === "cte"
 }
 
 /** Tells whether the rows of `source` have a column under `key` that a statement can read, rather than none or one of `unreadable`. */
@@ -203,13 +218,14 @@ export function createAllColumnsError(): Error {
   )
 }
 
-/** Creates the source of the rows of `queries` with `columns`, and the getters `unreadable` of the fields that are no columns, for `method`; `name` gives the SQL alias, and names the source in errors. */
+/** Creates the source of the rows of `queries` with `columns`, and the getters `unreadable` of the fields that are no columns, for `method`; `name` gives the SQL alias, and names the source in errors, and `materialized` is the option of `cte`. */
 export function createQueryRows(
   method: SourceFunctionName,
   name: string,
   queries: readonly QueryNode[],
   columns: Record<string, AnyColumn>,
   unreadable?: PropertyDescriptorMap,
+  materialized?: boolean,
 ): QueryRowsNode {
   return Object.freeze({
     kind: "query",
@@ -223,19 +239,40 @@ export function createQueryRows(
     softDelete: undefined,
     queries,
     unreadable,
+    materialized,
   })
+}
+
+/** Creates the source of the rows of the query of `node` for `method`, with a column for each of its fields; `materialized` is the option of `cte`. */
+export function createSingleQueryRows(
+  method: SingleSourceFunctionName,
+  node: QueryNode,
+  materialized?: boolean,
+): QueryRowsNode {
+  // The rows of a query have no name of their own; the name of its table gives the SQL alias.
+  return createQueryRows(
+    method,
+    node.from.table.name,
+    [node],
+    createQueryColumns(node, method),
+    undefined,
+    materialized,
+  )
 }
 
 const noKeys = /* @__PURE__ */ Object.freeze({ primaryKey: undefined, unique: [] })
 
-/** Creates a column for each selected field of `node`, a query passed to `from`, rejecting a query that `checkRecordQuery` rejects and a field that is no value of a column. */
-export function createQueryColumns(node: QueryNode): Record<string, AnyColumn> {
-  checkRecordQuery(node, "from")
+/** Creates a column for each selected field of `node`, a query passed to `method`, rejecting a query that `checkRecordQuery` rejects and a field that is no value of a column. */
+function createQueryColumns(
+  node: QueryNode,
+  method: SingleSourceFunctionName,
+): Record<string, AnyColumn> {
+  checkRecordQuery(node, method)
   const columns: Record<string, AnyColumn> = {}
   for (const field of node.projections) {
     const type = findValueType(field)
     if (type === undefined) {
-      throw createNoColumnError(field)
+      throw createNoColumnError(field, method)
     }
     columns[field.key] = new Column(type, noColumnAttributes)
   }
@@ -288,12 +325,12 @@ export function isNestedValue(field: SelectedNode): boolean {
   return value && rows !== "many" && conversion === undefined
 }
 
-/** Creates the error of `field`, which is no value of a column, of a query passed to `from`. */
-function createNoColumnError(field: SelectedNode): Error {
+/** Creates the error of `field`, which is no value of a column, of a query passed to `method`. */
+function createNoColumnError(field: SelectedNode, method: SingleSourceFunctionName): Error {
   if (isVaryingSelection(field)) {
-    return createVaryingFieldError("from", field)
+    return createVaryingFieldError(method, field)
   }
-  const subject = `Field "${field.key}" of the query passed to from`
+  const subject = `Field "${field.key}" of the query passed to ${method}`
   if (isFixedSelection(field)) {
     return new TypeError(`${subject} is fixed; select it in the new query instead`)
   }

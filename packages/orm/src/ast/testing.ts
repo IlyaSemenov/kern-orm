@@ -5,6 +5,7 @@ import type { AnyType } from "../type/type"
 
 import type {
   ColumnRefNode,
+  DerivedQueryNode,
   DerivedSourceNode,
   ExpressionNode,
   JoinNode,
@@ -13,7 +14,6 @@ import type {
   SelectNode,
   SourceNode,
   TableSourceNode,
-  UnionNode,
 } from "./nodes"
 import { createNode, trueNode } from "./nodes"
 
@@ -45,9 +45,9 @@ export interface DerivedSourceOptions {
   readonly replaces?: TableSourceNode
 }
 
-/** Creates an occurrence of a query or a union in `FROM`, plain unless `options` make it `LATERAL`. */
+/** Creates an occurrence of a query, a union, or a common table expression in `FROM`, plain unless `options` make it `LATERAL`. */
 export function createDerivedSource(
-  query: SelectNode | UnionNode,
+  query: DerivedQueryNode,
   { lateral = false, replaces }: DerivedSourceOptions = {},
 ): DerivedSourceNode {
   return Object.freeze(

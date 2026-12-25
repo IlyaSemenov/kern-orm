@@ -5,7 +5,7 @@ import { bindsReference, visitNodes } from "../ast/references"
 import { isAggregateProjection } from "./aggregate"
 import type { QueryNode, SelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
-import { isQueryRows } from "./query-source"
+import { isCteRows, isQueryRows } from "./query-source"
 
 /** Statement whose aggregates are looked for. */
 interface AggregateScope {
@@ -116,11 +116,12 @@ function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
   )
 }
 
-/** Tells whether a query of `source` may aggregate the rows of the sources of `scope`, as `queryMayAggregate` tells. */
+/** Tells whether a query of `source` may aggregate the rows of the sources of `scope`, as `queryMayAggregate` tells; that of `cte` does not, since its definition sees no source outside it. */
 function sourceMayAggregate(source: SourceNode, scope: AggregateScope): boolean {
   return (
     source.kind === "table" &&
     isQueryRows(source.table) &&
+    !isCteRows(source.table) &&
     source.table.queries.some(query => queryMayAggregate(query, scope))
   )
 }

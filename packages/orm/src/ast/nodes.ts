@@ -34,13 +34,32 @@ export interface UnionNode {
 }
 
 /**
- * Occurrence of a subquery in `FROM`, whose columns are the projections of its query, referenced by their keys.
+ * Definition of a common table expression, the rows of a query of `cte`, which the outermost query of its reads has in `WITH`.
+ *
+ * Each read is a derived source of this node, whose identity tells that they read one definition.
+ */
+export interface CteNode {
+  readonly kind: "cte"
+  /** Name that the compiler bases the name of the definition on: that of the table of its query. */
+  readonly name: string
+  /** Query of the rows, which sees no source outside it. */
+  readonly query: SelectNode
+  /** Whether PostgreSQL plans the query apart, as `MATERIALIZED`, or can merge it into each query that reads the rows, as `NOT MATERIALIZED`; `undefined` leaves the choice to it. */
+  readonly materialized: boolean | undefined
+}
+
+/** Query of a derived source: a subquery, or a common table expression that it reads. */
+export type DerivedQueryNode = SelectNode | UnionNode | CteNode
+
+/**
+ * Occurrence of a subquery, or of a common table expression, in `FROM`, whose columns are the projections of its query, referenced by their keys.
  *
  * A plain one sees only the sources of enclosing queries; a `LATERAL` one also sees the sources before it in the same `FROM`.
  */
-export interface DerivedSourceNode<Query extends SelectNode | UnionNode = SelectNode | UnionNode> {
+export interface DerivedSourceNode<Query extends DerivedQueryNode = DerivedQueryNode> {
   readonly kind: "derived"
   readonly query: Query
+  /** Whether the source is `LATERAL`; a read of a common table expression is written without it, but the sources before it are visible there too. */
   readonly lateral: boolean
   /**
    * Occurrence of a table, or of the rows of queries, that the derived source stands for outside `query`, such as with the rows of a page of the table.

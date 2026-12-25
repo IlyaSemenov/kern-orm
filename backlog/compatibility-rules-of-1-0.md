@@ -18,7 +18,7 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 - Types:
   - The contract is the types that the public entry points export for users, and that a correct use of the public API type-checks and emits its declarations with the supported versions of TypeScript.
   - The [internal types](../contributing/architecture/compatibility.md#public-and-internal-types), the exact text of an inferred type, and compiler errors are not a contract.
-  - Declarations that a 1.x version emitted for exported values, such as tables, schemas, queries, helpers, custom types, and expressions, type-check with every later 1.x and keep their results, although they name internal types.
+  - Declarations that a 1.x version emitted for exported values, such as tables, schemas, queries, rows of `cte`, helpers, custom types, and expressions, type-check with every later 1.x and keep their results, although they name internal types.
     So a package that exports them requires the version that it was built with or later, such as `^1.3.0`.
   - Within this guarantee, a minor version may change the internal types:
     - A type that is renamed or moved, also to a public entry point, stays exported under its former name from its former entry point.
@@ -56,7 +56,7 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 
 In the change that releases 1.0, commit the declarations that it emits, and type-check modules that use them with the current version in the package tests:
 
-- for `kern-orm`, of a few tables, schemas, queries, helpers, custom types, and expressions, whose modules call methods on the queries, apply the helpers, use the custom types in tables and the expressions in queries, and compare the types of the results;
+- for `kern-orm`, of a few tables, schemas, queries, rows of `cte`, helpers, custom types, and expressions, whose modules call methods on the queries, read the rows by `from`, apply the helpers, use the custom types in tables and the expressions in queries, and compare the types of the results;
 - for `kern-db`, of types and queries of SQL text.
 
 Once 1.0 is published, and before the next release, add a test of `kern-orm` 1.0.0 from the registry, at that exact version, with the current `kern-db`: its declarations type-check, and it runs.

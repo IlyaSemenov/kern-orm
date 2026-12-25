@@ -82,6 +82,8 @@ export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-
 export type { ScalarOperand } from "./query/operand"
 export type { AnySelectQuery, BoundSelectQuery, ResultOf, SelectQuery } from "./query/select"
 export { from } from "./query/select"
+export type { CteOptions } from "./query/cte"
+export { cte } from "./query/cte"
 export { unionAll } from "./query/union"
 export type { FoundKey, ListQueryState, QueryStateOf, RecordListQueryState } from "./query/state"
 export type { AnyQuery, QueryBinding } from "./query/binding"

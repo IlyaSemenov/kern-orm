@@ -21,8 +21,8 @@ it("resolves the sources of a scope and of the scopes outside it", () => {
   const inner = from(post).node.from
   const scope = declareSource(context, declareSource(context, undefined, outer), inner)
 
-  expect(resolveSource(scope, createRef(outer, "id")).alias).toBe("post")
-  expect(resolveSource(scope, createRef(inner, "id")).alias).toBe("post_2")
+  expect(resolveSource(context, scope, createRef(outer, "id")).alias).toBe("post")
+  expect(resolveSource(context, scope, createRef(inner, "id")).alias).toBe("post_2")
 })
 
 it("resolves an occurrence of a table to a derived source that replaces it, named after the table", () => {
@@ -31,7 +31,7 @@ it("resolves an occurrence of a table to a derived source that replaces it, name
   const page = createDerivedSource(createSelectNode(table), { replaces: table })
   const scope = declareSource(context, undefined, page)
 
-  expect(resolveSource(scope, createRef(table, "id"))).toBe(scope)
+  expect(resolveSource(context, scope, createRef(table, "id"))).toBe(scope)
   expect(scope.alias).toBe("post")
   expect(() => declareSource(context, scope, table)).toThrow(
     'An occurrence of table "post" appears where it is already visible',
@@ -59,13 +59,14 @@ it("rejects a source declared in another scope, although it has an alias", () =>
   declareSource(context, undefined, sibling)
   const scope = declareSource(context, undefined, from(post).node.from)
 
-  expect(() => resolveSource(scope, createRef(sibling, "id"))).toThrow(
+  expect(() => resolveSource(context, scope, createRef(sibling, "id"))).toThrow(
     'Column "id" of table "post" refers to a source that is not visible where it is used',
   )
 })
 
 it("names a view and the rows of a query in an error by their kind", () => {
-  const scope = declareSource(new CompileContext(undefined), undefined, from(post).node.from)
+  const context = new CompileContext(undefined)
+  const scope = declareSource(context, undefined, from(post).node.from)
   const view = from(declareView("post_list", { id: t.uuid })).node.from
   const rows = from(from(post).select("id")).node.from
 
@@ -73,7 +74,7 @@ it("names a view and the rows of a query in an error by their kind", () => {
     [view, 'view "post_list"'],
     [rows, 'query "post"'],
   ] as const) {
-    expect(getThrownError(() => resolveSource(scope, createRef(source, "id")))).toEqual(
+    expect(getThrownError(() => resolveSource(context, scope, createRef(source, "id")))).toEqual(
       new Error(`Column "id" of ${name} refers to a source that is not visible where it is used`),
     )
   }

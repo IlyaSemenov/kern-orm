@@ -88,6 +88,18 @@ The compiler names the source.
 - Drizzle ORM, differs: `as("sq")` names a subquery for `from` and the joins, and the conditions read its columns and the SQL expressions that have an alias of their own ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L1157-L1164)).
 - Orchid ORM, differs: `from` is a method of the query of a table, `db.table.from(db.otherTable.select("foo", "bar"))`, called before `select`, and also takes several sources or the name of a query of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#from)).
 
+## Common table expressions
+
+`cte(query)` gives the rows of a query to any number of `from`, and the outermost query around the reads defines them once at its start, under a name of the compiler.
+The option `materialized` writes `MATERIALIZED` or `NOT MATERIALIZED`.
+
+- Kysely, differs: `with("name", db => query)` adds the name to the tables of the query that follows ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-creator.ts#L560-L700)).
+  A builder in place of the name has `materialized` and `notMaterialized` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/cte-builder.ts#L12-L35)).
+- Drizzle ORM, differs: `db.$with("name").as(query)` gives a value for `from` and the joins, and `db.with(value)` adds its definition to a statement ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/db.ts#L111-L181)).
+  It writes no `MATERIALIZED` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/dialect.ts#L125-L141)).
+- Orchid ORM, differs: `with("name", query)` adds the name for `from` and the joins of the query, with the options `materialized` and `notMaterialized` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/advanced-queries.md#with)).
+- SQLAlchemy, same: `select(...).cte()` gives a source, whose definition the statement that reads it has at its start, under a name of the compiler unless the call gives one; `prefix_with("MATERIALIZED")` writes the option ([source](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/selectable.py#L2726-L2790)).
+
 ## Unions of queries
 
 `unionAll` matches the fields of its queries by key, in any order, and later calls of `where`, `orderBy`, and `limit` apply to the combined rows.

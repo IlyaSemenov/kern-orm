@@ -70,6 +70,8 @@ const median = await db.$query`
 
 A query over [`unionAll`](./unions#common-columns) must first drop the fields of its queries that are only in the records.
 
+Two interpolated queries over one [`cte`](./common-table-expressions) each define its rows in a `WITH` of their own.
+
 A query of one value, such as of [`count`](./aggregates#aggregates), becomes its value, as in a [condition](./filtering#values-of-other-queries).
 Start the query from the same `Db` as the statement.
 

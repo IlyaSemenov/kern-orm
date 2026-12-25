@@ -62,7 +62,7 @@ export function lowerStatement(
   definitions?: ReadonlySet<RelationDefinition>,
   db?: AnyDb,
 ): StatementNode {
-  const context = createContext(definitions, db)
+  const context = createContext(definitions, db, true)
   let statement: StatementNode
   switch (node.kind) {
     case "query":
@@ -90,7 +90,7 @@ export function lowerQuery(
   definitions?: ReadonlySet<RelationDefinition>,
   db?: AnyDb,
 ): SelectNode {
-  return lowerSelect(node, createContext(definitions, db), false, false)
+  return lowerSelect(node, createContext(definitions, db, true), false, false)
 }
 
 /** Lowers the SQL text of a statement, such as of `$query`, replacing the queries in the expressions interpolated into it, and checking them as `lowerStatement` does. */
@@ -99,7 +99,7 @@ export function lowerTextStatement(
   definitions?: ReadonlySet<RelationDefinition>,
   db?: AnyDb,
 ): RawSqlNode {
-  const context = createContext(definitions, db)
+  const context = createContext(definitions, db, false)
   // Lowering keeps the kind of a node of SQL text.
   return withTextAliases(lowerExpression(node, context) as RawSqlNode, context)
 }
@@ -120,20 +120,47 @@ function withTextAliases<N extends StatementNode | RawSqlNode>(
     : Object.freeze(Object.assign({}, statement, { textAliases }))
 }
 
-/** Creates the context of lowering a statement with `definitions` and `db`, whose nested queries `lowerSelect` lowers. */
+/**
+ * Creates the context of lowering a statement with `definitions` and `db`, whose nested queries `lowerSelect` lowers.
+ *
+ * With `nested` unset, for SQL text, each query that the text interpolates outside any other is an outermost one, which defines the common table expressions that it reads.
+ */
 function createContext(
   definitions: ReadonlySet<RelationDefinition> | undefined,
   db: AnyDb | undefined,
+  nested: boolean,
 ): LoweringContext {
   const context: LoweringContext = {
     definitions,
     db,
-    lowerSelect: (node, positions) => lowerSelect(node, context, positions, false),
-    lowerExists: node => lowerExists(node, context),
+    lowerSelect: (node, positions) =>
+      context.nested
+        ? lowerSelect(node, context, positions, false)
+        : lowerOutermost(lowerSelect, node, context, positions),
+    lowerExists: node =>
+      context.nested
+        ? lowerExists(node, context)
+        : lowerOutermost(lowerExists, node, context, false),
+    nested,
     textAliases: undefined,
+    ctes: undefined,
     copiedParameters: 0,
   }
   return context
+}
+
+/** Lowers `node`, an outermost query of SQL text, with `lower`, `lowerSelect` or `lowerExists`, so that the next one defines its common table expressions anew. */
+function lowerOutermost<N>(
+  lower: (node: QueryNode, context: LoweringContext, positions: boolean, executed: boolean) => N,
+  node: QueryNode,
+  context: LoweringContext,
+  positions: boolean,
+): N {
+  context.nested = true
+  const lowered = lower(node, context, positions, false)
+  context.nested = false
+  context.ctes = undefined
+  return lowered
 }
 
 /**

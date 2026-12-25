@@ -6,13 +6,15 @@ import { createDatabase } from "kern-db"
 
 import { describePostgres } from "../../../testing/postgres"
 import { bindSchema } from "../../execution/db"
-import { count } from "../../expression/aggregates"
+import { count, max } from "../../expression/aggregates"
 import { sql } from "../../expression/sql"
 import { defineSchema } from "../../schema/schema"
 import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
+import { cte } from "../cte"
 import { fixed } from "../fixed"
+import { from } from "../select"
 
 import { createKeysetAnchor, withSortKeyValues } from "./sort-key-values"
 
@@ -58,6 +60,19 @@ test("reuses selected columns by position, skipping fixed fields and avoiding al
 test("takes a SQL fragment of a nested query that reads only the columns of that query", () => {
   const query = schema.item.orderBy("id").select(() => ({
     score: schema.item.take().get(other => sql(t.integer)`abs(${other.id})`),
+  }))
+
+  expect(() => withSortKeyValues(query)).not.toThrow()
+})
+
+test("takes an aggregate of a query in the rows of cte, which see no row of the outer query", () => {
+  const peaks = cte(
+    schema.item.select(() => ({
+      peak: max(schema.item.count().expr()),
+    })),
+  )
+  const query = schema.item.orderBy("id").select(() => ({
+    peak: from(peaks).max("peak"),
   }))
 
   expect(() => withSortKeyValues(query)).not.toThrow()

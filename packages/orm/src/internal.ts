@@ -157,6 +157,14 @@ export type {
   QueryJoinCondition,
 } from "./query/join"
 export type {
+  AnyCommonTableExpression,
+  CommonTableExpression,
+  CteBinding,
+  CteCheck,
+  CteColumns,
+  NotSameColumns,
+} from "./query/cte"
+export type {
   NotColumnFields,
   NotRecordSource,
   QueryRows,

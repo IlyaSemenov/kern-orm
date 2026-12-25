@@ -15,8 +15,10 @@ import { declareTable } from "../table/table"
 import * as t from "../types"
 
 import { canSkipStatement } from "./can-skip-statement"
+import { cte } from "./cte"
 import type { AnyMutationQuery } from "./mutation"
 import type { AnySelectQuery } from "./select"
+import { from } from "./select"
 
 const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -247,6 +249,23 @@ describe("canSkipStatement", () => {
           })),
       ),
     ).toBe(false)
+
+    // The rows of `cte` see no row of the delete.
+    const peaks = cte(
+      schema.form.select(form => ({
+        peak: max(form.fields.count().expr()),
+      })),
+    )
+    expect(
+      skips(
+        schema.form
+          .none()
+          .delete()
+          .select(() => ({
+            peak: from(peaks).max("peak"),
+          })),
+      ),
+    ).toBe(true)
 
     const someForms = schema.form.where(form => or(form.id.in([]), { id: 1 }))
     expect(skips(someForms.update({ name: "Survey" }))).toBe(false)

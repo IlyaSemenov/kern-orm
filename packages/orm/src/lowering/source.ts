@@ -1,6 +1,7 @@
-// Lowering of the sources of queries, which `from(query)` and `unionAll` make, to derived sources.
+// Lowering of the sources of queries, which `from(query)`, `unionAll`, and `cte` make, to derived sources.
 
 import type {
+  CteNode,
   DerivedSourceNode,
   OrderNode,
   ScalarProjection,
@@ -12,8 +13,8 @@ import type {
 import { createNode, noFilters, noJoins, noOrder } from "../ast/nodes"
 import { visitNodes } from "../ast/references"
 import type { VaryingSelectionNode } from "../query/node"
-import type { QueryRowsNode } from "../query/query-source"
-import { hasReadableColumn, isQueryRows } from "../query/query-source"
+import type { CteRowsNode, QueryRowsNode } from "../query/query-source"
+import { hasReadableColumn, isCteRows, isQueryRows } from "../query/query-source"
 
 import type { LoweringContext } from "./context"
 import { deriveOrderedSource, sortByPositions } from "./order"
@@ -36,10 +37,35 @@ export function lowerSource(
   if (source.kind !== "table" || !isQueryRows(source.table)) {
     return source
   }
+  if (isCteRows(source.table)) {
+    return Object.freeze({
+      kind: "derived",
+      query: lowerCte(source, source.table, context),
+      lateral,
+      replaces: source,
+    })
+  }
   const { queries } = source.table
   return queries.length === 1
     ? deriveRows(context.lowerSelect(queries[0]!, false), source, lateral)
     : lowerUnion(source, context, lateral, clauses, []).source
+}
+
+/** Lowers `table`, the rows of `cte` that `source` reads, to their definition, once for all the reads in the outermost query. */
+function lowerCte(source: TableSourceNode, table: CteRowsNode, context: LoweringContext): CteNode {
+  let cte = context.ctes?.get(table)
+  if (cte === undefined) {
+    const query = context.lowerSelect(table.queries[0]!, false)
+    cte = Object.freeze({
+      kind: "cte",
+      name: table.name,
+      // Without an order, there is nothing for `deriveRows` to change.
+      query: query.orderBy.length === 0 ? query : deriveRows(query, source, false).query,
+      materialized: table.materialized,
+    })
+    ;(context.ctes ??= new Map()).set(table, cte)
+  }
+  return cte
 }
 
 /** Lowered union: its derived source, and the statements of its queries by their positions. */

@@ -168,7 +168,7 @@ interface AddedJoin {
  * Creates the join that `method` adds to the query of `node` and `context`: `sources` names the joined query, or is a callback that does, and `on` gives the condition. Only a callback can leave `on` out.
  *
  * The source is a new occurrence of its table, so that a query can join one query of a table twice, and its default scope is a part of the condition, so that a left join keeps a row whose only match the scope filters out.
- * A callback in place of `sources` receives the references of the query before the join, and the rows of the query that it returns are `LATERAL`.
+ * A callback in place of `sources` receives the references of the query before the join, and the rows of the query that it returns are `LATERAL`, apart from those of `cte`, which the statement reads by name.
  * It rejects a query of one row, whose rows a join could multiply, an object without exactly one source, a source other than a query without clauses of a table or of the rows of another query, a name that the query already joins a source by, and a condition with an object of column values, whose keys could name both the relations of the query and the joined sources.
  */
 export function createJoin(
@@ -181,7 +181,7 @@ export function createJoin(
   if (node.rows !== "many") {
     throw new Error(`${method} applies only to a query of many rows; call it before take or find`)
   }
-  // `LATERAL` for every callback, so that the SQL does not depend on what its query reads: contributing/decisions/queries/joins.md#a-callback-for-lateral.
+  // Every callback sees the sources before the join, so that the SQL does not depend on what its query reads: contributing/decisions/queries/joins.md#a-callback-for-lateral.
   const lateral = typeof sources === "function"
   const { name, query } = lateral
     ? readLateralSource(method, sources, node.from, context)

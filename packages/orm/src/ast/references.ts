@@ -1,6 +1,6 @@
 // Column references of SQL AST nodes at any depth, including the queries nested in them.
 
-import type { ExpressionNode, JoinNode, SelectNode, SourceNode, UnionNode } from "./nodes"
+import type { DerivedQueryNode, ExpressionNode, JoinNode, SelectNode, SourceNode } from "./nodes"
 
 /** Adds to `keys` the key of each column reference to `source` in `node` at any depth, including the queries nested in it. */
 export function collectColumnKeys(
@@ -207,19 +207,27 @@ export function visitNodes(
 }
 
 /**
- * Calls `visit` for each expression node in the clauses and the derived sources of `query` at any depth, as `visitNodes` does.
+ * Calls `visit` for each expression node in the clauses and the derived sources of `query` at any depth, as `visitNodes` does, apart from the queries of common table expressions, whose nodes no enclosing query sees.
  * When supplied, `queries` holds the nested queries enclosing each node passed to `visit`; this call adds `query`, or each query of a union in turn, for its duration.
  */
 function visitQuery(
-  query: SelectNode | UnionNode,
+  query: DerivedQueryNode,
   visit: (node: ExpressionNode) => boolean | void,
   queries?: SelectNode[],
 ): void {
-  if (query.kind === "union") {
-    for (const member of query.queries) {
-      visitQuery(member, visit, queries)
-    }
-    return
+  switch (query.kind) {
+    case "union":
+      for (const member of query.queries) {
+        visitQuery(member, visit, queries)
+      }
+      return
+    // It refers to no source of the queries that read it.
+    case "cte":
+      return
+    case "select":
+      break
+    default:
+      query satisfies never
   }
   queries?.push(query)
   const { from, filters } = query

@@ -10,7 +10,7 @@ Work whose result may break code that works with the current versions, to settle
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
-- [Common table expressions](backlog/common-table-expressions.md): `WITH` queries.
+- [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 
 ### Release
 
@@ -71,9 +71,10 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Fields selected by a helper that calls `map`](backlog/fields-after-map-of-a-helper.md): keeping their types for `after` and `before`.
-- [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
+- [Changes in common table expressions](backlog/changes-in-common-table-expressions.md): `INSERT`, `UPDATE`, and `DELETE` in `WITH`, and rows locked there.
+- [Correlated common table expressions](backlog/correlated-common-table-expressions.md): `cte` of a query that reads a row of a query around it.
 - [Values before an update](backlog/values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.
 - [Statement timeout of test transactions](backlog/statement-timeout-of-test-transactions.md): opt-in `statement_timeout` and `lock_timeout` of each test level.
 - [External transactions in the tests of their owner](backlog/external-transactions-in-tests-of-their-owner.md): whether `externalTransaction` takes whether its transaction counts as a transaction of `transaction`.
@@ -126,6 +127,7 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [Keys of view results](backlog/keys-of-view-results.md): declared keys for `findBy` and relations `one` targeting a view.
 - [Write expression of a type](backlog/write-expression-of-a-type.md): a custom type whose parameters are written by a SQL expression of its own, such as `ST_GeomFromGeoJSON($1)`.
 - [Types of result columns](backlog/types-of-result-columns.md): checking the OID of each result column against the type of its field once per result, which catches a column whose type changed apart from its table declaration.
+- [Columns of rows of SQL text from a query](backlog/columns-of-rows-of-sql-text-from-a-query.md): `WITH ${s} AS ${query}`, whose rows `s` have the columns of the query.
 - [Columns of declared rows in results](backlog/columns-of-declared-rows-in-results.md): `columnsOf` of rows of `rowsOf`, for the record of each row that a statement returns from a common table expression.
 - [Migration helpers of other objects](backlog/migration-helpers-of-other-objects.md): reversible helpers for schemas, materialized views, domains, composite types, roles, privileges, and row-level security, and the renames and constraint triggers that the trigger helpers lack.
 - [Dry runs of migrations](backlog/dry-runs-of-migrations.md): printing the SQL of the pending migrations without running it.

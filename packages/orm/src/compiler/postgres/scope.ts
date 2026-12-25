@@ -14,7 +14,7 @@ export interface Scope {
 }
 
 /**
- * Declares a source of `FROM` on top of `outer` with a new alias.
+ * Declares a source of `FROM` on top of `outer` with a new alias, and adds it to the sources of the definition of `WITH` that `context` compiles.
  *
  * It rejects a source already visible there, such as a query nested in itself: a column reference could not tell its occurrences apart.
  */
@@ -30,21 +30,61 @@ export function declareSource(
       source.replaces !== undefined &&
       findSource(outer, source.replaces) !== undefined)
   ) {
-    throw new Error(
-      `An occurrence of ${describeSource(source)} appears where it is already visible, so its column references would be ambiguous`,
-    )
+    throw createAmbiguousError(source)
   }
+  context.definition?.sources.add(getOccurrence(source))
   const name =
     source.kind === "table" ? source.table.name : (source.replaces?.table.name ?? "subquery")
   return { source, alias: context.createAlias(name), outer }
 }
 
 /**
- * Returns the declared source that a column reference reads in `scope`: its source, or a derived source that replaces it; rejects a source that is not visible there.
+ * Rejects a read of a definition of `WITH` where `scope` has one of `sources`, the occurrences that the definition and those that it reads declare, as `getOccurrence` gives them.
+ *
+ * `declareSource` rejects a subquery there for the same reason: a column reference could mean either occurrence.
  */
-export function resolveSource(scope: Scope | undefined, column: ColumnRefNode): Scope {
+export function checkDefinedSources(
+  scope: Scope | undefined,
+  sources: ReadonlySet<SourceNode>,
+): void {
+  for (let current = scope; current; current = current.outer) {
+    if (sources.has(getOccurrence(current.source))) {
+      throw createAmbiguousError(current.source)
+    }
+  }
+}
+
+/** Returns the occurrence by which the references to the columns of `source` find it: the one that it replaces, or the source itself. */
+function getOccurrence(source: SourceNode): SourceNode {
+  return source.kind === "derived" && source.replaces !== undefined ? source.replaces : source
+}
+
+/** Creates the error of `source`, which is declared where it is visible. */
+function createAmbiguousError(source: SourceNode): Error {
+  return new Error(
+    `An occurrence of ${describeSource(source)} appears where it is already visible, so its column references would be ambiguous`,
+  )
+}
+
+/**
+ * Returns the declared source that a column reference reads in `scope`: its source, or a derived source that replaces it; rejects a source that is not visible there.
+ *
+ * In a definition of `WITH` of `context`, the error of a source that its read sees tells how to read it.
+ */
+export function resolveSource(
+  context: CompileContext,
+  scope: Scope | undefined,
+  column: ColumnRefNode,
+): Scope {
   const declared = findSource(scope, column.source)
   if (declared === undefined) {
+    for (let { definition } = context; definition; definition = definition.outer) {
+      if (findSource(definition.scope, column.source) !== undefined) {
+        throw new Error(
+          `The query of cte cannot read column "${column.key}" of ${describeSource(column.source)}, which is of a query around it; pass the query to from instead of cte`,
+        )
+      }
+    }
     throw new Error(
       `Column "${column.key}" of ${describeSource(column.source)} refers to a source that is not visible where it is used`,
     )

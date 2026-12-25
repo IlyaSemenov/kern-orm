@@ -54,6 +54,7 @@ await db.form
 ```
 
 The callback alone gives the query access to the row, so it also tells that the source is `LATERAL`.
+The rows of [`cte`](common-table-expressions.md) themselves are the exception: PostgreSQL rejects `LATERAL` before a name, and their definition cannot read the row.
 
 - Methods of their own, such as `leftJoinLateral` of Kysely and Drizzle ORM, would name the SQL.
   But they would add a method for each kind of join, which would take the same arguments as `join` with a callback.

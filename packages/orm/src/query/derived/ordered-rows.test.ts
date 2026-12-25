@@ -2,13 +2,14 @@ import { expect, test } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
-import { count } from "../../expression/aggregates"
+import { count, max } from "../../expression/aggregates"
 import { caseWhen, coalesce, greatest, least } from "../../expression/functions"
 import { sql } from "../../expression/sql"
 import { defineSchema } from "../../schema/schema"
 import { declareSequence } from "../../schema/sequence"
 import { declareTable } from "../../table/table"
 import * as t from "../../types"
+import { cte } from "../cte"
 import { from } from "../select"
 
 import { requireOrderedRows } from "./ordered-rows"
@@ -81,6 +82,27 @@ test("accepts a SQL fragment of a nested query that reads only the columns of th
   })
   const query = schema.form.orderBy("id").select(() => ({
     position: schema.field.take().get(field => sql(t.integer)`abs(${field.position})`),
+  }))
+
+  expect(requireOrderedRows(query)).toBe(query)
+})
+
+test("accepts an aggregate of a query in the rows of cte, which see no row of the outer query", () => {
+  const schema = defineSchema({
+    form: declareTable("form", {
+      id: t.integer,
+    }),
+    field: declareTable("field", {
+      position: t.integer,
+    }),
+  })
+  const peaks = cte(
+    schema.form.select(() => ({
+      peak: max(schema.field.count().expr()),
+    })),
+  )
+  const query = schema.form.orderBy("id").select(() => ({
+    peak: from(peaks).max("peak"),
   }))
 
   expect(requireOrderedRows(query)).toBe(query)

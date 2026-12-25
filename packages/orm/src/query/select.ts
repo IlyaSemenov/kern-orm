@@ -46,6 +46,14 @@ import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { noContext } from "./column-refs"
 import type { TransformedQueryOf } from "./conversion"
 import { addMap, transformQuery } from "./conversion"
+import type {
+  AnyCommonTableExpression,
+  CteBinding,
+  CteCheck,
+  CteColumns,
+  usedRelations,
+} from "./cte"
+import { CommonTableExpression } from "./cte"
 import type { ExistsValueType } from "./exists"
 import { getExistsProjection, isExistsQuery } from "./exists"
 import type { QueryWhereFilter, WhereDefinedValues, WhereFilter } from "./filters"
@@ -100,7 +108,7 @@ import { addOrder } from "./order"
 import { createPageCount } from "./pagination"
 import { coalesceValue, mergeProjections, projectValue } from "./projections"
 import type { QueryRows, ReadTable, SourceColumns, SourceQueryCheck } from "./query-source"
-import { createQueryColumns, createQueryRows } from "./query-source"
+import { createSingleQueryRows } from "./query-source"
 import type { QueryResult } from "./rows"
 import { limitToOne, toFilteredRows } from "./rows"
 import type {
@@ -1847,6 +1855,21 @@ export function from<T extends AnyDeclaredSource>(
   table: T,
 ): SelectQuery<InitialQueryState<T> | SingletonQueryState<T>>
 /**
+ * Starts a query over the rows of `rows`, a result of `cte`, with a column for each field of its query.
+ *
+ * Each call reads the rows anew, also inside a query over the same rows, and all the reads in one query share the definition in `WITH`.
+ */
+export function from<C extends AnyCommonTableExpression>(
+  rows: C & CteCheck<C>,
+): SelectQuery<
+  InitialQueryState<
+    QueryRows<CteColumns<C>, ReadTable<C["table"]>>,
+    NoRelations,
+    C[typeof usedRelations]
+  >,
+  CteBinding<C>
+>
+/**
  * Starts a query over the rows of `query`, with a column for each field that `query` selects, such as to filter groups or to aggregate the rows of a page.
  *
  * `query` returns records whose fields are values of SQL, selected explicitly, such as by `select("*")`; the started query has no relations, and its rows cannot be locked or changed.
@@ -1866,23 +1889,32 @@ export function from<Q extends AnySelectQuery>(
   >,
   BindingOf<Q>
 >
-export function from(source: AnyDeclaredSource | AnySelectQuery): AnySelectQuery {
+export function from(
+  source: AnyDeclaredSource | AnySelectQuery | AnyCommonTableExpression,
+): AnySelectQuery {
   if (source instanceof SelectQuery) {
-    const { node } = source
-    // The rows of a query have no name of their own; the name of its table gives the SQL alias.
-    const rows = createQueryRows("from", node.from.table.name, [node], createQueryColumns(node))
-    const query = startQuery(rows, noContext)
-    const db = source.db as AnyDb | undefined
-    return db === undefined ? query : bindQuery(query, db)
+    return startRowsQuery(
+      createSingleQueryRows("from", source.node),
+      source.db as AnyDb | undefined,
+    )
+  }
+  if (source instanceof CommonTableExpression) {
+    return startRowsQuery(source.table, source.db)
   }
   if (!isDeclaredSource(source)) {
     throw new TypeError(
       isDeclaredRows(source)
-        ? "from takes a table, a view, or a query, not rows of declareRows: SQL text names them with rowsOf"
-        : "from takes the declaration of a table or view, or a query of selected fields",
+        ? "from takes a table, a view, a query, or a result of cte, not rows of declareRows: SQL text names them with rowsOf"
+        : "from takes the declaration of a table or view, a query of selected fields, or a result of cte",
     )
   }
   return startQuery(source, noContext)
+}
+
+/** Starts a query over a new occurrence of `rows`, the rows of queries of `db`, bound to it unless it is `undefined`. */
+function startRowsQuery(rows: AnyRowSource, db: AnyDb | undefined): AnySelectQuery {
+  const query = startQuery<InitialQueryState<AnyRowSource>>(rows, noContext)
+  return db === undefined ? query : bindQuery(query, db)
 }
 
 /** Starts a query over a new occurrence of the table with the relations of `context`, such as a query of a table of a schema. */

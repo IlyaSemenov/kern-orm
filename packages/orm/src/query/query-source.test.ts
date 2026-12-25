@@ -481,7 +481,9 @@ describe("a source of a query", () => {
       new TypeError(`columnsOf ${rejected}`),
     )
     expect(getThrownError(() => from(rows.table as never))).toEqual(
-      new TypeError("from takes the declaration of a table or view, or a query of selected fields"),
+      new TypeError(
+        "from takes the declaration of a table or view, a query of selected fields, or a result of cte",
+      ),
     )
     expect(getThrownError(() => defineSchema({ rows: rows.table } as never))).toEqual(
       new TypeError(`Key "rows" refers to neither a table or view nor a sequence`),
@@ -523,7 +525,9 @@ describe("from rejects", () => {
       new TypeError("from does not take a query with map; call map on the new query instead"),
     )
     expect(getFromError(rows.transform(rows => rows))).toEqual(
-      new TypeError("from takes the declaration of a table or view, or a query of selected fields"),
+      new TypeError(
+        "from takes the declaration of a table or view, a query of selected fields, or a result of cte",
+      ),
     )
     for (const method of ["forUpdate", "forNoKeyUpdate", "forShare", "forKeyShare"] as const) {
       expect(getFromError(rows[method]())).toEqual(

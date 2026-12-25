@@ -58,4 +58,5 @@ Relations are members of the references of callbacks, which a selection spreads,
 ## Separate API for `WITH`
 
 A common table expression has a name, can be read several times, and can be computed once by `MATERIALIZED`, while a derived source of `from` is a part of one place of a statement.
-One API of both would need an option that most calls do not use, or would leave to the compiler where a statement writes `WITH`, which can change the plan.
+One API of both would need an option that most calls do not use, or would leave to the compiler the choice between a subquery and `WITH`, which can change the plan.
+So the code chooses `WITH` by [`cte`](common-table-expressions.md), whose rows `from` reads in the same form.

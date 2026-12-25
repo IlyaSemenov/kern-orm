@@ -254,13 +254,28 @@ export const ormMatrix = defineMatrix({
         {
           id: "common-table-expressions",
           title: "Common table expressions",
-          description: "Name a query with `WITH`, and select from it.",
+          description: "Define a query once with `WITH`, and select from it in several places.",
+          research: research("queries.md#common-table-expressions"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Write the statement as SQL with `db.$query`, whose `select` decodes its rows.",
-              href: "/orm/queries/sql-statements#rows",
-              plan: backlog("common-table-expressions.md"),
+              status: "supported",
+              note: "`cte(query)`, read by `from`.",
+              href: "/orm/queries/common-table-expressions",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`$with` names a query, and `with` adds it to a statement.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/db.ts#L111-L181`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`with` adds a query under a name.",
+              href: `${kysely}/src/query-creator.ts#L544-L669`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`with` adds a query under a name.",
+              href: `${orchid}/docs/src/guide/advanced-queries.md#with`,
             },
           },
         },

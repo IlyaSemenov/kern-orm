@@ -39,7 +39,7 @@ const forms = await from(totalsQuery)
   }))
 ```
 
-To read the rows of several queries as one list, pass them to [`unionAll`](./unions).
+To read the rows of several queries as one list, pass them to [`unionAll`](./unions), and to read the rows of one query in several places of a statement, use [`cte`](./common-table-expressions).
 
 ## Rows chosen first
 

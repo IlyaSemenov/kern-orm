@@ -59,7 +59,7 @@ export type SelectedNode = SqlSelectedNode | FixedSelectionNode
 export interface QueryJoinNode extends JoinNode {
   /** `Db` that the query of the source is bound to, which must be the `Db` that runs the statement. */
   readonly db: AnyDb | undefined
-  /** Whether the source, the rows of a query, can read the sources before it, so that lowering makes it `LATERAL`. */
+  /** Whether the source, the rows of a query, comes from a callback, whose query can read the sources before it, so that it is `LATERAL`, apart from the rows of `cte`, which the statement reads by name. */
   readonly lateral: boolean
 }
 

@@ -77,6 +77,7 @@ export default defineConfig({
             { text: "Aggregates and Grouping", link: "/orm/queries/aggregates" },
             { text: "Queries as Sources", link: "/orm/queries/queries-as-sources" },
             { text: "Unions of Queries", link: "/orm/queries/unions" },
+            { text: "Common Table Expressions", link: "/orm/queries/common-table-expressions" },
             { text: "Composing and Reusing Queries", link: "/orm/queries/composing" },
           ],
         },

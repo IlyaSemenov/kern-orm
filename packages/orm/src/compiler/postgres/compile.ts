@@ -11,6 +11,8 @@ import { combineFilters } from "../../ast/boolean"
 import type {
   AssignmentNode,
   ColumnRefNode,
+  CteNode,
+  DerivedQueryNode,
   ExpressionNode,
   InsertNode,
   MutationStatementNode,
@@ -34,12 +36,13 @@ import type { AnyDeclaredSource } from "../../table/table"
 import { requireColumn } from "../../table/table"
 import { capitalize } from "../../utils/capitalize"
 
+import type { OpenDefinition } from "./context"
 import { CompileContext } from "./context"
 import { nameProjection } from "./identifier"
 import type { OperandPosition } from "./parentheses"
 import { getBinaryPositions, needsParentheses } from "./parentheses"
 import type { Scope } from "./scope"
-import { declareSource, resolveSource } from "./scope"
+import { checkDefinedSources, declareSource, resolveSource } from "./scope"
 
 /** Physical placement of the tables and sequences of a query, fixed at compilation. */
 export interface CompileOptions {
@@ -122,8 +125,14 @@ export function compileTextStatement(
   return createStatement(text, context.parameters)
 }
 
-/** Compiles a mutation, whose expressions see the occurrence of its table, apart from the values of an insert, which see no source, and the values of `DO UPDATE SET`, which also see the row proposed for insertion as `excluded`. */
+/** Compiles a mutation after `WITH` of the common table expressions that it reads, as `compileQuery` does an outermost query. */
 function compileMutation(context: CompileContext, node: MutationStatementNode): string {
+  context.nested = true
+  return finishOutermost(context, compileMutationBody(context, node))
+}
+
+/** Compiles a mutation, whose expressions see the occurrence of its table, apart from the values of an insert, which see no source, and the values of `DO UPDATE SET`, which also see the row proposed for insertion as `excluded`. */
+function compileMutationBody(context: CompileContext, node: MutationStatementNode): string {
   // PostgreSQL finds `excluded` of `DO UPDATE` ambiguous beside a source of that alias, even the table of the insert, so the statement takes the alias before any source.
   if (node.kind === "insert" && node.conflict?.update !== undefined) {
     context.namesExcludedRow = true
@@ -255,13 +264,41 @@ function compileColumnName(target: TableSourceNode, key: string): string {
   return quoteIdentifier(getColumnName(requireColumn(target.table, key), key))
 }
 
-/** Compiles a query at a position of the statement where the sources of `outer` are visible. */
+/** Compiles a query at a position of the statement where the sources of `outer` are visible; one outside any other query starts with `WITH` of the common table expressions that it reads at any depth. */
 function compileQuery(context: CompileContext, outer: Scope | undefined, node: SelectNode): string {
+  if (context.nested) {
+    return compileSelect(context, outer, node)
+  }
+  context.nested = true
+  return finishOutermost(context, compileSelect(context, outer, node))
+}
+
+/** Returns `text`, that of an outermost query or mutation, after `WITH` of the common table expressions that it reads at any depth, if any. */
+function finishOutermost(context: CompileContext, text: string): string {
+  // The next query of SQL text has its own.
+  context.nested = false
+  const { ctes } = context
+  if (ctes === undefined) {
+    return text
+  }
+  context.ctes = undefined
+  let definitions = ctes[0]!.text
+  for (let index = 1; index < ctes.length; index++) {
+    definitions += `, ${ctes[index]!.text}`
+  }
+  return `WITH ${definitions} ${text}`
+}
+
+function compileSelect(
+  context: CompileContext,
+  outer: Scope | undefined,
+  node: SelectNode,
+): string {
   const { from } = node
   if (from === undefined && node.joins.length > 0) {
     throw new Error("A query without FROM cannot join sources")
   }
-  // The select list sees the sources but precedes them in the text: they are declared first and compiled after it, so that parameters are numbered in the order of the text.
+  // The select list sees the sources but precedes them in the text: they are declared first and compiled after it, so that the parameters of the query are numbered in the order of its text, apart from those of a common table expression, whose text comes first.
   // A query without a source sees only the sources of enclosing queries.
   const fromScope = from === undefined ? undefined : declareSource(context, outer, from)
   let scope = fromScope ?? outer
@@ -400,11 +437,53 @@ function compileSource(context: CompileContext, outer: Scope | undefined, declar
   }
   // A plain derived source does not see the sources before it in the same FROM, only those of enclosing queries.
   const visible = source.lateral ? declared.outer : outer
-  const query =
-    source.query.kind === "union"
-      ? compileUnion(context, visible, source.query)
-      : compileQuery(context, visible, source.query)
-  return `${source.lateral ? "LATERAL " : ""}(${query}) AS ${quoteIdentifier(alias)}`
+  const { query } = source
+  let text: string
+  switch (query.kind) {
+    case "cte":
+      // PostgreSQL rejects `LATERAL` before a name.
+      return `${compileCteName(context, visible, query)} AS ${quoteIdentifier(alias)}`
+    case "union":
+      text = compileUnion(context, visible, query)
+      break
+    case "select":
+      text = compileQuery(context, visible, query)
+      break
+    default:
+      return query satisfies never
+  }
+  return `${source.lateral ? "LATERAL " : ""}(${text}) AS ${quoteIdentifier(alias)}`
+}
+
+// Compiled at the first read that the statement writes rather than collected by lowering, which also visits what a statement leaves out, such as the order of `count`.
+/** Compiles the name of a common table expression that a source reads where the sources of `scope` are visible, and at the first read, its definition in `WITH` of the outermost query. */
+function compileCteName(context: CompileContext, scope: Scope | undefined, node: CteNode): string {
+  const reader = context.definition
+  let cte = context.ctes?.find(compiled => compiled.node === node)
+  if (cte === undefined) {
+    const definition: OpenDefinition = { sources: new Set(), scope, outer: reader }
+    context.definition = definition
+    const query = compileQuery(context, undefined, node.query)
+    context.definition = reader
+    const name = context.createCteName(node.name)
+    const { materialized } = node
+    const option =
+      materialized === undefined ? "" : materialized ? "MATERIALIZED " : "NOT MATERIALIZED "
+    cte = {
+      node,
+      name,
+      text: `${quoteIdentifier(name)} AS ${option}(${query})`,
+      sources: definition.sources,
+    }
+    ;(context.ctes ??= []).push(cte)
+  }
+  checkDefinedSources(scope, cte.sources)
+  if (reader !== undefined) {
+    for (const source of cte.sources) {
+      reader.sources.add(source)
+    }
+  }
+  return quoteIdentifier(cte.name)
 }
 
 /** Compiles the queries of a union, each in parentheses, since it can have an order and a limit of its own, at a position of the statement where the sources of `outer` are visible. */
@@ -420,14 +499,26 @@ function compileUnion(
   return text
 }
 
-/** Compiles the name of `object`, a table, a view, or a sequence, qualified by the PostgreSQL schema of the statement, rejecting an object outside the objects of the statement. */
-function compileObjectName(context: CompileContext, object: SchemaObject): string {
+/**
+ * Compiles the name of `object`, a table, a view, or a sequence, qualified by the PostgreSQL schema of the statement, rejecting an object outside the objects of the statement.
+ *
+ * With `regclass`, the name is the value of a constant, which PostgreSQL never reads as a common table expression.
+ */
+function compileObjectName(
+  context: CompileContext,
+  object: SchemaObject,
+  regclass = false,
+): string {
   if (context.objects !== undefined && !context.objects.has(object)) {
     throw new Error(`${capitalize(object.kind)} "${object.name}" is not part of the schema`)
   }
-  return context.schemaName === undefined
-    ? quoteIdentifier(object.name)
-    : `${quoteIdentifier(context.schemaName)}.${quoteIdentifier(object.name)}`
+  if (context.schemaName !== undefined) {
+    return `${quoteIdentifier(context.schemaName)}.${quoteIdentifier(object.name)}`
+  }
+  if (context.objects === undefined && !regclass) {
+    context.addTableName(object)
+  }
+  return quoteIdentifier(object.name)
 }
 
 // The statement runs with the options of its Db, such as its PostgreSQL schema, so a table or a sequence bound to a Db is named only in a statement of that Db.
@@ -443,7 +534,7 @@ function compileName(context: CompileContext, node: NameNode): string {
         : `${subject} is bound to another Db`,
     )
   }
-  const name = compileObjectName(context, object)
+  const name = compileObjectName(context, object, node.regclass)
   if (node.alias !== undefined) {
     // `AS`, which an insert requires before the alias of its table, and `FROM`, `JOIN`, `UPDATE`, and `DELETE FROM` take.
     return `${name} AS ${compileTextAlias(context, node.alias)}`
@@ -466,18 +557,20 @@ function compileTextAlias(context: CompileContext, alias: string): string {
   return quoteIdentifier(alias)
 }
 
-function compileColumn(scope: Scope | undefined, node: ColumnRefNode): string {
+function compileColumn(
+  context: CompileContext,
+  scope: Scope | undefined,
+  node: ColumnRefNode,
+): string {
   const { key } = node
-  const declared = resolveSource(scope, node)
+  const declared = resolveSource(context, scope, node)
   // A derived source that replaces the table of a reference has the column under the key of its projection.
   const { source } = declared
   let name: string
   if (source.kind === "table") {
     name = getColumnName(requireColumn(source.table, key), key)
   } else {
-    const { query } = source
-    // The queries of a union have the same keys at the same positions, and PostgreSQL names its columns by the first one.
-    const { projections } = query.kind === "union" ? query.queries[0]! : query
+    const { projections } = getNamingQuery(source.query)
     const index = projections.findIndex(projection => projection.key === key)
     if (index === -1) {
       throw new Error(`Unknown field "${key}" of a subquery`)
@@ -487,6 +580,21 @@ function compileColumn(scope: Scope | undefined, node: ColumnRefNode): string {
   return `${quoteIdentifier(declared.alias)}.${quoteIdentifier(name)}`
 }
 
+/** Returns the query whose projections name the columns of a derived source of `query`. */
+function getNamingQuery(query: DerivedQueryNode): SelectNode {
+  switch (query.kind) {
+    case "select":
+      return query
+    case "union":
+      // The queries of a union have the same keys at the same positions, and PostgreSQL names its columns by the first one.
+      return query.queries[0]!
+    case "cte":
+      return query.query
+    default:
+      return query satisfies never
+  }
+}
+
 function compileExpression(
   context: CompileContext,
   scope: Scope | undefined,
@@ -494,7 +602,7 @@ function compileExpression(
 ): string {
   switch (node.kind) {
     case "column":
-      return compileColumn(scope, node)
+      return compileColumn(context, scope, node)
     case "aliasColumn":
       return `${compileTextAlias(context, node.alias)}.${quoteIdentifier(node.name)}`
     case "alias":

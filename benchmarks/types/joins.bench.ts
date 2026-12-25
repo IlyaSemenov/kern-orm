@@ -1,7 +1,7 @@
 // Instantiations that one more query with joins or over the rows of queries adds to a consumer that already runs a query of each kind on other tables, as `queries.bench.ts` counts them for the other queries.
 
 import { bench } from "@ark/attest"
-import { and, count, fixed, from, matches, unionAll } from "kern-orm"
+import { and, count, cte, fixed, from, matches, unionAll } from "kern-orm"
 
 import { storeDb, tenantDb } from "./fixture.ts"
 
@@ -42,6 +42,14 @@ bench.baseline(async () => {
   )
     .where(row => row.products.gt(1))
     .select("brandId")
+  const totals = cte(
+    storeDb.product.groupBy("brandId").select("brandId", () => ({
+      products: count(),
+    })),
+  )
+  await from(totals)
+    .where(row => row.products.eq(from(totals).max("products")))
+    .select("brandId", "products")
   await unionAll(storeDb.brand.select("id", "name"), storeDb.supplier.select("id", "name"))
     .where(row => row.name.eq("baseline"))
     .orderBy("id")
@@ -133,7 +141,7 @@ bench("leftJoin of a callback", async () => {
     .select("id", form => ({
       label: form.$joined.last.label,
     }))
-}).types([2352, "instantiations"])
+}).types([2366, "instantiations"])
 
 bench("query over the rows of a query", async () => {
   await from(
@@ -144,6 +152,17 @@ bench("query over the rows of a query", async () => {
     .where(row => row.total.gt(1))
     .select("formId", "total")
 }).types([2027, "instantiations"])
+
+bench("two reads of the rows of cte", async () => {
+  const totals = cte(
+    tenantDb.field.groupBy("formId").select("formId", () => ({
+      total: count(),
+    })),
+  )
+  await from(totals)
+    .where(row => row.total.eq(from(totals).max("total")))
+    .select("formId", "total")
+}).types([2379, "instantiations"])
 
 bench("query over the rows of two queries", async () => {
   await unionAll(

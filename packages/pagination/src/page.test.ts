@@ -3,7 +3,16 @@ import { expect, test } from "bun:test"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { describePostgres } from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { bindSchema, count, createDatabase, declareTable, defineSchema, positionIn } from "kern-orm"
+import {
+  bindSchema,
+  count,
+  createDatabase,
+  cte,
+  declareTable,
+  defineSchema,
+  from,
+  positionIn,
+} from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { paginateByPage } from "./page"
@@ -143,6 +152,22 @@ describePostgres("numbered pages", ({ database, useTestFixture, testTransaction 
         nextPage: undefined,
       })
       expect(await filteredQuery).toEqual(["1", "3", "5"])
+    })
+  })
+
+  test("reads and counts the rows of a common table expression", async () => {
+    await testTransaction(async () => {
+      const rows = cte(db.item.where({ category: 1 }).select("id"))
+      const rowsQuery = from(rows)
+        .where(row => row.id.lt(from(rows).max("id")))
+        .orderBy("id")
+        .pluck("id")
+      const page = { items: [1, 3], page: 1, totalItems: 2 }
+
+      expect(await paginateByPage(rowsQuery, totals)).toMatchObject(page)
+      expect(
+        await paginateByPage(rowsQuery, { ...totals, clampPage: true }, { page: 5 }),
+      ).toMatchObject(page)
     })
   })
 

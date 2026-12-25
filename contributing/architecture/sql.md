@@ -2,7 +2,7 @@
 
 - **AST** (`ast/`): the SQL AST, structural expression and statement nodes, and their pure transformations, such as Boolean simplification.
   A select statement nests queries in scalar subqueries, `EXISTS`, and derived sources of `FROM`, plain or `LATERAL`.
-  A derived source holds one query or a `UNION ALL` of several.
+  A derived source holds one query or a `UNION ALL` of several, or reads a [common table expression](#with).
   Nodes store no lexical scopes, which the compiler derives from the position of a query in the tree.
 - **Lowering** (`lowering/`): turns the semantic node of a query into a SQL select statement of the AST, and a mutation into its `INSERT`, `UPDATE`, or `DELETE` statement, which the compiler compiles, and keeps the SQL text of a statement of `$query` as it is, except that it lowers the queries in its interpolated expressions; the compiler knows no relation definitions or semantic query nodes.
   Each nested query becomes a scalar subquery in place of its field, of its packed rows or, for an aggregate query without a [conversion](queries/results.md#converting-results), of its statement, or `EXISTS` of its rows for such a query of `exists`, and a query other than an aggregate query or a query of `exists` without queries or fixed fields in its fields keeps its fields as its projections, apart from a repeated expression that a key names and the fields that the statement of an executed query reads by [read expressions](#read-expressions).
@@ -79,7 +79,7 @@
 - A column reference resolves to a source visible from its position, as in PostgreSQL ([PostgreSQL](https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-LATERAL)); the compiler rejects any other reference, including one to a source that has an alias elsewhere in the statement, such as in a sibling subquery:
   - the keys of `DISTINCT ON`, the select list, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, and the subqueries in them see the sources of their query and of enclosing queries;
   - the `ON` condition of a join sees the sources up to the joined one;
-  - a plain derived source sees only the sources of enclosing queries, and a `LATERAL` one also the sources before it in the same `FROM`;
+  - a plain derived source sees only the sources of enclosing queries, a `LATERAL` one also the sources before it in the same `FROM`, and a definition of [`WITH`](#with) none;
   - `LIMIT` and `OFFSET` see only the sources of enclosing queries.
 - A query without a source compiles without `FROM` and has no joins; its clauses see only the sources of enclosing queries.
 - A table interpolated into a SQL fragment compiles as its name, qualified as an occurrence of the table is; it is not a source, so it has no alias and no column reference sees it.
@@ -100,6 +100,25 @@
   So the keys stay expressions in the statement, and one place covers the projections of an executed query and those that lowering adds, such as the sort keys of packed rows and the argument of an aggregate.
   A selected expression repeated in `GROUP BY` would have aliases of its own and parameters of its own other than of casts, which PostgreSQL rejects with `must appear in the GROUP BY clause` or `subquery uses ungrouped column`.
   A key of a selected field takes the node of its lowered projection, since lowering replaces the node of a field that holds a query.
+
+### `WITH`
+
+The rows of [`cte`](queries/sources.md#common-table-expressions) are defined at the start of the outermost query or mutation, each definition after those that it reads.
+In SQL text, each query that the text interpolates outside any other is an outermost one, whose `WITH` stands inside its parentheses.
+PostgreSQL takes such a query in `FROM` and in an expression, but not as the main query of a `WITH` of the text.
+
+- The compiler compiles a definition at the first read that it writes, so a definition that only a dropped part of the statement reads, such as the order of a query of `count`, leaves neither SQL nor parameters.
+  The parameters of a definition get their numbers then, while its text comes first, so the numbers of a statement are not always in the order of its text.
+- A read is the name of the definition with an alias, without `LATERAL`, which PostgreSQL rejects before a name.
+- A definition sees no source outside it, so a reference to a source that its read sees is rejected with an error that names the column.
+  It keeps the occurrences of the sources that it declares at any depth, also through other definitions, and each read is rejected where one of them is visible, as [a source is](#statements) that appears where it is visible.
+- The name is that of the table of the query, cut to 50 bytes, with `_cte`, and numbered when it is taken.
+  - PostgreSQL reads an unqualified name of a table as the definition of the name at any depth, so the name differs from those of the tables of the `Db` and of the tables compiled before it.
+    Without a `Db`, the compiler does not know the tables that follow, and rejects one of the name of a definition unless a PostgreSQL schema qualifies it.
+  - It differs from every alias of the compiler, and from those that `aliasOf` and `rowsOf` give in SQL text.
+  - A table or an alias that the text of a fragment names itself is unknown to the compiler, and a table is read as the definition when their names are equal.
+- A reference to an alias of SQL text, such as of `aliasOf`, is not checked in a definition either.
+  The definition can read an alias of the text around the outermost query, but not one that a fragment inside that query declares.
 
 ## Read expressions
 

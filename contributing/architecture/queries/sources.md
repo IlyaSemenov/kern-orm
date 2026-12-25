@@ -2,8 +2,9 @@
 
 - `from(query)` starts a query over the rows of another query, whose columns are the fields that the query selects ([decision](../../decisions/queries/queries-as-sources.md)).
   Its binding, and the relations in `uses` of its state, are those of the query.
-- `unionAll` starts a query over the rows of [several queries](#unions).
-  Both functions create a source that holds a list of queries, of which that of `from` has one, and share the runtime checks and the lowering, while the types of `unionAll` have a check of their own.
+- `unionAll` starts a query over the rows of [several queries](#unions), and `cte` gives the rows of a query to [several reads](#common-table-expressions) of `from`.
+  Each function creates a source that holds a list of queries, which has one query for `from` and `cte`.
+  They share the runtime checks and the lowering, while the types of `unionAll` have a check of their own.
 - The query over the rows is a `SelectQuery` whose table is a `RowSource` of the kind `"query"` (`query/query-source.ts`), without keys, relations, and a default scope, so every method that reads only the columns of its table works on it.
   Its name is that of the table of the query, or `union`, from which the compiler makes the alias, and which error messages give.
 - Code that takes a declared table or view, `from(table)`, `defineSchema`, `aliasOf`, `columnsOf`, the name of a table in SQL text, and mutations, must reject such a source: types take an `AnyDeclaredSource`, and mutations an `AnyTable`, rather than any `RowSource`, and the runtime checks `isTableQuery`, or the kind.
@@ -13,7 +14,7 @@
 ## Columns
 
 - `createQueryColumns` creates a column of each projection of the query, by its key and of its type, and rejects what is no value of a column: a query without fields, of values, of an aggregate, of `exists`, or of `map`, nested rows, a fixed field, and a key that starts with `$`.
-  The types of `from` reject the same by `SourceQueryCheck`, whose error names the fields.
+  The types of `from` and `cte` reject the same by `SourceQueryCheck`, whose error names the fields.
   `unionAll` takes nested rows and fixed fields as [varying fields](#varying-fields), and rejects the rest by `UnionCheck` and `checkRecordQuery`.
   - `from` infers the type of the query as a whole, so that the check sees every query of a union.
   - The node does not tell a query that selected nothing from one with an empty list of fields, so a query must have selected fields.
@@ -25,7 +26,7 @@
   - An optional field, an index key, and the fields of a query inside a helper that its marker does not tell are rejected, since not every record has them.
   - A column takes `null` where the value of its field may be `NULL` in the result of the query, such as of a left join or of an aggregate.
     In a query of groups, an aggregate without a filter that the query selects directly has the nullability of its argument, whose conversions `GroupValue` keeps.
-- In emitted declarations, `SourceColumns` and `UnionColumns` must resolve to the columns alone, and the states of `from` and `unionAll` to the state of the outer query.
+- In emitted declarations, `SourceColumns`, `CteColumns`, and `UnionColumns` must resolve to the columns alone, and the states of `from` and `unionAll` to the state of the outer query.
   An alias that keeps the inner state in the columns repeats it in both `table` and `fieldTypes` after a selection by key, doubling the size at each step until TypeScript fails with TS7056.
   `ColumnsFromEntries` builds the columns from pairs of keys and types so that checking a chain of sources also avoids instantiating the earlier queries at each step (TS2589).
 - Types do not see every column, such as one of a query chosen by a condition, and can take its key for a field that the query over the rows selects under it ([decision](../../decisions/queries/queries-as-sources.md#columns-that-types-do-not-see)).
@@ -53,11 +54,26 @@
 ## Lowering
 
 - The occurrence of the source is a `TableSourceNode`, and `lowerSource` of `lowering/source.ts` turns it into a derived source that replaces the occurrence, as that of a [page](../sql/nested-rows.md) does, in `FROM` and in joins, so that the references to its columns stay as they are.
-  It is `LATERAL` for a [join of a callback](joins.md#sources).
+  It is `lateral` for a [join of a callback](joins.md#sources): it sees the sources before it, for which the compiler writes `LATERAL` before a subquery.
 - Code of lowering that compares sources must use `bindsReference` or `findSource` of `ast/references.ts`, which take the replaced occurrence into account, rather than identity.
 - PostgreSQL can merge the source into the query over it, and then evaluates an expression of the source at each reference.
   So `isTableColumn` does not take a column of such a source for one of a table, and packing reads it from a source of its own unless `isRepeatable` tells that it leads to a column of a table or a view, or that PostgreSQL does not merge its source.
 - `mayAggregate` visits the queries of the sources in `FROM` and in joins, whose aggregates can read the rows of an enclosing query.
+
+## Common table expressions
+
+`cte` (`query/cte.ts`) returns a `CommonTableExpression`, which holds the source of the rows of its query, and each `from` of it starts a query over a new occurrence of that source ([decision](../../decisions/queries/common-table-expressions.md)).
+The outermost query that reads the rows at any depth defines them once, in its [`WITH`](../sql.md#with).
+
+- The source is the identity of the definition, so two calls of `cte` with one query give two definitions.
+- The type holds only what `from` reads: the columns, the tables, the relations in `uses`, and the binding.
+  It is nominal, since `from` takes only an instance of the class.
+- The type is invariant in the columns, also without `strictFunctionTypes`, so that TypeScript does not reduce a choice between two results to the one with fewer columns.
+  `from` takes such a choice, by `CteCheck`, only when both have the same columns, also of different tables.
+- `lowerSource` turns an occurrence into a derived source whose query is a `CteNode`, which the context of lowering keeps for the outermost query, so that all the reads share the node.
+  SQL text defines the rows in each query that it interpolates, so each lowers them anew, and `copiedParameters` counts the copied clauses of a union in every definition.
+- Walks over the nodes of a query, such as `visitNodes`, and `mayAggregate` must not enter the query of a definition: it reads no source outside it, so its references and aggregates are its own.
+- `isRepeatable` takes a column of a definition as one of `from(query)`, since PostgreSQL can merge a definition that a statement reads once.
 
 ## Unions
 
