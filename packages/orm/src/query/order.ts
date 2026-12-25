@@ -181,7 +181,7 @@ function createKeyNode(node: QueryNode, key: string): ExpressionNode {
   const { from } = node
   if (isReplacedColumn(node, key)) {
     throw new Error(
-      `orderBy cannot tell whether "${key}" is the field of the queries of unionAll or the one selected in its place; select the new field under another key`,
+      `orderBy cannot use "${key}": the query has selected another field in place of the one with this key; select the new field under another key`,
     )
   }
   if (findColumn(from.table, key) !== undefined) {

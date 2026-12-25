@@ -9,7 +9,7 @@ import { bindSchema } from "../execution/db"
 import { avg, count, max, sum } from "../expression/aggregates"
 import { TRUE } from "../expression/constants"
 import type { Expression } from "../expression/expression"
-import { sql } from "../expression/sql"
+import { param, sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -349,6 +349,62 @@ describe("after and before over the rows of a query", () => {
     expect(getThrownError(() => createKeysetAnchor(rows.orderBy("next"), { next: "3" }))).toEqual(
       new Error(`createKeysetAnchor ${rejected}`),
     )
+  })
+})
+
+describe("another field selected in place of a column of the rows of a query", () => {
+  const query = from(schema.submission.select("id", "score")).select(row => ({
+    score: row.id.mul(-1),
+  }))
+  const keyError = new Error(
+    'orderBy cannot use "score": the query has selected another field in place of the one with this key; select the new field under another key',
+  )
+
+  it("sorts by either of them in a callback, and rejects the key, also of a column that types do not see", () => {
+    expect(compile(query.orderBy(row => row.score))).toEndWith(` ORDER BY "submission"."score"`)
+    expect(compile(query.orderBy((_, row) => row.score))).toEndWith(" ORDER BY 1")
+    expect(getThrownError(() => query.orderBy("score"))).toEqual(keyError)
+
+    const sortByField = (withScore: boolean) =>
+      from(withScore ? schema.submission.select("id", "score") : schema.submission.select("id"))
+        .select(row => ({
+          score: row.id,
+        }))
+        .orderBy("score")
+    expect(compile(sortByField(false).after({ score: 1 }))).toEndWith(
+      ` WHERE "submission"."id" > $1 ORDER BY 1`,
+    )
+    expect(getThrownError(() => sortByField(true))).toEqual(keyError)
+  })
+
+  it("rejects a value of after and before under the key, except an expression for the column", () => {
+    const byColumn = query.orderBy(row => row.score)
+    const byField = query.orderBy((_, row) => row.score)
+
+    for (const method of ["after", "before"] as const) {
+      byColumn[method]({ score: param(t.integer, 1) })
+      expect(getThrownError(() => byColumn[method]({ score: 1 }))).toEqual(
+        new Error(
+          `${method} cannot tell which "score" the value is for: the column that the query sorts by or the field selected in its place; select the field under another key`,
+        ),
+      )
+      expect(getThrownError(() => byField[method]({ score: 1 }))).toEqual(
+        new Error(
+          `${method} cannot read the value of sort key 1 of the query from the selected field "score", since query "submission" has a column of this key; select the value under another key`,
+        ),
+      )
+    }
+  })
+
+  it("takes the key of a column selected as it is", () => {
+    for (const selected of [
+      from(schema.submission.select("id", "score")).select("*"),
+      query.select("score"),
+    ]) {
+      expect(compile(selected.orderBy("score").after({ score: 1 }))).toContain(
+        ` WHERE "submission"."score" > $1 ORDER BY `,
+      )
+    }
   })
 })
 

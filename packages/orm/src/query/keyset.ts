@@ -114,7 +114,7 @@ export function createKeysetFilter(
     // An expression has a type of its own, such as the operands of `createKeysetAnchor`.
     if (own !== undefined && !isOperandSource(own) && isReplacedColumn(node, column!)) {
       throw new Error(
-        `${method} cannot tell whether the value of "${column}" is that of the column of the queries of unionAll, which the query sorts by, or of the field selected in its place; select the field under another key`,
+        `${method} cannot tell which "${column}" the value is for: the column that the query sorts by or the field selected in its place; select the field under another key`,
       )
     }
     // The value of a column under its own key, the most common one, needs no search of the selected fields.

@@ -4,7 +4,7 @@
   - Column keys, objects with directions, and callbacks can appear in any order, and each callback contributes its keys at its position.
     The last [overload for mixed arguments](../../decisions/queries/mixed-sort-keys.md) gives callbacks the columns and relations even when the query type does not specify a result mode.
   - A string names a column or a selected field, sorted in ascending order, and an object gives them with their directions in the order of its keys, which JavaScript gives to integer-like keys first.
-    A key names the column of the table under it, or else the field selected when `orderBy` is called ([decision](../../decisions/queries/names-of-sort-keys.md)); a query over `unionAll` rejects the key of a column in whose place it has [selected another field](sources.md#varying-fields).
+    A key names the column of the table under it, or else the field selected when `orderBy` is called ([decision](../../decisions/queries/names-of-sort-keys.md)); a query over the rows of queries rejects the key of a column in whose place it has [selected another field](sources.md#columns).
     A key of a query of values or after `map` names only a column, in types and at runtime.
     Types take the keys of the fields that every record has, without optional fields and index signatures.
     For a union of queries of tables without a common column, they take any key, which the runtime checks ([backlog](../../../backlog/union-of-queries-of-several-tables.md)).

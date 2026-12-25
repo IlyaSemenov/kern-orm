@@ -11,7 +11,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
 - [Common table expressions](backlog/common-table-expressions.md): `WITH` queries.
-- [Hidden columns of queries chosen by a condition](backlog/hidden-columns-of-queries-chosen-by-a-condition.md): `select("*")` over `from(flag ? query1 : query2)` can select a column that types do not see, in place of another field.
 
 ### Release
 

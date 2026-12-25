@@ -18,4 +18,5 @@ forms.orderBy((form, selected) => selected.name) // the field
 
 A column added to the table under the key of a selected field takes the key over from the field.
 
-A query over `unionAll` rejects the key of a column in whose place it has selected another field: types do not see every column that the queries have in common, such as one that a query selects by a condition, so the key could mean the field in types and the column in SQL.
+A query over the rows of `from(query)` or `unionAll` rejects the key of a column in whose place it has selected another field.
+Types do not see every column of such rows, such as one of a query chosen by a condition, so the key could mean the field in types and the column in SQL, and a page of `after` would skip or repeat rows.

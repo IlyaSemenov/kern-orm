@@ -28,6 +28,10 @@
 - In emitted declarations, `SourceColumns` and `UnionColumns` must resolve to the columns alone, and the states of `from` and `unionAll` to the state of the outer query.
   An alias that keeps the inner state in the columns repeats it in both `table` and `fieldTypes` after a selection by key, doubling the size at each step until TypeScript fails with TS7056.
   `ColumnsFromEntries` builds the columns from pairs of keys and types so that checking a chain of sources also avoids instantiating the earlier queries at each step (TS2589).
+- Types do not see every column, such as one of a query chosen by a condition, and can take its key for a field that the query over the rows selects under it ([decision](../../decisions/queries/queries-as-sources.md#columns-that-types-do-not-see)).
+  So where `select` has put another field in place of a column, as `isReplacedColumn` tells:
+  - `orderBy` rejects the key, and takes the column or the field from a callback, if it can be sorted by.
+  - `after` and `before` cannot compare a value under the key, except an expression for the column, which has a type of its own.
 - `mayBeNull` tells whether a column may be `NULL` at runtime, conservatively: it is never `NULL` when it leads, through any sources that no left join fills, to a column that is not nullable of a table, to a count, or to `exists`.
   The conditions of [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) compare it by that, and take a value passed as `NULL` for any column of such a source, since the types of a column do not tell the runtime that the column is never `NULL`.
 - `hasKnownSqlType` tells whether the type of a column tells its PostgreSQL type: it leads to a column of a table, or is a count.
@@ -87,8 +91,7 @@ Only the records have it, each as its query gives it.
   Types take such a field for a column when its types differ only in what types cannot tell, or when `get` selects it, so reading it must fail at runtime.
 - Types can also take a common column for a varying field, such as one that a query selects by a condition, so nothing reads a column that types do not see:
   - A selection of all the columns, by `"*"` or by a spread of the references, is rejected ([decision](../../decisions/queries/unions-of-queries.md#columns-selected-by-name)).
-  - `orderBy` rejects the key of a column, or of a field with such a getter, in whose place `select` has put another field, as `isReplacedColumn` tells, and takes the column or the field from a callback, if it can be sorted by.
-  - `after` and `before` cannot compare a value under such a key, except an expression for the column, which has a type of its own.
+  - `orderBy`, `after`, and `before` reject the key of a [replaced column](#columns), and of a replaced field with such a getter.
 
 Lowering (`lowering/varying.ts`) selects the fields so that PostgreSQL converts no value of them to a common type:
 

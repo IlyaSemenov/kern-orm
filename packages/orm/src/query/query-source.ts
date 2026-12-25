@@ -174,13 +174,13 @@ export function hasReadableColumn({ columns, unreadable }: QueryRowsNode, key: s
 }
 
 /**
- * Tells whether `node`, a query over a union, has selected another field in place of the column `key`, or of a field that `unreadable` lists.
+ * Tells whether `node`, a query over the rows of queries, has selected another field in place of the column `key`, or of a field that `unreadable` lists.
  *
- * Types cannot tell every common column, such as of a query that selects it by a condition, so they can take the key for the field where the runtime takes it for the column.
+ * Types cannot tell every column, such as of a query chosen by a condition, so they can take the key for the field where the runtime takes it for the column.
  */
 export function isReplacedColumn({ from, projections, value }: QueryNode, key: string): boolean {
   // The only field of a query of values has a key of its own, which users do not see.
-  if (value || !isUnionRows(from.table) || !isColumnKey(from.table, key)) {
+  if (value || !isQueryRows(from.table) || !isColumnKey(from.table, key)) {
     return false
   }
   const field = projections.find(projection => projection.key === key)

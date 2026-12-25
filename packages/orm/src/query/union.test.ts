@@ -605,7 +605,7 @@ describe("unionAll", () => {
       for (const key of ["author", "value"] as const) {
         expect(getThrownError(() => query.orderBy(key))).toEqual(
           new Error(
-            `orderBy cannot tell whether "${key}" is the field of the queries of unionAll or the one selected in its place; select the new field under another key`,
+            `orderBy cannot use "${key}": the query has selected another field in place of the one with this key; select the new field under another key`,
           ),
         )
       }
@@ -618,7 +618,7 @@ describe("unionAll", () => {
         sorted[method]({ author: param(t.text, "a") })
         expect(getThrownError(() => sorted[method]({ author: "a" }))).toEqual(
           new Error(
-            `${method} cannot tell whether the value of "author" is that of the column of the queries of unionAll, which the query sorts by, or of the field selected in its place; select the field under another key`,
+            `${method} cannot tell which "author" the value is for: the column that the query sorts by or the field selected in its place; select the field under another key`,
           ),
         )
       }

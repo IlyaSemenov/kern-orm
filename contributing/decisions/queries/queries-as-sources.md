@@ -34,6 +34,22 @@ await db.form
 A query without selected fields is rejected rather than read as one with all columns of its table.
 The columns of the source are then the ones that the code names, and a query annotated as `typeof db.form`, whose type hides the fields that it selects, is an error rather than a source with columns that the statement lacks.
 
+## Columns that types do not see
+
+When a condition chooses between two queries, TypeScript reduces the type of the choice to the query with fewer fields, so the source can have a column that its type lacks:
+
+```ts
+const source = from(withScore ? db.submission.select("id", "score") : db.submission.select("id"))
+```
+
+A query over the source rejects the key of a column in whose place it has selected another field ([names of sort keys](names-of-sort-keys.md)), but `select("*")` and a spread of the columns still select such a column, also in place of another field.
+TypeScript types a spread of any object with a property that its type lacks the same way.
+
+- Rejecting `select("*")` and a spread, as [over `unionAll`](unions-of-queries.md#columns-selected-by-name), would take away the usual way to select the fields: a query over `from` starts without them.
+- Types invariant in the selected fields would reject such a choice, but also a helper that takes a query with more fields than it needs.
+- A property of the types of the fields that only keeps TypeScript from reducing the choice leaves such helpers valid.
+  But whether the choice then has a method that changes the state, such as `take`, depends on which of the queries the code creates first and on the version of TypeScript.
+
 ## Keys and relations
 
 The rows of a query need not be records of its table: a group, a join, or a page of `distinct` has other keys, or none, so the source has neither keys nor relations.
