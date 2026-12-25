@@ -8,7 +8,7 @@ List the columns you need in `select`:
 const forms = await db.form.select("id", "name")
 ```
 
-A record has no fields without `select`, so a result never carries data that the code did not ask for.
+A query starts without fields, so a result never carries data that the code did not ask for; only [`unionAll`](./unions) starts one with the fields of its queries.
 
 To select all columns of the table, call `select("*")`.
 

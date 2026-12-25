@@ -164,6 +164,14 @@ export type {
   SourceColumns,
   SourceQueryCheck,
 } from "./query/query-source"
+export type {
+  NotOneBinding,
+  NotRecordsInUnion,
+  NotUnionFields,
+  UnionCheck,
+  UnionColumns,
+  UnionState,
+} from "./query/union"
 export type { AliasedTable } from "./query/alias-of"
 export type { RowsName } from "./query/rows-of"
 export type { ColumnsRecord, IncludesPrimaryKey } from "./query/columns-of"

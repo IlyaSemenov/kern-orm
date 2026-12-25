@@ -115,11 +115,11 @@ function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
   )
 }
 
-/** Tells whether `source` is the rows of a query that may aggregate the rows of the sources of `scope`, as `queryMayAggregate` tells. */
+/** Tells whether a query of `source` may aggregate the rows of the sources of `scope`, as `queryMayAggregate` tells. */
 function sourceMayAggregate(source: SourceNode, scope: AggregateScope): boolean {
   return (
     source.kind === "table" &&
     isQueryRows(source.table) &&
-    queryMayAggregate(source.table.query, scope)
+    source.table.queries.some(query => queryMayAggregate(query, scope))
   )
 }

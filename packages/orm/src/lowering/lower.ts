@@ -35,6 +35,7 @@ import {
 } from "./projection"
 import { readFields, readRows } from "./read"
 import { lowerSource } from "./source"
+import { moveClauses } from "./union"
 
 /**
  * Lowers a query to the SQL statement that executes it: the select statement of `lowerQuery` that sorts by the positions of the projections that have the values of its sort expressions, the statement without a source of a query of `$select`, or the statement of a mutation.
@@ -127,6 +128,7 @@ function createContext(
     lowerSelect: (node, positions) => lowerSelect(node, context, positions, false),
     lowerExists: node => lowerExists(node, context),
     textAliases: undefined,
+    copiedParameters: 0,
   }
   return context
 }
@@ -193,12 +195,13 @@ function lowerSelectStatement(
     node.guaranteed && relation !== undefined
       ? formatRelationName(relation.key, relation.name)
       : undefined
+  const moved = moveClauses(node, filters, orderBy, context)
   const statement: UnfrozenSelectNode<SourceNode> = {
     kind: "select",
-    from: lowerSource(node.from, context),
+    from: lowerSource(node.from, context, false, moved),
     joins: lowerJoins(node.joins, context),
     projections,
-    filters,
+    filters: moved === undefined ? filters : noFilters,
     groupBy,
     having,
     orderBy,

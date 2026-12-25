@@ -7,7 +7,7 @@ import { from } from "../query/select"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
-import type { ExpressionNode, SelectNode, SourceNode } from "./nodes"
+import type { ExpressionNode, SelectNode, SourceNode, TableSourceNode } from "./nodes"
 import { createList, createNode, createSelectNode } from "./nodes"
 import type { QuerySources } from "./references"
 import {
@@ -260,6 +260,24 @@ describe("aggregatesOuterSource", () => {
       ")",
     )
     expect(aggregatesOuterSource(siblings, createSourcesWithoutJoins(local))).toBe(true)
+  })
+
+  it("binds the columns of each query of a union only in that query", () => {
+    const createMember = (source: TableSourceNode) =>
+      createSelectNode(source, [{ key: "id", expression: createRef(inner, "id"), type: t.integer }])
+    const aggregatesOuter = (...queries: SelectNode[]) =>
+      aggregatesOuterSource(
+        toNode(
+          createSubquery(
+            createSelectNode(createDerivedSource({ kind: "union", queries })),
+            t.integer,
+          ),
+        ),
+        createSourcesWithoutJoins(local),
+      )
+
+    expect(aggregatesOuter(createMember(inner), createMember(inner))).toBe(false)
+    expect(aggregatesOuter(createMember(inner), createMember(local))).toBe(true)
   })
 
   it("excludes references bound by joins and replacing derived sources", () => {

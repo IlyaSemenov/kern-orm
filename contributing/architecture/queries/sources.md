@@ -2,18 +2,20 @@
 
 - `from(query)` starts a query over the rows of another query, whose columns are the fields that the query selects ([decision](../../decisions/queries/queries-as-sources.md)).
   Its binding, and the relations in `uses` of its state, are those of the query.
+- `unionAll` starts a query over the rows of [several queries](#unions).
+  Both functions create a source that holds a list of queries, of which that of `from` has one, and share the runtime checks and the lowering, while the types of `unionAll` have a check of their own.
 - The query over the rows is a `SelectQuery` whose table is a `RowSource` of the kind `"query"` (`query/query-source.ts`), without keys, relations, and a default scope, so every method that reads only the columns of its table works on it.
-  Its name is that of the table of the query, from which the compiler makes the alias, and which error messages give.
+  Its name is that of the table of the query, or `union`, from which the compiler makes the alias, and which error messages give.
 - Code that takes a declared table or view, `from(table)`, `defineSchema`, `aliasOf`, `columnsOf`, the name of a table in SQL text, and mutations, must reject such a source: types take an `AnyDeclaredSource`, and mutations an `AnyTable`, rather than any `RowSource`, and the runtime checks `isTableQuery`, or the kind.
   A join takes a query without clauses, as `hasNoClauses` tells, also over such a source.
   A query over such a source in SQL text is its statement in parentheses.
 
 ## Columns
 
-- `createQueryRows` creates a column of each projection of the query, by its key and of its type, and rejects what is no value of a column: a query without fields, of values, of an aggregate, of `exists`, or of `map`, nested rows, a fixed field, and a key that starts with `$`.
-  Types reject the same by `SourceQueryCheck`, whose error names the fields.
+- `createQueryColumns` creates a column of each projection of the query, by its key and of its type, and rejects what is no value of a column: a query without fields, of values, of an aggregate, of `exists`, or of `map`, nested rows, a fixed field, and a key that starts with `$`.
+  The types of `from` reject the same by `SourceQueryCheck`, whose error names the fields, and those of `unionAll` by `UnionCheck`.
   - `from` infers the type of the query as a whole, so that the check sees every query of a union.
-  - The node does not tell a query without `select` from an empty list of fields, so the fields must be selected explicitly, also those of `select("*")`.
+  - The node does not tell a query that selected nothing from one with an empty list of fields, so a query must have selected fields.
   - Only the runtime rejects a field of a query of `get`, whose type does not tell that it is `NULL` without a row; its `expr()` has a type that does.
 - In types, a column has the type of its field, whose values, input, and operators must be one type rather than a union, so that a value that a filter, `matches`, or `after` takes fits every branch.
   - The check compares the types of the resulting columns, with their inputs, operators, and conversions, so a value type that is a union itself, such as of a nullable, Boolean, or enum column, passes.
@@ -51,3 +53,37 @@
 - PostgreSQL can merge the source into the query over it, and then evaluates an expression of the source at each reference.
   So `isTableColumn` does not take a column of such a source for one of a table, and packing reads it from a source of its own unless `isRepeatable` tells that it leads to a column of a table or a view, or that PostgreSQL does not merge its source.
 - `mayAggregate` visits the queries of the sources in `FROM` and in joins, whose aggregates can read the rows of an enclosing query.
+
+## Unions
+
+- `unionAll` (`query/union.ts`) takes one or more queries, either all unbound or all bound to one `Db`.
+  It returns a query over their rows that has selected all the fields, so that a later `select` adds fields and replaces them by key ([decision](../../decisions/queries/unions-of-queries.md)).
+- Every query must select the same fields, each as a value of one type in all of them.
+  It is nullable when it is nullable in one of the queries, and `mayBeNull` is true when it is for one of them, while `hasKnownSqlType` must be for each.
+  - `UnionCheck` compares the values, the inputs, the operators, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
+  - Only the runtime rejects those: it compares two types by the identity of their conversions and operators, and by `castType`, among which `text` and `varchar` are the same.
+    A type whose call creates conversions, such as `t.array(t.text)` or one of `transform`, passes only when the tables share it.
+    The sums that check their range share the decoder of `toSumDecoder` when their arguments share one, so the sums of an integer column and of a nullable one are alike.
+    An average of integers and a `numeric` value of the same conversions differ where only the sum of the averages checks its range, as `hasCheckedSumOfAverages` tells.
+- PostgreSQL gives a column of the union the type that the values of all the queries convert to.
+  Lowering adds no cast to the type of the field, which would change the values of an expression, such as `avg` of a `real` column, which is `double precision`.
+- Each query stays as it is in a derived source, over which its member of `UNION ALL` selects the columns by key in one order, so the order of the fields of a query does not matter.
+  This order, also of the fields that `unionAll` selects, is that of the projections of the first query rather than of the keys of the columns, where those of integers come first: SQL text names the columns of an interpolated query by their positions.
+  Every column of the union refers to one occurrence, a `TableSourceNode`, which the derived source in each member and that of the union replace, each in its scope, so the clauses can move into the members as they are.
+- A union of one query lowers as the rows of that query.
+
+### Clauses inside the queries
+
+PostgreSQL does not move a limit into the queries of `UNION ALL`, so it often reads all their rows and evaluates their expressions to sort them ([decision](../../decisions/queries/unions-of-queries.md#a-limit-inside-each-query)).
+With a limit, `moveClauses` of `lowering/union.ts` gives every member the filters, the order, and the limit with the offset added, and the query over the union keeps its order, limit, and offset, but not the filters.
+All of them move or none does, since a filter after the limit of a member would leave the page short.
+
+They move only when the result cannot change:
+
+- The query over the union has no joins, groups, `distinct`, or `distinctOn`, and `mayAggregate` with `anyFragment` tells that no field reads other rows, such as `count()` or a window function.
+- The filters give one value for a row at both places, as `canMoveFilter` tells: they hold neither a query nor SQL text that is not marked `scalar`, each copy of which could give another value.
+- A sort key is a column of the union, and each column of the union in the order and the filters leads in every query to a column of a table or a cast, such as of `param`, of one built-in type without a collation, as `findKnownCastType` tells.
+  - A parameter takes the type of the column that it is compared with, so a boundary of a `double precision` average would be rounded in a query of a `real` column.
+  - A text column may have a collation of its own, by which the limit of a member would choose other rows.
+- The copies add at most `maxCopiedParameters` parameters to the statement, by the upper estimate `copiedParameters` of the context, such as of long lists of `in`.
+  A statement whose other parameters are close to the 65535 that PostgreSQL takes can still exceed them.

@@ -373,7 +373,7 @@ if (last) {
 The format of the text may change between versions, so do not parse it: only pass `sortKeyValues` to `createKeysetAnchor`, whose result `after` and `before` take.
 Only share these values with callers allowed to see the underlying columns.
 
-Sort only by columns of the table and selected columns of [joined tables](./joins), or, in a query over [the rows of another query](./queries-as-sources), by fields that are columns of tables or `count`.
+Sort only by columns of the table and selected columns of [joined tables](./joins), or, after [`from(query)`](./queries-as-sources) and [`unionAll`](./unions), by fields that are columns of tables or `count` in every query that you pass.
 
 Use columns whose PostgreSQL output reads back as the same value of the column's cast type.
 Keep compatible session settings across requests, including ISO `DateStyle` for timestamps and positive `extra_float_digits` for floating-point values.

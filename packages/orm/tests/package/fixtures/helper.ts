@@ -34,6 +34,7 @@ import {
   param,
   sum,
   toSnakeCase,
+  unionAll,
 } from "kern-orm"
 import { defineType as defineDbType } from "kern-orm/db"
 import * as dbTypes from "kern-orm/db/types"
@@ -326,6 +327,9 @@ export const formsWithTotals = schema.form.join({ totals: fieldTotals }, form =>
 
 /** Nested query source with an enum column; see the file header. */
 export const surveyRows = from(from(surveys.select("*")).select("id", "status"))
+
+/** Query over the rows of queries of two tables; see the file header. */
+export const formAndSurveyIds = unionAll(schema.form.select("id"), surveys.select("id"))
 
 const totals = formsWithTotals.select("id", "name", form => ({
   total: form.$joined.totals.total,

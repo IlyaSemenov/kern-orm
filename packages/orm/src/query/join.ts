@@ -13,7 +13,7 @@ import type { Predicate, PredicateQuery } from "../expression/predicates"
 import type { UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
-import type { IsUnion } from "../utils/type-helpers"
+import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
@@ -51,9 +51,6 @@ export interface ObjectNeedsCondition extends JoinSource {
 export interface NotLateralSource {
   readonly 'the callback of a join returns an object of one query passed to from, such as { field: from(form.fields.select("id")) }; pass a table without a callback, with a condition': never
 }
-
-/** Keys of every branch of `J`, whereas `keyof` of a union gives only those that all its branches have. */
-type KeysOfEach<J> = J extends unknown ? keyof J : never
 
 /** Tells whether `K` is one string literal: neither no key, nor a union of several, nor the key of an index signature, nor a number or a symbol. */
 type IsOneName<K extends PropertyKey> = [K] extends [never]

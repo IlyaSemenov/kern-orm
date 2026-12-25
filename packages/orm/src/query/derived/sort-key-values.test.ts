@@ -122,7 +122,7 @@ test("takes a joined column by the key of its field, with NULL only after leftJo
   )
   expect(getThrownError(() => withSortKeyValues(query.orderBy("next")))).toEqual(
     new Error(
-      "withSortKeyValues sorts only by columns, or by counts of a query passed to from; sort key 3 of the query is another expression",
+      "withSortKeyValues sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 3 of the query is another expression",
     ),
   )
 })
@@ -170,7 +170,7 @@ test("rejects orders outside the keyset contract and projections that could chan
   ]) {
     expect(getThrownError(() => withSortKeyValues(query))).toEqual(
       new Error(
-        "withSortKeyValues sorts only by columns, or by counts of a query passed to from; sort key 1 of the query is another expression",
+        "withSortKeyValues sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 1 of the query is another expression",
       ),
     )
   }

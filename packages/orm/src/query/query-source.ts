@@ -1,4 +1,4 @@
-// Queries as sources, which `from(query)` makes: their columns in types and at runtime.
+// Queries as sources, which `from(query)` and `unionAll` make: their columns in types and at runtime.
 
 import type { IsIndexKey } from "kern-db/builder"
 
@@ -21,16 +21,16 @@ import type { Grouped, QueryValueType, SelectQueryState } from "./state"
 declare const readTables: unique symbol
 
 /**
- * Rows of a query that `from` gives another query to read: a column for each field of the query, without keys, relations, and a default scope.
+ * Source of the rows of the queries passed to `from` or `unionAll`: a column for each field, without keys, relations, and a default scope.
  *
- * `T` is the table that the query reads, through any number of such sources, which the schema of a `Db` that executes it must have.
+ * `T` is the union of the tables that the queries read, through any number of such sources, which the schema of a `Db` that executes them must have.
  */
 export interface QueryRows<
   Columns extends ColumnShape = ColumnShape,
   T extends AnyRowSource = AnyRowSource,
 > extends RowSource<string, Columns, TableKeys<undefined, never>, false, undefined> {
   readonly kind: "query"
-  /** Table that the query reads; absent at runtime. */
+  /** Tables that the queries read; absent at runtime. */
   readonly [readTables]: T
 }
 
@@ -57,14 +57,14 @@ export type SourceQueryCheck<S extends SelectQueryState> = [S["value"]] extends 
   : NotRecordSource
 
 /** Tells whether the `fieldTypes` part `F` of a state holds no selected field; `boolean` for a union of which one member holds none. */
-type HasNoFields<F> = F extends unknown
+export type HasNoFields<F> = F extends unknown
   ? [keyof SelectedFieldTypesOf<F>] extends [never]
     ? true
     : false
   : never
 
 /** Types of the values of the selected fields of a query of state `S`, for each member of a union; in a query of groups, an aggregate without a filter has the conversions of its argument. */
-type SourceFieldTypes<S extends SelectQueryState> = S extends unknown
+export type SourceFieldTypes<S extends SelectQueryState> = S extends unknown
   ? S["aggregate"] extends Grouped
     ? GroupedFieldTypes<SelectedFieldTypesOf<S["fieldTypes"]>>
     : SelectedFieldTypesOf<S["fieldTypes"]>
@@ -130,78 +130,95 @@ export type ColumnsFromEntries<Entries extends [string, AnyType]> = [Entries] ex
   : never
 
 /** Type of the column of a field whose values decode to `V` and have type `D`: it accepts `null` where the value may be `NULL`, such as of a column of a left join. */
-type FieldColumnType<V, D extends QueryValueType> = D extends { readonly mapping: infer M }
+export type FieldColumnType<V, D extends QueryValueType> = D extends { readonly mapping: infer M }
   ? Type<V, D["input"] | NullOf<SqlValue<M, V>>, D["operators"], undefined, M>
   : Type<V, D["input"] | NullOf<V>, D["operators"]>
 
 /** `null` where `V` includes it, and `never` otherwise. */
 type NullOf<V> = null extends V ? null : never
 
-/** Rows of a query as the runtime has them: the columns of its fields, and the query. */
+/** `QueryRows` at runtime, with the queries. */
 export interface QueryRowsNode extends AnyRowSource {
   readonly kind: "query"
-  readonly query: QueryNode
+  /** Queries passed to `from` or `unionAll`, at least one, each with a field for every column. */
+  readonly queries: readonly QueryNode[]
 }
 
-/** Tells whether `source` is the rows of a query rather than a table or a view. */
+/** Function that the errors about a query name. */
+type SourceFunctionName = "from" | "unionAll"
+
+/** Tells whether `source` is the rows of queries rather than a table or a view. */
 export function isQueryRows(source: AnyRowSource): source is QueryRowsNode {
   return source.kind === "query"
 }
 
-/**
- * Creates the source of the rows of `node`, with a column for each selected field.
- *
- * It rejects a query that does not return records of selected fields as SQL gives them, a row lock, and a field that is no value of a column.
- */
-export function createQueryRows(node: QueryNode): QueryRowsNode {
-  if (node.conversion !== undefined) {
-    throw new TypeError("from does not take a query with map; call map on the new query instead")
-  }
-  if (node.value) {
-    throw new TypeError(
-      "from takes a query of records, not of values; select the value as a field, such as select(() => ({ count: count() }))",
-    )
-  }
-  if (node.projections.length === 0) {
-    throw new TypeError(
-      'from takes a query with selected fields; select them, such as with select("*")',
-    )
-  }
-  if (node.lock !== undefined) {
-    throw new Error("from does not take a query with a row lock")
-  }
-  const columns: Record<string, AnyColumn> = {}
-  for (const field of node.projections) {
-    columns[field.key] = new Column(readColumnType(field), noColumnAttributes)
-  }
+/** Creates the source of the rows of `queries` with `columns`, made by `createQueryColumns`; `name` gives the SQL alias, and names the source in errors. */
+export function createQueryRows(
+  name: string,
+  queries: readonly QueryNode[],
+  columns: Readonly<Record<string, AnyColumn>>,
+): QueryRowsNode {
   return Object.freeze({
     kind: "query",
-    // Sources of queries have no name of their own; the name of the table gives the SQL alias.
-    name: node.from.table.name,
+    name,
     columns: Object.freeze(columns),
     keys: noKeys,
     singleton: false,
     softDelete: undefined,
-    query: node,
+    queries,
   })
 }
 
 const noKeys = /* @__PURE__ */ Object.freeze({ primaryKey: undefined, unique: [] })
 
-/** Returns the type of the column of `field`, rejecting a field that is no column. */
-function readColumnType(field: SelectedNode): AnyType {
+/**
+ * Creates a column for each selected field of `node`, a query passed to `method`.
+ *
+ * It rejects a query that does not return records of selected fields as SQL gives them, a row lock, and a field that is no value of a column.
+ */
+export function createQueryColumns(
+  node: QueryNode,
+  method: SourceFunctionName,
+): Record<string, AnyColumn> {
+  if (node.conversion !== undefined) {
+    throw new TypeError(
+      `${method} does not take a query with map; call map on the new query instead`,
+    )
+  }
+  if (node.value) {
+    throw new TypeError(
+      `${method} takes a query of records, not of values; select the value as a field, such as select(() => ({ count: count() }))`,
+    )
+  }
+  if (node.projections.length === 0) {
+    throw new TypeError(
+      `${method} takes a query with selected fields; select them, such as with select("*")`,
+    )
+  }
+  if (node.lock !== undefined) {
+    throw new Error(`${method} does not take a query with a row lock`)
+  }
+  const columns: Record<string, AnyColumn> = {}
+  for (const field of node.projections) {
+    columns[field.key] = new Column(readColumnType(field, method), noColumnAttributes)
+  }
+  return columns
+}
+
+/** Returns the type of the column of `field` of a query passed to `method`, rejecting a field that is no column. */
+function readColumnType(field: SelectedNode, method: SourceFunctionName): AnyType {
   const { key } = field
   if (key.startsWith("$")) {
-    throw new Error(`Field "${key}" of the query passed to from must not start with "$"`)
+    throw new Error(`Field "${key}" of the query passed to ${method} must not start with "$"`)
   }
   if (isFixedSelection(field)) {
     throw new TypeError(
-      `Field "${key}" of the query passed to from is fixed; select it in the new query instead`,
+      `Field "${key}" of the query passed to ${method} is fixed; select it in the new query instead`,
     )
   }
   if (!isNestedSelection(field)) {
     if (field.nested !== undefined) {
-      throw new TypeError(`Field "${key}" of the query passed to from cannot be a column`)
+      throw new TypeError(`Field "${key}" of the query passed to ${method} cannot be a column`)
     }
     return field.type
   }
@@ -212,20 +229,25 @@ function readColumnType(field: SelectedNode): AnyType {
   }
   throw new TypeError(
     query.value && query.rows !== "many" && query.conversion === undefined
-      ? `Field "${key}" of the query passed to from is a query of get; add expr() to it`
-      : `Field "${key}" of the query passed to from holds nested rows; join their table, or select them in the new query instead`,
+      ? `Field "${key}" of the query passed to ${method} is a query of get; add expr() to it`
+      : `Field "${key}" of the query passed to ${method} holds nested rows; join their table, or select them in the new query instead`,
   )
 }
 
-/** Returns the field under the key of `column` of the query whose rows are its source, or `undefined` for a column of a table. */
-function findSourceField({ source, key }: ColumnRefNode): SelectedNode | undefined {
-  return source.kind === "table" && isQueryRows(source.table)
-    ? source.table.query.projections.find(field => field.key === key)
-    : undefined
+/** Returns the field that `column` reads in each query of its source, or `undefined` for a column of a table. */
+function findSourceFields({ source, key }: ColumnRefNode): readonly SelectedNode[] | undefined {
+  if (source.kind !== "table" || !isQueryRows(source.table)) {
+    return undefined
+  }
+  const fields: SelectedNode[] = []
+  for (const query of source.table.queries) {
+    fields.push(query.projections.find(field => field.key === key)!)
+  }
+  return fields
 }
 
 /**
- * Tells whether `column` may be `NULL`: a column of a left join, a nullable column of a table, and a column of the rows of a query unless it leads, through any such sources, to a column that is not nullable or to a count or `EXISTS`.
+ * Tells whether `column` may be `NULL`: a column of a left join, a nullable column of a table, and a field of a source of queries, unless each query gives it, through any such sources, a column that is not nullable, a count, or `EXISTS`.
  *
  * It is conservative: it does not tell any other expression that is never `NULL`.
  */
@@ -234,10 +256,13 @@ export function mayBeNull(column: ColumnRefNode): boolean {
   if (source.kind !== "table" || source.nullable === true) {
     return true
   }
-  const field = findSourceField(column)
-  if (field === undefined) {
-    return requireColumn(source.table, key).type.isNullable
-  }
+  const fields = findSourceFields(column)
+  return fields === undefined
+    ? requireColumn(source.table, key).type.isNullable
+    : fields.some(mayFieldBeNull)
+}
+
+function mayFieldBeNull(field: SelectedNode): boolean {
   if (isNestedSelection(field)) {
     return !isNeverNullQuery(field.query)
   }
@@ -274,15 +299,15 @@ function isCount(node: ExpressionNode): boolean {
 }
 
 /**
- * Tells whether the type of `column` tells its PostgreSQL type: a column of a table, also through the rows of any queries, or a count.
+ * Tells whether the type of `column` tells its PostgreSQL type: each query of its source gives it, through any such sources, a column of a table or a count.
  *
  * The type of another expression tells only how to decode its values, such as `text` of a `char(3)` value.
  */
 export function hasKnownSqlType(column: ColumnRefNode): boolean {
-  const field = findSourceField(column)
-  if (field === undefined) {
-    return true
-  }
+  return findSourceFields(column)?.every(hasFieldKnownSqlType) ?? true
+}
+
+function hasFieldKnownSqlType(field: SelectedNode): boolean {
   if (isNestedSelection(field)) {
     return isCountQuery(field.query)
   }
@@ -295,4 +320,36 @@ export function hasKnownSqlType(column: ColumnRefNode): boolean {
     (expression.kind === "nestedQuery" && isCountQuery(expression.query)) ||
     (expression.kind === "column" && hasKnownSqlType(expression))
   )
+}
+
+/** Returns the `castType` of `column` when each query of its source gives it, through any such sources, a column of a table or a cast, such as of `param`, of this one type, and `undefined` otherwise. */
+export function findKnownCastType(column: ColumnRefNode): string | undefined {
+  const { source, key } = column
+  const fields = findSourceFields(column)
+  if (fields === undefined) {
+    return source.kind === "table" ? requireColumn(source.table, key).type.castType : undefined
+  }
+  let castType: string | undefined
+  for (const field of fields) {
+    const found =
+      isNestedSelection(field) || isFixedSelection(field)
+        ? undefined
+        : findExpressionCastType(field.expression)
+    if (found === undefined || (castType !== undefined && castType !== found)) {
+      return undefined
+    }
+    castType = found
+  }
+  return castType
+}
+
+function findExpressionCastType(node: ExpressionNode): string | undefined {
+  switch (node.kind) {
+    case "column":
+      return findKnownCastType(node)
+    case "cast":
+      return node.type.castType
+    default:
+      return undefined
+  }
 }

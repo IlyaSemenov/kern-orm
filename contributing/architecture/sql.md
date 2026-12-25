@@ -1,7 +1,9 @@
 # SQL generation
 
 - **AST** (`ast/`): the SQL AST, structural expression and statement nodes, and their pure transformations, such as Boolean simplification.
-  A select statement nests queries in scalar subqueries, `EXISTS`, and derived sources of `FROM`, plain or `LATERAL`; nodes store no lexical scopes, which the compiler derives from the position of a query in the tree.
+  A select statement nests queries in scalar subqueries, `EXISTS`, and derived sources of `FROM`, plain or `LATERAL`.
+  A derived source holds one query or a `UNION ALL` of several.
+  Nodes store no lexical scopes, which the compiler derives from the position of a query in the tree.
 - **Lowering** (`lowering/`): turns the semantic node of a query into a SQL select statement of the AST, and a mutation into its `INSERT`, `UPDATE`, or `DELETE` statement, which the compiler compiles, and keeps the SQL text of a statement of `$query` as it is, except that it lowers the queries in its interpolated expressions; the compiler knows no relation definitions or semantic query nodes.
   Each nested query becomes a scalar subquery in place of its field, of its packed rows or, for an aggregate query without a [conversion](queries/results.md#converting-results), of its statement, or `EXISTS` of its rows for such a query of `exists`, and a query other than an aggregate query or a query of `exists` without queries or fixed fields in its fields keeps its fields as its projections, apart from a repeated expression that a key names and the fields that the statement of an executed query reads by [read expressions](#read-expressions).
   A statement keeps the [conversion of its query](queries/results.md#converting-results), which SQL does not see, for the result plan.

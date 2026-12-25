@@ -1,7 +1,7 @@
-// Instantiations that one more query with joins or over the rows of a query adds to a consumer that already runs a query of each kind on other tables, as `queries.bench.ts` counts them for the other queries.
+// Instantiations that one more query with joins or over the rows of queries adds to a consumer that already runs a query of each kind on other tables, as `queries.bench.ts` counts them for the other queries.
 
 import { bench } from "@ark/attest"
-import { and, count, from, matches } from "kern-orm"
+import { and, count, from, matches, unionAll } from "kern-orm"
 
 import { storeDb, tenantDb } from "./fixture.ts"
 
@@ -42,6 +42,9 @@ bench.baseline(async () => {
   )
     .where(row => row.products.gt(1))
     .select("brandId")
+  await unionAll(storeDb.brand.select("id", "name"), storeDb.supplier.select("id", "name"))
+    .where(row => row.name.eq("baseline"))
+    .orderBy("id")
   await storeDb.brand
     .where(brand => brand.name.eq("baseline"))
     .select("id", brand => ({
@@ -130,3 +133,16 @@ bench("query over the rows of a query", async () => {
     .where(row => row.total.gt(1))
     .select("formId", "total")
 }).types([2021, "instantiations"])
+
+bench("query over the rows of two queries", async () => {
+  await unionAll(
+    tenantDb.field.select("id", field => ({
+      text: field.label,
+    })),
+    tenantDb.answer.select("id", answer => ({
+      text: answer.value,
+    })),
+  )
+    .where(row => row.text.eq("a"))
+    .orderBy("id")
+}).types([4481, "instantiations"])

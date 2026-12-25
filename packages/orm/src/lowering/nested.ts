@@ -159,11 +159,19 @@ function isRepeatable(node: ExpressionNode, query: SelectNode): boolean {
   if (declared?.kind !== "derived") {
     return declared !== undefined
   }
-  if (!isMergeable(declared.query)) {
+  return declared.query.kind === "union"
+    ? // PostgreSQL merges the queries of `UNION ALL` one by one.
+      declared.query.queries.every(member => isRepeatableField(node.key, member))
+    : isRepeatableField(node.key, declared.query)
+}
+
+/** Tells whether the field `key` of `query`, a query of a derived source, can be repeated, as `isRepeatable` tells. */
+function isRepeatableField(key: string, query: SelectNode): boolean {
+  if (!isMergeable(query)) {
     return true
   }
-  const projection = declared.query.projections.find(field => field.key === node.key)
-  return projection !== undefined && isRepeatable(projection.expression, declared.query)
+  const projection = query.projections.find(field => field.key === key)
+  return projection !== undefined && isRepeatable(projection.expression, query)
 }
 
 /** Tells whether `node` is a column of a source of `query`, also of the table that the source replaces. */

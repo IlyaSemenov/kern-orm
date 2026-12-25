@@ -19,6 +19,7 @@ A method never changes the query it is called on, so a query can be extended in 
 - [Inserting, Updating, and Deleting](./mutations): change records and get the fields of the changed ones.
 - [Aggregates and Grouping](./aggregates): count rows and compute other aggregates, also of each group of rows, and filter and sort the groups by them.
 - [Queries as Sources](./queries-as-sources): filter, sort, group, or join the rows that a query gives.
+- [Unions of Queries](./unions): combine the rows of several queries in one list.
 - [Composing and Reusing Queries](./composing): add clauses and fields conditionally, share clauses across queries of a table, or reuse a query, also with a `Db` known only at runtime.
 
 Build values and write SQL:

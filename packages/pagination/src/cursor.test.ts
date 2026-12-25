@@ -120,7 +120,7 @@ test("keeps an invalid sort expression distinct from an invalid cursor", () => {
   ] as const) {
     expect(getThrownError(() => paginateByCursor(query, config, params))).toEqual(
       new Error(
-        `${method} sorts only by columns, or by counts of a query passed to from; sort key 1 of the query is another expression`,
+        `${method} sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 1 of the query is another expression`,
       ),
     )
   }

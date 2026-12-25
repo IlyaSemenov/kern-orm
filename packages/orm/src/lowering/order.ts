@@ -42,7 +42,7 @@ export function sortByPositions(
 
 /** Derived source of the rows of a query, and the order in which its reader takes them, such as an aggregate. */
 export interface OrderedSource {
-  readonly source: DerivedSourceNode
+  readonly source: DerivedSourceNode<SelectNode>
   /** Sort keys over the projections of the source, in the order of the query; empty unless the rows are read in order. */
   readonly order: readonly OrderNode[]
 }
@@ -89,7 +89,7 @@ export function deriveOrderedSource(
     }
   }
   const derivedQuery = Object.freeze({ ...query, projections, orderBy: positions, offset })
-  const source: DerivedSourceNode = Object.freeze(
+  const source: DerivedSourceNode<SelectNode> = Object.freeze(
     replaces === undefined
       ? { kind: "derived", query: derivedQuery, lateral }
       : { kind: "derived", query: derivedQuery, lateral, replaces },

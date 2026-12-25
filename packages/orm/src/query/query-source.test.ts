@@ -342,7 +342,7 @@ describe("after and before over the rows of a query", () => {
     ).toBe(
       `"submission"."grade" IS NULL AND ("submission"."forms", "submission"."id") > (($2::bigint), ($3::integer))`,
     )
-    const rejected = `cannot sort by "next": in a query passed to from, it must be a column of a table or a count; pass its value to after or before instead`
+    const rejected = `cannot sort by "next": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`
     expect(getThrownError(() => withSortKeyValues(rows.orderBy("next").select("id")))).toEqual(
       new Error(`withSortKeyValues ${rejected}`),
     )

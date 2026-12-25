@@ -88,6 +88,15 @@ The compiler names the source.
 - Drizzle ORM, differs: `as("sq")` names a subquery for `from` and the joins, and the conditions read its columns and the SQL expressions that have an alias of their own ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L1157-L1164)).
 - Orchid ORM, differs: `from` is a method of the query of a table, `db.table.from(db.otherTable.select("foo", "bar"))`, called before `select`, and also takes several sources or the name of a query of `with` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/query-methods.md#from)).
 
+## Unions of queries
+
+`unionAll` matches the fields of its queries by key, in any order, and later calls of `where`, `orderBy`, and `limit` apply to the combined rows.
+It can apply a limit inside each query too, where that gives the same rows.
+
+- Kysely, differs: `unionAll` is a method that takes queries or raw expressions of the output type of the query, and writes its fields as they are, so that PostgreSQL matches them by position ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/select-query-builder.ts#L1328-L1385), [source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/set-operation-parser.ts)).
+- Drizzle ORM, differs: `unionAll` is a method and a function, and rejects queries whose fields are in another order ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/select.ts#L606-L636)).
+- Orchid ORM, differs: `unionAll` is a method that takes queries or SQL expressions; `order`, `limit`, and `offset` before it apply to the first query, and those after it to all the rows ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/union/union.ts)).
+
 ## The first row of each group
 
 `distinctOn` of keys is a method apart from `distinct`, and rejects an empty list of keys.

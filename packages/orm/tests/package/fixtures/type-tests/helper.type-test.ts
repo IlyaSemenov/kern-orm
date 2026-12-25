@@ -24,6 +24,7 @@ import {
   findFormByName,
   firstFormByName,
   firstForms,
+  formAndSurveyIds,
   formHighlights,
   formsWithTotals,
   getLicenseToken,
@@ -152,6 +153,11 @@ describe("emitted declarations of the rows of a query", () => {
     expectTypeOf<ResultOf<typeof live>>().toEqualTypeOf<{ status: "draft" | "live" }>()
     // @ts-expect-error The filter accepts only the values of the enum.
     surveyRows.where({ status: "archived" })
+
+    const ids = formAndSurveyIds.where(row => row.id.in(["1"]))
+    expectTypeOf<ResultOf<typeof ids>>().toEqualTypeOf<{ id: string }>()
+    // @ts-expect-error The filter accepts only the values of the field.
+    formAndSurveyIds.where({ id: 1 })
   })
 
   test("take further joins, and keep the columns of the joined rows", () => {
@@ -188,6 +194,8 @@ describe("emitted declarations of the rows of a query", () => {
     >()
     // @ts-expect-error The schema lacks the table of the query.
     void db.$execute(surveyRows.select("id"))
+    // @ts-expect-error The schema lacks the table of one of the queries.
+    void db.$execute(formAndSurveyIds)
     const withoutRelations = bindSchema(defineSchema(schema.$tables), database)
     // @ts-expect-error The schema lacks the relations of the query.
     void withoutRelations.$execute(fieldTotals.select("id"))

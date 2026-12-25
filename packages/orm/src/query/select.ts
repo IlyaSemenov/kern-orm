@@ -100,7 +100,7 @@ import { addOrder } from "./order"
 import { createPageCount } from "./pagination"
 import { coalesceValue, mergeProjections, projectValue } from "./projections"
 import type { QueryRows, ReadTable, SourceColumns, SourceQueryCheck } from "./query-source"
-import { createQueryRows } from "./query-source"
+import { createQueryColumns, createQueryRows } from "./query-source"
 import type { QueryResult } from "./rows"
 import { limitToOne, toFilteredRows } from "./rows"
 import type {
@@ -1866,7 +1866,10 @@ export function from<Q extends AnySelectQuery>(
 >
 export function from(source: AnyDeclaredSource | AnySelectQuery): AnySelectQuery {
   if (source instanceof SelectQuery) {
-    const query = startQuery(createQueryRows(source.node), noContext)
+    const { node } = source
+    // The rows of a query have no name of their own; the name of its table gives the SQL alias.
+    const rows = createQueryRows(node.from.table.name, [node], createQueryColumns(node, "from"))
+    const query = startQuery(rows, noContext)
     const db = source.db as AnyDb | undefined
     return db === undefined ? query : bindQuery(query, db)
   }

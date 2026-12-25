@@ -13,6 +13,7 @@ import type {
   SelectNode,
   SourceNode,
   TableSourceNode,
+  UnionNode,
 } from "./nodes"
 import { createNode, trueNode } from "./nodes"
 
@@ -44,9 +45,9 @@ export interface DerivedSourceOptions {
   readonly replaces?: TableSourceNode
 }
 
-/** Creates an occurrence of a query in `FROM`, plain unless `options` make it `LATERAL`. */
+/** Creates an occurrence of a query or a union in `FROM`, plain unless `options` make it `LATERAL`. */
 export function createDerivedSource(
-  query: SelectNode,
+  query: SelectNode | UnionNode,
   { lateral = false, replaces }: DerivedSourceOptions = {},
 ): DerivedSourceNode {
   return Object.freeze(

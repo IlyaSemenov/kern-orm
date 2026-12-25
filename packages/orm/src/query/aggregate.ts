@@ -42,6 +42,11 @@ const averageTypes = /* @__PURE__ */ new WeakMap<AnyType, AnyType>()
 /** Types of averages of `smallint` and `integer` values, by which `sum` tells them from other `numeric` values, whose sums it does not check. */
 const averagesOfIntegers = /* @__PURE__ */ new WeakSet<AnyType>()
 
+/** Tells whether `type` is that of an average of `smallint` or `integer` values whose sum checks its range, which a type with a read expression does not. */
+export function hasCheckedSumOfAverages(type: AnyType): boolean {
+  return type.read === undefined && averagesOfIntegers.has(type)
+}
+
 const noFallbacks: readonly ExpressionNode[] = /* @__PURE__ */ Object.freeze([])
 
 /** Aggregate methods of a query that take a column or an expression. */
@@ -242,8 +247,8 @@ function toArgumentType(argument: AnyType): AnyType {
  * The sum of the averages of such a type is not checked.
  */
 function toSumType(argument: AnyType): AnyType {
-  const averages = averagesOfIntegers.has(argument)
-  if (averages ? argument.read !== undefined : !isSmallIntegerType(argument)) {
+  const averages = hasCheckedSumOfAverages(argument)
+  if (!averages && !isSmallIntegerType(argument)) {
     return argument
   }
   if (argument.read !== undefined) {
@@ -253,14 +258,27 @@ function toSumType(argument: AnyType): AnyType {
   }
   let type = sumTypes.get(argument)
   if (type === undefined) {
-    // The check reads the text before `argument` decodes it, so that a type derived with `transform` keeps its values.
-    type = replaceSqlType(argument, averages ? "numeric" : "bigint", text => {
-      decodeInSafeRange(text, "Sum")
-      return argument.decode(text)
-    })
+    type = replaceSqlType(argument, averages ? "numeric" : "bigint", toSumDecoder(argument.decode))
     sumTypes.set(argument, type)
   }
   return type
+}
+
+/** Decoders of the sums that check their range, by the decoders of the arguments, since `unionAll` compares decoders by identity. */
+const sumDecoders = /* @__PURE__ */ new WeakMap<AnyType["decode"], AnyType["decode"]>()
+
+/** Returns the decoder of a sum of the values that `decode` decodes, which checks the range of the sum. */
+function toSumDecoder(decode: AnyType["decode"]): AnyType["decode"] {
+  let decoder = sumDecoders.get(decode)
+  if (decoder === undefined) {
+    // The check reads the text before `decode`, so that a type derived with `transform` keeps its values.
+    decoder = text => {
+      decodeInSafeRange(text, "Sum")
+      return decode(text)
+    }
+    sumDecoders.set(decode, decoder)
+  }
+  return decoder
 }
 
 // PostgreSQL averages `smallint`, `integer`, and `bigint` values as a `numeric`, which can have a fractional part that a type of `bigint` values cannot represent.

@@ -22,6 +22,8 @@ export interface LoweringContext {
   readonly lowerExists: (node: QueryNode) => ExistsNode
   /** Aliases that SQL text gives its sources at any depth of the statement, such as of `aliasOf`, which lowering adds as it visits them; `undefined` until it finds one. */
   textAliases: Set<string> | undefined
+  /** Upper estimate of the parameters in the clauses that `moveClauses` copied into the queries of the unions of the statement. */
+  copiedParameters: number
 }
 
 /** Rejects a query of a relation outside the definitions of `context`. */

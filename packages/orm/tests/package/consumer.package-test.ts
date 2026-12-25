@@ -227,7 +227,7 @@ test("lets bundlers drop unused types, query functions, and execution code when 
       "kern-db.QueryError",
       "kern-db.ConnectionError",
       "kern-db.TransactionConnectionError",
-      "interval",
+      "cidr",
       "jsonb",
       "reverseOrderBy",
       "includeDeleted",

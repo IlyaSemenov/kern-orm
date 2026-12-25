@@ -76,6 +76,7 @@ export default defineConfig({
             { text: "Inserting, Updating, and Deleting", link: "/orm/queries/mutations" },
             { text: "Aggregates and Grouping", link: "/orm/queries/aggregates" },
             { text: "Queries as Sources", link: "/orm/queries/queries-as-sources" },
+            { text: "Unions of Queries", link: "/orm/queries/unions" },
             { text: "Composing and Reusing Queries", link: "/orm/queries/composing" },
           ],
         },

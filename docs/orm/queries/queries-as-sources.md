@@ -39,6 +39,8 @@ const forms = await from(totalsQuery)
   }))
 ```
 
+To read the rows of several queries as one list, pass them to [`unionAll`](./unions).
+
 ## Rows chosen first
 
 To sort the rows that a limit or `distinctOn` chose in another order, pass the query that chooses them to `from`.

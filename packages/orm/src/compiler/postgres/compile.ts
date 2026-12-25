@@ -22,6 +22,7 @@ import type {
   SelectNode,
   StatementNode,
   TableSourceNode,
+  UnionNode,
   UpdateNode,
 } from "../../ast/nodes"
 import { findValueProjection } from "../../ast/projections"
@@ -397,8 +398,25 @@ function compileSource(context: CompileContext, outer: Scope | undefined, declar
     return `${compileObjectName(context, source.table as AnyDeclaredSource)} AS ${quoteIdentifier(alias)}`
   }
   // A plain derived source does not see the sources before it in the same FROM, only those of enclosing queries.
-  const query = compileQuery(context, source.lateral ? declared.outer : outer, source.query)
+  const visible = source.lateral ? declared.outer : outer
+  const query =
+    source.query.kind === "union"
+      ? compileUnion(context, visible, source.query)
+      : compileQuery(context, visible, source.query)
   return `${source.lateral ? "LATERAL " : ""}(${query}) AS ${quoteIdentifier(alias)}`
+}
+
+/** Compiles the queries of a union, each in parentheses, since it can have an order and a limit of its own, at a position of the statement where the sources of `outer` are visible. */
+function compileUnion(
+  context: CompileContext,
+  outer: Scope | undefined,
+  { queries }: UnionNode,
+): string {
+  let text = ""
+  for (let index = 0; index < queries.length; index++) {
+    text += `${index === 0 ? "" : " UNION ALL "}(${compileQuery(context, outer, queries[index]!)})`
+  }
+  return text
 }
 
 /** Compiles the name of `object`, a table, a view, or a sequence, qualified by the PostgreSQL schema of the statement, rejecting an object outside the objects of the statement. */
@@ -456,7 +474,10 @@ function compileColumn(scope: Scope | undefined, node: ColumnRefNode): string {
   if (source.kind === "table") {
     name = getColumnName(requireColumn(source.table, key), key)
   } else {
-    const index = source.query.projections.findIndex(projection => projection.key === key)
+    const { query } = source
+    // The queries of a union have the same keys at the same positions, and PostgreSQL names its columns by the first one.
+    const { projections } = query.kind === "union" ? query.queries[0]! : query
+    const index = projections.findIndex(projection => projection.key === key)
     if (index === -1) {
       throw new Error(`Unknown field "${key}" of a subquery`)
     }

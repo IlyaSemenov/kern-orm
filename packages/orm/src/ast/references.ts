@@ -1,6 +1,6 @@
 // Column references of SQL AST nodes at any depth, including the queries nested in them.
 
-import type { ExpressionNode, JoinNode, SelectNode, SourceNode } from "./nodes"
+import type { ExpressionNode, JoinNode, SelectNode, SourceNode, UnionNode } from "./nodes"
 
 /** Adds to `keys` the key of each column reference to `source` in `node` at any depth, including the queries nested in it. */
 export function collectColumnKeys(
@@ -208,13 +208,19 @@ export function visitNodes(
 
 /**
  * Calls `visit` for each expression node in the clauses and the derived sources of `query` at any depth, as `visitNodes` does.
- * When supplied, `queries` holds the nested queries enclosing each node passed to `visit`; this call adds `query` for its duration.
+ * When supplied, `queries` holds the nested queries enclosing each node passed to `visit`; this call adds `query`, or each query of a union in turn, for its duration.
  */
 function visitQuery(
-  query: SelectNode,
+  query: SelectNode | UnionNode,
   visit: (node: ExpressionNode) => boolean | void,
   queries?: SelectNode[],
 ): void {
+  if (query.kind === "union") {
+    for (const member of query.queries) {
+      visitQuery(member, visit, queries)
+    }
+    return
+  }
   queries?.push(query)
   const { from, filters } = query
   if (from?.kind === "derived") {

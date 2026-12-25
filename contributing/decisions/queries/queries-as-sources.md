@@ -25,13 +25,13 @@ await db.form
 - A join that takes a query with clauses, as in `join({ form: db.form.where({ published: true }) }, on)`, would be shorter.
   But the call would not show that the source is a subquery, that its columns are only the selected fields, and that it has no relations or default scope, while `db.form` beside it is a table.
   Its type could not tell which columns the source has either: `const query: typeof db.form = db.form.select("id")` is valid and hides the selected fields, so the types would give every column of the table where the statement has only `id`.
-  A query without `select` would also need all columns of its table there, unlike everywhere else, where it has no fields.
+  A query without selected fields would also need all columns of its table there, unlike everywhere else.
 - A method of the query, such as `query.asSource()`, would be found by completion.
   But it would be a member of every query for a specialized transformation, and [such transformations are functions](methods-and-functions.md).
 
 ## Fields selected explicitly
 
-A query has no fields until it selects them, so a query without `select` is rejected rather than read as one with all columns of its table.
+A query without selected fields is rejected rather than read as one with all columns of its table.
 The columns of the source are then the ones that the code names, and a query annotated as `typeof db.form`, whose type hides the fields that it selects, is an error rather than a source with columns that the statement lacks.
 
 ## Keys and relations

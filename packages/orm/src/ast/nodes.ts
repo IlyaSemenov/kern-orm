@@ -24,17 +24,24 @@ export interface TableSourceNode {
   readonly nullable?: boolean
 }
 
+/** Rows of several queries together, as `UNION ALL`; each query sees only the sources that the union sees. */
+export interface UnionNode {
+  readonly kind: "union"
+  /** Queries, at least one, whose projections have the same keys in the same order. */
+  readonly queries: readonly SelectNode[]
+}
+
 /**
  * Occurrence of a subquery in `FROM`, whose columns are the projections of its query, referenced by their keys.
  *
  * A plain one sees only the sources of enclosing queries; a `LATERAL` one also sees the sources before it in the same `FROM`.
  */
-export interface DerivedSourceNode {
+export interface DerivedSourceNode<Query extends SelectNode | UnionNode = SelectNode | UnionNode> {
   readonly kind: "derived"
-  readonly query: SelectNode
+  readonly query: Query
   readonly lateral: boolean
   /**
-   * Occurrence of a table in `FROM` of `query` that the derived source stands for outside it, such as with the rows of a page of the table.
+   * Occurrence of a table, or of the rows of queries, that the derived source stands for outside `query`, such as with the rows of a page of the table.
    *
    * Outside `query`, a column reference to the occurrence resolves to the projection of `query` under the key of the column.
    */

@@ -1,0 +1,839 @@
+import { describe, expect, it } from "bun:test"
+
+import { getThrownError } from "@kern-orm/test-harness/errors"
+import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
+import { createDatabase } from "kern-db"
+import { explainStatement } from "kern-db/testing"
+
+import { describePostgres } from "../../testing/postgres"
+import { bindSchema } from "../execution/db"
+import { avg, count, sum } from "../expression/aggregates"
+import type { Expression } from "../expression/expression"
+import { and } from "../expression/predicates"
+import { param, sql } from "../expression/sql"
+import { many } from "../schema/relation"
+import { defineSchema } from "../schema/schema"
+import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
+import * as t from "../types"
+
+import { createKeysetAnchor, withSortKeyValues } from "./derived/sort-key-values"
+import { fixed } from "./fixed"
+import { asc, desc } from "./order"
+import { from } from "./select"
+import type { StateOf } from "./state"
+import { unionAll } from "./union"
+
+const tagsType = t.array(t.text)
+const tenthsType = t.integer.transform({
+  decode: value => value / 10,
+  encode: (value: number) => value * 10,
+})
+
+const task = declareTable("task", {
+  id: t.integer.primaryKey(),
+  name: t.text,
+})
+const message = declareTable("message", {
+  id: t.integer.primaryKey(),
+  taskId: t.integer.columnName("task_id"),
+  author: t.text,
+  score: t.real,
+  sentAt: t.timestamptz.columnName("sent_at"),
+  tags: tagsType,
+  ownTags: t.array(t.text).columnName("tags"),
+})
+const event = declareTable("event", {
+  id: t.integer.primaryKey(),
+  taskId: t.integer.columnName("task_id"),
+  author: t.varchar.with(20).nullable(),
+  score: t.real,
+  sentAt: t.timestamptz.columnName("sent_at"),
+  tags: tagsType,
+  ownTags: t.array(t.text).columnName("tags"),
+  tenths: tenthsType.columnName("id"),
+})
+
+const schema = defineSchema({ task, message, event }).$relations({
+  task: {
+    messages: many(message, { from: "id", to: "taskId" }),
+    events: many(event, { from: "id", to: "taskId" }),
+  },
+})
+
+const compile = (query: { toSQL(): { text: string } }) => query.toSQL().text
+
+describe("the SQL of a union", () => {
+  const feed = unionAll(schema.message.select("id", "author"), schema.event.select("author", "id"))
+
+  // Kysely 0.29.8 matches the fields by position, and Drizzle 1.0.0-rc.6 rejects another order: contributing/comparison/queries.md#unions-of-queries.
+  it("aligns the fields by key in the order of the first query", () => {
+    expect(compile(feed)).toBe(
+      `SELECT "union"."id" AS "id", "union"."author" AS "author" FROM (` +
+        `(SELECT "union_2"."id" AS "id", "union_2"."author" AS "author" FROM (SELECT "message"."id" AS "id", "message"."author" AS "author" FROM "message" AS "message") AS "union_2")` +
+        ` UNION ALL ` +
+        `(SELECT "union_3"."id" AS "id", "union_3"."author" AS "author" FROM (SELECT "event"."author" AS "author", "event"."id" AS "id" FROM "event" AS "event") AS "union_3")` +
+        `) AS "union"`,
+    )
+  })
+
+  it('keeps the order of fields with the keys "0" and "*"', () => {
+    const query = schema.message.select("id", row => ({ "0": row.taskId }))
+
+    // `select` would take the key "*" for all the columns.
+    const starred = schema.message
+      .select(row => ({
+        "*": row.id,
+      }))
+      .select(row => ({
+        "0": row.taskId,
+      }))
+    for (const union of [unionAll(starred), unionAll(starred, starred)]) {
+      expect(compile(union)).toStartWith(`SELECT "union"."*" AS "*", "union"."0" AS "0" FROM (`)
+    }
+    for (const union of [unionAll(query), unionAll(query, query)]) {
+      expect(compile(union)).toStartWith(`SELECT "union"."id" AS "id", "union"."0" AS "0" FROM (`)
+    }
+    expect(compile(unionAll(query, query))).toContain(
+      `SELECT "union_2"."id" AS "id", "union_2"."0" AS "0" FROM`,
+    )
+  })
+
+  it("reads the rows of a single query without UNION ALL", () => {
+    expect(compile(unionAll(schema.message.select("id")))).toBe(
+      `SELECT "union"."id" AS "id" FROM (SELECT "message"."id" AS "id" FROM "message" AS "message") AS "union"`,
+    )
+  })
+
+  it("keeps the order of a query where it chooses the rows for a limit", () => {
+    const sorted = schema.message.orderBy({ sentAt: "desc" }).select("id")
+
+    expect(compile(unionAll(sorted, sorted.limit(2)))).toBe(
+      `SELECT "union"."id" AS "id" FROM (` +
+        `(SELECT "union_2"."id" AS "id" FROM (SELECT "message"."id" AS "id" FROM "message" AS "message") AS "union_2")` +
+        ` UNION ALL ` +
+        `(SELECT "union_3"."id" AS "id" FROM (SELECT "message_2"."id" AS "id", "message_2"."sent_at" AS "$order1" FROM "message" AS "message_2" ORDER BY 2 DESC LIMIT $1) AS "union_3")` +
+        `) AS "union"`,
+    )
+  })
+
+  describe("with a limit", () => {
+    /** Returns the clauses of each query of the union in `query` and those of the query over it. */
+    const getClauses = (query: { toSQL(): { text: string } }) => {
+      const members = compile(query).split(" UNION ALL ")
+      const [last, outer] = members.pop()!.split(`) AS "union"`)
+      return [...members, last!]
+        .map(member =>
+          member
+            .replace(/^.*\) AS "union_\d"/, "")
+            .replace(/\)$/, "")
+            .trim(),
+        )
+        .concat(outer!.trim())
+    }
+    const page = feed.where(row => row.id.gt(5)).orderBy({ id: "desc" })
+
+    it("filters, sorts, and limits inside each query, then sorts and limits the combined rows", () => {
+      const { parameters } = page.limit(10).toSQL()
+
+      expect(getClauses(page.limit(10))).toEqual([
+        `WHERE "union_2"."id" > $1 ORDER BY 1 DESC LIMIT $2`,
+        `WHERE "union_3"."id" > $3 ORDER BY 1 DESC LIMIT $4`,
+        `ORDER BY 1 DESC LIMIT $5`,
+      ])
+      expect(parameters).toEqual(["5", "10", "5", "10", "10"])
+      expect(getClauses(feed.take())).toEqual(["LIMIT 1", "LIMIT 1", "LIMIT 1"])
+    })
+
+    it("filters by before inside each query, and adds the offset to its limit", () => {
+      const sorted = unionAll(
+        schema.message.select("id", "sentAt"),
+        schema.event.select("id", "sentAt"),
+      ).orderBy({ sentAt: "desc" }, "id")
+
+      expect(
+        getClauses(
+          sorted
+            .before({ sentAt: new Date(0).toISOString(), id: 1 })
+            .limit(3)
+            .offset(2),
+        ),
+      ).toEqual([
+        `WHERE "union_2"."sentAt" >= $1 AND ("union_2"."sentAt" > $2 OR "union_2"."id" < $3) ORDER BY 2 DESC, 1 LIMIT $4::bigint + $5::bigint`,
+        `WHERE "union_3"."sentAt" >= $6 AND ("union_3"."sentAt" > $7 OR "union_3"."id" < $8) ORDER BY 2 DESC, 1 LIMIT $9::bigint + $10::bigint`,
+        `ORDER BY 2 DESC, 1 LIMIT $11 OFFSET $12`,
+      ])
+    })
+
+    it("limits the direct queries of a union of unions, but not those of the inner union", () => {
+      const nested = unionAll(
+        feed,
+        schema.task.select("id", task => ({ author: task.name })),
+      )
+
+      // The first query of the outer union is the inner one, whose queries have no clauses of their own.
+      const text = compile(nested.orderBy("id").limit(1))
+      expect(text.match(/ORDER BY 1 LIMIT \$\d/g)).toEqual([
+        "ORDER BY 1 LIMIT $1",
+        "ORDER BY 1 LIMIT $2",
+        "ORDER BY 1 LIMIT $3",
+      ])
+      expect(text).toContain(`) AS "union_2" ORDER BY 1 LIMIT $1) UNION ALL (`)
+    })
+
+    it("stays outside for text, values that UNION ALL converts, computed sort keys, and filters with queries or SQL text", () => {
+      const totals = unionAll(
+        schema.message.select("id", "score", "sentAt"),
+        schema.event.groupBy("id", "sentAt").select("id", "sentAt", event => ({
+          score: avg(event.score),
+        })),
+      )
+      const scores = unionAll(
+        schema.message.select("id", "score", "sentAt"),
+        schema.event.select("id", "score", "sentAt"),
+      )
+
+      expect(getClauses(scores.orderBy("score").limit(1))).toEqual([
+        "ORDER BY 2 LIMIT $1",
+        "ORDER BY 2 LIMIT $2",
+        "ORDER BY 2 LIMIT $3",
+      ])
+      const constants = unionAll(
+        schema.message.select("id"),
+        schema.event.select(() => ({
+          id: param(t.integer, 1),
+        })),
+      )
+      expect(getClauses(constants.orderBy("id").limit(1))).toEqual([
+        "ORDER BY 1 LIMIT $1",
+        "ORDER BY 1 LIMIT $3",
+        "ORDER BY 1 LIMIT $4",
+      ])
+      for (const query of [
+        // A text column may have another collation in each table.
+        feed.orderBy("author"),
+        feed.where({ author: "Ann" }),
+        // The average of `real` values is `double precision`.
+        totals.orderBy("score"),
+        totals.where({ score: 1 }),
+        // An expression, a query, and SQL text may have another value at each place.
+        feed.orderBy(row => row.id.add(1)),
+        feed.orderBy(() => sql(t.integer)`random()`),
+        feed.where(row => row.id.eq(sql(t.integer)`random()`)),
+        feed.where(row => schema.task.where({ id: 1 }).get("id").expr().eq(row.id)),
+      ]) {
+        const clauses = getClauses(query.limit(1))
+        expect(clauses.slice(0, 2)).toEqual(["", ""])
+        expect(clauses[2]).toContain("LIMIT")
+      }
+    })
+
+    it("stays outside for joins, distinct rows, groups, and aggregates", () => {
+      for (const query of [
+        feed.join({ task: schema.task }, row => row.$joined.task.id.eq(row.id)),
+        feed.distinct(),
+        feed.distinctOn("id"),
+        feed.clearSelect().groupBy("id").select("id"),
+        feed.clearSelect().select(() => ({
+          total: count(),
+        })),
+        feed.select(() => ({
+          total: sql(t.integer)`count(*) OVER ()`,
+        })),
+        feed.clearSelect().select(row => ({
+          total: schema.task.select(() => ({
+            total: sum(row.id),
+          })),
+        })),
+      ]) {
+        expect(getClauses(query.limit(1)).slice(0, 2)).toEqual(["", ""])
+      }
+    })
+
+    it("stays outside when the copies of the filters would add too many parameters", () => {
+      const getCopies = (length: number) => {
+        const ids = Array.from({ length }, (_, id) => id)
+        const { text, parameters } = feed
+          .where(row => row.id.in(ids))
+          .orderBy("id")
+          .limit(3)
+          .toSQL()
+        return [text.split(" IN (").length - 1, parameters.length]
+      }
+
+      expect(getCopies(1000)).toEqual([2, 2003])
+      expect(getCopies(40_000)).toEqual([1, 40_001])
+
+      const ids = Array.from({ length: 4000 }, (_, id) => id)
+      const page = feed
+        .where(row => row.id.in(ids))
+        .orderBy("id")
+        .limit(3)
+      // The copies of all the pages of a statement count together.
+      const otherPages = Array.from({ length: 8 }, () => page)
+      const { parameters } = unionAll(page, ...otherPages).toSQL()
+      expect(parameters.length).toBeLessThanOrEqual(9 * 4001 + 10_000)
+    })
+  })
+
+  it("evaluates an expression of a query once in packed rows", () => {
+    const query = schema.task.select(() => ({
+      ids: unionAll(schema.message.select("id"), schema.event.select("id")),
+      next: unionAll(
+        schema.message.select("id"),
+        schema.event.select(event => ({
+          id: event.id.add(1),
+        })),
+      ),
+    }))
+    const { text } = query.toSQL()
+
+    expect(text.split(` AS "ids"`)[0]).not.toContain("OFFSET 0")
+    // PostgreSQL would merge the queries and evaluate the expression at each reference.
+    expect(text.split(` AS "ids"`)[1]).toContain("OFFSET 0")
+  })
+})
+
+describe("unionAll", () => {
+  const messages = schema.message.select("id")
+
+  it("runs on the Db of its queries, which must have their tables and relations", async () => {
+    const createDb = () => bindSchema(schema, createDatabase(createRecordingDriver()))
+    const db = createDb()
+    const withoutEvent = bindSchema(
+      defineSchema({ task, message }),
+      createDatabase(createRecordingDriver()),
+    )
+    const total = schema.message.select(() => ({
+      total: count(),
+    }))
+    const counted = schema.task.select(task => ({
+      total: task.events.count(),
+    }))
+
+    await unionAll(db.message.select("id"), db.event.select("id"))
+    expect(unionAll(db.message.select("id")).db).toBe(db)
+    expect(unionAll(messages).db).toBeUndefined()
+    for (const query of [messages, createDb().event.select("id")]) {
+      expect(getThrownError(() => unionAll(db.message.select("id"), query as never))).toEqual(
+        new Error("unionAll takes queries of one Db, or only unbound queries"),
+      )
+    }
+    expect(
+      getThrownError(() =>
+        withoutEvent.$compile(unionAll(messages, schema.event.select("id")) as never),
+      ),
+    ).toEqual(new Error(`Table "event" is not part of the schema`))
+    expect(getThrownError(() => withoutEvent.$compile(unionAll(total, counted) as never))).toEqual(
+      new Error(`Relation "task.events" is not part of the schema`),
+    )
+  })
+
+  it("takes sums of required and nullable integer columns", () => {
+    const amounts = declareTable("amounts", {
+      required: t.integer,
+      nullable1: t.integer.nullable(),
+      nullable2: t.integer.nullable(),
+    })
+    const sums = (["required", "nullable1", "nullable2"] as const).map(key =>
+      from(amounts).select(row => ({
+        total: sum(row[key]),
+      })),
+    )
+
+    for (const sum1 of sums) {
+      for (const sum2 of sums) {
+        unionAll(sum1, sum2)
+      }
+    }
+  })
+
+  /** Queries of an average of integers and of `numeric` values of the same conversions, with the read expression `read`. */
+  const createAmounts = (read?: (value: string) => string) => {
+    const amounts = declareTable("amounts", {
+      integer: defineType({ sqlType: "integer", read }),
+      numeric: defineType({ sqlType: "numeric", read }),
+    })
+    const averages = from(amounts).select(row => ({
+      amount: avg(row.integer),
+    }))
+    const values = from(amounts).select(row => ({
+      amount: row.numeric,
+    }))
+    return { averages, values }
+  }
+
+  it("takes an average of integers beside numeric values with the same read expression", () => {
+    const { averages, values } = createAmounts(value => `-(${value})`)
+
+    unionAll(averages, values)
+    unionAll(values, averages)
+  })
+
+  it("gives withSortKeyValues only fields that are columns of tables or counts in each query", () => {
+    const rows = unionAll(
+      schema.message.select("id"),
+      schema.event.select(event => ({
+        id: event.id.add(1),
+      })),
+    ).orderBy("id")
+    const rejected = `cannot sort by "id": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`
+
+    expect(getThrownError(() => withSortKeyValues(rows))).toEqual(
+      new Error(`withSortKeyValues ${rejected}`),
+    )
+    expect(getThrownError(() => createKeysetAnchor(rows, { id: "1" }))).toEqual(
+      new Error(`createKeysetAnchor ${rejected}`),
+    )
+  })
+
+  it("rejects an empty list of queries, and queries that from rejects", () => {
+    const getError = (query: unknown) => getThrownError(() => unionAll(messages, query as never))
+
+    expect(getThrownError(() => (unionAll as () => unknown)())).toEqual(
+      new TypeError("unionAll takes at least one query"),
+    )
+    expect(getError(schema.message)).toEqual(
+      new TypeError(
+        'unionAll takes a query with selected fields; select them, such as with select("*")',
+      ),
+    )
+    expect(getError(schema.message.pluck("id"))).toEqual(
+      new TypeError(
+        "unionAll takes a query of records, not of values; select the value as a field, such as select(() => ({ count: count() }))",
+      ),
+    )
+    expect(getError(messages.map(row => row))).toEqual(
+      new TypeError("unionAll does not take a query with map; call map on the new query instead"),
+    )
+    expect(getError(messages.forUpdate())).toEqual(
+      new Error("unionAll does not take a query with a row lock"),
+    )
+    expect(
+      getError(
+        schema.message.select(() => ({
+          id: fixed(1),
+        })),
+      ),
+    ).toEqual(
+      new TypeError(
+        `Field "id" of the query passed to unionAll is fixed; select it in the new query instead`,
+      ),
+    )
+  })
+
+  it("rejects queries of different fields", () => {
+    const error = (key: string) =>
+      new TypeError(
+        `Field "${key}" is not selected by every query passed to unionAll; select the same fields in each`,
+      )
+
+    expect(
+      getThrownError(() => unionAll(messages, schema.event.select("id", "author") as never)),
+    ).toEqual(error("author"))
+    expect(
+      getThrownError(() =>
+        (unionAll as (...queries: unknown[]) => unknown)(
+          schema.event.select("id", "author"),
+          schema.event.select("id", "author"),
+          messages,
+        ),
+      ),
+    ).toEqual(error("author"))
+  })
+
+  it("rejects a field of incompatible types, in any order of the queries", () => {
+    const error = (key: string) =>
+      new TypeError(
+        `Field "${key}" of the queries passed to unionAll has incompatible types; select values of one type in each, and define an array type or a type with conversions, such as t.array(t.text), once for all their tables`,
+      )
+    const customEq = t.integer.withOperators({ eq: self => self.isNull() })
+    const eventIds = (selection: (row: any) => object) => schema.event.select(selection as never)
+
+    for (const other of [
+      eventIds(row => ({ id: row.tenths })),
+      eventIds(row => ({ id: row.author })),
+      eventIds(() => ({ id: count() })),
+      eventIds(() => ({ id: sql(customEq)`1` })),
+    ]) {
+      expect(getThrownError(() => unionAll(messages, other as never))).toEqual(error("id"))
+      expect(getThrownError(() => unionAll(other as never, messages))).toEqual(error("id"))
+    }
+    // Only the sum of the averages checks its range.
+    const { averages, values } = createAmounts()
+    expect(getThrownError(() => unionAll(averages, values))).toEqual(error("amount"))
+    expect(getThrownError(() => unionAll(values, averages))).toEqual(error("amount"))
+    // Each call of `t.array` creates conversions of its own.
+    expect(
+      getThrownError(() =>
+        unionAll(schema.message.select("ownTags"), schema.event.select("ownTags")),
+      ),
+    ).toEqual(error("ownTags"))
+    unionAll(schema.message.select("tags"), schema.event.select("tags"))
+  })
+
+  it("requires from in a join", () => {
+    expect(
+      getThrownError(() =>
+        schema.task.join({ rows: unionAll(messages) }, task => task.$joined.rows.id.eq(task.id)),
+      ),
+    ).toEqual(
+      new TypeError(
+        `join takes a table without conditions, such as db.form, as source "rows"; put the conditions in the second argument, or select the fields of the query and pass it to from, such as { form: from(query.select("id")) }`,
+      ),
+    )
+  })
+})
+
+describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
+  const db = bindSchema(schema, database)
+  const testInTransaction = wrapTest(it)
+  // An event of a task without messages, and a task without rows.
+  useTestFixture(() =>
+    database.script(`
+      CREATE TABLE task (id integer PRIMARY KEY, name text NOT NULL);
+      CREATE TABLE message (id integer PRIMARY KEY, task_id integer NOT NULL, author text NOT NULL, score real NOT NULL, sent_at timestamptz NOT NULL, tags text[] NOT NULL);
+      CREATE TABLE event (id integer PRIMARY KEY, task_id integer NOT NULL, author varchar(20), score real NOT NULL, sent_at timestamptz NOT NULL, tags text[] NOT NULL);
+      INSERT INTO task VALUES (1, 'Plan'), (2, 'Build'), (3, 'Rest');
+      INSERT INTO message VALUES
+        (1, 1, 'Ann', 0.1, '2025-01-01 10:00Z', '{a}'),
+        (4, 1, 'Bob', 0.5, '2025-01-04 10:00Z', '{}'),
+        (5, 1, 'Ann', 0.2, '2025-01-05 10:00Z', '{b,c}');
+      INSERT INTO event VALUES
+        (2, 1, 'Ann', 0.1, '2025-01-02 10:00Z', '{a}'),
+        (3, 2, NULL, 0.7, '2025-01-03 10:00Z', '{}'),
+        (6, 1, NULL, 0.3, '2025-01-05 10:00Z', '{d}');
+    `),
+  )
+
+  const feed = unionAll(
+    db.message.select("id", "taskId", "author", "sentAt"),
+    db.event.select("sentAt", "author", "taskId", "id"),
+  )
+
+  testInTransaction("combines the rows of queries, and keeps the duplicates", async () => {
+    expect(await feed.where({ taskId: 1 }).orderBy("id").select("id", "author")).toEqual(
+      (
+        [
+          [1, "Ann"],
+          [2, "Ann"],
+          [4, "Bob"],
+          [5, "Ann"],
+          [6, null],
+        ] as const
+      ).map(([id, author]) => expect.objectContaining({ id, author })),
+    )
+    const authors = unionAll(db.message.select("author"), db.event.select("author"))
+    expect((await authors.orderBy("author")).map(row => row.author)).toEqual([
+      "Ann",
+      "Ann",
+      "Ann",
+      "Bob",
+      null,
+      null,
+    ])
+    expect(await authors.distinct().orderBy("author")).toEqual([
+      { author: "Ann" },
+      { author: "Bob" },
+      { author: null },
+    ])
+    expect(await authors.distinct().count()).toBe(3)
+  })
+
+  testInTransaction("keeps the clauses of each query, also of an empty one", async () => {
+    const latest = db.message.orderBy({ id: "desc" })
+
+    expect(
+      await unionAll(
+        latest.limit(1).select("id"),
+        latest.where({ author: "Bob" }).take().select("id"),
+        latest.where({ author: "Eve" }).take().select("id"),
+        db.event.none().select("id"),
+        db.event.distinctOn("taskId").orderBy("taskId", { id: "desc" }).select("id"),
+      )
+        .orderBy("id")
+        .pluck("id"),
+    ).toEqual([3, 4, 5, 6])
+  })
+
+  testInTransaction("decodes and compares values by the type of the field", async () => {
+    const tags = unionAll(db.message.select("id", "tags"), db.event.select("id", "tags"))
+
+    expect(
+      await tags
+        .where({ tags: ["a"] })
+        .orderBy("id")
+        .select("id", "tags"),
+    ).toEqual([
+      { id: 1, tags: ["a"] },
+      { id: 2, tags: ["a"] },
+    ])
+    expect(
+      await feed
+        .where(row => row.author.lower().eq("bob"))
+        .clearSelect()
+        .select("id"),
+    ).toEqual([{ id: 4 }])
+    expect(await feed.where({ author: null }).orderBy("id").pluck("id")).toEqual([3, 6])
+  })
+
+  testInTransaction("decodes values and NULL with the conversions of the field", async () => {
+    const dayType = t.timestamptz.nullable().transformWithNull({
+      decode: value => new Date(value).getUTCDate(),
+      decodeNull: () => 0,
+    })
+    const days = unionAll(
+      db.message.where({ id: 1 }).select("id", row => ({
+        day: sql(dayType)`${row.sentAt}`,
+      })),
+      db.event.where({ id: 2 }).select("id", () => ({
+        day: param(dayType, null),
+      })),
+    ).orderBy("id")
+    const expected = [
+      { id: 1, day: 1 },
+      { id: 2, day: 0 },
+    ]
+
+    expect(await days).toEqual(expected)
+    expect(
+      await db.task.find(1).select(() => ({
+        days,
+      })),
+    ).toEqual({ days: expected })
+  })
+
+  testInTransaction(
+    "pages by real values that UNION ALL converts to double precision",
+    async () => {
+      // The average of `real` values is `double precision`, so the union has the `real` values with its precision.
+      const scores = unionAll(
+        db.message.where({ taskId: 1 }).select("score"),
+        db.event.groupBy("id").select(event => ({
+          score: avg(event.score),
+        })),
+      )
+      const all = await scores.orderBy("score")
+
+      expect(all).toHaveLength(6)
+      for (let index = 0; index < all.length; index++) {
+        const next = all.slice(index + 1).filter(row => row.score !== all[index]!.score)
+        expect(await scores.orderBy("score").after(all[index]!).limit(9)).toEqual(next)
+      }
+    },
+  )
+
+  testInTransaction("pages by a bigint column beside a sum beyond its range", async () => {
+    await database.script("ALTER TABLE message ALTER id TYPE bigint")
+    const bigMessage = declareTable("message", {
+      id: t.bigint,
+    })
+    const messages = bindSchema(defineSchema({ message: bigMessage }), database).message
+    // PostgreSQL sums `bigint` values as `numeric`.
+    const totals = unionAll(
+      messages.where({ id: 1n }).select("id"),
+      messages.select(row => ({
+        id: sum(row.id.add(9223372036854775000n)),
+      })),
+    ).orderBy("id")
+
+    const all = await totals.pluck("id")
+    expect(all).toEqual([1n, 27670116110564325010n])
+    expect(await totals.after({ id: 9223372036854775808n }).limit(1).pluck("id")).toEqual([all[1]!])
+  })
+
+  testInTransaction(
+    "sorts text by the collation of the union before it limits the rows",
+    async () => {
+      await database.script(`
+      ALTER TABLE event ALTER author TYPE varchar(20) COLLATE "C";
+      INSERT INTO message VALUES (7, 3, 'b', 0, now(), '{}'), (8, 3, 'C', 0, now(), '{}');
+      INSERT INTO event VALUES (9, 3, 'd', 0, now(), '{}');
+    `)
+      // The union takes the collation of the event, by which "C" sorts first; the default one of the message can sort "b" first.
+      const authors = feed.where({ taskId: 3 }).orderBy("author")
+
+      expect(await authors.limit(1).pluck("author")).toEqual(["C"])
+      expect(await authors.offset(1).pluck("author")).toEqual(["b", "d"])
+    },
+  )
+
+  testInTransaction("combines the rows of a union, also after its offset", async () => {
+    const ids = unionAll(
+      feed.clearSelect().select("id").orderBy("id").offset(4),
+      db.message.where({ id: 1 }).select("id"),
+    )
+
+    expect(await ids.orderBy("id").pluck("id")).toEqual([1, 5, 6])
+    expect(await ids.orderBy("id").limit(2).pluck("id")).toEqual([1, 5])
+  })
+
+  testInTransaction("aggregates and groups the rows", async () => {
+    expect(await feed.count()).toBe(6)
+    expect(await feed.where({ taskId: 2 }).exists()).toBe(true)
+    expect(await feed.orderBy("id").limit(4).max("id")).toBe(4)
+    expect(await feed.limit(4).count()).toBe(4)
+    expect(
+      await feed
+        .clearSelect()
+        .groupBy("taskId")
+        .orderBy("taskId")
+        .select("taskId", () => ({
+          total: count(),
+        })),
+    ).toEqual([
+      { taskId: 1, total: 5 },
+      { taskId: 2, total: 1 },
+    ])
+  })
+
+  testInTransaction("nests in a field and in a join, correlated with the row", async () => {
+    expect(
+      await db.task.orderBy("id").select("id", task => ({
+        latest: unionAll(task.messages.select("id"), task.events.select("id"))
+          .orderBy({ id: "desc" })
+          .limit(2)
+          .pluck("id"),
+      })),
+    ).toEqual([
+      { id: 1, latest: [6, 5] },
+      { id: 2, latest: [3] },
+      { id: 3, latest: [] },
+    ])
+    expect(
+      await db.task
+        .leftJoin(task => ({
+          row: from(
+            unionAll(task.messages.select("id"), task.events.select("id"))
+              .orderBy({ id: "desc" })
+              .limit(1),
+          ),
+        }))
+        .orderBy("id")
+        .select("name", task => ({
+          last: task.$joined.row.id,
+        })),
+    ).toEqual([
+      { name: "Plan", last: 6 },
+      { name: "Build", last: 3 },
+      { name: "Rest", last: null },
+    ])
+  })
+
+  testInTransaction(
+    "keeps the row of an enclosing aggregate that only its last query makes",
+    async () => {
+      const query = db.task.none().select(task => ({
+        totals: unionAll(
+          db.message.select(message => ({
+            total: sum(message.id),
+          })),
+          db.event.where({ id: 2 }).select(() => ({
+            total: sum(task.id),
+          })),
+        )
+          .orderBy("total")
+          .pluck("total"),
+      }))
+
+      expect(await query).toEqual([{ totals: [10, null] }])
+    },
+  )
+
+  testInTransaction("reads the enclosing page and its joined table in its last query", async () => {
+    const page = db.task
+      .join({ next: db.task }, task => task.$joined.next.id.eq(task.id.add(1)))
+      .orderBy("id")
+      .offset(1)
+      .limit(1)
+      .select("id", task => ({
+        ids: unionAll(
+          db.message.where({ id: 1 }).select("id"),
+          db.event
+            .where(event => and(event.taskId.eq(task.id), task.$joined.next.name.eq("Rest")))
+            .select("id"),
+        )
+          .orderBy("id")
+          .pluck("id"),
+      }))
+
+    expect(await page).toEqual([{ id: 2, ids: [1, 3] }])
+  })
+
+  testInTransaction(
+    "splits the whole list into the same rows by offset, after, and before",
+    async () => {
+      // The type of `sentAt` reads the column by an expression.
+      const portableColumns = {
+        id: t.integer,
+        taskId: t.integer.columnName("task_id"),
+        author: t.text.nullable(),
+        sentAt: t.timestamptzPortable.columnName("sent_at"),
+      }
+      const portableDb = bindSchema(
+        defineSchema({
+          message: declareTable("message", portableColumns),
+          event: declareTable("event", portableColumns),
+        }),
+        database,
+      )
+      const portable = unionAll(portableDb.message.select("*"), portableDb.event.select("*"))
+      for (const sorted of [
+        portable.orderBy({ sentAt: "desc" }, "id"),
+        feed.orderBy("id"),
+        feed.orderBy({ sentAt: "desc" }, "id"),
+        feed.orderBy({ author: "desc" }, "id"),
+        feed.orderBy(row => [asc(row.author.isNull()), row.author, desc(row.id)]),
+      ]) {
+        const all = await sorted
+        const texts = await withSortKeyValues<StateOf<typeof sorted>, "bound">(sorted)
+        expect(all).toHaveLength(6)
+        for (let index = 0; index < all.length; index++) {
+          const row = all[index]!
+          const anchor = createKeysetAnchor(sorted, texts[index]!.sortKeyValues)
+          expect(texts[index]!.item).toEqual(row)
+          expect(await sorted.offset(index).limit(2)).toEqual(all.slice(index, index + 2))
+          for (const values of [row, anchor]) {
+            expect(await sorted.after(values).limit(2)).toEqual(all.slice(index + 1, index + 3))
+            expect(await sorted.before(values)).toEqual(all.slice(0, index))
+          }
+        }
+      }
+    },
+  )
+
+  testInTransaction(
+    "reads at most 40 rows of the tables for a page of 20, and evaluates its nested query 20 times",
+    async () => {
+      await database.script(`
+      INSERT INTO message SELECT 2 * n, 3, 'Eve', 0, now(), '{}' FROM generate_series(100, 3000) n;
+      INSERT INTO event SELECT 2 * n + 1, 3, 'Eve', 0, now(), '{}' FROM generate_series(100, 3000) n;
+      ANALYZE message, event;
+    `)
+      const selectTask = (row: { taskId: Expression<number> }) => ({
+        task: db.task.where(task => task.id.eq(row.taskId)).pluck("name"),
+      })
+      const page = unionAll(db.message.select("id", "taskId"), db.event.select("id", "taskId"))
+        .orderBy({ id: "desc" })
+        .after({ id: 4001 })
+        .limit(20)
+        .select(selectTask)
+      const explained = await explainStatement(database, db.$compile(page), { plan: "custom" })
+      const scans = explained.findNodes(node =>
+        ["message", "event"].includes(node["Relation Name"] ?? ""),
+      )
+
+      expect((await page).map(row => row.id)).toEqual(
+        Array.from({ length: 20 }, (_, n) => 4000 - n),
+      )
+      expect(await page.after({ id: 4001 }).offset(1)).toEqual((await page.limit(21)).slice(1))
+      expect(scans).toHaveLength(2)
+      expect(scans.reduce((rows, node) => rows + node["Actual Rows"], 0)).toBeLessThanOrEqual(40)
+      expect(
+        explained
+          .findNodes(node => node["Relation Name"] === "task")
+          .map(node => node["Actual Loops"]),
+      ).toEqual([20])
+    },
+  )
+})

@@ -183,13 +183,13 @@ function getSortColumns(node: QueryNode, method: string): SortColumn[] {
     // Checked before `findKeyFields`, which would tell to select an expression.
     if (expression.kind !== "column") {
       throw new Error(
-        `${method} sorts only by columns, or by counts of a query passed to from; sort key ${index + 1} of the query is another expression`,
+        `${method} sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key ${index + 1} of the query is another expression`,
       )
     }
     const name = getOwnKey(node, expression) ?? findKeyFields(node, index, method)[0]!.key
     if (!hasKnownSqlType(expression)) {
       throw new Error(
-        `${method} cannot sort by "${name}": in a query passed to from, it must be a column of a table or a count; pass its value to after or before instead`,
+        `${method} cannot sort by "${name}": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`,
       )
     }
     if (!columns.some(other => other.key === name)) columns.push({ key: name, column: expression })
