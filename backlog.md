@@ -10,7 +10,6 @@ Work whose result may break code that works with the current versions, to settle
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
 - [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
-- [Optional fields of an earlier `map` of a helper](backlog/optional-fields-of-an-earlier-map-of-a-helper.md): fields of the query of another type in the callback of a later `map`.
 
 ### Release
 

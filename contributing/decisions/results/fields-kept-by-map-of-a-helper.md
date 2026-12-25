@@ -19,6 +19,9 @@ Where the keys do not tell whether a field of the query stays, types leave it ou
 TypeScript does not tell a callback that removes or converts a field that the helper does not know, such as with `omit(row, "id")` or a serializer of every `Date`, so types then promise the field as the query selected it.
 Nor do types tell the record of the helper from one of another query whose marker lists the same keys, such as a record in a `Map` in the rows of a nested query of another helper, so they then promise the fields of the query that this record lacks.
 
+A field that the helper adds only under a condition keeps the type that the helper gives in the callback of a later `map`, although the record may have a field of the query of another type under the same key when the condition is false.
+A stricter type would reject correct helpers, so the author of the helper avoids the collision by giving the key in every record.
+
 - A method that adds the fields that its callback returns needs no reading of types, since it merges them itself, and costs nothing in `map`:
 
   ```ts
@@ -42,6 +45,29 @@ Nor do types tell the record of the helper from one of another query whose marke
   ```
 
   It adds about 40% to the instantiations of the first use of a helper whose `map` keeps the fields, for a field that one `map` gives only in some rows, under the key of a field of the query, before another `map`.
+
+- `unknown` as the type of a field that the helper gives only in some records, in the callback of a later `map`, tells that the record may instead have the field of the query under the same key:
+
+  ```ts
+  const withSlug = defineHelper(db.form, query =>
+    query
+      .map(row => ({ ...row, ...(featured ? { slug: "featured" } : undefined) }))
+      .map(row => ({ ...row, label: row.slug?.toUpperCase() })),
+  )
+
+  // The callback fails on the numeric `slug` where `featured` is false:
+  await db.form
+    .select(form => ({
+      slug: form.fields.count(),
+    }))
+    .use(withSlug)
+  ```
+
+  It rejects this helper for every query, although it fails only on one that selects another type under the same key.
+  It would also have to cover a field that `select` gives under a condition, and `"slug" in row` where only some results have the key.
+  TypeScript has the same gap outside of queries: a value of `{ id: number; slug: number }` passes as `{ id: number }`, and then as `{ id: number; slug?: string }`.
+
+- Rejecting only the queries that select another type under such a key, where the helper is applied, needs a part of the state that collects the types of these fields, since the result of the helper does not tell them, and also rejects a helper whose callback does not read the field.
 
 - A search for the marker inside every result of `map`, such as in a record wrapped in an object or an array, keeps the fields of the query when a later `map` takes the record out, rather than dropping them, at the cost of a recursion over every result of `map` in a helper, for a helper that wraps a record only to take it out again.
 

@@ -124,6 +124,7 @@ const forms = await db.form.select("published").use(selectFormWithSlug).orderBy(
 After such a helper, keep choosing the rows, such as with `where` and `orderBy`, or count them with `count`.
 
 In the callback, change or remove only the fields that the helper selects or adds, and spread the rest: the type of the result keeps the other fields of the query as the query selects them.
+If a later `map` of the helper reads an added field, give the field in every record, such as `slug: row.name ? slugify(row.name) : undefined`: a record without it keeps the `slug` that the query selects, which may have another type.
 To convert every field, such as with a serializer, or to remove a field that the helper does not select, call `map` on the query instead.
 A function passed as the callback keeps the other fields in the type of the result only when it is generic over the record, such as `<Row extends { name: string }>(row: Row) => ({ ...row, slug: slugify(row.name) })`.
 

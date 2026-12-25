@@ -940,6 +940,25 @@ describe("helpers", () => {
       expectTypeOf(await forms.use(nested)).toEqualTypeOf(await forms.use(maybeAdded))
     })
 
+    test("give map the type of the helper for a field that it adds under a condition", async () => {
+      const mapped = defineHelper(schema.form, query =>
+        query
+          .map(row => ({ ...row, ...(flag ? { slug: "a" } : undefined) }))
+          .map(row => row.slug?.toUpperCase()),
+      )
+      const selected = defineHelper(schema.form, query =>
+        query
+          .select(columns => ({
+            ...(flag ? { slug: columns.name } : undefined),
+          }))
+          .map(row => row.slug?.toUpperCase()),
+      )
+
+      // A limitation: without the field of the helper, the callback receives the numeric `slug` of the query and fails.
+      expectTypeOf(await forms.use(mapped)).toEqualTypeOf<(string | undefined)[]>()
+      expectTypeOf(await forms.use(selected)).toEqualTypeOf<(string | undefined)[]>()
+    })
+
     test("drop them where a later map takes the record out of what an earlier one gives", async () => {
       const wrapped = defineHelper(schema.form, query =>
         query
