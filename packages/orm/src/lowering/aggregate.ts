@@ -161,6 +161,8 @@ function refersToSources(node: ExpressionNode, query: QueryNode): boolean {
   switch (node.kind) {
     case "column":
       return bindsReference(query, node.source)
+    case "selectedField":
+      return refersToSources(node.expression, query)
     case "aliasColumn":
     case "alias":
     case "param":

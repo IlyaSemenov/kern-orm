@@ -7,7 +7,7 @@ import type { ExpressionNode, TableSourceNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, Expression } from "../expression/expression"
-import { isOperandSource, operandNode } from "../expression/expression"
+import { isOperandSource, toKeyNode } from "../expression/expression"
 import type { AnyRowSource } from "../table/table"
 import { requireColumn } from "../table/table"
 import type { DecodedNull } from "../type/type"
@@ -165,7 +165,7 @@ export function addHaving(
  */
 function readTerm(term: unknown, method: string): ExpressionNode {
   if (isOperandSource(term)) {
-    return term[operandNode]()
+    return toKeyNode(term)
   }
   throw new TypeError(`The callback of ${method} must return expressions or queries of one value`)
 }

@@ -148,6 +148,9 @@ export function visitNodes(
     case "values":
     case "nestedQuery":
       return
+    case "selectedField":
+      visitNodes(node.expression, visit, queries)
+      return
     case "cast":
     case "read":
     case "not":

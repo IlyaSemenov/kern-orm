@@ -15,7 +15,14 @@
   - The callback returns a sort key or an array of them: an expression or a query of one value, sorted in ascending order, or an `Ordering` made by `asc`, `desc`, or `orderBy` of one, which its class tells apart from them.
     An expression without a type sorts too, since sort keys are never decoded.
     A query is the sort key that it is as an operand of an expression ([queries in expressions](filters.md#queries-in-expressions)): a scalar subquery of its value, or `EXISTS` of its rows, and `asc`, `desc`, `orderBy`, and the callback reject the queries that an expression rejects.
-  - The second parameter of the callback holds expressions over the nodes of the projections selected when `orderBy` is called, so a sort key of a selected field is its projection; a later selection that replaces the field leaves the order on the old expression.
+  - The second parameter of the callback holds the expressions of the fields selected when `orderBy` is called, each with the key of its field (`toFieldExpression` of `expression/expression.ts`).
+    A whole sort key of such an expression names the field in a `selectedField` node, and lowering sorts by the projection of the field, also when other fields have the same expression.
+    A part of an expression, a condition, or a selected value takes the expression alone, since its kind and identity decide, for example, whether a mutation changes all rows.
+    A key of `groupBy` and of `distinctOn` names its field in the same way.
+    An aggregate and `exists` take the expression in place of the name of a field that their statement does not select ([backlog](../../../backlog/aggregates-over-fields-of-one-expression.md)).
+    An aggregate of a query of `distinctOn` whose argument is the expression of one group key reads that key, whichever field the key names.
+    A column and a `param` with a type have one value under every key, so their expressions name no field.
+    A later selection that replaces the field leaves the order on the old expression, which is the first field that still has it, if any, as for an expression held apart, such as in a variable.
     A field of an aggregate or of `exists` is an expression of its query whose node holds the field, by which lowering finds the projection of the field, so that the statement sorts by it and evaluates the query once: only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query.
     Lowering identifies the selected field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, so a query selected under several keys has a value under each, such as of `random()`.
     A sort key of the query held apart, such as in a variable, is a subquery of its own too.

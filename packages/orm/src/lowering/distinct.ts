@@ -13,12 +13,13 @@ import { findValueProjection, isSameValue } from "../ast/projections"
 import { isSelectedAsValue } from "../query/aggregate"
 import type { QueryNode, SqlSelectedNode } from "../query/node"
 import { isNestedSelection } from "../query/node"
+import { getKeyExpression } from "../query/order"
 import { text } from "../type/builtins/text"
 
 import type { LoweringContext } from "./context"
 import { lowerFilters, lowerKeys, lowerOrder, lowerSelectedValue, lowerValue } from "./expression"
 import { lowerJoins } from "./join"
-import { dropFixedFields, lowerProjections } from "./projection"
+import { dropFixedFields, lowerProjections, separateNamedFields } from "./projection"
 import { lowerSource } from "./source"
 
 /**
@@ -102,6 +103,33 @@ function checkDistinctOnOrder(
   }
 }
 
+/**
+ * Returns the key among `groupBy` whose expression is `argument`, the argument of an aggregate, or `argument` itself if no key has the expression or keys of different fields have it.
+ *
+ * The statement of `distinctOn` does not select the fields, so an argument taken for another field of the expression would be a copy of the key with parameters of its own, which PostgreSQL does not find in `GROUP BY`.
+ */
+function findArgumentKey(
+  groupBy: readonly ExpressionNode[],
+  argument: ExpressionNode,
+): ExpressionNode {
+  let found: ExpressionNode | undefined
+  for (const key of groupBy) {
+    if (getKeyExpression(key) !== argument) {
+      continue
+    }
+    if (found !== undefined && getFieldKey(key) !== getFieldKey(found)) {
+      return argument
+    }
+    found = key
+  }
+  return found ?? argument
+}
+
+/** Returns the key of the field that `key`, a key of a group, names, or `undefined` for an expression. */
+function getFieldKey(key: ExpressionNode): string | undefined {
+  return key.kind === "selectedField" ? key.key : undefined
+}
+
 /** Statement of the rows of a query of `distinct` or `distinctOn` that an aggregate or `EXISTS` reads. */
 export interface DistinctRows {
   readonly query: SelectNode<SourceNode>
@@ -138,14 +166,19 @@ export function lowerDistinctRows(
     }
     selected = scalars
   }
-  const projections = lowerProjections(selected, context)
+  const projections = separateNamedFields(lowerProjections(selected, context), selected, node)
   const orderBy = lowerOrder(node.orderBy, context, selected, projections)
   const groupBy = lowerKeys(node.groupBy, context, selected, projections)
   const keys = lowerKeys(node.distinctOn, context, selected, projections)
   const value =
     argument === undefined
       ? undefined
-      : lowerSelectedValue(argument, context, selected, projections)
+      : lowerSelectedValue(
+          node.distinct ? argument : findArgumentKey(node.groupBy, argument),
+          context,
+          selected,
+          projections,
+        )
   let sourced: readonly ProjectionNode[]
   let valueKey: string | undefined
   // A query without keys of `distinctOn` is a query of `distinct`.

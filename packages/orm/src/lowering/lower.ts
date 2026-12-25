@@ -31,6 +31,7 @@ import {
   dropFixedFields,
   lowerProjections,
   projectExists,
+  separateNamedFields,
 } from "./projection"
 import { readFields, readRows } from "./read"
 import { lowerSource } from "./source"
@@ -171,7 +172,7 @@ function lowerSelectStatement(
   }
   const recordTemplate = createRecordTemplate(node.projections, node.conversion?.attach?.extra)
   const selected = dropFixedFields(node.projections)
-  const projections = lowerProjections(selected, context)
+  const projections = separateNamedFields(lowerProjections(selected, context), selected, node)
   if (node.groupBy.length > 0) {
     checkGroupAggregates(projections, node)
   }

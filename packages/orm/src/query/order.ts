@@ -2,17 +2,22 @@
 
 import type { IsIndexKey } from "kern-db/builder"
 
-import type { ExpressionNode, OrderNode, ProjectionNode, ScalarProjection } from "../ast/nodes"
+import type { ExpressionNode, OrderNode, ScalarProjection } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { AnyExpression } from "../expression/expression"
-import { isOperandSource, operandNode, toExpression } from "../expression/expression"
+import {
+  isOperandSource,
+  toExpression,
+  toFieldExpression,
+  toKeyNode,
+} from "../expression/expression"
 import type { AnyRowSource } from "../table/table"
 import { createUnknownColumnError, findColumn } from "../table/table"
 
 import { isSelectedAsValue } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
-import type { QueryNode, SelectedNode, SqlSelectedNode } from "./node"
+import type { NestedSelectionNode, QueryNode, SelectedNode, SqlSelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection } from "./node"
 import type { ScalarOperand } from "./operand"
 
@@ -125,7 +130,7 @@ export function orderBy(value: ScalarOperand, direction: OrderDirection): Orderi
   if (!isOperandSource(value)) {
     throw new TypeError("A sort key must be an expression or a query of one value")
   }
-  return new OrderingObject(createOrderNode(value[operandNode](), direction))
+  return new OrderingObject(createOrderNode(toKeyNode(value), direction))
 }
 
 /**
@@ -189,7 +194,24 @@ function createKeyNode(node: QueryNode, key: string): ExpressionNode {
   if (reason !== undefined) {
     throw createUnreadableFieldError(key, reason, sortPurpose)
   }
-  return createFieldNode(field as SqlSelectedNode)
+  if (isNestedSelection(field)) {
+    return createNestedFieldNode(field)
+  }
+  const { expression } = field as ScalarProjection
+  return mayDiffer(expression) ? createNode({ kind: "selectedField", key, expression }) : expression
+}
+
+/** Returns the expression of `key`, a sort key or a key of a group or of `distinctOn`: that of the field for a key that names a selected field. */
+export function getKeyExpression(key: ExpressionNode): ExpressionNode {
+  return key.kind === "selectedField" ? key.expression : key
+}
+
+/** Returns `order` without the name of a selected field, such as for an aggregate, whose order cannot refer to a projection. */
+export function dropFieldName(order: OrderNode): OrderNode {
+  const { expression, direction, nulls } = order
+  return expression.kind === "selectedField"
+    ? Object.freeze({ expression: expression.expression, direction, nulls })
+    : order
 }
 
 /** Adds to `order` the sort key nodes of `terms`, `OrderTerms` checked at runtime; `subject` starts the error of another value, such as `The callback of orderBy must return`. */
@@ -213,7 +235,7 @@ function readTerm(term: unknown, subject: string): OrderNode {
     return term[orderingNode]
   }
   if (isOperandSource(term)) {
-    return createOrderNode(term[operandNode](), "asc")
+    return createOrderNode(toKeyNode(term), "asc")
   }
   throw new TypeError(
     `${subject} expressions, queries of one value, or sort keys of asc, desc, and orderBy`,
@@ -235,21 +257,22 @@ function createOrderNode(expression: ExpressionNode, direction: unknown): OrderN
 /**
  * Creates the references of the callback of `orderBy`, `groupBy`, `distinctOn`, or `having` to the fields selected by `node`; `purpose` completes the error of a field that cannot be read, such as `sorted by`.
  *
- * Each is an expression over the node of its projection, so that a sort key or a key of a group of it is the projection itself; `HAVING` compiles the expression again, since it cannot refer to a projection.
+ * Each is an expression over the node of its projection that names the field, so that a sort key or a key of a group or of `distinctOn` of it is the projection itself; `HAVING` and a larger expression compile the node again.
  * A field of an aggregate or of `exists` is an expression of its query that holds the field, by which lowering finds the projection of the field.
  */
 export function createSelectedRefs(node: QueryNode, purpose: string): unknown {
   const { projections } = node
   if (node.value) {
     // `get`, `pluck`, and the aggregate methods select one expression.
-    return toFieldExpression(projections[0] as ProjectionNode)
+    const { expression, type } = projections[0] as ScalarProjection
+    return toExpression(expression, type)
   }
   const refs: Record<string, unknown> = {}
   for (const projection of projections) {
     const { key } = projection
     const reason = getUnreadableReason(projection)
     if (reason === undefined) {
-      refs[key] = toFieldExpression(projection as SqlSelectedNode)
+      refs[key] = createFieldExpression(projection as SqlSelectedNode)
     } else {
       Object.defineProperty(refs, key, {
         get() {
@@ -278,18 +301,28 @@ function createUnreadableFieldError(key: string, reason: string, purpose: string
   return new Error(`Field "${key}" ${reason} and cannot be ${purpose}`)
 }
 
-// Only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query, so the node holds the field, by which lowering finds its projection.
-// The field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, such as one of `random()`.
-function createFieldNode(field: SqlSelectedNode): ExpressionNode {
-  return isNestedSelection(field)
-    ? createNode({ kind: "nestedQuery", query: field.query, db: field.db, field })
-    : field.expression
+/** Creates an expression of the value of `field`, which has a type, since only lowering adds projections without one, and names the field if other fields of its expression may have other values. */
+function createFieldExpression(field: SqlSelectedNode): AnyExpression {
+  if (isNestedSelection(field)) {
+    const { type } = field.query.projections[0] as ScalarProjection
+    return toExpression(createNestedFieldNode(field), type)
+  }
+  const { key, expression, type } = field as ScalarProjection
+  return mayDiffer(expression)
+    ? toFieldExpression(expression, type, key)
+    : toExpression(expression, type)
 }
 
-/** Creates an expression of the value of `field`, which has a type: only lowering adds projections without one. */
-function toFieldExpression(field: SqlSelectedNode): AnyExpression {
-  const { type } = (
-    isNestedSelection(field) ? field.query.projections[0] : field
-  ) as ScalarProjection
-  return toExpression(createFieldNode(field), type)
+// Only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query, so the node holds the field, by which lowering finds its projection.
+// The field rather than its query: each projection of a query is a subquery of its own, which PostgreSQL evaluates apart, such as one of `random()`.
+function createNestedFieldNode(field: NestedSelectionNode): ExpressionNode {
+  return createNode({ kind: "nestedQuery", query: field.query, db: field.db, field })
+}
+
+/** Tells whether two fields of `expression` may have different values, such as of `random()`, unlike those of a column and of a parameter with a type. */
+function mayDiffer(expression: ExpressionNode): boolean {
+  return (
+    expression.kind !== "column" &&
+    (expression.kind !== "cast" || expression.operand.kind !== "param")
+  )
 }

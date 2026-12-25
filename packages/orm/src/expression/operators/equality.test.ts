@@ -52,7 +52,7 @@ it("in takes the values of a query of any rows as a subquery of its statement, a
       )
       .toSQL(),
   ).toEqual({
-    text: 'SELECT FROM "user" AS "user" WHERE "user"."id" IN (SELECT "user_2"."id" AS "id" FROM "user" AS "user_2" WHERE "user_2"."id" = $1 ORDER BY "user_2"."id" LIMIT $2)',
+    text: 'SELECT FROM "user" AS "user" WHERE "user"."id" IN (SELECT "user_2"."id" AS "id" FROM "user" AS "user_2" WHERE "user_2"."id" = $1 ORDER BY 1 LIMIT $2)',
     parameters: ["user-id", "10"],
   })
   expect(

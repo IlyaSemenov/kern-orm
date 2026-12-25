@@ -10,7 +10,7 @@ import type {
 } from "../ast/nodes"
 import { createNode, createNullTestNode } from "../ast/nodes"
 import { isExistsQuery } from "../query/exists"
-import type { QueryNode, SqlSelectedNode } from "../query/node"
+import type { SqlSelectedNode } from "../query/node"
 import { isNestedSelection } from "../query/node"
 
 import type { LoweringContext } from "./context"
@@ -26,7 +26,7 @@ function addTextAlias(context: LoweringContext, alias: string): void {
  * Lowers an expression, replacing each query in it and checking the query as a nested query.
  * A query of `exists`, such as in a condition, becomes `EXISTS` of its rows, another query of one value a scalar subquery of its value, the query of the values of `IN` its statement, and another query in SQL text its statement in parentheses.
  *
- * It returns `node` itself when it holds no query, and creates only the nodes that hold one.
+ * It returns `node` itself when it holds no query, and creates only the nodes that hold one, apart from a key that names a selected field, which becomes the expression of the field.
  */
 export function lowerExpression(node: ExpressionNode, context: LoweringContext): ExpressionNode {
   switch (node.kind) {
@@ -52,6 +52,8 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
       return node
     case "nestedQuery":
       return lowerNestedQuery(node, context)
+    case "selectedField":
+      return lowerExpression(node.expression, context)
     case "cast": {
       const operand = lowerExpression(node.operand, context)
       return operand === node.operand
@@ -142,6 +144,7 @@ export function lowerValue(
 /**
  * Lowers a query in an expression to `EXISTS` of the rows of a query of `exists`, to a scalar subquery of the value of another query of one value, or to its statement in parentheses for a query of records or of rows `many`, which only SQL text holds.
  *
+ * The statement sorts by the positions of its projections: a repeated expression in `ORDER BY` can sort by the first equal field instead of the named one, and gets parameters and aliases of its own.
  * In SQL text, a query of `exists` stays `EXISTS` rather than a subquery of its value, so that PostgreSQL can join its rows in a condition, as a semi-join.
  */
 function lowerNestedQuery(node: NestedQueryNode, context: LoweringContext): ExpressionNode {
@@ -152,19 +155,14 @@ function lowerNestedQuery(node: NestedQueryNode, context: LoweringContext): Expr
   }
   return createNode({
     kind: query.value && query.rows !== "many" ? "subquery" : "textSubquery",
-    query: context.lowerSelect(query, sortsByPositions(query)),
+    query: context.lowerSelect(query, true),
   })
 }
 
-/** Lowers the query of the values of `IN` to its statement, whatever its rows; it tells positions as `sortsByPositions` does. */
+/** Lowers the query of the values of `IN` to its statement, whatever its rows. */
 function lowerQueryOfValues(node: NestedQueryNode, context: LoweringContext): SelectNode {
   checkDb(node.db, context, "A query in an expression")
-  return context.lowerSelect(node.query, sortsByPositions(node.query))
-}
-
-/** Tells whether the statement of `node` in a subquery sorts by the positions of its projections: PostgreSQL finds a sort expression of `SELECT DISTINCT` or `GROUP BY` only when it is equal to a selected one or a key, and the keys of `DISTINCT ON` with the order only when they are equal, while a repeated expression has aliases of its own and, apart from the parameters of casts, parameters of its own. */
-function sortsByPositions(node: QueryNode): boolean {
-  return node.distinct || node.distinctOn.length > 0 || node.groupBy.length > 0
+  return context.lowerSelect(node.query, true)
 }
 
 /** Lowers the filters of a query, replacing the queries in their expressions; without queries, it returns `filters` itself. */
@@ -190,7 +188,7 @@ export function lowerFilters(filters: QueryFilters, context: LoweringContext): Q
 }
 
 /**
- * Lowers the sort keys of a query, replacing the queries in their expressions; without queries, it returns `orderBy` itself.
+ * Lowers the sort keys of a query, replacing the queries in their expressions and the references to selected fields; when no sort key changes, it returns `orderBy` itself.
  *
  * Each sort key is lowered by `lowerSelectedValue` over `selected`, the fields of the query, and `projections`, their lowered projections.
  */
@@ -241,6 +239,7 @@ export function lowerKeys(
  *
  * Lowering a field that holds a query gives its projection a new node, so reusing that node keeps the projection identifiable by its position.
  * A field of an aggregate or of `exists` is identified by the node of its reference, which holds the field.
+ * A scalar field is identified by the key and the expression of its reference; an expression without a reference, or of a field that a later selection replaced, is the value of the first field of the expression.
  */
 export function lowerSelectedValue(
   expression: ExpressionNode,
@@ -248,17 +247,26 @@ export function lowerSelectedValue(
   selected?: readonly SqlSelectedNode[],
   projections?: readonly ProjectionNode[],
 ): ExpressionNode {
-  const position =
-    selected === undefined || projections === undefined || projections === selected
-      ? -1
-      : selected.findIndex(field => isFieldValue(field, expression))
-  return position === -1 ? lowerExpression(expression, context) : projections![position]!.expression
+  // Lowering has replaced no projection, so a field has the expression itself.
+  if (selected === undefined || projections === undefined || projections === selected) {
+    return lowerExpression(expression, context)
+  }
+  const position = selected.findIndex(field => isFieldValue(field, expression))
+  if (position !== -1) {
+    return projections[position]!.expression
+  }
+  return expression.kind === "selectedField"
+    ? lowerSelectedValue(expression.expression, context, selected, projections)
+    : lowerExpression(expression, context)
 }
 
-/** Tells whether `expression`, a sort key, a key of a group, or the argument of an aggregate, is the value of `field`: its expression, or for a field of an aggregate or of `exists`, the node of its reference in the callback of `orderBy` or `groupBy`. */
-function isFieldValue(field: SqlSelectedNode, expression: ExpressionNode): boolean {
-  return isNestedSelection(field)
-    ? expression.kind === "nestedQuery" && expression.field === field
+/** Tells whether `expression`, a sort key, a key of a group, or the argument of an aggregate, is the value of `field`: its expression or a reference to it, or for a field of an aggregate or of `exists`, the node of its reference in the callback of `orderBy` or `groupBy`. */
+export function isFieldValue(field: SqlSelectedNode, expression: ExpressionNode): boolean {
+  if (isNestedSelection(field)) {
+    return expression.kind === "nestedQuery" && expression.field === field
+  }
+  return expression.kind === "selectedField"
+    ? field.key === expression.key && field.expression === expression.expression
     : field.expression === expression
 }
 

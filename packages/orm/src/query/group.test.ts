@@ -86,16 +86,20 @@ describe("groupBy", () => {
     )
   })
 
-  it("gives the callback the fields selected so far, whose keys are their projections, and the value of a query of values", () => {
+  it("gives the callback the fields selected so far, and the value of a query of values", () => {
     const records = from(field).select(field => ({
       bucket: sql(t.integer)`${field.position} % ${3}`,
       fieldCount: schema.field.count(),
     }))
     const values = from(field).pluck(field => sql(t.integer)`${field.position} % ${3}`)
 
-    expect(records.groupBy((_field, selected) => selected.bucket).node.groupBy[0]).toBe(
-      (records.node.projections[0] as ProjectionNode).expression,
-    )
+    expect(records.groupBy((_field, selected) => selected.bucket).node.groupBy).toEqual([
+      {
+        kind: "selectedField",
+        key: "bucket",
+        expression: (records.node.projections[0] as ProjectionNode).expression,
+      },
+    ])
     expect(records.groupBy((_field, selected) => selected.fieldCount).node.groupBy).toMatchObject([
       { kind: "nestedQuery", field: records.node.projections[1] },
     ])

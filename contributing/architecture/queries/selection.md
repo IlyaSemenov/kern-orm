@@ -9,6 +9,7 @@
   A projection of nested rows has the result plan of their query instead of a type.
   An expression without a type, such as a raw fragment of `sql`, cannot be selected, since a TypeScript type does not determine how to decode its values; it is rejected at runtime by its missing type and in types by the mark of `TypedExpression`, which selection requires, `Expression` includes, and `AnyExpression`, such as an operand of a generic operator, lacks.
 - Each `select` appends fields under new keys and replaces fields under existing keys without moving them; the same expression can be selected under several keys.
+  Two fields that select the same expression, such as `random()`, may have different values, so [a sort key](sorting.md) or a key of a group or of `distinctOn` names its field.
   The last selection of a key determines the whole field, such as its expression and its decoding type, so each key has one field and repeating a column is idempotent, within a call as well as across calls.
   Result types merge fields by replacing overlapping keys, independently for each branch of a union of records or selections; a result of `any` stays `any`.
   Numeric keys are normalized to strings before merging, matching JavaScript object keys.

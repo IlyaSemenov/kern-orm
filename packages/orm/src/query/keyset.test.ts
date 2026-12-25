@@ -448,6 +448,38 @@ describe("createKeysetFilter", () => {
     )
   })
 
+  it("reads the rank of NULL of a column through a selected field, also under not", () => {
+    const selected = items.select(columns => ({
+      unranked: columns.score.isNull(),
+    }))
+
+    for (const values of [
+      { score: 1, id: 2 },
+      { score: null, id: 2 },
+    ]) {
+      expect(compileFilter(selected.orderBy("unranked", "score", "id").after(values))).toEqual(
+        compileFilter(
+          items
+            .orderBy(columns => [columns.score.isNull(), columns.score, columns.id])
+            .after(values),
+        ),
+      )
+      expect(
+        compileFilter(
+          selected
+            .orderBy((columns, { unranked }) => [not(unranked), columns.score, columns.id])
+            .before(values),
+        ),
+      ).toEqual(
+        compileFilter(
+          items
+            .orderBy(columns => [not(columns.score.isNull()), columns.score, columns.id])
+            .before(values),
+        ),
+      )
+    }
+  })
+
   it("ignores the other properties of the values, such as of a record", () => {
     const record = { id: 5, rank: 2, score: null, label: "Other", fields: [{ id: 1 }] }
 

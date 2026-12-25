@@ -1,6 +1,6 @@
 // Lowering of the fields of a query or of RETURNING to projections, which selects the value of each nested query in place of its field.
 
-import type { ProjectionNode, ScalarProjection, SelectNode } from "../ast/nodes"
+import type { ExpressionNode, ProjectionNode, ScalarProjection, SelectNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import { isSelectedAsValue } from "../query/aggregate"
 import { isExistsQuery } from "../query/exists"
@@ -10,7 +10,7 @@ import type { RecordTemplateField } from "../result/result"
 
 import type { LoweringContext } from "./context"
 import { checkDb } from "./context"
-import { lowerExpression } from "./expression"
+import { isFieldValue, lowerExpression } from "./expression"
 import { projectRows } from "./nested"
 
 /**
@@ -45,6 +45,55 @@ export function lowerProjections(
     }
   }
   return lowered ?? (selected as readonly ProjectionNode[])
+}
+
+/**
+ * Returns `projections`, the lowered projections of `selected`, the fields of `node`, in which the projection of each field that a sort key or a key of a group or of `distinctOn` names has a node that no projection before it has, by which `findValueProjection` tells it.
+ *
+ * Two fields of one expression, such as of `random()`, have the same node, so the second one gets a copy when a key names it.
+ */
+export function separateNamedFields(
+  projections: readonly ProjectionNode[],
+  selected: readonly SqlSelectedNode[],
+  { orderBy, groupBy, distinctOn }: QueryNode,
+): readonly ProjectionNode[] {
+  let separated = projections
+  for (const { expression } of orderBy) {
+    separated = separateNamedField(separated, selected, expression)
+  }
+  for (const key of groupBy) {
+    separated = separateNamedField(separated, selected, key)
+  }
+  for (const key of distinctOn) {
+    separated = separateNamedField(separated, selected, key)
+  }
+  return separated
+}
+
+/** Returns `projections` as `separateNamedFields` does, for one `key`. */
+function separateNamedField(
+  projections: readonly ProjectionNode[],
+  selected: readonly SqlSelectedNode[],
+  key: ExpressionNode,
+): readonly ProjectionNode[] {
+  if (key.kind !== "selectedField") {
+    return projections
+  }
+  const position = selected.findIndex(field => isFieldValue(field, key))
+  if (position === -1) {
+    return projections
+  }
+  const projection = projections[position]!
+  const { expression } = projection
+  if (projections.findIndex(other => other.expression === expression) === position) {
+    return projections
+  }
+  const separated = projections.slice()
+  separated[position] = Object.freeze({
+    ...projection,
+    expression: createNode({ ...expression }),
+  })
+  return separated
 }
 
 /** Creates the projection of the value of `node`, a nested query, under `key`: `EXISTS` of a query of `exists`, the value of an aggregate query, or the packed rows of another query or of one whose result code converts. */

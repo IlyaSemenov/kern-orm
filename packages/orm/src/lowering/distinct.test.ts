@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import { describePostgres } from "../../testing/postgres"
 import { compileStatement } from "../compiler/postgres/compile"
 import { bindSchema } from "../execution/db"
@@ -185,6 +187,36 @@ describe("query of distinct", () => {
       )
     })
 
+    it("aggregate the moved expression regardless of the order of keys in select", () => {
+      const random = sql(t.doublePrecision)`random()`
+      const one = sql(t.integer)`1`
+      const fields = schema.field.select(() => ({
+        value1: random,
+      }))
+      const statement =
+        'SELECT max("subquery"."value2") AS "max" FROM (SELECT DISTINCT 1 AS "value1", random() AS "value2" FROM "form_field" AS "form_field") AS "subquery"'
+
+      for (const moved of [
+        fields.select(() => ({
+          value1: one,
+          value2: random,
+        })),
+        fields.select(() => ({
+          value2: random,
+          value1: one,
+        })),
+      ]) {
+        expect(compile(moved.distinct().max(() => random))).toBe(statement)
+        // The expression selected again under the first key is the value of the first field.
+        const restored = moved.select(() => ({
+          value1: random,
+        }))
+        expect(compile(restored.distinct().max(() => random))).toStartWith(
+          'SELECT max("subquery"."value1")',
+        )
+      }
+    })
+
     it("reject an argument that the query does not select, wherever the query is", () => {
       const message =
         "An aggregate of a query of distinct reads only its selected fields, since duplicates can differ in any other value; select the value to aggregate it"
@@ -322,6 +354,11 @@ describe("query of distinctOn", () => {
 
   describe("aggregates and exists", () => {
     const latest = schema.field.distinctOn("formId").orderBy("formId", { id: "desc" })
+    const random = sql(t.doublePrecision)`random()`
+    const randoms = schema.field.select(() => ({
+      value1: random,
+      value2: random,
+    }))
 
     it("read the first rows from a derived source that selects the keys and no other field, without the order of count and exists", () => {
       const firstRows =
@@ -345,6 +382,40 @@ describe("query of distinctOn", () => {
       expect(compile(latest.stringAgg("label", ", "))).toBe(
         'SELECT string_agg("subquery"."value", $1 ORDER BY "subquery"."$key1", "subquery"."$order2" DESC) AS "stringAgg" FROM (SELECT DISTINCT ON (2) "form_field"."label" AS "value", "form_field"."formId" AS "$key1", "form_field"."id" AS "$order2" FROM "form_field" AS "form_field" ORDER BY 2, 3 DESC) AS "subquery"',
       )
+    })
+
+    it("tell apart the keys of fields of one expression, whose order the check tells apart too", () => {
+      const pairs = randoms
+        .groupBy((_field, selected) => [selected.value1, selected.value2])
+        .distinctOn((_field, selected) => [selected.value1, selected.value2])
+
+      expect(compile(pairs.count())).toBe(
+        'SELECT count(*) AS "count" FROM (SELECT DISTINCT ON (1, 2) random() AS "$key1", random() AS "$key2" FROM "form_field" AS "form_field" GROUP BY 1, 2) AS "subquery"',
+      )
+      expect(
+        getThrownError(() =>
+          compile(
+            randoms
+              .groupBy((_field, selected) => selected.value1)
+              .distinctOn((_field, selected) => selected.value2)
+              .orderBy("value1")
+              .count(),
+          ),
+        ),
+      ).toEqual(new Error(message))
+    })
+
+    it("aggregate the group key of an expression, whichever field it names, also when it is repeated", () => {
+      const groups = randoms
+        .groupBy((_field, selected) => selected.value2)
+        .distinctOn((_field, selected) => selected.value2)
+      const expected =
+        'SELECT max("subquery"."value") AS "max" FROM (SELECT DISTINCT ON (1) random() AS "value" FROM "form_field" AS "form_field" GROUP BY 1'
+
+      expect(compile(groups.max(() => random))).toStartWith(`${expected})`)
+      expect(
+        compile(groups.groupBy((_field, selected) => selected.value2).max(() => random)),
+      ).toStartWith(`${expected}, 1)`)
     })
 
     it("read a key and a sort key of a selected expression with parameters by its projection, and reject them once the query no longer selects it, or an order that sorts by another value first", () => {

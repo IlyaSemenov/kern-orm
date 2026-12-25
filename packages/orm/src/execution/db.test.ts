@@ -681,7 +681,7 @@ describe("row locks", () => {
     await db.$transaction(async () => await update)
     expect(statements.map(({ text }) => text)).toEqual([
       "BEGIN",
-      'SELECT FROM "app"."post" AS "post" WHERE "post"."id" = (SELECT "post_2"."id" AS "id" FROM "app"."post" AS "post_2" ORDER BY "post_2"."id" LIMIT 1 FOR UPDATE)',
+      'SELECT FROM "app"."post" AS "post" WHERE "post"."id" = (SELECT "post_2"."id" AS "id" FROM "app"."post" AS "post_2" ORDER BY 1 LIMIT 1 FOR UPDATE)',
       "COMMIT",
     ])
   })

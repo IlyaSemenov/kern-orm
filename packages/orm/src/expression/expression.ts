@@ -28,6 +28,7 @@ declare const typed: unique symbol
 // Symbol keys keep the internals of an expression apart from the operators of its type, whatever their names.
 const expressionNode = Symbol("kern-orm.expression.node")
 const expressionType = Symbol("kern-orm.expression.type")
+const expressionField = Symbol("kern-orm.expression.field")
 
 // Queries import the modules of expressions, so `toValueNode` recognizes a query by this method rather than by its class; an expression has the method too, so that recognizing either takes one lookup.
 /** Key of the method of an expression and of every class of queries that returns its node as an operand of an expression, or rejects a query that cannot be one. */
@@ -128,6 +129,8 @@ class ExpressionObject {
   declare readonly [expressionNode]: ExpressionNode
   /** Type of the expression value: it encodes compared values and provides the operators of the type. */
   declare readonly [expressionType]: AnyType | undefined
+  /** Key of the selected field that the expression refers to, which only `toKeyNode` reads. */
+  declare readonly [expressionField]?: string
 
   isNull() {
     return toBooleanExpression(createNullTestNode(this[expressionNode], "IS NULL"))
@@ -198,6 +201,22 @@ export function toExpression(node: ExpressionNode, type?: AnyType): AnyExpressio
   expression[expressionNode] = node
   expression[expressionType] = type
   return Object.freeze(expression) as unknown as AnyExpression
+}
+
+/** Exposes the node of the selected field `key` as `toExpression` does, so that a sort key or a key of a group or of `distinctOn` of the expression names the field. */
+export function toFieldExpression(node: ExpressionNode, type: AnyType, key: string): AnyExpression {
+  const expression = Object.create(getPrototype(type)) as Record<symbol, unknown>
+  expression[expressionNode] = node
+  expression[expressionType] = type
+  expression[expressionField] = key
+  return Object.freeze(expression) as unknown as AnyExpression
+}
+
+/** Returns the node of `value` as a sort key or a key of a group or of `distinctOn`: that of the selected field for a reference to one, and otherwise that of an operand. */
+export function toKeyNode(value: AnyExpression | OperandSource): ExpressionNode {
+  const node = (value as OperandSource)[operandNode]()
+  const key = (value as Partial<ExpressionObject>)[expressionField]
+  return key === undefined ? node : createNode({ kind: "selectedField", key, expression: node })
 }
 
 /** Tells whether `value` is an expression. */

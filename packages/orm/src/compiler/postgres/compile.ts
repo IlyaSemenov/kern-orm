@@ -502,6 +502,8 @@ function compileExpression(
       throw new Error("An object condition can only be used in `where`")
     case "nestedQuery":
       throw new Error("A query in an expression must be lowered before compilation")
+    case "selectedField":
+      throw new Error("A reference to a selected field must be lowered before compilation")
     case "comparison":
       return `${compileOperand(context, scope, node.left, "value")} ${node.operator} ${compileOperand(context, scope, node.right, "value")}`
     case "binary": {

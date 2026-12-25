@@ -8,7 +8,7 @@ import type { RawSqlNode } from "../ast/nodes"
 import { compileStatement, compileTextStatement } from "../compiler/postgres/compile"
 import { bindSchema } from "../execution/db"
 import { count, sum } from "../expression/aggregates"
-import type { AnyExpression } from "../expression/expression"
+import type { AnyExpression, TypedExpression } from "../expression/expression"
 import { toNode } from "../expression/expression"
 import { not, or } from "../expression/predicates"
 import { param, sql } from "../expression/sql"
@@ -64,7 +64,6 @@ describe("lowerStatement", () => {
     expect(compileStatement(lowerStatement(node)).text).toEndWith(
       'ORDER BY 2 DESC, 1, "form_field"."label"',
     )
-    expect(lowerQuery(node).orderBy).toBe(node.orderBy)
   })
 
   it("sorts by the position of a selected expression that holds a query, lowered once", () => {
@@ -121,6 +120,132 @@ describe("lowerStatement", () => {
     ).toStartWith(
       'SELECT (SELECT count(*) AS "count" FROM "form" AS "form_2") AS "count1", "form"."$field2" AS "count2", ',
     )
+  })
+
+  describe("one expression selected under several keys", () => {
+    const compile = (query: AnySelectQuery) => compileStatement(lowerStatement(query.node)).text
+    const random = sql(t.doublePrecision)`random()`
+    const fields = schema.field.select(() => ({
+      random1: random,
+      random2: random,
+    }))
+
+    it("sorts by the named field, or by the first one for the expression itself", () => {
+      expect(compile(fields.orderBy("random2"))).toEndWith(" ORDER BY 2")
+      expect(compile(fields.orderBy((_field, selected) => selected.random2))).toEndWith(
+        " ORDER BY 2",
+      )
+      expect(compile(fields.orderBy(() => random))).toEndWith(" ORDER BY 1")
+    })
+
+    it("uses the named field for GROUP BY and DISTINCT ON, also together", () => {
+      const groups = fields.groupBy((_field, selected) => selected.random2)
+
+      expect(compile(groups)).toEndWith(" GROUP BY 2")
+      expect(compile(fields.distinctOn((_field, selected) => selected.random2))).toStartWith(
+        "SELECT DISTINCT ON (2) ",
+      )
+      const text = compile(
+        groups.distinctOn((_field, selected) => selected.random1).orderBy("random1"),
+      )
+      expect(text).toStartWith("SELECT DISTINCT ON (1) ")
+      expect(text).toEndWith(" GROUP BY 2 ORDER BY 1")
+    })
+
+    it("sorts the rows of a nested query by the named field", () => {
+      const forms = schema.form.select(form => ({
+        fields: form.fields
+          .select(() => ({
+            random1: random,
+            random2: random,
+          }))
+          .orderBy("random2"),
+      }))
+
+      expect(compile(forms)).toContain(' ORDER BY "subquery"."random2")')
+    })
+
+    it("keeps sorting by the named field when a later selection adds the expression before it or selects it again", () => {
+      const sorted = schema.field
+        .select(() => ({
+          random1: sql(t.integer)`1`,
+          random2: random,
+        }))
+        .orderBy("random2")
+
+      expect(
+        compile(
+          sorted
+            .select(() => ({
+              random1: random,
+              random2: random,
+            }))
+            .distinct(),
+        ),
+      ).toEndWith(" ORDER BY 2")
+    })
+
+    it("sorts and groups by the remaining field after the named one is replaced", () => {
+      const replaced = fields
+        .groupBy((_field, selected) => selected.random1)
+        .orderBy("random1")
+        .select(() => ({
+          random1: fixed(0),
+        }))
+
+      expect(compile(replaced)).toBe(
+        'SELECT random() AS "random2" FROM "form_field" AS "form_field" GROUP BY 1 ORDER BY 1',
+      )
+    })
+
+    it("reuses the group key when get, pluck, or an aggregate replaces the selection", () => {
+      const bucket = sql(t.integer)`random() * ${3}`
+      const groups = schema.field
+        .select(() => ({
+          bucket1: bucket,
+          bucket2: bucket,
+        }))
+        .groupBy((_field, selected) => selected.bucket2)
+
+      for (const query of [
+        groups,
+        groups.select(() => ({
+          bucket1: sql(t.integer)`0`,
+        })),
+      ]) {
+        expect(compile(query.pluck(() => bucket))).toEndWith(" GROUP BY 1")
+        expect(compile(query.limit(1).get(() => bucket))).toContain(" GROUP BY 1")
+        expect(compile(query.max(() => bucket))).toContain(" GROUP BY 1")
+      }
+    })
+
+    it("reuses a group key of an expression over a field when an aggregate replaces the selection", () => {
+      let key: TypedExpression<number> | undefined
+      const groups = schema.field
+        .select(field => ({
+          next: field.id.add(1),
+        }))
+        .groupBy((_field, selected) => (key = sql(t.integer)`${selected.next} % ${3}`))
+
+      expect(compile(groups.max(() => key!))).toContain(" GROUP BY 1")
+    })
+
+    it("binds a parameter with a type once, also in the condition of the groups", () => {
+      const divisor = param(t.integer, 2)
+      const { node } = schema.field
+        .select(field => ({
+          divisor1: divisor,
+          divisor2: divisor,
+          rest: sql(t.integer)`${field.id} % ${divisor}`,
+        }))
+        .groupBy((_field, selected) => selected.rest)
+        .having((field, selected) => sql(t.boolean)`${field.id} % ${selected.divisor2} = 0`)
+
+      expect(compileStatement(lowerStatement(node))).toMatchObject({
+        text: 'SELECT $1::integer AS "divisor1", $1::integer AS "divisor2", "form_field"."id" % ($1::integer) AS "rest" FROM "form_field" AS "form_field" GROUP BY 3 HAVING "form_field"."id" % ($1::integer) = 0',
+        parameters: ["2"],
+      })
+    })
   })
 
   it("lowers a query of exists to a statement without a source of one row of EXISTS of its rows", () => {
@@ -267,7 +392,7 @@ describe("lowerQuery", () => {
     expect(lowerQuery(schema.form.select("id").node).conversion).toBeUndefined()
   })
 
-  it("keeps the nodes of a query without queries in its fields, filters, and order", () => {
+  it("keeps the nodes of a query without queries in its fields, filters, and order and without sort keys of named fields", () => {
     const { node } = schema.form
       .where(form => form.id.gt(1))
       .select(form => ({
@@ -332,6 +457,31 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
   )
 
   const db = bindSchema(defineSchema({ form }), database)
+
+  it("sorts by the second field of a volatile expression, executed, nested, and in SQL text", async () => {
+    // PostgreSQL may evaluate equal calls of `random()` once, but not two subqueries.
+    const random = sql(t.doublePrecision)`random() * ${db.form.count()}`
+    const draws = db.form
+      .select(() => ({
+        random1: random,
+        random2: random,
+      }))
+      .orderBy("random2")
+
+    const results = await testTransaction(async () => {
+      const nested = await db.$select({ draws })
+      return [
+        (await draws).map(draw => draw.random2),
+        nested.draws.map(draw => draw.random2),
+        await db.$query`SELECT random2 FROM ${draws} AS draws`.pluck(t.doublePrecision),
+      ]
+    })
+
+    for (const values of results) {
+      expect(values).toHaveLength(20)
+      expect(values).toEqual(values.toSorted((left, right) => left - right))
+    }
+  })
 
   it("sorts an executed query by the values of a selected expression, evaluated once", async () => {
     const query = db.form
@@ -731,6 +881,23 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         { author: 2, kind: "b" },
         { author: null, kind: "a" },
       ])
+    })
+
+    it("aggregates the key of the first groups that a query of groups selects under several names", async () => {
+      let next: TypedExpression<number> | undefined
+      const groups = entryDb.entry
+        .select(entry => {
+          next = entry.id.add(1)
+          return {
+            next1: next,
+            next2: next,
+          }
+        })
+        .groupBy((entry, selected) => [entry.author, selected.next2])
+        .distinctOn("author")
+        .orderBy("author", "next2")
+
+      expect(await withEntries(async () => await groups.count(() => next!))).toBe(3)
     })
 
     it("sorts by a selected key of an expression with parameters, executed, nested, and in SQL text", async () => {

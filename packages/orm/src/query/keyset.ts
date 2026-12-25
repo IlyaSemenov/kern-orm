@@ -11,6 +11,7 @@ import { requireColumn } from "../table/table"
 import type { AnyType, ColumnTypesOf } from "../type/type"
 
 import type { QueryNode } from "./node"
+import { getKeyExpression } from "./order"
 import { isQueryRows, mayBeNull } from "./query-source"
 
 /**
@@ -105,7 +106,7 @@ export function createKeysetFilter(
   }
   for (let index = 0; index < count; index++) {
     const order = orderBy[index]!
-    const key = order.expression
+    const key = getKeyExpression(order.expression)
     const operator = (order.direction === "asc") !== reverse ? ">" : "<"
     const column = getKeysetColumn(node, index, method)
     if (key !== column) {
@@ -245,7 +246,7 @@ function isNullValue(node: ExpressionNode): boolean | undefined {
 /** Returns a sort column or the column immediately following its NULL rank, rejecting other expressions. */
 export function getKeysetColumn(node: QueryNode, index: number, method: string): ColumnRefNode {
   const { orderBy, from } = node
-  const key = orderBy[index]!.expression
+  const key = getKeyExpression(orderBy[index]!.expression)
   // A selected column sorts by its column too, which a condition reads where it cannot read a selected field.
   if (key.kind === "column" && key.source === from) {
     return key

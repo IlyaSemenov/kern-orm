@@ -13,7 +13,7 @@ import {
 import type { ScalarOperand, TypedOperand } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { OrderTerms } from "../query/order"
-import { addTerms } from "../query/order"
+import { addTerms, dropFieldName } from "../query/order"
 import type { DecodedNull, WithSqlNullability } from "../type/type"
 
 import type { AnyExpression, Expression } from "./expression"
@@ -275,6 +275,9 @@ function callAggregate(
   if (terms !== undefined) {
     const order: OrderNode[] = []
     addTerms(order, terms, "The option orderBy of stringAgg takes")
+    for (let index = 0; index < order.length; index++) {
+      order[index] = dropFieldName(order[index]!)
+    }
     orderBy = order
   }
   return toExpression(

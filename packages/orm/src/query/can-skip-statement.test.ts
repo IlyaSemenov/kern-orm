@@ -123,6 +123,17 @@ describe("canSkipStatement", () => {
     expect(skips(schema.form.none().orderBy(() => count()))).toBe(false)
     expect(
       skips(
+        schema.form
+          .none()
+          .select(() => ({
+            total: count(),
+          }))
+          .orderBy("total")
+          .clearSelect(),
+      ),
+    ).toBe(false)
+    expect(
+      skips(
         schema.form.none().select(() => ({
           total: sql(t.integer)`count(*)`,
         })),

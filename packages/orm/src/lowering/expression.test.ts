@@ -69,6 +69,21 @@ it("replaces a query of records or of rows many in SQL text with its statement i
   })
 })
 
+it("sorts a query in SQL text by the position of the named field", () => {
+  const random = sql(t.doublePrecision)`random()`
+  const query = schema.form
+    .select(() => ({
+      random1: random,
+      random2: random,
+    }))
+    .orderBy("random2")
+  const { node } = schema.form.where(() => sql`EXISTS ${query}`)
+
+  expect(compileStatement(lowerQuery(node)).text).toBe(
+    'SELECT FROM "form" AS "form" WHERE EXISTS (SELECT random() AS "random1", random() AS "random2" FROM "form" AS "form_2" ORDER BY 2)',
+  )
+})
+
 describe("query with a row lock", () => {
   const compile = (query: AnySelectQuery) => compileStatement(lowerStatement(query.node)).text
 
@@ -98,7 +113,7 @@ describe("query with a row lock", () => {
         ),
       ),
     ).toBe(
-      'SELECT FROM "form_field" AS "form_field" WHERE "form_field"."formId" IN (SELECT "form"."id" AS "id" FROM "form" AS "form" ORDER BY "form"."id" LIMIT $1 FOR UPDATE SKIP LOCKED)',
+      'SELECT FROM "form_field" AS "form_field" WHERE "form_field"."formId" IN (SELECT "form"."id" AS "id" FROM "form" AS "form" ORDER BY 1 LIMIT $1 FOR UPDATE SKIP LOCKED)',
     )
   })
 })

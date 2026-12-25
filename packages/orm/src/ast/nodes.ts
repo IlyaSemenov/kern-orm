@@ -143,6 +143,18 @@ export interface NestedQueryNode {
   readonly field?: NestedSelectionNode
 }
 
+/**
+ * Sort key or key of a group or of `distinctOn` that is the selected field `key` of `expression`, which lowering replaces with the expression of the projection of the field.
+ *
+ * It names the field, since a query can select one expression, such as `random()`, under several keys.
+ * It is only ever a whole key: a part of an expression, a condition, or a selected value holds `expression` itself, whose kind and identity they depend on.
+ */
+export interface SelectedFieldNode {
+  readonly kind: "selectedField"
+  readonly key: string
+  readonly expression: ExpressionNode
+}
+
 export interface ComparisonNode {
   readonly kind: "comparison"
   readonly operator: "=" | "<>" | "<" | "<=" | ">" | ">=" | "LIKE" | "ILIKE"
@@ -258,6 +270,7 @@ export type ExpressionNode =
   | NotNode
   | ValuesNode
   | NestedQueryNode
+  | SelectedFieldNode
   | ComparisonNode
   | BinaryNode
   | InNode

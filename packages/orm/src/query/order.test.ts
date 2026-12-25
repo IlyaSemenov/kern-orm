@@ -2,8 +2,12 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
-import type { OrderNode, ProjectionNode } from "../ast/nodes"
+import type { AggregateNode, OrderNode, ProjectionNode } from "../ast/nodes"
+import { stringAgg } from "../expression/aggregates"
+import { TRUE } from "../expression/constants"
+import type { Expression } from "../expression/expression"
 import { toNode } from "../expression/expression"
+import { and } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
@@ -77,7 +81,11 @@ describe("addOrder", () => {
     expect(
       addOrder(query.node, noContext, ["upper", { commentCount: "desc nulls last" }, "title"]),
     ).toEqual([
-      { expression: upper.expression, direction: "asc", nulls: undefined },
+      {
+        expression: { kind: "selectedField", key: "upper", expression: upper.expression },
+        direction: "asc",
+        nulls: undefined,
+      },
       {
         expression: {
           kind: "nestedQuery",
@@ -215,7 +223,7 @@ describe("addOrder", () => {
       ])
     })
 
-    it("receives the expressions of the selected fields, sorting by their own nodes", () => {
+    it("receives references to the selected fields, and to a selected column as the column itself", () => {
       const query = posts.select("id").select(columns => ({
         upper: sql(t.text)`upper(${columns.title})`,
       }))
@@ -229,9 +237,38 @@ describe("addOrder", () => {
           ],
         ]),
       ).toEqual([
-        { expression: upper!.expression, direction: "desc", nulls: undefined },
+        {
+          expression: { kind: "selectedField", key: "upper", expression: upper!.expression },
+          direction: "desc",
+          nulls: undefined,
+        },
         { expression: id!.expression, direction: "asc", nulls: undefined },
       ])
+    })
+
+    it("receives fields whose name only a whole sort key has, and an operand, a condition, and an order of an aggregate do not", () => {
+      const query = posts.select(() => ({
+        active: TRUE,
+      }))
+      const [active] = query.node.projections as readonly ProjectionNode[]
+      let nodes: readonly unknown[] = []
+
+      addOrder(query.node, noContext, [
+        (columns: PostColumns, selected: { active: Expression<boolean> }) => {
+          nodes = [
+            toNode(selected.active),
+            toNode(and(selected.active)),
+            (toNode(stringAgg(columns.title, ", ", { orderBy: selected.active })) as AggregateNode)
+              .orderBy[0]!.expression,
+          ]
+          return selected.active
+        },
+      ])
+
+      expect(nodes).toHaveLength(3)
+      for (const node of nodes) {
+        expect(node).toBe(active!.expression)
+      }
     })
 
     it("receives the expression of the value of a query made by get or pluck", () => {
