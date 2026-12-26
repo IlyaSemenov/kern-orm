@@ -33,6 +33,7 @@ Pass PostgreSQL type parameters with `with`, such as `varchar.with(255)` for `va
 - `time`, `time.with(precision)`: `string`, such as `"10:00:00.000000"`.
 - `interval`: `string` in the PostgreSQL output format, such as `"1 day 02:00:00"`.
 - `json`, `jsonb`: `unknown`; declare the shape of the values with [`of`](#narrowing-values), such as `jsonb.of<{ choices: string[] }>()`.
+  Filter by the properties of the values and select them with their [operators](./queries/operators#json-properties).
   PostgreSQL has no `=` for `json`, so its expressions have no `eq`, `ne`, or `in`.
   Store a missing value as `NULL` in a [`nullable`](#nullable-values) column rather than as a JSON `null` value.
   Queries pass `null` as `NULL`, and a JSON `null` value reads as `null` too, while `coalesce`, `isNull`, and `where` with `null` match only `NULL`.
@@ -322,13 +323,11 @@ Queries return `jsonNull` wherever they return the column, also in related recor
 - Only `jsonNull` writes a JSON `null` value: these types reject another value that JSON writes as `null`, such as `NaN`.
 
 PostgreSQL has no `=` for `json`, so a `json` column has no `eq`, `ne`, or `in`, and no object condition of a value, such as `where({ source: jsonNull })`.
-Find its JSON `null` values with `json_typeof` in a [SQL fragment](./queries/sql-fragments):
+Find its JSON `null` values with [`isJsonNull`](./queries/operators#json-properties):
 
 ```ts
-import { sql } from "kern-orm"
-
 // ids of the jobs whose source is a JSON null value
-await db.job.where(job => sql`json_typeof(${job.source}) = 'null'`).pluck("id")
+await db.job.where(job => job.source.isJsonNull()).pluck("id")
 ```
 
 `jsonNull` is a symbol, which neither JSON nor structured cloning carries.

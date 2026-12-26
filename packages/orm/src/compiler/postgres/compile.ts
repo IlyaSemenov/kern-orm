@@ -649,6 +649,8 @@ function compileExpression(
       return node.read(compileOperand(context, scope, node.operand, "read"))
     case "boolean":
       return node.value ? "TRUE" : "FALSE"
+    case "literal":
+      return node.text
     case "and":
     case "or":
       return node.operands

@@ -8,6 +8,7 @@ import type {
 } from "../expression/operators/arithmetic"
 import type { MergeOperators, NoOperators } from "../expression/operators/definitions"
 import type { EqualityOperators } from "../expression/operators/equality"
+import type { JsonbOperators, JsonOperators } from "../expression/operators/json"
 import type { OrderingOperators } from "../expression/operators/ordering"
 import type { TextOperators } from "../expression/operators/text"
 import type { VectorOperators } from "../expression/operators/vector"
@@ -57,11 +58,14 @@ export type NetworkTypeOperators = MergeOperators<NoOperators, OrderingOperators
 /** Operators of `bytea`: those of `equalityOperators`. */
 export type ByteaTypeOperators = MergeOperators<NoOperators, EqualityOperators>
 
-/** Operators of `json` and `jsonWithJsonNull`, which have none, since PostgreSQL has no `=` for `json`. */
-export type JsonTypeOperators = Record<never, never>
+/** Operators of `json` and `jsonWithJsonNull`: those of `jsonOperators`, without `eq`, `ne`, and `in`, since PostgreSQL has no `=` for `json`. */
+export type JsonTypeOperators = MergeOperators<NoOperators, JsonOperators>
 
-/** Operators of `jsonb` and `jsonbWithJsonNull`: those of `equalityOperators`. */
-export type JsonbTypeOperators = MergeOperators<NoOperators, EqualityOperators>
+/** Operators of `jsonb` and `jsonbWithJsonNull`: those of `equalityOperators` and `jsonbOperators`. */
+export type JsonbTypeOperators = MergeOperators<
+  MergeOperators<NoOperators, EqualityOperators>,
+  JsonbOperators
+>
 
 /** Operators of `vector`: those of `equalityOperators` and `vectorOperators`. */
 export type VectorTypeOperators = MergeOperators<

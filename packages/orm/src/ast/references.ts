@@ -142,6 +142,7 @@ export function visitNodes(
     case "alias":
     case "param":
     case "boolean":
+    case "literal":
     case "fragment":
     case "name":
     // `where` resolves an object of column values, and lowering replaces a query in an expression, before a statement compiles them.

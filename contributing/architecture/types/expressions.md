@@ -143,6 +143,32 @@ A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall
   Arithmetic operators widen the values of their operands and of operations on their results by `ComputedValue` for every type.
 - The computed types of a column are in `ColumnTypesOf`, so that a query of a table of a type parameter resolves them from its constraint.
 
+## JSON operators
+
+- `get`, `getText`, and `isJsonNull` of `jsonOperators` and `jsonbOperators` (`expression/operators/json.ts`) are the SQL `->`, `->>`, and a test of `json_typeof` or `jsonb_typeof`, and `contains` of `jsonbOperators` is `@>`, as binary nodes, except the test, which is a comparison.
+- `get` gives `NULL` for a JSON `null` value, by `nullif` around the property ([decision](../../decisions/expressions/json-null-of-a-property.md)), so its result is an ordinary nullable expression of `json` or `jsonb`, whatever takes it, such as `coalesce`, a column of a union, or a cursor.
+  - `json` has no `=`, so its property is compared as text, which PostgreSQL gives without the spaces around the value.
+  - A JSON operator called on the result of `get` reads the property without the `nullif`, which it recognizes by the identity of the fragments of the raw node: a JSON `null` value has no properties, and PostgreSQL uses an expression index only for the same expression.
+    So `isJsonNull` tests the property itself, and `contains` of a plain value is `FALSE` for a JSON `null` value rather than `NULL`, unlike for a selected field and in a query that reads the property from a source.
+    PostgreSQL gives a `jsonb` scalar itself for its first and last index, so for `get(0)` and `get(-1)` of a property that is a JSON `null` value instead of an array, `isJsonNull` is `TRUE` and `contains` `FALSE`, as for an array of a JSON `null` value.
+  - `get`, `getText`, and `contains` of a selected field, or of the value that a query selects, keep the `nullif`, since it may be a key of groups, which PostgreSQL finds in `HAVING` only as the same expression.
+    PostgreSQL rejects a query that repeats a key such as `details.get("status")` to read a property of it, rather than reads it from the selected field.
+    `isJsonNull` drops it there too, so PostgreSQL rejects it for a key of groups, which puts both values into one group.
+- A key is a `literal` node, a constant of the statement text, rather than a parameter, with which a generic plan uses no expression index and PostgreSQL does not find the same expression among the keys of groups.
+  An integer is an index of an array, and a string a key of an object, also when it has only digits.
+- `isJsonNull` is never `NULL`, as `isNull`.
+- `contains` binds the JSON text of a plain value, and rejects a value that JSON would leave out, write as an empty object, or write as `null` at any depth, such as `undefined`, an expression, a `Map`, or `NaN`, since the condition would match other rows.
+  It checks the values that `toJSON` returns, so an invalid `Date` inside a value is `null`, and it rejects a whole value that JSON writes as `null`.
+  It does not check symbol keys, which JSON leaves out too.
+- The types read the shape of the value from its SQL value, so `nullable` and `transformWithNull` keep it.
+  `transform` puts the values that its base type decodes into the signatures of the JSON operators (`TransformedOperators`), since its own values do not tell what the column stores.
+  Adding `jsonbOperators` again to a type of `transform` replaces these signatures with those that read its own values.
+  - `JsonKey` gives the keys of every member of a union, and `JsonProperty` the values of those that have the key, without `undefined` and `null`; the result adds `null` for every key, since the shape is not checked.
+  - An index of a scalar gives the scalar itself, as PostgreSQL does for the first and the last index of a `jsonb` scalar.
+  - `getText` keeps a union of strings, whose text is the string itself, and gives `string` for any other value.
+  - A result of `get` of a Boolean property passes for a condition, as a column of `jsonb.of<boolean>()` does, and PostgreSQL rejects the statement.
+- `type/json.ts` creates `json` and `jsonb` on first use, as `type/text.ts` creates `text`.
+
 ## Vector distances
 
 - `vector` (`type/builtins/vector.ts` of both packages) is the type of pgvector, a built-in type although PostgreSQL has it only with the extension `vector`, whose values are arrays of numbers in the text representation `[1,2.5,1e-05]`, which is JSON.

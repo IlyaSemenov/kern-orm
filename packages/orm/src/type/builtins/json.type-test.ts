@@ -4,7 +4,6 @@ import type { JsonNull } from "kern-db"
 import { jsonNull } from "kern-db"
 
 import { caseWhen, coalesce } from "../../expression/functions"
-import type { NoOperators } from "../../expression/operators/definitions"
 import { param } from "../../expression/sql"
 import type { QueryResult } from "../../query/rows"
 import type { AnySelectQuery } from "../../query/select"
@@ -14,6 +13,7 @@ import type { InsertValues } from "../../query/values"
 import type { Selectable } from "../../table/table"
 import { declareTable } from "../../table/table"
 import * as t from "../../types"
+import type { JsonTypeOperators } from "../operators"
 import type { Type, TypeInput, TypeOutput } from "../type"
 
 type Payload = { url?: string }
@@ -31,8 +31,8 @@ describe("jsonWithJsonNull and jsonbWithJsonNull", () => {
     history: t.array(payloadType),
   })
 
-  test("have the values other than null and undefined, and `jsonbWithJsonNull` the operators of equality", () => {
-    expectTypeOf(t.jsonWithJsonNull).toEqualTypeOf<Type<{}, {}, NoOperators>>()
+  test("have the values other than null and undefined, and the operators of `json` and `jsonb`", () => {
+    expectTypeOf(t.jsonWithJsonNull).toEqualTypeOf<Type<{}, {}, JsonTypeOperators>>()
     expectTypeOf<TypeOutput<typeof t.jsonbWithJsonNull>>().toEqualTypeOf<{}>()
     expectTypeOf<TypeInput<typeof t.jsonbWithJsonNull>>().toEqualTypeOf<{}>()
     expectTypeOf(t.jsonbWithJsonNull.operators).toEqualTypeOf(t.jsonb.operators)

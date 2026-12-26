@@ -185,7 +185,16 @@ export interface SelectedFieldNode {
 
 export interface ComparisonNode {
   readonly kind: "comparison"
-  readonly operator: "=" | "<>" | "<" | "<=" | ">" | ">=" | "LIKE" | "ILIKE"
+  readonly operator:
+    | "="
+    | "<>"
+    | "<"
+    | "<="
+    | ">"
+    | ">="
+    | "LIKE"
+    | "ILIKE"
+    | "IS NOT DISTINCT FROM"
   readonly left: ExpressionNode
   readonly right: ExpressionNode
 }
@@ -235,6 +244,13 @@ export interface NullTestNode {
     | "IS NOT DISTINCT FROM NULL"
     | "IS DISTINCT FROM NULL"
   readonly operand: ExpressionNode
+}
+
+/** Constant of the statement text, such as the key of a JSON property, which must be the same text wherever PostgreSQL compares expressions, such as with an index or a key of `GROUP BY`. */
+export interface LiteralNode {
+  readonly kind: "literal"
+  /** SQL text of the literal, such as `'type'`. */
+  readonly text: string
 }
 
 /** SQL fragment whose interpolations stay structured nodes until compilation. */
@@ -319,6 +335,7 @@ export type ExpressionNode =
   | InNode
   | InQueryNode
   | NullTestNode
+  | LiteralNode
   | RawSqlNode
   | FragmentNode
   | NameNode

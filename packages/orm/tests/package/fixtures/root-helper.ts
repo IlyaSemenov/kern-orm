@@ -100,6 +100,21 @@ export const matchesLockedBy = lockedByName.eq.bind(lockedByName)
 /** Timestamp fallback whose declaration names `NonNullUntypedExpression` (see the file header). */
 export const now = sql`now()`.assumeNotNull()
 
+/** Value of any JSON, which refers to itself. */
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+const payload = param(t.jsonb.of<{ url: string; meta: JsonValue }>(), { url: "/", meta: null })
+
+/** Property of JSON, whose declaration names the operators of JSON; see the file header. */
+export const payloadMeta = payload.get("meta")
+
+/** Bound operators of JSON that retain the shape of the payload. */
+export const readPayload = {
+  get: payload.get.bind(payload),
+  getText: payload.getText.bind(payload),
+  contains: payload.contains.bind(payload),
+}
+
 const claimedJob = declareRows({
   ...job.columns,
   claimId: t.bigint,

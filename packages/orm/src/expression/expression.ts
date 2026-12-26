@@ -129,8 +129,8 @@ class ExpressionObject {
   declare readonly [expressionNode]: ExpressionNode
   /** Type of the expression value: it encodes compared values and provides the operators of the type. */
   declare readonly [expressionType]: AnyType | undefined
-  /** Key of the selected field that the expression refers to, which only `toKeyNode` reads. */
-  declare readonly [expressionField]?: string
+  /** Key of the selected field that the expression refers to, or `null` for the value that a query of values selects. */
+  declare readonly [expressionField]?: string | null
 
   isNull() {
     return toBooleanExpression(createNullTestNode(this[expressionNode], "IS NULL"))
@@ -203,8 +203,12 @@ export function toExpression(node: ExpressionNode, type?: AnyType): AnyExpressio
   return Object.freeze(expression) as unknown as AnyExpression
 }
 
-/** Exposes the node of the selected field `key` as `toExpression` does, so that a sort key or a key of a group or of `distinctOn` of the expression names the field. */
-export function toFieldExpression(node: ExpressionNode, type: AnyType, key: string): AnyExpression {
+/** Exposes the node of the selected field `key` as `toExpression` does, so that a sort key or a key of a group or of `distinctOn` of the expression names the field; `key` is `null` for the value that a query of values selects, which has no name. */
+export function toFieldExpression(
+  node: ExpressionNode,
+  type: AnyType,
+  key: string | null,
+): AnyExpression {
   const expression = Object.create(getPrototype(type)) as Record<symbol, unknown>
   expression[expressionNode] = node
   expression[expressionType] = type
@@ -216,7 +220,12 @@ export function toFieldExpression(node: ExpressionNode, type: AnyType, key: stri
 export function toKeyNode(value: AnyExpression | OperandSource): ExpressionNode {
   const node = (value as OperandSource)[operandNode]()
   const key = (value as Partial<ExpressionObject>)[expressionField]
-  return key === undefined ? node : createNode({ kind: "selectedField", key, expression: node })
+  return key == null ? node : createNode({ kind: "selectedField", key, expression: node })
+}
+
+/** Tells whether `expression` refers to a selected field or to the value that a query selects, as `toFieldExpression` creates it. */
+export function isFieldExpression(expression: AnyExpression): boolean {
+  return (expression as unknown as ExpressionObject)[expressionField] !== undefined
 }
 
 /** Tells whether `value` is an expression. */

@@ -33,6 +33,11 @@ export const markedPayload = t.jsonbWithJsonNull.of<{ url: string } | t.JsonNull
 /** JSON type that reads `NULL` as `undefined`; see the file header. */
 export const optionalPayload = t.jsonb.nullable().transformWithNull({ decodeNull: () => undefined })
 
+/** JSON type of converted values, whose operators keep the stored shape; see the file header. */
+export const convertedPayload = t.jsonb
+  .of<{ url: string }>()
+  .transform({ decode: value => new URL(value.url) })
+
 /** Method of a type, whose declaration names the types of its signatures; see the file header. */
 export const nullableOfText = t.text.nullable
 

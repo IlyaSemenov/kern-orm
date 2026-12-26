@@ -43,6 +43,7 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
     case "column":
     case "param":
     case "boolean":
+    case "literal":
     case "values":
     case "fragment":
     // Only lowering creates the queries of subqueries and of `EXISTS`, and the values that a result reads, which are lowered already.

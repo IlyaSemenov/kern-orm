@@ -41,6 +41,7 @@ export const arrayOfJson = t.array(t.json)
 export const event = declareTable("event", {
   id: t.uuid.primaryKey(),
   payload: t.jsonb.of<{ url: string }>().nullable(),
+  link: t.jsonb.of<{ url: string }>().transform({ decode: value => new URL(value.url) }),
   code: t.varchar.with(8),
   day: t.date,
   extendedDay: t.date.withOperators({ isDay: self => self.eq("2026-01-15") }),

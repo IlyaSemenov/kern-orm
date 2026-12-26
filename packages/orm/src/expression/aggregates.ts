@@ -16,6 +16,7 @@ import type { OrderTerms } from "../query/order"
 import { addTerms, dropFieldName } from "../query/order"
 import type { ComputedInput, ComputedMapping, ComputedOutput } from "../type/computed-value"
 import type { DecodedNull, WithSqlNullability } from "../type/type"
+import { isPlainObject } from "../utils/plain-object"
 import type { ArgumentOfEach } from "../utils/type-helpers"
 
 import type { AnyExpression, Expression } from "./expression"
@@ -316,11 +317,9 @@ function callAggregate(
 // Another object, such as a `Date` passed by mistake as the argument of `count`, must not read as options without a filter, which would count every row.
 /** Tells whether `value` is an object of options rather than an argument: a plain object, of this or another realm, other than an expression. */
 function isOptions(value: unknown): value is object {
-  if (typeof value !== "object" || value === null || isOperandSource(value)) {
-    return false
-  }
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === null || Object.getPrototypeOf(prototype) === null
+  return (
+    typeof value === "object" && value !== null && !isOperandSource(value) && isPlainObject(value)
+  )
 }
 
 /**

@@ -19,6 +19,7 @@ Operators by type:
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
 - ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, `gte`, and `between`;
 - `text`, `varchar`, and `char`: `like`, `ilike`, `contains`, `startsWith`, `endsWith`, `icontains`, `istartsWith`, `iendsWith`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
+- `json` and `jsonb`: `get`, `getText`, and `isJsonNull`, and for `jsonb` also `contains`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
 
@@ -138,6 +139,111 @@ The result is read by the type you call the operator on, so call it on the wider
 To add an `integer` column to a `bigint` column, wrap the `integer` operand in a [`sql` fragment](./sql-fragments) of the wider type, as in ``total.add(sql(t.bigint)`${quantity}`)``.
 
 To increment a column, see [Updating](./mutations#updating).
+
+## JSON properties
+
+To filter by a property of a JSON column or to select it, declare the shape of the values with [`of`](../types#narrowing-values) and call `getText` or `get` with the key:
+
+```ts
+type FieldConfig =
+  | { kind: "text"; placeholder?: string | null }
+  | { kind: "choice"; choices: string[]; settings: { multiple: boolean; limit: number } }
+
+const field = declareTable("form_field", {
+  id: t.uuid.primaryKey(),
+  config: t.jsonb.of<FieldConfig>(),
+})
+
+const fields = await db.field
+  .where(field => field.config.getText("kind").eq("choice"))
+  .select(field => ({
+    id: field.id,
+    firstChoice: field.config.get("choices").getText(0),
+    settings: field.config.get("settings"),
+  }))
+// fields: {
+//   id: string
+//   firstChoice: string | null
+//   settings: { multiple: boolean; limit: number } | null
+// }[]
+```
+
+- `getText` gives the value as text, with the operators of text.
+  Call it for strings.
+- `get` gives the value as JSON, so call it for objects, arrays, numbers, and Boolean values, and to read a property of a property.
+
+Pass a string as a key of an object, and an integer as an index of an array, counted from 0, or from the end when it is negative.
+
+The shape is not checked in the database, so both give `null` for a missing key, even if the shape requires it.
+They give `null` for a JSON `null` value too, so `isNull()` and `coalesce` treat it as a missing one:
+
+```ts
+import { coalesce } from "kern-orm"
+
+const placeholders = await db.field.pluck(field =>
+  coalesce(field.config.getText("placeholder"), "Your answer"),
+)
+// placeholders: string[]
+```
+
+To match a number or a Boolean value of a `jsonb` column, compare the result of `get`, also with `true`:
+
+```ts
+await db.field.where(field => field.config.get("settings").get("multiple").eq(true)).select("id")
+```
+
+To compare numbers with `gt` or to compute with them, convert the text in a [`sql` fragment](./sql-fragments):
+
+```ts
+await db.field
+  .where(field => sql(t.integer)`${field.config.get("settings").getText("limit")}::integer`.gt(3))
+  .select("id")
+```
+
+### Matching a part of a value
+
+To match several properties of a `jsonb` column at once, or elements of an array in any order, call `contains` with a part of the value:
+
+```ts
+await db.field
+  .where(field => field.config.contains({ choices: ["Yes", "No"], settings: { multiple: false } }))
+  .select("id")
+```
+
+It is the SQL `@>`, so an empty object or array in the part matches any object or array there.
+A property of `undefined` throws, so that a value missing by mistake does not match more records.
+
+### Indexes of properties
+
+PostgreSQL uses an index of the same expression for `getText` and `contains`, such as these for `getText("kind")` and `get("choices").contains(["Yes"])`:
+
+```sql
+CREATE INDEX ON form_field ((config ->> 'kind'));
+CREATE INDEX ON form_field USING gin ((config -> 'choices'));
+```
+
+A GIN index of the whole column, `USING gin (config)`, serves `contains` of the column.
+A comparison of the result of `get`, such as `get("kind").eq("choice")`, uses neither.
+
+The key is a part of the SQL text rather than a parameter.
+A key from the input of a user is safe, but each key makes a statement of its own.
+
+### Telling JSON `null` from a missing key
+
+To find the records that store a JSON `null` value under a key, call `isJsonNull` on the result of `get`:
+
+```ts
+await db.field.where(field => field.config.get("placeholder").isJsonNull()).select("id")
+```
+
+It is `false` without the key.
+On a column, it tells whether the whole value is a JSON `null` value.
+
+`contains` of the result of `get` tells them apart too: `contains(["Yes"])` is `false` for a JSON `null` value and `null` without the key.
+
+Call both on the result of `get` itself: in a query that reads the property from another query, such as with `from`, both values are `NULL`.
+`groupBy` puts both into one group, so PostgreSQL rejects `isJsonNull` of such a key in `having`.
+For the first or the last element of an array, they do not tell a JSON `null` value in the array from one in place of the array.
 
 ## Vector distances
 

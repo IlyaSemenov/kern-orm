@@ -21,6 +21,7 @@ import type {
 } from "../expression/operators/definitions"
 import type { EqualityOperators } from "../expression/operators/equality"
 import { isGenericOperator } from "../expression/operators/generic"
+import type { TransformedOperators } from "../expression/operators/json"
 import type {
   AssignmentQuery,
   AssignmentValue,
@@ -174,7 +175,7 @@ export interface BaseType<
   ): Type<
     NewOutput | AcceptedNull<Input>,
     NonNullable<NewInput> | AcceptedNull<Input>,
-    Operators,
+    TransformedOperators<Operators, Exclude<Output, null>>,
     Parameters
   >
   /** Creates a type that decodes the values of this type into another representation, other than `null`, and accepts the values that this type accepts. */
@@ -183,7 +184,12 @@ export interface BaseType<
     options: {
       decode: (value: Exclude<Output, null>) => NewOutput
     },
-  ): Type<NewOutput | AcceptedNull<Input>, Input, Operators, Parameters>
+  ): Type<
+    NewOutput | AcceptedNull<Input>,
+    Input,
+    TransformedOperators<Operators, Exclude<Output, null>>,
+    Parameters
+  >
   /** Creates a type whose values include `null`, which stands for `NULL`. */
   nullable(this: UnmappedType): Type<Output | null, Input | null, Operators, Parameters>
   /**

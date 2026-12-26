@@ -116,6 +116,7 @@ function refersToSources(node: ExpressionNode, query: QueryNode): boolean {
     case "alias":
     case "param":
     case "boolean":
+    case "literal":
     case "values":
     case "nestedQuery":
     case "fragment":

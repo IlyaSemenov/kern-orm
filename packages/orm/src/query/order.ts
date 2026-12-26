@@ -272,7 +272,7 @@ export function createSelectedRefs(node: QueryNode, purpose: string): unknown {
   if (node.value) {
     // `get`, `pluck`, and the aggregate methods select one expression.
     const { expression, type } = projections[0] as ScalarProjection
-    return toExpression(expression, type)
+    return toFieldExpression(expression, type, null)
   }
   const refs: Record<string, unknown> = {}
   for (const projection of projections) {

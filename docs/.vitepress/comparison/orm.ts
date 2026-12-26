@@ -776,16 +776,26 @@ export const ormMatrix = defineMatrix({
           title: "JSON operators",
           description:
             "Filter and select by the properties of JSON values, such as `config->>'type'`, typed by their shape.",
+          research: research("expressions.md#properties-of-json-values"),
           cells: {
-            kern: {
+            kern: { status: "supported", href: "/orm/queries/operators#json-properties" },
+            drizzle: {
               status: "unsupported",
-              note: "Write the expression in a fragment of `sql(type)`, which decodes its result by the type.",
-              href: "/orm/queries/sql-fragments#types-of-fragments",
-              plan: backlog("json-operators.md"),
+              note: "A query writes the operators in `sql`.",
+            },
+            kysely: {
+              status: "supported",
+              note: "Types do not tell that a required key may be missing, nor that `->>` gives a number as text.",
+              href: "https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/json-path-builder.ts",
+            },
+            prisma: {
+              status: "limited",
+              note: "Filters take a path of keys, which types do not check, and a query selects whole values.",
+              href: "https://www.prisma.io/docs/orm/v7/prisma-client/special-fields-and-types/working-with-json-fields",
             },
             orchid: {
-              status: "supported",
-              note: "Operators of `jsonb` columns and functions of JSON paths.",
+              status: "limited",
+              note: "Operators of `jsonb` columns and functions of JSON paths, whose keys types do not check.",
               href: `${orchid}/docs/src/guide/where.md#jsonb-column-operators`,
             },
           },

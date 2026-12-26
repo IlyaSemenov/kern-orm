@@ -11,6 +11,7 @@ kern-orm is in early development, and the API changes between minor versions.
 - **Related records in one query**: select the related records of each row, at any depth, in a single SQL statement, with the shape of the result inferred.
 - **Transactions across function calls**: queries join the current transaction without passing a transaction object through your code.
 - **Schema per tenant**: reuse table declarations and queries across PostgreSQL schemas, such as tenant schemas and a shared application schema.
+- **Typed JSON**: filter by the properties of `jsonb` columns at any depth and select them, with keys and values checked by TypeScript.
 - **Tests that roll back**: run each test in a transaction that rolls back, with `node:test`, `bun:test`, or Vitest.
 - **SQL when you need it**: add SQL conditions to queries, or run any SQL statement and get typed rows.
 - **Migrations**: write migrations with schema helpers, SQL, or TypeScript functions, ship them in a package, and test them.

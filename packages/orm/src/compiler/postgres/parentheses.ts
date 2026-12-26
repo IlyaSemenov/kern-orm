@@ -70,6 +70,7 @@ export function needsParentheses(node: ExpressionNode, position: OperandPosition
     case "alias":
     case "param":
     case "boolean":
+    case "literal":
     case "values":
     case "nestedQuery":
     case "selectedField":

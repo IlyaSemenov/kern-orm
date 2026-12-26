@@ -61,6 +61,7 @@ export const added = [
 export const queries = [
   from(event)
     .where(event => event.payload.addedToJsonb())
+    .where(event => event.link.addedToJsonb())
     .where((event): Expression<boolean> => event.code.addedToText())
     .where(event => event.createdAt.addedToTimestamptz()),
   from(days).where(row => row.day.addedToDate()),

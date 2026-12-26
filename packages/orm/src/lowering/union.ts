@@ -115,6 +115,7 @@ function canMoveFilter(node: ExpressionNode, union: TableSourceNode): boolean {
       return node.source !== union || isPlainColumn(node)
     case "param":
     case "boolean":
+    case "literal":
       return true
     case "cast":
     case "not":

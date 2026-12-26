@@ -89,6 +89,20 @@ All of them escape `%`, `_`, and `\` in the searched text, also of an expression
 - Rails, lacks: a condition writes `LIKE` in SQL text, and `sanitize_sql_like` escapes the three characters in a string ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/sanitization.rb#L132-L138)).
 - Drizzle ORM and Kysely, lack: they have `like` and `ilike` of a pattern alone ([Drizzle ORM](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/expressions/conditions.ts#L556-L603), [Kysely](https://github.com/kysely-org/kysely/blob/v0.29.8/src/operation-node/operator-node.ts#L17-L21)).
 
+## Properties of JSON values
+
+`get` and `getText` read a property by a key of the shape that `of` declares, such as `field.config.get("settings").getText("limit")`, as `->` and `->>`, whose results are nullable for every key, and `contains` takes a part of the shape as `@>`.
+`get` gives `NULL` for a JSON `null` value.
+
+- Kysely, differs: `eb.ref("config", "->").key("settings").key("limit")` reads a path by the keys of the type of the column, and `at(0)` an element of an array ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/json-path-builder.ts#L95-L181)).
+  The value of a required key of a value that is not nullable is not nullable, and with `->>`, whose result PostgreSQL gives as text, a number keeps the type `number`.
+  `where("config", "@>", value)` takes a plain object of the whole type of the column rather than a part of it ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/where-interface.ts#L314-L321), [type](https://github.com/kysely-org/kysely/blob/v0.29.8/src/parser/binary-operation-parser.ts#L43-L51)).
+- Orchid ORM, differs: `jsonPathQueryFirst("$.settings.limit", { type })` reads a value by a JSON path, a string that types do not check, and `jsonSupersetOf` and `jsonSubsetOf` are `@>` and `<@` of `unknown` operands ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/operators.ts#L424-L505)).
+- Prisma ORM, differs: a filter takes a path as an array of strings, which types do not check, with a comparison, such as `{ config: { path: ["settings", "limit"], gt: 3 } }`, and `array_contains` ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/field_filter_types.rs#L472-L520)).
+- Django, differs: a lookup spans keys and indexes by a double underscore, such as `filter(config__settings__limit=3)`, and `KT("config__kind")` gives the value as text ([docs](https://github.com/django/django/blob/6.0.10/docs/topics/db/queries.txt#L1118-L1192)).
+  The lookup `contains` is `@>`.
+- Drizzle ORM, lacks: its `json` and `jsonb` columns have no operators of properties, so a query writes them in `sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/columns/jsonb.ts)).
+
 ## Arithmetic of expressions
 
 Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` also `mod`, whose result has the type of the expression they are called on, such as `item.price.mul(item.quantity)`.

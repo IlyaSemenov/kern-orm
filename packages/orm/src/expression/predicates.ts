@@ -4,6 +4,7 @@ import { combineNodes, negateNode } from "../ast/boolean"
 import type { ExpressionNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
 import type { ScalarQuery } from "../query/operand"
+import { isPlainObject } from "../utils/plain-object"
 
 import type { AnyExpression, Expression, SqlValueSource, UntypedExpression } from "./expression"
 import {
@@ -74,11 +75,10 @@ export function isColumnValues(value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false
   }
-  const prototype: unknown = Object.getPrototypeOf(value)
-  if (prototype === null || Object.getPrototypeOf(prototype) === null) {
-    return true
-  }
-  return Object.keys(value).length > 0 && !isSqlFragment(value) && !(value instanceof SqlQuery)
+  return (
+    isPlainObject(value) ||
+    (Object.keys(value).length > 0 && !isSqlFragment(value) && !(value instanceof SqlQuery))
+  )
 }
 
 // TypeScript takes the column values `V` from condition operands, or from the table of the enclosing `where` or annotated variable.

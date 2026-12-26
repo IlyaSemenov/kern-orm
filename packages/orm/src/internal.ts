@@ -45,6 +45,26 @@ export type {
   ArithmeticOperators,
   ExactArithmeticOperators,
 } from "./expression/operators/arithmetic"
+export type {
+  ContainedJson,
+  JsonbGetSignature,
+  JsonbOperators,
+  JsonContainsMethod,
+  JsonContainsSignature,
+  JsonGetSignature,
+  JsonGetTextSignature,
+  JsonInput,
+  JsonKey,
+  JsonNullTestSignature,
+  JsonOperators,
+  JsonPart,
+  JsonProperty,
+  JsonShapeOf,
+  JsonSignature,
+  JsonText,
+  StoredJsonOperators,
+  TransformedOperators,
+} from "./expression/operators/json"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type {
   SubstrSignature,

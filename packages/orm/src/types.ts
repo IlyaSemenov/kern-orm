@@ -34,6 +34,16 @@ export type {
   InSignature,
 } from "./expression/operators/equality"
 export type { GenericOperator } from "./expression/operators/generic"
+export type {
+  JsonbGetSignature,
+  JsonbOperators,
+  JsonContainsSignature,
+  JsonGetSignature,
+  JsonGetTextSignature,
+  JsonNullTestSignature,
+  JsonOperators,
+  StoredJsonOperators,
+} from "./expression/operators/json"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type { TextOperators } from "./expression/operators/text"
 export type {
