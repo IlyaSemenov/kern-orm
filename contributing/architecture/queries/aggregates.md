@@ -8,6 +8,7 @@
     Types do not check that PostgreSQL has the aggregate for the type of the argument, such as `sum` of `text` or `max` of `uuid`, which PostgreSQL rejects when the statement runs.
 - A count is a `bigint` of PostgreSQL decoded as a number, with the operators of `orderingOperators`; a count outside the safe integer range of numbers fails to decode with `ResultDecodeError`, and a fragment of `sql(t.bigint)` gives a `bigint`.
 - The type of the argument decodes the value of the other aggregates, which PostgreSQL writes as it writes the values of the argument, also where its SQL type differs, such as the `bigint` sum of `integer` values, the `numeric` sum of `bigint` values, or the `text` maximum of `varchar` values; so a type derived with `transform` keeps its values, such as a `Date` of `max`.
+  The types of `sum`, `avg`, and `stringAgg` widen the literals of the argument as [computed values](../types/expressions.md#computed-values).
   The [read expression](../types/database-layer.md) of the type of the argument reads the value in that SQL type too, so it must take it, as `-value` takes the `numeric` average of `integer` values.
   - The average of `smallint` and `integer` values has a `numeric` type of its own with the conversions and the operators of the type of the argument, so that an aggregate of averages, such as their sum, keeps the fractional part.
     A fractional average that the type of the argument cannot decode, such as with `BigInt`, fails with `ResultDecodeError`.

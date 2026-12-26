@@ -2,7 +2,11 @@
 
 import type { OneRow } from "kern-db/builder"
 
-import type { GroupValue } from "../expression/aggregates"
+import type {
+  ComputedOperandInput,
+  ComputedOperandOutput,
+  GroupValue,
+} from "../expression/aggregates"
 import type { TypedOperandInput, TypedOperandOperators } from "../expression/functions"
 import type {
   OperandMapping,
@@ -10,6 +14,7 @@ import type {
   SqlOperandValue,
 } from "../expression/operators/comparison"
 import type { AnyRowSource } from "../table/table"
+import type { ComputedMapping } from "../type/computed-value"
 import type {
   ColumnTypesOf,
   DecodedNull,
@@ -192,6 +197,38 @@ export type OperandValueAggregateState<
   S,
   OperandValue<E> | DecodedNull<OperandMapping<E>>,
   OperandValueType<E, true>,
+  E
+>
+
+/** State of a query of an aggregate, such as `sum`, that computes a value from column `K` of the rows of a query of state `S`, `NULL` without values other than `NULL`. */
+export interface ComputedColumnAggregateState<
+  S extends SelectQueryState,
+  K extends keyof S["table"]["columns"],
+> extends SelectQueryState {
+  readonly table: S["table"]
+  readonly schema: S["schema"]
+  readonly result: ColumnTypesOf<S["table"]["columns"][K]["type"]>["computed"]["output"]
+  readonly rows: "one"
+  readonly value: true
+  readonly valueType: ColumnTypesOf<S["table"]["columns"][K]["type"]>["computed"]
+  readonly fieldTypes: S["fieldTypes"]
+  readonly uses: S["uses"]
+  readonly guaranteed: false
+  readonly aggregate: true
+}
+
+/** State of a query of an aggregate, such as `sum`, that computes a value from `E`, an expression or a query of one value that a callback returns, over the rows of a query of state `S`, `NULL` without values other than `NULL`. */
+export type ComputedOperandAggregateState<
+  S extends SelectQueryState,
+  E extends TypedOperand,
+> = OperandAggregateState<
+  S,
+  ComputedOperandOutput<E, null>,
+  {
+    readonly mapping: ComputedMapping<OperandMapping<E>, null>
+    readonly input: ComputedOperandInput<E>
+    readonly operators: TypedOperandOperators<E>
+  },
   E
 >
 

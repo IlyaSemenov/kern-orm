@@ -60,7 +60,7 @@ A workspace imports another one only by its name, never a module of it by a rela
     - `kern-db`: `type/`, `types.ts`, and the types and `jsonNull` of `index.ts`.
     - `kern-orm`: `type/builtins/` and `types.ts`.
   - [Expressions](architecture/types/expressions.md)
-    - `kern-orm`: `expression/` apart from `expression/sql.ts`, and `type/boolean.ts`, `type/text.ts`, and `type/number.ts`.
+    - `kern-orm`: `expression/` apart from `expression/sql.ts`, and `type/boolean.ts`, `type/text.ts`, `type/number.ts`, and `type/computed-value.ts`.
   - [Parameters and SQL fragments](architecture/types/sql-fragments.md)
     - `kern-orm`: `expression/sql.ts`, `query/alias-of.ts`, `query/rows-of.ts`, `query/column-name-of.ts`, and `query/aliased-source.ts`.
     - `kern-db`: `sql/fragment.ts`, `sql/parameter.ts`, and the fragments of `index.ts`.

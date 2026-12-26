@@ -95,10 +95,11 @@
   - `orderBy` takes `OrderTerms`, as the callback of `orderBy` of a query returns them, compiled as `ORDER BY` in the call; without it, `stringAgg` joins the values in an order that PostgreSQL chooses, and the other functions take no order, since their values do not depend on it.
   - At runtime, `count` takes a plain object as its options and any other value as its argument, and each function rejects options other than a plain object and a key other than its options, so that an object of column values passed instead of an argument, such as `count({ status: "approved" })`, rejects rather than counts every row.
   - The aggregate methods take no options: `where` chooses the rows of a method, and `stringAgg` of a query joins them in the order of the query.
-- The values follow the aggregate methods: `count` and `countDistinct` give a number, and the others the value of the argument or `null`, also without rows that `filter` takes.
+- The values follow the aggregate methods: `count` and `countDistinct` give a number, and the others a value of the type of the argument, or what that type decodes `NULL` to, also without rows that `filter` takes.
+  `sum`, `avg`, and `stringAgg` compute a value rather than return one of the input values, so their result types widen the input literals as [computed values](#computed-values).
   The type of the expression is the one of the method, so it decodes the value and gives it its operators; `sum` of `smallint` and `integer` values rejects a sum outside the safe integer range of numbers, and `avg` of a type of the cast type `bigint`, and `sum` of `smallint` and `integer` values of a type with a read expression, reject when they are called.
   Types do not check that PostgreSQL has the aggregate for the type of the argument, as for the methods.
-- An overload without a filter marks an aggregate with its argument value, which a [query of groups](../queries/aggregates.md#groups) reads to decide the nullability of the aggregate.
+- An overload without a filter marks an aggregate with its value in a group that has rows, which a [query of groups](../queries/aggregates.md#groups) reads to decide the nullability of the aggregate.
 
 ## Text functions
 
@@ -121,11 +122,23 @@
   - They can be added only to types of numbers, bigints, or strings, which types check without telling a string of a decimal number from text.
 - The result has the type of the expression the operator is called on, as the first operand of a [function](#functions-of-expressions) gives it, so it decodes the result, gives it its operators, and encodes a plain operand, which takes no cast, as a compared value; it is not read from the types of both operands ([decision](../../decisions/expressions/arithmetic-result-type.md)).
   - An operand is what an operand of `lt` is: a value that the type accepts, or an expression or a query of one value of the values of the expression.
+    Its literals widen, so that a column of `of<1 | 2>()` takes `add(3)`, although `lt(3)` rejects it.
     Types check the values of an operand rather than its SQL type, as for the operands of functions, so they take `doublePrecision` beside `integer`, whose values are both numbers, and reject `bigint` beside `integer`, which requires `sql`.
   - PostgreSQL computes the result in the common type of the operands, so dividing integers truncates the quotient, and the type of the expression reads the value in that type, as the first operand of a function does.
-  - Its values widen the literals of the values of the expression to `number`, `bigint`, or `string`, since a result is not one of the literals that `of` narrowed them to; a value of `transform` of another kind stays as it is, and so does `undefined` that its decoder returns.
+  - Its types widen the literals of the expression as [computed values](#computed-values).
   - It is `NULL` when the expression or the operand can be.
 - An increment of a column is `add` in the callback of `update`, without a method of a mutation of its own ([decision](../../decisions/mutations/increment-as-an-operator.md)).
+
+## Computed values
+
+A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall outside the literals that `of` narrowed the values to, so the types of `type/computed-value.ts` widen them:
+
+- `ComputedValue` widens literals to `number`, `bigint`, or `string`; a value of `transform` of another kind stays as it is, and so does `undefined` that its decoder returns.
+  Types do not tell literals of `of` from those that a decoder always returns, so they widen both.
+- Operations on the result of `sum`, `avg`, and `stringAgg`, such as its comparisons and `coalesce`, take the values of `ComputedInput`, which widens the inputs of the type only when, apart from `null`, they are the values that it returns, or with `transformWithNull` both those that the converted type accepts and returns.
+  Other inputs show a custom encoder, which may take no other values; types do not see one of `transform` that takes exactly what its decoder returns.
+  Arithmetic operators widen the values of their operands and of operations on their results by `ComputedValue` for every type.
+- The computed types of a column are in `ColumnTypesOf`, so that a query of a table of a type parameter resolves them from its constraint.
 
 ## Vector distances
 

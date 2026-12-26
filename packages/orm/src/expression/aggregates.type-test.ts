@@ -12,6 +12,8 @@ import { avg, count, countDistinct, every, max, min, some, stringAgg, sum } from
 import { caseWhen, coalesce } from "./functions"
 import { sql } from "./sql"
 
+declare const flag: boolean
+
 const scoreType = t.integer.transform({
   decode: value => ({ value }),
   encode: (score: { value: number }) => score.value,
@@ -67,6 +69,97 @@ describe("the value of an aggregate function", () => {
     }>()
   })
 
+  test("widens literals for sum, avg, and stringAgg but preserves them for max", () => {
+    const task = declareTable("task", {
+      level: t.integer.of<1 | 2>(),
+      state: t.text.of<"open" | "closed">(),
+      weight: t.integer.of<1 | 2>().transformWithNull({ decodeNull: () => "none" as const }),
+    })
+    const selection = from(task).select(task => ({
+      total: sum(task.level),
+      filtered: sum(task.level, { filter: task.level.gt(1) }),
+      average: avg(task.level),
+      states: stringAgg(task.state, ", "),
+      weight: sum(task.weight),
+      totalWeight: coalesce(sum(task.weight), 0),
+      highest: max(task.level),
+      isLarge: sum(task.level).gt(10),
+    }))
+
+    expectTypeOf<ResultOf<typeof selection>>().toEqualTypeOf<{
+      total: number | null
+      filtered: number | null
+      average: number | null
+      states: string | null
+      weight: number | "none"
+      totalWeight: number
+      highest: 1 | 2 | null
+      isLarge: boolean | null
+    }>()
+
+    const groups = from(task)
+      .groupBy("state")
+      .select("state", task => ({
+        total: sum(task.level),
+        weight: sum(task.weight),
+        highest: max(task.level),
+      }))
+
+    expectTypeOf<ResultOf<typeof groups>>().toEqualTypeOf<{
+      state: "open" | "closed"
+      total: number
+      weight: number
+      highest: 1 | 2
+    }>()
+  })
+
+  test("widens a literal that also stands for NULL", () => {
+    const task = declareTable("task", {
+      state: t.text,
+      weight: t.integer.of<1>().transformWithNull({ decodeNull: () => 1 as const }),
+    })
+    const selection = from(task).select(task => ({
+      total: sum(task.weight),
+      filtered: avg(task.weight, { filter: task.state.eq("open") }),
+    }))
+    const groups = from(task)
+      .groupBy("state")
+      .select(task => ({
+        total: sum(task.weight),
+      }))
+
+    expectTypeOf<ResultOf<typeof selection>>().toEqualTypeOf<{ total: number; filtered: number }>()
+    expectTypeOf<ResultOf<typeof groups>>().toEqualTypeOf<{ total: number }>()
+  })
+
+  test("keeps the value of NULL of each operand that a condition chooses", () => {
+    const task = declareTable("task", {
+      state: t.text,
+      level: t.integer.of<1 | 2>(),
+      weight: t.integer
+        .nullable()
+        .of<1 | 2>()
+        .transformWithNull({ decodeNull: () => "none" as const }),
+    })
+
+    const selection = from(task).select(task => ({
+      total: sum(flag ? task.level : task.weight),
+    }))
+    from(task).select(task => ({
+      total: coalesce(sum(flag ? task.level : task.weight), 0),
+    }))
+    const before = from(task)
+      .groupBy("state")
+      .select(task => ({
+        total: sum(flag ? task.level : task.weight),
+      }))
+    const after = selection.groupBy("state")
+
+    expectTypeOf<ResultOf<typeof selection>>().toEqualTypeOf<{ total: number | "none" | null }>()
+    expectTypeOf<ResultOf<typeof before>>().toEqualTypeOf<{ total: number | "none" }>()
+    expectTypeOf<ResultOf<typeof after>>().toEqualTypeOf<{ total: number | "none" }>()
+  })
+
   test("of a query of one value is the value of the query or null", () => {
     const query = schema.form.select(form => ({
       most: max(form.fields.count()),
@@ -110,6 +203,15 @@ describe("the expression of an aggregate function", () => {
     from(field).select(field => ({
       // @ts-expect-error `integer` takes a number.
       positive: sum(field.position).gt("0"),
+    }))
+    const task = declareTable("task", {
+      priority: t.integer.transformWithNull({
+        encode: (value: "high" | "low") => (value === "high" ? 2 : 1),
+      }),
+    })
+    from(task).select(task => ({
+      // @ts-expect-error The encoder takes only "high" and "low".
+      positive: sum(task.priority).gt("medium"),
     }))
     from(field).select(() => ({
       // @ts-expect-error A count takes a number.

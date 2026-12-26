@@ -118,6 +118,8 @@ import type {
   CoalesceQueryState,
   ColumnAggregateState,
   ColumnValueType,
+  ComputedColumnAggregateState,
+  ComputedOperandAggregateState,
   CountState,
   FilteredState,
   FoundQueryState,
@@ -769,7 +771,7 @@ export class SelectQuery<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ComputedColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the sum of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -779,7 +781,7 @@ export class SelectQuery<
   sum<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
     this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
+  ): SelectQuery<ComputedOperandAggregateState<S, E>, Binding>
   sum(arg: unknown): unknown {
     return this.aggregateBy("sum", arg)
   }
@@ -792,7 +794,7 @@ export class SelectQuery<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
     K extends keyof S["table"]["columns"] & string,
-  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
+  >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ComputedColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the average of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows; for `bigint` values, average an expression of a type that can represent fractional values.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -802,7 +804,7 @@ export class SelectQuery<
   avg<S extends UnaggregatedQueryState, Binding extends QueryBinding, E extends TypedOperand>(
     this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
+  ): SelectQuery<ComputedOperandAggregateState<S, E>, Binding>
   avg(arg: unknown): unknown {
     return this.aggregateBy("avg", arg)
   }
@@ -865,7 +867,7 @@ export class SelectQuery<
     this: SelectQuery<S, Binding>,
     key: K,
     delimiter: string,
-  ): SelectQuery<ColumnAggregateState<S, K>, Binding>
+  ): SelectQuery<ComputedColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the values other than `NULL` of the text expression returned by `callback` among the rows of the query, joined with `delimiter` in the order of the query, and returns them instead of the rows.
    * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -876,7 +878,7 @@ export class SelectQuery<
     this: SelectQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => E,
     delimiter: string,
-  ): SelectQuery<OperandValueAggregateState<S, E>, Binding>
+  ): SelectQuery<ComputedOperandAggregateState<S, E>, Binding>
   stringAgg(arg: unknown, delimiter: string): unknown {
     return this.aggregateBy("stringAgg", arg, delimiter)
   }

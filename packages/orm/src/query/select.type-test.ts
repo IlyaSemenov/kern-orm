@@ -1017,6 +1017,112 @@ describe("aggregates", () => {
     from(stat).avg("smallBigint").coalesce(0)
   })
 
+  test("widen literals for sum, avg, and stringAgg but preserve them for max", () => {
+    const task = declareTable("task", {
+      level: t.integer.of<1 | 2>(),
+      state: t.text.of<"open" | "closed">(),
+      weight: t.integer.of<1 | 2>().transformWithNull({ decodeNull: () => "none" as const }),
+    })
+
+    const sum = from(task).sum("level")
+    expectTypeOf<Executed<typeof sum>>().toEqualTypeOf<number | null>()
+    const average = from(task).avg(columns => columns.level)
+    expectTypeOf<Executed<typeof average>>().toEqualTypeOf<number | null>()
+    const states = from(task).stringAgg("state", ", ")
+    expectTypeOf<Executed<typeof states>>().toEqualTypeOf<string | null>()
+    const total = from(task).sum("level").coalesce(0)
+    expectTypeOf<Executed<typeof total>>().toEqualTypeOf<number>()
+    const weight = from(task).sum("weight")
+    expectTypeOf<Executed<typeof weight>>().toEqualTypeOf<number | "none">()
+    const totalWeight = from(task)
+      .sum(columns => columns.weight)
+      .coalesce(0)
+    expectTypeOf<Executed<typeof totalWeight>>().toEqualTypeOf<number>()
+
+    const max = from(task).max("level")
+    expectTypeOf<Executed<typeof max>>().toEqualTypeOf<1 | 2 | null>()
+  })
+
+  test("widen a literal that also stands for NULL", () => {
+    const task = declareTable("task", {
+      weight: t.integer.of<1>().transformWithNull({ decodeNull: () => 1 as const }),
+    })
+
+    const byKey = from(task).sum("weight")
+    expectTypeOf<Executed<typeof byKey>>().toEqualTypeOf<number>()
+    const byCallback = from(task).sum(columns => columns.weight)
+    expectTypeOf<Executed<typeof byCallback>>().toEqualTypeOf<number>()
+  })
+
+  test("keep the value of NULL of each column that a condition chooses", () => {
+    const task = declareTable("task", {
+      level: t.integer.of<1 | 2>(),
+      weight: t.integer
+        .nullable()
+        .of<1 | 2>()
+        .transformWithNull({ decodeNull: () => "none" as const }),
+    })
+
+    const byKey = from(task).sum(flag ? "level" : "weight")
+    expectTypeOf<Executed<typeof byKey>>().toEqualTypeOf<number | "none" | null>()
+    const byCallback = from(task).sum(columns => (flag ? columns.level : columns.weight))
+    expectTypeOf<Executed<typeof byCallback>>().toEqualTypeOf<number | "none" | null>()
+    byKey.coalesce(0)
+    byCallback.coalesce(0)
+  })
+
+  test("take only the values that the encoder of the type takes", () => {
+    const task = declareTable("task", {
+      priority: t.integer.transformWithNull({
+        encode: (value: "high" | "low") => (value === "high" ? 2 : 1),
+      }),
+      rank: t.integer.transformWithNull({
+        decode: (value): "high" | "low" => (value === 2 ? "high" : "low"),
+        encode: (value: "high" | "low") => (value === "high" ? 2 : 1),
+      }),
+      duration: t.integer
+        .transform({
+          encode: (value: `${number} min`) => Number(value.slice(0, -4)),
+          decode: Number,
+        })
+        .nullable()
+        .transformWithNull({ decodeNull: () => undefined }),
+      points: t.integer,
+      pointsFromText: t.integer.transformWithNull({
+        encode: (value: string) => Number(value.trim()),
+      }),
+    })
+
+    from(task).sum("priority").coalesce("low")
+    // @ts-expect-error The encoder takes only "high" and "low".
+    from(task).sum("priority").coalesce("medium")
+    const byCallback = from(task).sum(columns => columns.priority)
+    // @ts-expect-error The encoder takes only "high" and "low".
+    byCallback.coalesce("medium")
+    // @ts-expect-error The encoder takes only "high" and "low", also when the decoder returns them.
+    from(task).sum("rank").coalesce("medium")
+    from(task).sum("duration").coalesce("60 min")
+    // @ts-expect-error The encoder takes only minutes, also after a conversion of NULL alone.
+    from(task).sum("duration").coalesce("60 sec")
+
+    const either = from(task).sum(flag ? "points" : "pointsFromText")
+    // @ts-expect-error The other column accepts strings only.
+    either.expr().gt(1)
+    const eitherExpression = from(task).sum(task => (flag ? task.points : task.pointsFromText))
+    // @ts-expect-error The other column accepts strings only.
+    eitherExpression.coalesce(1)
+  })
+
+  test("accept a fallback for a generic table", () => {
+    const totals = <T extends typeof stat>(table: T) => ({
+      views: from(table).sum("views").coalesce(0),
+      pages: from(table).stringAgg("page", ", ").coalesce(""),
+    })
+
+    const views = totals(stat).views
+    expectTypeOf<Executed<typeof views>>().toEqualTypeOf<number>()
+  })
+
   test("count the values other than NULL", () => {
     const count = from(stat).count("exact")
     expectTypeOf<Executed<typeof count>>().toEqualTypeOf<number>()

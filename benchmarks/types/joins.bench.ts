@@ -155,7 +155,7 @@ bench("join of the rows of a query", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1968, "instantiations"])
+}).types([1986, "instantiations"])
 
 bench("leftJoin of a callback", async () => {
   await tenantDb.form

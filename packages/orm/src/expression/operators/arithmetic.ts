@@ -1,3 +1,4 @@
+import type { ComputedMapping, ComputedResult, ComputedValue } from "../../type/computed-value"
 import type { AnyExpression, Expression } from "../expression"
 import { getType } from "../expression"
 
@@ -6,50 +7,24 @@ import type { Operand, SqlOperandValue } from "./comparison"
 import type { GenericOperator, OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
-/**
- * Value of the result of arithmetic on values `T`: the number, bigint, or string that a literal of `T` widens to, and `T` itself otherwise, such as a value of `transform`.
- *
- * A result is not one of the literals that `of` narrowed the values to, so it widens them, which also drops a brand of a primitive.
- */
-export type ArithmeticValue<T> = T extends number
-  ? number
-  : T extends bigint
-    ? bigint
-    : T extends string
-      ? string
-      : T
-
-/** Result of arithmetic on values `T` with an operand of values `V`: the widened values of `T`, with `undefined` that a decoder of `transform` returns, and `NULL` when either can be. */
-export type ArithmeticResult<T, V> =
-  | ArithmeticValue<Exclude<T, null>>
-  | (null extends T | V ? null : never)
-
 type ArithmeticResultOf<S extends OperatorSignature, V> = S["mapping"] extends {
   nonNull: infer N
   null: infer Z
 }
-  ? ArithmeticValue<N> | (null extends S["sqlValue"] | SqlOperandValue<V, S["mapping"]> ? Z : never)
-  : ArithmeticResult<S["T"], SqlOperandValue<V>>
-
-// Later expressions such as coalesce read the mapping to recover the result of a non-NULL value.
-type ArithmeticMapping<M, V> = M extends { nonNull: infer N; sqlValue: infer S }
-  ? Omit<M, "nonNull" | "sqlValue"> & {
-      readonly nonNull: ArithmeticValue<N>
-      readonly sqlValue: ArithmeticResult<S, V>
-    }
-  : undefined
+  ? ComputedValue<N> | (null extends S["sqlValue"] | SqlOperandValue<V, S["mapping"]> ? Z : never)
+  : ComputedResult<S["T"], SqlOperandValue<V>>
 
 /** Generic signature of a binary arithmetic operator, with the result decoded by its receiver. */
 export interface ArithmeticSignature extends OperatorSignature {
   readonly method: <
-    V extends Operand<ArithmeticValue<this["T"]>, ArithmeticValue<this["I"]>, this["mapping"]>,
+    V extends Operand<ComputedValue<this["T"]>, ComputedValue<this["I"]>, this["mapping"]>,
   >(
     value: V,
   ) => Expression<
     ArithmeticResultOf<this, V>,
     this["O"],
-    ArithmeticValue<this["I"]>,
-    ArithmeticMapping<this["mapping"], SqlOperandValue<V, this["mapping"]>>
+    ComputedValue<this["I"]>,
+    ComputedMapping<this["mapping"], SqlOperandValue<V, this["mapping"]>>
   >
 }
 

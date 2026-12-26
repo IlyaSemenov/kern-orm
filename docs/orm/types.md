@@ -170,7 +170,7 @@ export const field = declareTable("form_field", {
 })
 ```
 
-Queries return these values and accept only them, such as in `where`, `eq`, `in`, and `insert`.
+Selecting the column returns these values, and `eq`, `in`, object conditions in `where`, and writes, such as `insert`, accept only them.
 `of` also declares the shape of JSON values, such as `t.jsonb.of<{ choices: string[] }>()`.
 
 The values are not validated at runtime, so constrain them in the database, such as with `CHECK (type IN ('text', 'email', 'choice'))`.

@@ -29,6 +29,8 @@ import type {
 } from "../table/column"
 import { checkDefault, Column, noColumnAttributes } from "../table/column"
 
+import type { ComputedInput, ComputedMapping, ComputedOutput } from "./computed-value"
+
 /** Runtime mark of types, which tells them apart from columns, types of kern-db without operators, and other objects. */
 const typeBrand = Symbol("kern-orm.type")
 
@@ -84,6 +86,14 @@ export interface BaseType<
       input: Input
       operators: Operators
       mapping: WithSqlNullability<Mapping, unknown>
+    }
+    // Kept here rather than computed by the methods, so that a query of a table of a type parameter reads it from the constraint.
+    /** Types of an aggregate, such as `sum`, that computes a value from those of the column rather than returns one of them. */
+    computed: {
+      output: NoInfer<ComputedOutput<Output, Mapping, null>>
+      input: ComputedInput<Output, Input, Mapping>
+      operators: Operators
+      mapping: ComputedMapping<Mapping, null>
     }
     valueType: { input: Input; operators: Operators; mapping: Mapping }
     nullInput: Mapping extends { nullInput: infer N }

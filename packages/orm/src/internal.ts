@@ -34,8 +34,6 @@ export type { EqualityOperator, HasEquality } from "./expression/operators/equal
 export type {
   ArithmeticOperator,
   ArithmeticOperators,
-  ArithmeticResult,
-  ArithmeticValue,
   ExactArithmeticOperators,
 } from "./expression/operators/arithmetic"
 export type {
@@ -67,12 +65,23 @@ export type {
 } from "./expression/functions"
 export type {
   AggregateExpression,
+  ComputedAggregateExpression,
+  ComputedOperandInput,
+  ComputedOperandOutput,
   CountExpression,
   GroupAggregateExpression,
+  GroupComputedAggregateExpression,
   GroupValue,
   UnfilteredAggregateOptions,
   UnfilteredStringAggOptions,
 } from "./expression/aggregates"
+export type {
+  ComputedInput,
+  ComputedMapping,
+  ComputedOutput,
+  ComputedResult,
+  ComputedValue,
+} from "./type/computed-value"
 export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
 export type { BaseType, ColumnTypesOf, UnmappedType, ValueMapping } from "./type/type"
 export type {
@@ -89,6 +98,7 @@ export type { BindingOf, SingletonInsertMany } from "./query/select"
 export type {
   CoalescedState,
   ColumnAggregateState,
+  ComputedColumnAggregateState,
   FilteredStateRows,
   FoundQueryState,
   FoundState,

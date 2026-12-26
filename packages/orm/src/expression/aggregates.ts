@@ -14,7 +14,9 @@ import type { ScalarOperand, TypedOperand } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { OrderTerms } from "../query/order"
 import { addTerms, dropFieldName } from "../query/order"
+import type { ComputedInput, ComputedMapping, ComputedOutput } from "../type/computed-value"
 import type { DecodedNull, WithSqlNullability } from "../type/type"
+import type { ArgumentOfEach } from "../utils/type-helpers"
 
 import type { AnyExpression, Expression } from "./expression"
 import { getType, isOperandSource, operandNode, toExpression, toNode } from "./expression"
@@ -49,6 +51,31 @@ export interface GroupValue<T, M = unknown> {
 /** Aggregate without a filter, whose value in a group keeps only the nullability of its argument. */
 export type GroupAggregateExpression<E extends TypedOperand> = AggregateExpression<E> &
   GroupValue<OperandValue<E>, OperandMapping<E>>
+
+/** Values of an aggregate, such as `sum`, that computes a value from those of `E`: for each member of a union of operands, with its own value of `NULL`; `Z` is that of `ComputedOutput`. */
+export type ComputedOperandOutput<E, Z> = E extends unknown
+  ? ComputedOutput<OperandValue<E>, OperandMapping<E>, Z>
+  : never
+
+/** Plain values that operations on the result of such an aggregate take: of a union of operands, those that the type of every operand takes. */
+export type ComputedOperandInput<E> = ArgumentOfEach<
+  E extends unknown
+    ? (value: ComputedInput<OperandValue<E>, TypedOperandInput<E>, OperandMapping<E>>) => void
+    : never
+>
+
+/** Expression of an aggregate, such as `sum`, that computes a value from those of `E`, an expression or a query of one value, `NULL` without values other than `NULL`, with the operators of its type. */
+export type ComputedAggregateExpression<E extends TypedOperand> = Expression<
+  ComputedOperandOutput<E, null>,
+  TypedOperandOperators<E>,
+  ComputedOperandInput<E>,
+  ComputedMapping<OperandMapping<E>, null>
+>
+
+/** Aggregate of a computed value without a filter, whose value in a group is `NULL` only when its argument can be. */
+export type GroupComputedAggregateExpression<E extends TypedOperand> =
+  ComputedAggregateExpression<E> &
+    GroupValue<ComputedOperandOutput<E, never>, ComputedMapping<OperandMapping<E>, never>>
 
 /** Options of an aggregate function. */
 export interface AggregateOptions {
@@ -149,7 +176,7 @@ export function max(value: unknown, options?: unknown): unknown {
 export function sum<E extends TypedOperand>(
   value: E,
   options?: UnfilteredAggregateOptions,
-): GroupAggregateExpression<E>
+): GroupComputedAggregateExpression<E>
 /**
  * Returns the sum of the values of `value`, an expression with a type or a query of one value; `options.filter` chooses the rows that it takes.
  * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -157,7 +184,7 @@ export function sum<E extends TypedOperand>(
 export function sum<E extends TypedOperand>(
   value: E,
   options?: AggregateOptions,
-): AggregateExpression<E>
+): ComputedAggregateExpression<E>
 export function sum(value: unknown, options?: unknown): unknown {
   return callAggregate("sum", value, options)
 }
@@ -171,7 +198,7 @@ export function sum(value: unknown, options?: unknown): unknown {
 export function avg<E extends TypedOperand>(
   value: E,
   options?: UnfilteredAggregateOptions,
-): GroupAggregateExpression<E>
+): GroupComputedAggregateExpression<E>
 /**
  * Returns the average of the values of `value`, an expression with a type or a query of one value; `options.filter` chooses the rows that it takes.
  * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -181,7 +208,7 @@ export function avg<E extends TypedOperand>(
 export function avg<E extends TypedOperand>(
   value: E,
   options?: AggregateOptions,
-): AggregateExpression<E>
+): ComputedAggregateExpression<E>
 export function avg(value: unknown, options?: unknown): unknown {
   return callAggregate("avg", value, options)
 }
@@ -234,7 +261,7 @@ export function stringAgg<E extends TypedOperand>(
   value: E,
   delimiter: string,
   options?: UnfilteredStringAggOptions,
-): GroupAggregateExpression<E>
+): GroupComputedAggregateExpression<E>
 /**
  * Returns the values other than `NULL` of `value`, a text expression with a type or a query of one text value, joined with `delimiter` in the order of `options.orderBy`; `options.filter` chooses the rows that it takes.
  * Without values other than `NULL`, it returns what its type decodes `NULL` to.
@@ -243,7 +270,7 @@ export function stringAgg<E extends TypedOperand>(
   value: E,
   delimiter: string,
   options?: StringAggOptions,
-): AggregateExpression<E>
+): ComputedAggregateExpression<E>
 export function stringAgg(value: unknown, delimiter: unknown, options?: unknown): unknown {
   if (typeof delimiter !== "string") {
     throw new TypeError("The delimiter of stringAgg must be a string")
