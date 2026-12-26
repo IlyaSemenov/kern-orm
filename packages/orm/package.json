@@ -48,6 +48,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
+    "fehler": "^2.4.0",
     "kern-db": "^0.25.0"
   },
   "devDependencies": {

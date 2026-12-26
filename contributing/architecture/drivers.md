@@ -35,8 +35,7 @@
 
 `QueryError` and `ConnectionError` tell a statement that PostgreSQL rejected from a failure that leaves the state of its connection unknown, such as for a retry of a violated unique constraint or of a lost connection.
 
-- Each class recognizes an instance of another copy of `kern-db` by a brand of `Symbol.for`, which its constructor sets as a property that is not enumerable, and which `Symbol.hasInstance` of the class checks; a subclass checks the prototype chain ([decision](../decisions/drivers/error-recognition.md)).
-  The declarations of the classes do not name the brand.
+- Each class recognizes an instance of another copy of `kern-db`, as [every exported error class](compatibility.md) does.
 - A driver rejects with them a statement, a script, and a failure to get a connection, which is a `ConnectionError` whose `unsent` is `true` whatever its fields, such as a translated `FATAL` of a missing database.
   The coordinator passes them as they are, directly, as the `error` or `suppressed` of a `SuppressedError`, or as the `cause` of the [`TransactionConnectionError`](transactions.md#connection-failures) of a transaction whose connection failed; its other errors are plain errors.
 - `unsent` of `ConnectionError` is a plain field rather than a subclass, so that a `TransactionConnectionError` of phase `begin` stays a `TransactionConnectionError`, and an error of another copy of `kern-db` without it reads as possibly sent.

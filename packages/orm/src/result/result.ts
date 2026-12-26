@@ -1,3 +1,4 @@
+import { brandErrorClass } from "fehler"
 import type { DriverResult } from "kern-db"
 import { NotFoundError, ResultDecodeError } from "kern-db"
 import type { ResultMode } from "kern-db/builder"
@@ -114,7 +115,9 @@ export interface StatementPlan extends ResultPlan {
  *
  * A required relation promises the record, so its absence means that the database breaks the promise, such as without a foreign key, or that the relation should not be required.
  */
-export class RequiredRelationError extends Error {
+export class RequiredRelationError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-orm.RequiredRelationError")
+{
   override readonly name = "RequiredRelationError"
 
   constructor(

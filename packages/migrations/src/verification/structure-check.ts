@@ -1,5 +1,7 @@
 // Comparison of the structures of two databases that `describeStructure` read, such as of production and of a database that the migrations built.
 
+import { brandErrorClass } from "fehler"
+
 import type { DatabaseStructure, StructureObject, StructureObjectKind } from "./structure"
 
 /** What every difference between two structures tells of its object. */
@@ -52,7 +54,9 @@ export interface CheckStructureOptions {
 }
 
 /** Error of `checkStructure` for structures that differ. */
-export class StructureMismatchError extends Error {
+export class StructureMismatchError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-migrations.StructureMismatchError")
+{
   override readonly name = "StructureMismatchError"
   /** Differences that the check does not accept, in the order of their definitions. */
   readonly differences: readonly StructureDifference[]

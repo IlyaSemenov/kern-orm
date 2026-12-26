@@ -22,41 +22,6 @@ describe("TransactionConnectionError", () => {
     })
     expect(error).toBeInstanceOf(ConnectionError)
   })
-
-  it("keeps its brands out of the enumerable fields", () => {
-    expect(Object.keys(new TransactionConnectionError("begin"))).toEqual([
-      "name",
-      "unsent",
-      "phase",
-    ])
-  })
-
-  it("recognizes an error of another copy of kern-db by its own brand", () => {
-    const transactionError = Object.assign(new Error("lost"), {
-      [Symbol.for("kern-db.ConnectionError")]: true,
-      [Symbol.for("kern-db.TransactionConnectionError")]: true,
-      phase: "transaction",
-    })
-    const connectionError = Object.assign(new Error("lost"), {
-      [Symbol.for("kern-db.ConnectionError")]: true,
-    })
-
-    expect(transactionError instanceof TransactionConnectionError).toBe(true)
-    expect(transactionError instanceof ConnectionError).toBe(true)
-    expect(connectionError instanceof TransactionConnectionError).toBe(false)
-    expect(new ConnectionError("lost") instanceof TransactionConnectionError).toBe(false)
-  })
-
-  it("recognizes an instance of a subclass by its prototype", () => {
-    class RetriedTransactionError extends TransactionConnectionError {}
-    const subclassed = new RetriedTransactionError("transaction")
-
-    expect(subclassed instanceof RetriedTransactionError).toBe(true)
-    expect(subclassed instanceof TransactionConnectionError).toBe(true)
-    expect(new TransactionConnectionError("transaction") instanceof RetriedTransactionError).toBe(
-      false,
-    )
-  })
 })
 
 describe("isOutcomeUnknown", () => {

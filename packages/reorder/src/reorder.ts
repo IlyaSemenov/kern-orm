@@ -1,5 +1,6 @@
 // Moving a record to an index, or next to another record, among the records of a query, which an integer sort column orders.
 
+import { brandErrorClass } from "fehler"
 import type { AnyTable, BoundSelectQuery, RecordListQueryState } from "kern-orm"
 import { equalityOperators, includeDeleted, matches, or } from "kern-orm"
 
@@ -9,7 +10,9 @@ import type { ReorderOptions } from "./options"
 type Shard = BoundSelectQuery<any>
 
 /** Error thrown by `reorder` when the record of `after` or `before` is outside the target list, such as one deleted or moved to another list since a client read the list, before it changes anything. */
-export class NeighborNotFoundError extends Error {
+export class NeighborNotFoundError
+  extends /* @__PURE__ */ brandErrorClass(Error, "@kern-orm/reorder.NeighborNotFoundError")
+{
   override readonly name = "NeighborNotFoundError"
   /** Option that names the missing record. */
   readonly option: "after" | "before"

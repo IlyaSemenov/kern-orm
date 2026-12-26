@@ -20,4 +20,4 @@ The alternatives:
 - The methods of a database, such as `transaction` and `session`, would accept an object that implements them, such as a wrapper that logs statements, and a database of a copy of kern-db older than the brand.
   They would also accept a copy of a database, which the test helpers reject since they find no coordinator for it, and an object written by hand whose transactions do not route statements as a database does.
 
-The brand of a database recognizes a database of another copy of kern-db, as the brands of [errors](error-recognition.md) do, so that a package that requires kern-db by a peer dependency accepts the database of the application when the package manager installs a copy of its own.
+The brand of a database recognizes a database of another copy of kern-db, as the brands of [errors](../packages/error-recognition.md) do, so that a package that requires kern-db by a peer dependency accepts the database of the application when the package manager installs a copy of its own.

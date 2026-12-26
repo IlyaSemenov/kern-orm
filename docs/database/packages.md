@@ -20,6 +20,7 @@ export function createFormBuilder(database: Database) {
 ```
 
 `isDatabase` accepts a database created by `createDatabase`, including one of another copy of kern-db.
+Check errors with `instanceof`, such as `error instanceof QueryError`: it recognizes the errors of another copy of kern-db too.
 `isDriver` accepts any object with the methods of a driver, also a [custom driver](./custom-drivers).
 
 Require `kern-db` in `peerDependencies` of your package, by a range of one minor line, such as `^0.2.0`: the package manager then shares the copy of kern-db of the application with your package when its version is in your range.

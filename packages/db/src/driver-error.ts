@@ -1,32 +1,6 @@
 // Errors that a driver rejects with, which tell a statement that PostgreSQL rejected from a failure that leaves the state of its connection unknown.
 
-/** Marks an instance of `QueryError` of any copy of kern-db, which `instanceof QueryError` of another copy recognizes. */
-const queryErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.QueryError")
-/** Marks an instance of `ConnectionError` of any copy of kern-db. */
-const connectionErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.ConnectionError")
-
-const listenNotSupportedErrorBrand = /* @__PURE__ */ Symbol.for("kern-db.ListenNotSupportedError")
-
-/**
- * Tells whether `value` is an instance of `errorClass`: by the brand of any copy of kern-db for `errorClass` itself, and by the prototype chain for its subclasses.
- *
- * An application can load several copies of kern-db, such as when it requires another version of kern-db than kern-orm does, and an error of one copy is then an instance of the class of another.
- */
-export function isInstance(errorClass: unknown, root: unknown, brand: symbol, value: unknown) {
-  if (errorClass !== root) {
-    return Function.prototype[Symbol.hasInstance].call(errorClass, value)
-  }
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as Record<symbol, unknown>)[brand] === true
-  )
-}
-
-/** Sets the brand of `error`, which is not enumerable, so that it does not show among the fields of the error. */
-export function setBrand(error: Error, brand: symbol): void {
-  Object.defineProperty(error, brand, { value: true })
-}
+import { brandErrorClass } from "fehler"
 
 /**
  * Error of a statement that PostgreSQL rejected, such as for a violated constraint; the connection of the statement stays usable.
@@ -34,7 +8,7 @@ export function setBrand(error: Error, brand: symbol): void {
  * A driver whose client gives the severity of an error only in the language of the server, such as node-postgres, tells such an error by its SQLSTATE when the server translates its messages.
  * An error that ends the session with a code that a statement also gets, such as `40001` of a conflict with recovery on a replica, then rejects with `QueryError`, and the next statement on the connection with `ConnectionError`.
  */
-export class QueryError extends Error {
+export class QueryError extends /* @__PURE__ */ brandErrorClass(Error, "kern-db.QueryError") {
   override readonly name = "QueryError"
   /** SQLSTATE of the error, such as `23505` for a violated unique constraint. */
   readonly code: string
@@ -49,15 +23,6 @@ export class QueryError extends Error {
     super(message, "cause" in fields ? { cause: fields.cause } : undefined)
     this.code = fields.code
     this.constraint = fields.constraint
-    setBrand(this, queryErrorBrand)
-  }
-
-  /** Tells whether `value` is an instance of the class, including one of `QueryError` of another copy of kern-db. */
-  static override [Symbol.hasInstance]<T>(
-    this: abstract new (...args: never) => T,
-    value: unknown,
-  ): value is T {
-    return isInstance(this, QueryError, queryErrorBrand, value)
   }
 }
 
@@ -66,7 +31,9 @@ export class QueryError extends Error {
  *
  * Unless `unsent` is `true`, the statement may have run or not, and its connection may be lost or in an unknown state of its transaction.
  */
-export class ConnectionError extends Error {
+export class ConnectionError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-db.ConnectionError")
+{
   // A string rather than its literal, so that a subclass, such as `TransactionConnectionError`, names itself.
   override readonly name: string = "ConnectionError"
   /**
@@ -79,15 +46,6 @@ export class ConnectionError extends Error {
   constructor(message: string, options?: { cause?: unknown; unsent?: boolean | undefined }) {
     super(message, options)
     this.unsent = options?.unsent ?? false
-    setBrand(this, connectionErrorBrand)
-  }
-
-  /** Tells whether `value` is an instance of the class, including one of `ConnectionError` of another copy of kern-db. */
-  static override [Symbol.hasInstance]<T>(
-    this: abstract new (...args: never) => T,
-    value: unknown,
-  ): value is T {
-    return isInstance(this, ConnectionError, connectionErrorBrand, value)
   }
 }
 
@@ -96,20 +54,14 @@ export class ConnectionError extends Error {
  *
  * A consumer that can also poll catches it to poll without notifications.
  */
-export class ListenNotSupportedError extends Error {
+export class ListenNotSupportedError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-db.ListenNotSupportedError")
+{
   override readonly name = "ListenNotSupportedError"
 
+  // Requires the message, which the constructor of `Error` does not.
   constructor(message: string) {
     super(message)
-    setBrand(this, listenNotSupportedErrorBrand)
-  }
-
-  /** Tells whether `value` is an instance of the class, including one of `ListenNotSupportedError` of another copy of kern-db. */
-  static override [Symbol.hasInstance]<T>(
-    this: abstract new (...args: never) => T,
-    value: unknown,
-  ): value is T {
-    return isInstance(this, ListenNotSupportedError, listenNotSupportedErrorBrand, value)
   }
 }
 

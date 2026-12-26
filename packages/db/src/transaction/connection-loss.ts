@@ -1,12 +1,9 @@
 // Failures of the connection of a transaction of `transaction`: the error that tells their phase, and the watch of the statements that records them.
 
-import type { Connection, DriverResult, SqlStatement } from "../driver"
-import { ConnectionError, isInstance, setBrand } from "../driver-error"
+import { brandErrorClass } from "fehler"
 
-/** Marks an instance of `TransactionConnectionError` of any copy of kern-db. */
-const transactionConnectionErrorBrand = /* @__PURE__ */ Symbol.for(
-  "kern-db.TransactionConnectionError",
-)
+import type { Connection, DriverResult, SqlStatement } from "../driver"
+import { ConnectionError } from "../driver-error"
 
 /** Phase of a transaction in which its connection failed. */
 type TransactionPhase = TransactionConnectionError["phase"]
@@ -23,7 +20,9 @@ const phaseMessages: Record<TransactionPhase, string> = {
  *
  * Its `cause` is the error that the transaction would reject with otherwise, such as the error of the callback, or a `SuppressedError` of a failed rollback that keeps it.
  */
-export class TransactionConnectionError extends ConnectionError {
+export class TransactionConnectionError
+  extends /* @__PURE__ */ brandErrorClass(ConnectionError, "kern-db.TransactionConnectionError")
+{
   override readonly name: string = "TransactionConnectionError"
   /**
    * Phase of the transaction in which its connection failed:
@@ -37,15 +36,6 @@ export class TransactionConnectionError extends ConnectionError {
   constructor(phase: TransactionPhase, options?: { cause?: unknown }) {
     super(phaseMessages[phase], options)
     this.phase = phase
-    setBrand(this, transactionConnectionErrorBrand)
-  }
-
-  /** Tells whether `value` is an instance of the class, including one of `TransactionConnectionError` of another copy of kern-db. */
-  static override [Symbol.hasInstance]<T>(
-    this: abstract new (...args: never) => T,
-    value: unknown,
-  ): value is T {
-    return isInstance(this, TransactionConnectionError, transactionConnectionErrorBrand, value)
   }
 }
 

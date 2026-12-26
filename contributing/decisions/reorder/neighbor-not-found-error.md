@@ -21,5 +21,4 @@ try {
 
 - Without the record of `id`, nothing is left to move, while without the neighbor, the place that the client chose is gone from the list, and the record to move still belongs to the query, so applications answer them differently, such as with 404 and with 409 and a reload of the list.
 - `NotFoundError` for both lets one `instanceof NotFoundError` check handle either missing record, but does not tell which record is missing.
-- `NeighborNotFoundError` cannot extend `NotFoundError`, which would let a handler of `NotFoundError` take both: the application’s query supplies its own `NotFoundError` through `find`, while a subclass would extend the class from the extension’s copy of kern-orm.
-  A move without `group` can use a query from another copy.
+- `NeighborNotFoundError` that extends `NotFoundError` would let a handler of `NotFoundError` take both, and an application whose common handler answers `NotFoundError` with 404 would also answer so to a list that has changed, unless it checks for the subclass first.

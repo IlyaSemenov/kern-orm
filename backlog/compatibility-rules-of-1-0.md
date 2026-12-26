@@ -52,7 +52,7 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 - A new major version of `kern-db`: `kern-orm` moves to it only in a major version of its own, since it re-exports the entry points of `kern-db`, also `kern-db/builder`.
   `kern-migrations` does too, unless its peer range also keeps the former version, such as `^1.0.0 || ^2.0.0`, which is a minor change.
   Both need a changeset of their own for it.
-- Two copies of a package in one application: only what [package compatibility](../contributing/architecture/compatibility.md) lists works across them, such as the errors of drivers and `isDatabase`.
+- Two copies of a package in one application: only what [package compatibility](../contributing/architecture/compatibility.md) lists works across them, such as the error classes and `isDatabase`.
 - Migrations: every 1.x applies the valid histories of earlier 1.x versions, also to an empty database, and keeps the table of versions and the key of the lock, so that runs of different 1.x versions on one target exclude each other.
   Nothing else is promised for such runs.
 

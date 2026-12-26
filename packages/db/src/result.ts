@@ -1,5 +1,7 @@
 // Results of statements: how rows modes make the rows of a statement its result, the keys that a decoded record can have, the errors of a result that breaks its contract, and the decoding of flat results, whose rows hold no nested rows.
 
+import { brandErrorClass } from "fehler"
+
 import type { DriverColumn, DriverResult, TextValue } from "./driver"
 import { quoteIdentifier } from "./identifier"
 import type { AnyType } from "./type/type"
@@ -48,7 +50,7 @@ export function toValueRows(rows: ResultRows): ResultRows {
 }
 
 /** Error thrown when a query of one row finds no row, unless the code that decodes the row tells another reason, such as a broken guarantee of the row. */
-export class NotFoundError extends Error {
+export class NotFoundError extends /* @__PURE__ */ brandErrorClass(Error, "kern-db.NotFoundError") {
   override readonly name = "NotFoundError"
   /** Path of the missing rows nested in a field, such as `user` or `fields[2].form`, after the index of the row of a query of rows `many`, such as `[2].form`; `undefined` when the query itself finds no row. */
   readonly path: string | undefined
@@ -94,7 +96,9 @@ export interface FlatResultPlan extends ResultMode {
 }
 
 /** Error thrown when a row does not match the fields of its query, or a value fails to decode or to convert; the failure is its cause. */
-export class ResultDecodeError extends Error {
+export class ResultDecodeError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-db.ResultDecodeError")
+{
   override readonly name = "ResultDecodeError"
 
   constructor(

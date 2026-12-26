@@ -6,7 +6,7 @@ The drivers reject with `QueryError` and `ConnectionError` of `kern-db`, and cla
 import { QueryError } from "kern-orm"
 ```
 
-The classes recognize the errors of another copy of `kern-db` ([decision](error-recognition.md)), so a custom driver that resolves a copy of its own still throws errors that the application recognizes.
+The classes recognize the errors of another copy of `kern-db` ([decision](../packages/error-recognition.md)), so a custom driver that resolves a copy of its own still throws errors that the application recognizes.
 
 The alternatives:
 

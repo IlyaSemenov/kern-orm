@@ -186,7 +186,6 @@ The SQL that loads nested queries and relations.
 
 - [Result columns as metadata objects](decisions/drivers/result-type-oids.md): names and required PostgreSQL type OIDs together, with values kept as text.
 - [Converting postgres.js raw rows as they arrive](decisions/drivers/postgres-js-row-conversion.md): retaining text rows without collecting all raw buffers.
-- [Errors of drivers recognized by `instanceof`](decisions/drivers/error-recognition.md): the classes recognize the errors of another copy of `kern-db` by a brand, rather than by predicates.
 - [Error classes of `kern-db` in drivers](decisions/drivers/error-classes-of-kern-db.md): every driver rejects with them, and a custom driver imports them at runtime, rather than define classes of its own.
 - [Release decided by the driver](decisions/drivers/release-by-driver.md): by what the driver saw on the connection and the status of its transaction, rather than by a failure that the caller passes.
 - [New operations of contracts as optional methods](decisions/drivers/new-operations-of-contracts.md): checked before SQL is sent, rather than an argument of an existing method, declared capabilities, or a required method.
@@ -241,6 +240,7 @@ The SQL that loads nested queries and relations.
 
 - [The database layer as the package `kern-db`](decisions/packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of one minor line.
 - [Internal entry points for the types of declarations](decisions/packages/internal-entry-points.md): `kern-db/internal` and `kern-orm/internal` for the types that only emitted declarations name, rather than every type at the root or `@internal` tags.
+- [Errors of another copy recognized by `instanceof`](decisions/packages/error-recognition.md): every exported error class recognizes the errors of another copy of its package by a brand of fehler, rather than by predicates, code of our own, or not at all.
 - [Extensions of the ORM as packages of the scope `@kern-orm`](decisions/packages/extension-packages.md): with a peer dependency of `kern-orm` and only its public API, rather than subpaths of `kern-orm`, whose version and types always match it, or unscoped packages.
 
 ## Reorder

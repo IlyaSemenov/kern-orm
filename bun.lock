@@ -57,6 +57,9 @@
     "packages/db": {
       "name": "kern-db",
       "version": "0.25.0",
+      "dependencies": {
+        "fehler": "^2.4.0",
+      },
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "@types/pg": "catalog:",
@@ -102,6 +105,9 @@
     "packages/migrations": {
       "name": "kern-migrations",
       "version": "0.20.2",
+      "dependencies": {
+        "fehler": "^2.4.0",
+      },
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-db": "workspace:*",
@@ -133,6 +139,7 @@
       "name": "kern-orm",
       "version": "0.51.0",
       "dependencies": {
+        "fehler": "^2.4.0",
         "kern-db": "^0.25.0",
       },
       "devDependencies": {
@@ -156,6 +163,9 @@
     "packages/reorder": {
       "name": "@kern-orm/reorder",
       "version": "0.3.5",
+      "dependencies": {
+        "fehler": "^2.4.0",
+      },
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-orm": "workspace:*",
@@ -881,6 +891,8 @@
     "fast-wrap-ansi": ["fast-wrap-ansi@0.2.2", "", { "dependencies": { "fast-string-width": "^3.0.2" } }, "sha512-7F2Fl+TjRSenLqlU3UjSH0iyqopqoZIu7eZVpEirP2g1GtWa2G/ecEmBdgz31+Mxr+ELclgg6sokpSFIQiZ02Q=="],
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
+
+    "fehler": ["fehler@2.4.0", "", {}, "sha512-PD8FaUqd3YFP4jW5t3LV09pRCGNbwE2gTaBvrzT9b61vMzpk9SZA5vyo8KZocCrQ5Wpv1ynQCzoy7/kUB2eZfQ=="],
 
     "fflate": ["fflate@0.8.3", "", {}, "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA=="],
 

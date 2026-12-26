@@ -1,8 +1,12 @@
+import { brandErrorClass } from "fehler"
+
 /** Direction of a migration: `up` applies it, and `down` rolls it back. */
 export type MigrationDirection = "up" | "down"
 
 /** Error of a migration or of the baseline of a history: of loading its module, of a step that failed, with the original error in `cause`, or of rolling back a step without `down`. */
-export class MigrationError extends Error {
+export class MigrationError
+  extends /* @__PURE__ */ brandErrorClass(Error, "kern-migrations.MigrationError")
+{
   override readonly name = "MigrationError"
   /** Key of the migration, or `undefined` for the baseline of a history, which has no key. */
   readonly key: string | undefined

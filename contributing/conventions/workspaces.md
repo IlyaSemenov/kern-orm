@@ -18,6 +18,7 @@ Where to place code, how to add workspace packages and entry points, and how to 
 
 - Write the entry point `.` in `src/index.ts` and each subpath export in `src/<subpath>.ts`, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, and keep only explicit public exports in it.
 - Choose the entry point that exports a type as [public and internal types](../architecture/compatibility.md#public-and-internal-types) describe; when in doubt, start with `src/internal.ts`.
+- Declare an error class that an entry point exports as extending `/* @__PURE__ */ brandErrorClass(Error, "<package>.<class>")` of fehler, so that `instanceof` [recognizes the errors of another copy](../architecture/compatibility.md) of the package.
 - Cover a new entry point in the package test, as the [testing conventions](testing.md#placing-tests) describe.
 
 ## Dependencies
@@ -33,7 +34,7 @@ Where to place code, how to add workspace packages and entry points, and how to 
     In `dependencies`, changesets raises the minimum to the new version when it releases both packages.
     In `peerDependencies`, it keeps a range that the new version satisfies, so release the newer version first, then raise the minimum by hand together with the change of the dependent.
   - For ORM extensions that import standalone query functions, require the extension and the application to share the same copy of `kern-orm` ([decision](../decisions/packages/extension-packages.md)).
-  - In other companion packages, import from the package they depend on only types and values that behave the same with any copy of it, such as error classes, which recognize the errors of another copy by a symbol of `Symbol.for`, so that a duplicate copy cannot change runtime behavior.
+  - In other companion packages, import from the package they depend on only types and values that behave the same with any copy of it, such as error classes, which recognize the errors of another copy, so that a duplicate copy cannot change runtime behavior.
     When a companion package needs runtime identity of that package, such as its transaction context, stop and reconsider how it depends on it.
     The one exception is the database that `kern-migrations` creates over a driver target, as [contributing/architecture/migrations.md](../architecture/migrations.md#targets) describes.
 - Declare a workspace package used only by the tests of a published package in its `devDependencies` as `workspace:*`: package managers do not install the dev dependencies of an installed package, and changesets neither rewrites the protocol nor releases the package for it.

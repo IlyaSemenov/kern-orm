@@ -44,6 +44,9 @@
     "build": "tsdown",
     "prepublishOnly": "bun run build"
   },
+  "dependencies": {
+    "fehler": "^2.4.0"
+  },
   "devDependencies": {
     "@kern-orm/test-harness": "workspace:*",
     "@types/pg": "catalog:",

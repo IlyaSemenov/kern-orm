@@ -41,7 +41,7 @@
   - `transaction` from the callback until `COMMIT` is sent, including the rollback, so the transaction was not committed;
   - `commit` once `COMMIT` is sent, so whether the transaction was committed is unknown: a client that pipelines statements may have sent `COMMIT` before the connection broke, and then rejects every statement it queued, also one sent before `COMMIT`.
 - Its `cause` is the error that the transaction rejects with otherwise, by the rules of [levels](#levels): the error of the callback, a `SuppressedError` of a failed cleanup, or the `ConnectionError` itself.
-- It recognizes an instance of another copy of `kern-db` by a brand of its own, as the [errors of drivers](drivers.md#errors) do, since `instanceof ConnectionError` would recognize the error but not the subclass.
+- It has a brand of its own besides that of `ConnectionError`, since a subclass without one recognizes only the errors of its own copy of `kern-db`.
 - A transaction that resolves stays resolved: a statement that the callback did not await, refused by the client with `ConnectionError` without breaking the connection, does not stop a `COMMIT` that was sent before the watch recorded the error and that succeeds.
 - A test transaction, a test fixture, and a nested level do not wrap their errors, so a transaction of code under test, which runs as a savepoint of a test level, rejects with the errors of its statements.
 - `isOutcomeUnknown` classifies an operation's outcome as unknown after a `TransactionConnectionError` of phase `commit`, and after another `ConnectionError` whose `unsent` is not `true`, of a statement outside a transaction.

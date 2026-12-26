@@ -15,7 +15,11 @@ Every workspace links the packages of the repository that it requires: Bun links
 For another range, Bun would install a published version from the registry.
 
 A peer dependency does not ensure one copy of a package in an application.
-Only the errors of drivers and transactions and `isDatabase` recognize the values of another copy, by brands of `Symbol.for`, and `jsonNull` is one symbol of `Symbol.for` in every copy, so that a type of one copy takes and returns the marker of another; other values that a module of one copy brands, such as types and SQL fragments, are not values of another copy.
+Only the error classes and `isDatabase` recognize the values of another copy, by brands of `Symbol.for`, and `jsonNull` is one symbol of `Symbol.for` in every copy, so that a type of one copy takes and returns the marker of another; other values that a module of one copy brands, such as types and SQL fragments, are not values of another copy.
+
+Every error class that a package exports extends `brandErrorClass` of [fehler](https://github.com/IlyaSemenov/fehler#readme) with the key `<package>.<class>`, such as `kern-db.QueryError`, so that `instanceof` recognizes the errors of another copy ([decision](../decisions/packages/error-recognition.md)).
+Every version must keep the keys and the fields of the errors, such as `code` of a `QueryError`, which an application or another package reads from an error of another copy.
+
 An extension that calls standalone functions on the application's queries, such as [pagination](pagination.md#compatibility), must resolve the same copy of `kern-orm` as the application.
 
 Each companion package lists what it relies on, such as [drivers](drivers.md#compatibility) and [migrations](migrations.md#compatibility).

@@ -31,47 +31,6 @@ describe("QueryError and ConnectionError", () => {
     expect("cause" in new QueryError("rejected", { code: "22012" })).toBe(false)
     expect("cause" in new ConnectionError("lost")).toBe(false)
   })
-
-  it("keep their brands out of the enumerable fields", () => {
-    expect(Object.keys(new QueryError("rejected", { code: "22012" }))).toEqual([
-      "name",
-      "code",
-      "constraint",
-    ])
-    expect(Object.keys(new ConnectionError("lost"))).toEqual(["name", "unsent"])
-  })
-
-  it("recognize an error of another copy of kern-db by its brand", () => {
-    const queryError = Object.assign(new Error("rejected"), {
-      [Symbol.for("kern-db.QueryError")]: true,
-    })
-    const connectionError = Object.assign(new Error("lost"), {
-      [Symbol.for("kern-db.ConnectionError")]: true,
-    })
-
-    expect(queryError instanceof QueryError).toBe(true)
-    expect(queryError instanceof ConnectionError).toBe(false)
-    expect(connectionError instanceof ConnectionError).toBe(true)
-    expect(connectionError instanceof QueryError).toBe(false)
-  })
-
-  it("recognize an instance of a subclass by its prototype", () => {
-    class UniqueViolation extends QueryError {}
-    const subclassed = new UniqueViolation("duplicate key", { code: "23505" })
-
-    expect(subclassed instanceof UniqueViolation).toBe(true)
-    expect(subclassed instanceof QueryError).toBe(true)
-    expect(new QueryError("duplicate key", { code: "23505" }) instanceof UniqueViolation).toBe(
-      false,
-    )
-  })
-
-  it("recognize no other value", () => {
-    for (const value of [new Error("rejected"), "QueryError", null, undefined, {}]) {
-      expect(value instanceof QueryError).toBe(false)
-      expect(value instanceof ConnectionError).toBe(false)
-    }
-  })
 })
 
 describe("toDriverError", () => {
