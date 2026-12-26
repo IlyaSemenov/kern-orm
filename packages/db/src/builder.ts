@@ -26,7 +26,6 @@ export type {
   RecordOf,
   SqlColumn,
   SqlColumns,
-  SqlColumnsField,
   SqlColumnsOptions,
   SqlColumnsRecord,
 } from "./sql/columns"
@@ -37,8 +36,8 @@ export type { GuaranteedColumnKeys, IsIndexKey, PickSelectedColumns } from "./se
 export type { AnyType, TypeOutput } from "./type/type"
 export { decodeNull } from "./type/type"
 export { rejectThenable } from "./utils/synchronous"
-export type { ParameterBinder } from "./sql/fragment"
-export { renderFragment, SqlFragment } from "./sql/fragment"
+export type { ParameterBinder, SqlFragment } from "./sql/fragment"
+export { isSqlFragment, renderFragment } from "./sql/fragment"
 export {
   assertUntypedValue,
   bindParameter,

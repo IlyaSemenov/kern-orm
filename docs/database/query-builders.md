@@ -10,13 +10,13 @@ Your builder then runs its statements in the [transactions](./transactions) of a
 
 ```ts [src/select-from.ts]
 import type { AnyType, Database, SqlStatement, TextValue } from "kern-db"
-import type { ParameterBinder } from "kern-db/builder"
+import type { ParameterBinder, SqlFragment } from "kern-db/builder"
 import {
   bindParameter,
   encodeParameter,
+  isSqlFragment,
   quoteIdentifier,
   renderFragment,
-  SqlFragment,
   startSqlQuery,
 } from "kern-db/builder"
 
@@ -40,7 +40,7 @@ function compileSelect(table: string, columns: string[], conditions: Condition[]
   let text = `SELECT ${columns.map(quoteIdentifier).join(", ")} FROM ${quoteIdentifier(table)}`
   for (const [index, condition] of conditions.entries()) {
     text += index === 0 ? " WHERE " : " AND "
-    if (condition instanceof SqlFragment) {
+    if (isSqlFragment(condition)) {
       text += `(${renderFragment(condition, binder)})`
     } else {
       const placeholder = binder.bind(encodeParameter(condition.value, condition.type))
@@ -115,7 +115,7 @@ Otherwise, also for an expression other than a column, whose PostgreSQL type may
 ## Fragments of your users
 
 Render a fragment of `sql`, `identifier`, or `param` with `renderFragment` and a `ParameterBinder` of your statement: it returns the SQL text of the fragment and adds its parameters through the binder in the order of the text, among the parameters of your statement.
-Tell a fragment from the other values that your builder takes with `instanceof SqlFragment`.
+Tell a fragment from the other values that your builder takes with `isSqlFragment`.
 
 `bind` of the binder receives the value of a parameter that `sql` interpolates, and `bindParam` the value of a [`param`](./sql#types-of-values) fragment, with a `key` that is the same object wherever the statement repeats the fragment.
 A `param` fragment casts its parameter, which gives it the same type wherever a statement repeats the fragment, so `database.query` binds it once.
@@ -188,8 +188,9 @@ function columnsOfTable<Row>(table: MyTable<Row>, alias: string) {
 }
 ```
 
-`createSqlColumns` rejects a name of a result column that may take more than 63 bytes in the encoding of a server, since PostgreSQL truncates a longer name: it counts a character other than ASCII as 4 bytes, the most that a server encoding takes.
+`createSqlColumns` rejects a name of a result column that may take more than 63 bytes in the encoding of a server, since PostgreSQL truncates a longer name: it counts a character other than ASCII as 4 bytes, `maxCharacterBytes`, the most that a server encoding takes.
 To keep a name that your builder generates within a number of bytes counted the same way, cut it with `cutIdentifier(name, maxBytes)`; `maxIdentifierBytes` is the 63 bytes of PostgreSQL.
+A name that `cutIdentifier` shortens counts for more than `maxBytes - maxCharacterBytes` bytes.
 
 ## Results of your own
 
@@ -252,7 +253,36 @@ try {
 }
 ```
 
+When your users pass functions that convert the results, such as each row, check what a function returns with `rejectThenable`.
+It throws a `TypeError` with your message for a value with a `then` method, such as a Promise or a query, and does not run the query:
+
+```ts
+import { rejectThenable } from "kern-db/builder"
+
+const converted = rows.map(row => {
+  const result = convertRow(row)
+  rejectThenable(result, "convertRow must return its result synchronously")
+  return result
+})
+```
+
 When your users choose the keys of the records, reject a key for which `isRecordKey` returns `false`, such as `__proto__`: assigning it would change the prototype of the record instead of adding a field.
+
+## Statement comments
+
+To label a statement that your builder runs with `database.execute`, check the label with `createComment` and put it before the SQL with `addComment`:
+
+```ts
+import { addComment, createComment } from "kern-db/builder"
+
+const comment = createComment("forms:list")
+const text = addComment('SELECT "id" FROM "form"', comment)
+// /* forms:list */ SELECT "id" FROM "form"
+```
+
+`createComment` rejects a label that would not stay inside the comment, such as one with `*/`.
+To remove a label, pass it `null`: it returns `undefined`, for which `addComment` returns the SQL unchanged.
+A query of `startSqlQuery` labels its statement with its own [`comment`](./sql#comments).
 
 ## Transaction control in SQL text
 

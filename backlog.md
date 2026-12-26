@@ -9,8 +9,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
-- [Contract of `kern-db/builder`](backlog/contract-of-kern-db-builder.md): what to hide and to document in the entry point for query builders before 1.0.
-
 ### Release
 
 - [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.

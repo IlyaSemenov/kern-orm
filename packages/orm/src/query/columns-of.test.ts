@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test"
 
-import { getThrownError } from "@kern-orm/test-harness/errors"
+import { getRejection, getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import type { SqlStatement } from "kern-db"
 import { createDatabase, createStatement, identifier, param, queryOn, sql } from "kern-db"
+import type { AnySqlColumns } from "kern-db/builder"
 import { startSqlQuery } from "kern-db/builder"
 
 import { describePostgres } from "../../testing/postgres"
@@ -62,6 +63,25 @@ const event = declareTable("event", {
 
 const schema = defineSchema({ queue, job, membership, event })
 
+/** Reads the record of `columns` without a prefix from a row of the text values of `row` by the names of its result columns. */
+async function readRecord(
+  columns: AnySqlColumns,
+  row: Record<string, string | null>,
+): Promise<unknown> {
+  const { driver } = createRecordingDriver({
+    respond: () => ({
+      columns: Object.keys(row).map(name => ({ name, type: 25 })),
+      rows: [Object.values(row)],
+    }),
+  })
+  const { record } = await queryOn(driver)`SELECT ${columns}`
+    .select({
+      record: columns,
+    })
+    .take()
+  return record
+}
+
 describe("columns", () => {
   const db = bindSchema(schema, createDatabase({ driver: createRecordingDriver().driver }))
 
@@ -105,10 +125,13 @@ describe("columns", () => {
     )
   })
 
-  it("keep the types of the columns in their fields", () => {
-    expect(columnsOf(db.job, ["runAt"]).fields).toEqual([
-      { key: "runAt", column: "runAt", type: job.columns.runAt.type },
-    ])
+  it("decode their values by the types of the columns", async () => {
+    expect(
+      await readRecord(columnsOf(event, "*"), {
+        id: "1",
+        at: "1768460400",
+      }),
+    ).toEqual({ id: 1, at: new Date("2026-01-15T07:00:00Z") })
   })
 
   it('reject a query of the records of a table, another value, columns that are neither "*" nor a list, and a column that the table does not have', () => {
@@ -144,20 +167,38 @@ describe("columns", () => {
     )
   })
 
-  it("tell a missing row by the primary key when they include all its columns", () => {
+  it("tell a missing row by the primary key when they include all its columns", async () => {
     const missingKey = new Error(
       "nullable() tells a missing row by the key of the record, which these columns do not include; pass the columns that are never NULL in a row in `by`",
     )
 
-    expect(columnsOf(db.job, "*").nullable().presence).toEqual([0])
-    expect(columnsOf(membership, ["role", "teamId", "userId"]).nullable().presence).toEqual([2, 1])
+    const queueColumns = columnsOf(db.queue, "*").nullable()
+    expect(await readRecord(queueColumns, { name: null })).toBeNull()
+    expect(await readRecord(queueColumns, { name: "mail" })).toEqual({ name: "mail" })
+    const membershipColumns = columnsOf(membership, ["role", "teamId", "userId"]).nullable()
+    expect(
+      await readRecord(membershipColumns, { role: "admin", teamId: null, userId: null }),
+    ).toBeNull()
+    expect(
+      await readRecord(membershipColumns, { role: "admin", teamId: "2", userId: "1" }),
+    ).toEqual({ role: "admin", teamId: 2, userId: 1 })
+    expect(
+      await getRejection(
+        readRecord(membershipColumns, { role: "admin", teamId: null, userId: "1" }),
+      ),
+    ).toMatchObject({ name: "ResultDecodeError", path: "record" })
     // @ts-expect-error Columns without the whole primary key take the columns in `by`.
     expect(getThrownError(() => columnsOf(membership, ["role", "teamId"]).nullable())).toEqual(
       missingKey,
     )
     // @ts-expect-error A view has no primary key.
     expect(getThrownError(() => columnsOf(pendingJob, "*").nullable())).toEqual(missingKey)
-    expect(columnsOf(pendingJob, "*").nullable({ by: ["id"] }).presence).toEqual([0])
+    expect(
+      await readRecord(columnsOf(pendingJob, "*").nullable({ by: ["id"] }), {
+        id: null,
+        note: null,
+      }),
+    ).toBeNull()
     // @ts-expect-error A column that can be `NULL` does not tell a missing row.
     expect(getThrownError(() => columnsOf(pendingJob, "*").nullable({ by: ["note"] }))).toEqual(
       new Error('Column "note" is nullable, so its NULL does not tell a missing row of the record'),

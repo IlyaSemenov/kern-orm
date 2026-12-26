@@ -5,7 +5,7 @@ import { text } from "../type/builtins/text"
 import { defineType } from "../type/type"
 
 import { createSqlColumns, SqlColumns } from "./columns"
-import { compileFragment, sql, SqlFragment, sqlText } from "./fragment"
+import { compileFragment, isSqlFragment, sql, SqlFragment, sqlText } from "./fragment"
 
 const columns = [
   { key: "id", name: "id", type: integer },
@@ -32,7 +32,7 @@ describe("createSqlColumns", () => {
     expect(job.text).toBe(
       '"j"."id" AS "job__id", "j"."run_at" AS "job__runAt", "j"."note" AS "job__note"',
     )
-    expect(job.fields).toEqual([
+    expect(SqlColumns.getFields(job)).toEqual([
       { key: "id", column: "job__id", type: integer },
       { key: "runAt", column: "job__runAt", type: text },
       { key: "note", column: "job__note", type: columns[2].type },
@@ -65,13 +65,13 @@ describe("createSqlColumns", () => {
   it("is a fragment without parameters, frozen with its text and its fields, which sql interpolates and sqlText renders", () => {
     const job = createSqlColumns([columns[0]], { alias: "j", key: ["id"] })
 
-    expect(job).toBeInstanceOf(SqlFragment)
+    expect(isSqlFragment(job)).toBe(true)
     for (const value of [job, job.nullable()]) {
       expect(Object.isFrozen(value)).toBe(true)
-      expect(Object.isFrozen(value.strings)).toBe(true)
-      expect(Object.isFrozen(value.values)).toBe(true)
-      expect(Object.isFrozen(value.fields)).toBe(true)
-      expect(Object.isFrozen(value.fields[0])).toBe(true)
+      expect(Object.isFrozen(SqlFragment.getStrings(value))).toBe(true)
+      expect(Object.isFrozen(SqlFragment.getValues(value))).toBe(true)
+      expect(Object.isFrozen(SqlColumns.getFields(value))).toBe(true)
+      expect(Object.isFrozen(SqlColumns.getFields(value)[0])).toBe(true)
     }
     expect(compileFragment(sql`SELECT ${job} FROM job j WHERE id = ${1}`)).toEqual({
       text: 'SELECT "j"."id" AS "j__id" FROM job j WHERE id = $1',
@@ -108,13 +108,15 @@ describe("createSqlColumns", () => {
     expect(() => createSqlColumns(columns, { prefix: "" })).toThrow(
       "The prefix of columns must be a non-empty string",
     )
-    expect(createSqlColumns(columns, { prefix: "p".repeat(56) }).fields[1]!.column).toHaveLength(63)
+    expect(
+      SqlColumns.getFields(createSqlColumns(columns, { prefix: "p".repeat(56) }))[1]!.column,
+    ).toHaveLength(63)
     expect(() => createSqlColumns(columns, { prefix: "p".repeat(57) })).toThrow(
       `Result column "${"p".repeat(57)}__runAt" has a name that may be longer than 63 bytes in a server encoding, where a character other than ASCII takes up to 4, and PostgreSQL truncates a longer name; set a shorter prefix or give the column a shorter key`,
     )
-    expect(createSqlColumns(columns, { prefix: "é".repeat(14) }).fields[1]!.column).toBe(
-      `${"é".repeat(14)}__runAt`,
-    )
+    expect(
+      SqlColumns.getFields(createSqlColumns(columns, { prefix: "é".repeat(14) }))[1]!.column,
+    ).toBe(`${"é".repeat(14)}__runAt`)
     expect(() => createSqlColumns(columns, { prefix: "é".repeat(15) })).toThrow(
       `Result column "${"é".repeat(15)}__id" has a name that may be longer than 63 bytes`,
     )
@@ -134,7 +136,7 @@ describe("createSqlColumns", () => {
     expect(() =>
       createSqlColumns([{ key: "id", name: "id", type: integer }], { alias: "\uDE00" }),
     ).toThrow(message)
-    expect(createSqlColumns([columns[0]], { prefix: "😀" }).fields[0]!.column).toBe("😀__id")
+    expect(createSqlColumns([columns[0]], { prefix: "😀" }).text).toBe('"id" AS "😀__id"')
   })
 
   it("rejects a key of a column that the columns do not include or that is nullable", () => {
@@ -157,15 +159,16 @@ describe("nullable", () => {
     const byKey = job.nullable()
     const byRunAt = job.nullable({ by: ["runAt", "id"] })
 
-    expect(job.presence).toBeUndefined()
+    expect(SqlColumns.getPresence(job)).toBeUndefined()
     expect(byKey).toBeInstanceOf(SqlColumns)
-    expect(byKey.presence).toEqual([0])
-    expect(byRunAt.presence).toEqual([1, 0])
-    expect(byRunAt.nullable().presence).toEqual([0])
+    expect(SqlColumns.getPresence(byKey)).toEqual([0])
+    expect(SqlColumns.getPresence(byRunAt)).toEqual([1, 0])
+    expect(SqlColumns.getPresence(byRunAt.nullable())).toEqual([0])
     expect(byKey.text).toBe(job.text)
-    expect(byKey.fields).toBe(job.fields)
+    expect(SqlColumns.getFields(byKey)).toBe(SqlColumns.getFields(job))
     expect(Object.isFrozen(byRunAt)).toBe(true)
-    expect(Object.isFrozen(byRunAt.presence)).toBe(true)
+    expect(Object.isFrozen(SqlColumns.getPresence(byKey))).toBe(true)
+    expect(Object.isFrozen(SqlColumns.getPresence(byRunAt))).toBe(true)
   })
 
   it("rejects columns without their key unless by gives the columns", () => {
@@ -175,7 +178,7 @@ describe("nullable", () => {
     expect(() => job.nullable()).toThrow(
       "nullable() tells a missing row by the key of the record, which these columns do not include; pass the columns that are never NULL in a row in `by`",
     )
-    expect(job.nullable({ by: ["id"] }).presence).toEqual([0])
+    expect(SqlColumns.getPresence(job.nullable({ by: ["id"] }))).toEqual([0])
   })
 
   it("rejects in by no columns, another column, a column twice, and a nullable column", () => {

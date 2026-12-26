@@ -1,4 +1,4 @@
-import { SqlFragment, SqlQuery } from "kern-db/builder"
+import { isSqlFragment, SqlQuery } from "kern-db/builder"
 
 import { combineNodes, negateNode } from "../ast/boolean"
 import type { ExpressionNode } from "../ast/nodes"
@@ -78,9 +78,7 @@ export function isColumnValues(value: unknown): boolean {
   if (prototype === null || Object.getPrototypeOf(prototype) === null) {
     return true
   }
-  return (
-    Object.keys(value).length > 0 && !(value instanceof SqlFragment) && !(value instanceof SqlQuery)
-  )
+  return Object.keys(value).length > 0 && !isSqlFragment(value) && !(value instanceof SqlQuery)
 }
 
 // TypeScript takes the column values `V` from condition operands, or from the table of the enclosing `where` or annotated variable.

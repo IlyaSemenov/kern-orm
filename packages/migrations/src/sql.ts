@@ -1,5 +1,6 @@
 import { sqlText } from "kern-db"
-import { SqlFragment } from "kern-db/builder"
+import type { SqlFragment } from "kern-db/builder"
+import { isSqlFragment } from "kern-db/builder"
 
 /** SQL that a migration helper takes, such as a definition, a default, or a condition: a string of SQL, such as `"text NOT NULL"`, or a fragment of `kern-db` without parameters, such as `literal(name)`. */
 export type SqlInput = string | SqlFragment
@@ -14,7 +15,7 @@ export function toSqlText(value: SqlInput): string {
     return value
   }
   // `sqlText` is also a template tag, which would take an array of strings for a template.
-  if (value instanceof SqlFragment) {
+  if (isSqlFragment(value)) {
     return sqlText(value)
   }
   throw new TypeError(
@@ -24,7 +25,7 @@ export function toSqlText(value: SqlInput): string {
 
 /** Tells whether `value` is a string or a fragment of the `kern-db` of this package, rather than an object of options in place of SQL, such as a column of `addColumn` with `initialDefault`; a fragment with a parameter fails only when it is rendered. */
 export function isSqlInput(value: unknown): value is SqlInput {
-  return typeof value === "string" || value instanceof SqlFragment
+  return typeof value === "string" || isSqlFragment(value)
 }
 
 /**

@@ -27,7 +27,6 @@ export type {
   ResultMode,
   ResultRows,
   SqlColumn,
-  SqlColumnsField,
   SqlColumnsOptions,
   SqlColumnsRecord,
   typeValues,

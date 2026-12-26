@@ -2,13 +2,13 @@
 
 import type { AnyType, Database, SqlStatement, TextValue } from "kern-db"
 import { createDatabase, param, sql } from "kern-db"
-import type { ParameterBinder } from "kern-db/builder"
+import type { ParameterBinder, SqlFragment } from "kern-db/builder"
 import {
   bindParameter,
   encodeParameter,
+  isSqlFragment,
   quoteIdentifier,
   renderFragment,
-  SqlFragment,
   startSqlQuery,
 } from "kern-db/builder"
 import * as t from "kern-db/types"
@@ -30,10 +30,9 @@ function compileSelect(table: string, columns: string[], conditions: Condition[]
   for (let index = 0; index < conditions.length; index++) {
     const condition = conditions[index]!
     text += index === 0 ? " WHERE " : " AND "
-    text +=
-      condition instanceof SqlFragment
-        ? `(${renderFragment(condition, binder)})`
-        : `${quoteIdentifier(condition.column)} = ${binder.bind(encodeParameter(condition.value, condition.type))}::${condition.type.castType}`
+    text += isSqlFragment(condition)
+      ? `(${renderFragment(condition, binder)})`
+      : `${quoteIdentifier(condition.column)} = ${binder.bind(encodeParameter(condition.value, condition.type))}::${condition.type.castType}`
   }
   return { text, parameters }
 }

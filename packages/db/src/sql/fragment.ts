@@ -18,34 +18,43 @@ import {
   rejectUntypedValue,
 } from "./parameter"
 
-/**
- * Static member of a class of the layer that extends `SqlFragment` and freezes its instances itself, after it sets their members.
- *
- * No entry point exports it, so a fragment of another class is frozen as it is created.
- */
-export const freezesItself: unique symbol = Symbol("kern-db.freezesItself")
+/** Values of every fragment without values, shared so that creating one allocates no array for them. */
+const noValues: readonly unknown[] = /* @__PURE__ */ Object.freeze([])
 
 /**
  * SQL fragment: text with the parameters and the fragments interpolated into it, which `sql`, `joinSql`, `identifier`, `literal`, `unsafeSql`, and `param` create.
  *
  * It is immutable, and its parameters are numbered only when a statement is compiled, so a fragment can be interpolated into several statements.
  */
+// No entry point exports the class as a value, only `isSqlFragment`, and its members are private, so that a minor version can change how a fragment holds its text and values.
+// The static methods read them for the functions of the layer.
 export class SqlFragment {
-  // A fragment is told at runtime by its class, so types take no other object of its members, also a copy of a fragment, which a private member keeps out.
-  /** Mark of fragments for types; absent at runtime. */
-  declare private readonly fragmentBrand: true
-
   constructor(
     /** Text around the values; always one element longer than `values`. */
-    readonly strings: readonly string[],
+    private readonly strings: readonly string[],
     /** Interpolated values: a fragment, the parameter of `param`, or the value of a parameter without a type. */
-    readonly values: readonly unknown[],
+    private readonly values: readonly unknown[] = noValues,
   ) {
-    // A class of the layer that sets members of its own, such as of the columns of a record, freezes itself after them.
-    if (!(freezesItself in new.target)) {
+    // `SqlColumns` freezes itself after it sets its own members.
+    if (new.target === SqlFragment) {
       Object.freeze(this)
     }
   }
+
+  /** Returns the text of `fragment` around its values. */
+  static getStrings(fragment: SqlFragment): readonly string[] {
+    return fragment.strings
+  }
+
+  /** Returns the interpolated values of `fragment`. */
+  static getValues(fragment: SqlFragment): readonly unknown[] {
+    return fragment.values
+  }
+}
+
+/** Tells whether `value` is a SQL fragment of this copy of kern-db, such as of `sql` or `identifier`, or the columns of a record. */
+export function isSqlFragment(value: unknown): value is SqlFragment {
+  return value instanceof SqlFragment
 }
 
 /** Parameter of `param`: a value that its type encodes. */
@@ -163,7 +172,7 @@ export function renderTemplateText(
   return text
 }
 
-const listSeparator = /* @__PURE__ */ new SqlFragment([", "], [])
+const listSeparator = /* @__PURE__ */ new SqlFragment([", "])
 
 /**
  * Joins `items` into one SQL fragment, such as the rows of a multi-row `VALUES` or the items of an `IN` list known only at runtime.
@@ -207,7 +216,8 @@ export function joinSql(
 
 /** Appends the text and the values of `fragment` to those of a fragment being built, whose `strings` are one element longer than its `values`. */
 function appendFragment(strings: string[], values: unknown[], fragment: SqlFragment): void {
-  const { strings: added, values: addedValues } = fragment
+  const added = SqlFragment.getStrings(fragment)
+  const addedValues = SqlFragment.getValues(fragment)
   strings[strings.length - 1] += added[0]!
   for (let index = 0; index < addedValues.length; index++) {
     values.push(addedValues[index])
@@ -233,7 +243,7 @@ export function identifier(...names: [string, ...string[]]): SqlFragment {
   if (text === "") {
     throw new TypeError("identifier() takes at least one name")
   }
-  return new SqlFragment([text], [])
+  return new SqlFragment([text])
 }
 
 /**
@@ -249,7 +259,7 @@ export function identifier(...names: [string, ...string[]]): SqlFragment {
  * Where PostgreSQL takes a parameter, interpolate the value itself instead.
  */
 export function literal(value: UntypedValue): SqlFragment {
-  return new SqlFragment([formatLiteral(value)], [])
+  return new SqlFragment([formatLiteral(value)])
 }
 
 /** Returns the SQL literal of `value`, rejecting a value that has none. */
@@ -319,7 +329,7 @@ export function unsafeSql(text: string): SqlFragment {
   if (typeof text !== "string") {
     throw new TypeError("unsafeSql() takes SQL text as a string")
   }
-  return new SqlFragment([text], [])
+  return new SqlFragment([text])
 }
 
 /**
@@ -358,7 +368,8 @@ export interface ParameterBinder {
 
 /** Renders `fragment` into SQL text, encoding its parameters and binding them with `binder` in the order of the text. */
 export function renderFragment(fragment: SqlFragment, binder: ParameterBinder): string {
-  const { strings, values } = fragment
+  const strings = SqlFragment.getStrings(fragment)
+  const values = SqlFragment.getValues(fragment)
   let text = strings[0]!
   for (let index = 0; index < values.length; index++) {
     const value = values[index]

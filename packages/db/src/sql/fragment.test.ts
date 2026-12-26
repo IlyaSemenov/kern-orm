@@ -92,11 +92,8 @@ describe("sql", () => {
     expect(getThrownError(() => sql`SELECT ${1} \x`)).toEqual(error)
   })
 
-  it("is frozen, also as an instance of another class of fragments", () => {
-    class CustomFragment extends SqlFragment {}
-
+  it("is frozen", () => {
     expect(Object.isFrozen(sql`SELECT ${1}`)).toBe(true)
-    expect(Object.isFrozen(new CustomFragment(["SELECT 1"], []))).toBe(true)
   })
 })
 
@@ -173,20 +170,27 @@ describe("sqlText", () => {
 })
 
 describe("joinSql", () => {
-  it("joins fragments with commas, numbering their parameters in the order of the text, in one fragment of their text and values", () => {
+  it("joins fragments with commas, numbering their parameters in the order of the text", () => {
     const rows = [
       { id: 1, name: "Survey" },
       { id: 2, name: "Quiz" },
     ]
     const values = joinSql(rows.map(row => sql`(${row.id}, ${row.name})`))
 
-    expect(values).toEqual(
-      new SqlFragment(["(", ", ", "), (", ", ", ")"], [1, "Survey", 2, "Quiz"]),
-    )
     expect(compileFragment(sql`INSERT INTO form (id, name) VALUES ${values}`)).toEqual({
       text: "INSERT INTO form (id, name) VALUES ($1, $2), ($3, $4)",
       parameters: ["1", "Survey", "2", "Quiz"],
     })
+  })
+
+  it("joins a fragment that it returned any number of times without nesting it deeper", () => {
+    const empty = sql``
+    let list = joinSql([1])
+    for (let index = 0; index < 20_000; index++) {
+      list = joinSql([list, empty], empty)
+    }
+
+    expect(compileFragment(list)).toEqual({ text: "$1", parameters: ["1"] })
   })
 
   it("joins with a separator of its own, also one with parameters", () => {

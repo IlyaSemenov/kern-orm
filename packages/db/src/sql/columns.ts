@@ -6,7 +6,7 @@ import type { IsIndexKey, PickSelectedColumns } from "../selected-columns"
 import type { AnyType, TypeOutput, typeValues } from "../type/type"
 import { isType } from "../type/type"
 
-import { freezesItself, SqlFragment } from "./fragment"
+import { SqlFragment } from "./fragment"
 
 /** Column of a record that `createSqlColumns` takes, of key `Key` and type `T`. */
 export interface SqlColumn<Key extends string = string, T extends AnyType = AnyType> {
@@ -82,7 +82,7 @@ export type HasColumnsKey<O> = O extends { readonly key: readonly [string, ...st
       : false
 
 /** Field of the record of `SqlColumns`: the key of its value, the name of the result column that it reads, and the type that decodes the value. */
-export interface SqlColumnsField {
+interface SqlColumnsField {
   readonly key: string
   readonly column: string
   readonly type: AnyType
@@ -131,34 +131,38 @@ declare const hasKey: unique symbol
  */
 // `nullable` reads the record and the key from `this`, so that the columns stay covariant in both.
 export class SqlColumns<out R, out HasKey extends boolean = boolean> extends SqlFragment {
-  static readonly [freezesItself] = true
-
   /** Record that a selection reads from the columns, for type inference, as the values of a type; absent at runtime. */
   declare readonly [typeValues]: { output: R; input: never }
   /** Whether the columns include their key, for types only; absent at runtime. */
   declare readonly [hasKey]: HasKey
 
   constructor(
-    text: string,
+    /**
+     * SQL text of the list of the result columns, such as `"j"."id" AS "j__id", "j"."run_at" AS "j__runAt"`, for a statement built as text.
+     *
+     * Interpolate the columns themselves into a template, such as of `sql`: it would pass the text as a parameter.
+     */
+    readonly text: string,
     /** Fields of the record, in the order of the result columns of the fragment. */
-    readonly fields: readonly SqlColumnsField[],
+    private readonly fields: readonly SqlColumnsField[],
     /** Positions among `fields` of those whose result columns tell a missing row of the record, which a selection reads as `null`, when they are all `NULL`; `undefined` when the record is never `null`. */
-    readonly presence: readonly number[] | undefined,
+    private readonly presence: readonly number[] | undefined,
     /** Positions among `fields` of the key of the record, which `nullable` reads by default; `undefined` when the columns do not include it. */
     private readonly key: readonly number[] | undefined,
   ) {
     // Frozen as the fields are, so that the SQL of the columns cannot differ from what a selection reads.
-    super(Object.freeze([text]), Object.freeze([]))
+    super(Object.freeze([text]))
     Object.freeze(this)
   }
 
-  /**
-   * SQL text of the list of the result columns, such as `"j"."id" AS "j__id", "j"."run_at" AS "j__runAt"`, for a statement built as text.
-   *
-   * Interpolate the columns themselves into a template, such as of `sql`: it would pass the text as a parameter.
-   */
-  get text(): string {
-    return this.strings[0]!
+  /** Returns the fields of the record of `columns`, in the order of the result columns of the fragment. */
+  static getFields(columns: AnySqlColumns): readonly SqlColumnsField[] {
+    return columns.fields
+  }
+
+  /** Returns the positions among the fields of `columns` of those that tell a missing row of the record, or `undefined` when the record is never `null`. */
+  static getPresence(columns: AnySqlColumns): readonly number[] | undefined {
+    return columns.presence
   }
 
   /**

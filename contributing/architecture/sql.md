@@ -51,6 +51,7 @@
   - The functions of `identifier.ts` quote names and keep them within the 63 bytes of `maxIdentifierBytes` that PostgreSQL keeps:
     - `quoteIdentifier` quotes a name as `identifier` does, on every call, since names may come at runtime in any number ([decision](../decisions/sql/quoted-names-not-cached.md)).
     - `cutIdentifier` cuts a name to a limit of bytes that the caller gives, in any server encoding; the compiler uses it for the names that it generates.
+      `maxCharacterBytes` is the most bytes that it counts for a character: the compiler cuts the name of a projection to a limit longer by it, so that the cut name counts for more bytes than any name of a projection that it keeps whole.
     - `checkIdentifierLength` rejects a name of a user that takes more than 63 bytes in UTF-8, as the ORM does for its [declarations](schemas.md) and the layer for a [search path](transactions.md#settings), and `truncateIdentifier` returns the longest prefix that fits that limit, by which the migration helpers find an index name that is too long.
       They must not count as `cutIdentifier` does, which would reject names that PostgreSQL keeps.
   - `startSqlQuery` starts a [query of SQL text](sql-queries.md) of a `StatementSource`, which compiles the statement of the builder each time the query executes, as `$query` of a `Db` does, on a `StatementExecutor`, such as a `Database`.
@@ -58,6 +59,7 @@
   - `isTransactionControl` recognizes a statement of SQL text that begins or ends a transaction or works with a savepoint, by its leading keywords, so that a builder rejects it before it runs ([decision](../decisions/transactions/transaction-control-in-sql-text.md)); `Database` does not check its statements by it.
   - `createSqlColumns` creates the [columns of a record](sql-queries.md#columns-of-records) of a source of the builder, such as of a table, as `columnsOf` of the ORM does.
   - `decodeNull` returns what `NULL` of a value decodes to with its type, `takeOnlyRow`, `toMissingResult`, `toValueRows`, and `isRecordKey` apply the rows modes of `ResultMode` and the keys that a record can have, and `createResultDecodeError` and `createFieldDecodeError` create `ResultDecodeError`, so that a result of the builder fails as a result of the layer does.
+  - `rejectThenable` rejects a thenable that a callback of a conversion returns, such as a Promise or a query, without calling its `then`, since decoding is synchronous.
 
 ## Statements
 

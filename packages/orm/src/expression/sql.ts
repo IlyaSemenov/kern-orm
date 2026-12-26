@@ -1,5 +1,6 @@
 import { identifier as createIdentifier, unsafeSql as createUnsafeSql } from "kern-db"
-import { assertUntypedValue, SqlFragment, SqlQuery } from "kern-db/builder"
+import type { SqlFragment } from "kern-db/builder"
+import { assertUntypedValue, isSqlFragment, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode, RawSqlNode } from "../ast/nodes"
 import { createNode } from "../ast/nodes"
@@ -107,7 +108,7 @@ export function joinSql(items: readonly unknown[], separator?: SqlPart): Untyped
   }
   let separatorNode: ExpressionNode = listSeparator
   if (separator !== undefined) {
-    if (!isExpression(separator) && !(separator instanceof SqlFragment)) {
+    if (!isExpression(separator) && !isSqlFragment(separator)) {
       throw new TypeError(
         "joinSql() takes a separator as an expression or a fragment, such as sql` AND `",
       )
@@ -306,7 +307,7 @@ function toInterpolatedNode(value: unknown): ExpressionNode {
   if (value instanceof SequenceReference) {
     return createNode({ kind: "name", object: value.sequence, db: value.db, regclass: false })
   }
-  if (value instanceof SqlFragment) {
+  if (isSqlFragment(value)) {
     return createNode({ kind: "fragment", fragment: value })
   }
   // A value of a parameter is checked here rather than when the statement compiles, so that the error points at the template.

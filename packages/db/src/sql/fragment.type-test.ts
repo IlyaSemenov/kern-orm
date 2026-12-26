@@ -25,6 +25,15 @@ describe("sql", () => {
     void sql`SELECT ${copy}`
   })
 
+  test("hides how a fragment holds its text and values", () => {
+    const fragment = sql`SELECT ${1}`
+
+    // @ts-expect-error The text is private.
+    void fragment.strings
+    // @ts-expect-error The values are private.
+    void fragment.values
+  })
+
   test("rejects an object, an array, and undefined", () => {
     // @ts-expect-error An object takes param with a type, such as of jsonb.
     void sql`SELECT ${{ name: "Survey" }}`

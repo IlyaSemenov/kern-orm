@@ -228,8 +228,10 @@ export class SqlQuery<out S extends SqlQueryState> {
       const field: unknown = fields[key]
       if (field instanceof SqlColumns) {
         hasGroups = true
-        const group = Object.freeze({ key, size: field.fields.length, presence: field.presence })
-        for (const column of field.fields) {
+        const columns = SqlColumns.getFields(field)
+        const presence = SqlColumns.getPresence(field)
+        const group = Object.freeze({ key, size: columns.length, presence })
+        for (const column of columns) {
           selected.push(
             Object.freeze({ key: column.key, name: column.column, type: column.type, group }),
           )
