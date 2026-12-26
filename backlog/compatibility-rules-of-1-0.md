@@ -12,7 +12,10 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 
 ## Rules
 
-- Patch for compatible fixes, minor for additions, major for incompatible changes of the public API and its documented behavior.
+- The contract is what the user documentation and the JSDoc of the public entry points describe.
+  Anything else, such as `node` of a query, may change in any version, except what the rules below keep.
+- Patch for compatible fixes, minor for additions, major for incompatible changes of the contract.
+  A minor version may also make a call work that always failed, even with a documented error, such as `recover` in `Promise.all`.
 - Deprecate an API before removing it when that is useful; otherwise the release notes of the major version tell how to migrate.
   There are no maintained older majors and no minimum time between majors.
 - Types:
@@ -80,6 +83,7 @@ Such declarations of an earlier 0.x version would fail at each breaking change.
 - [Internal entry points](../contributing/decisions/packages/internal-entry-points.md): what a minor version may change in the internal types.
 - [Architecture](../contributing/architecture.md): "The public API is not settled before 1.0 and may change in any release".
 - Warnings that the API changes between minor versions, to remove: the [README](../README.md) of the repository and those of [kern-orm](../packages/orm/README.md), [kern-db](../packages/db/README.md), and [kern-migrations](../packages/migrations/README.md), the Getting Started pages of the [ORM](../docs/orm/getting-started.md), the [database layer](../docs/database/getting-started.md), and [migrations](../docs/migrations/getting-started.md), and the comparisons of the [ORM](../docs/orm/comparison.md) and [migrations](../docs/migrations/comparison.md).
+  Tell in the READMEs instead that the packages follow semantic versioning, and that what the documentation does not describe may change in any version.
 - User documentation: [packages on kern-db](../docs/database/packages.md), [query builders](../docs/database/query-builders.md#depending-on-kern-db), and [published packages with queries](../docs/orm/queries/composing.md#queries-in-a-published-package).
   Each recommends the range of the version that the package was built with, such as `^1.3.0`, without releasing the package again for a new minor version.
 - Backlog: delete [releases of a dependent for a new minor version](releases-of-a-dependent-for-a-new-minor-version.md), since a new minor version stays in the range `^1.0.0` of its dependents.

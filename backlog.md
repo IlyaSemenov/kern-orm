@@ -16,6 +16,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ## Next
 
+- [Common columns of types with different operators](backlog/common-columns-of-types-with-different-operators.md): `unionAll` keeps the operators that its queries share, before a built-in type gets a new one.
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
@@ -84,6 +85,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Scalar fragments of kern-orm in pages after an offset](backlog/scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking the other fragments known to be scalar.
 - [SQL fragments of users in pages after an offset](backlog/sql-fragments-of-users-in-pages-after-an-offset.md): whether a fragment of a user keeps a page on its table.
 - [Sort keys of fields that generic functions select](backlog/sort-keys-of-fields-that-generic-functions-select.md): `orderBy` takes the key of a field that a generic function adds to the selection.
+- [Columns of generic tables in sources](backlog/columns-of-generic-tables-in-sources.md): `from`, `cte`, and `unionAll` take a query that selects a column of a generic table.
 - [Column keys of string enums](backlog/column-keys-of-string-enums.md): a key typed as a member of a string enum told as the column of its value.
 - [Members of `Object.prototype` as keys of optional fields](backlog/prototype-members-as-keys-of-optional-fields.md): an optional field of a dynamically selected column reads an inherited member, such as `toString`, that its type does not include.
 - [Unions of queries of `find` and `findBy` by different keys](backlog/unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.

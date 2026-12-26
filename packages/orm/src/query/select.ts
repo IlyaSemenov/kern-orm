@@ -210,7 +210,7 @@ export class SelectQuery<
   constructor(
     readonly table: S["table"],
     readonly node: QueryNode,
-    /** Relations of the table in the schema the query starts from, which its callbacks receive. */
+    // Relations of the table in the schema the query starts from, which its callbacks receive; not JSDoc, which would make the property a part of the contract.
     readonly context: QueryContext,
     db?: AnyDb,
   ) {
