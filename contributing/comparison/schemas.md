@@ -125,6 +125,13 @@ A naming convention is an option of the declarations of tables and views, `creat
 - Kysely, differs: a key of the types of the database may be qualified, such as `"user.permission"`, and queries name the table by it ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/recipes/0007-schemas.md)).
 - Prisma ORM, same: `@@schema` of a model names its schema, one of those that `schemas` of the data source lists ([docs](https://github.com/prisma/web/blob/08b603bce80696c491917427507d201a4a98f6b4/apps/docs/content/docs/orm/v7/prisma-schema/data-model/multi-schema.mdx)).
 
+## Enums in the PostgreSQL schema of the tables
+
+An enum named without a schema is in the PostgreSQL schema of the `Db` wherever a statement names its type, such as in the cast of a pagination cursor.
+
+- Orchid ORM 1.78.63, lacks: `insert`, `update`, and filters by values name no type, so they work in any schema, but `updateMany` casts the values of the first row to `enum` instead of the name of the type, which fails with `type "enum" does not exist` ([published source](https://unpkg.com/pqb@0.73.52/dist/index.mjs)).
+- Drizzle ORM, differs: `enum` of `pgSchema(name)` declares an enum of a fixed schema ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/schema.ts#L11-L66)).
+
 ## Tables of one row
 
 A table declared with `singleton: true` holds at most one row, which a query of the table reads, upserts, updates, and deletes without a key or `all`.

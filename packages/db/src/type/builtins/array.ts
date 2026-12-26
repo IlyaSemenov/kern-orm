@@ -2,7 +2,15 @@
 
 import type { TextValue } from "../../driver"
 import type { DerivableType, Type } from "../type"
-import { decodeNull, defineTextType, hasParameterWrites, prepareText, toStoredValue } from "../type"
+import {
+  decodeNull,
+  defineTextType,
+  followsSchema,
+  hasParameterWrites,
+  prepareText,
+  schemaFollowing,
+  toStoredValue,
+} from "../type"
 
 /**
  * Creates a type of one-dimensional arrays of `element` values.
@@ -34,6 +42,7 @@ export function array<Output, Input, StoredInput = Input>(
       // The output function of arrays takes an array of any type and writes each element as the output function of its type does.
       castToText: value => `textin(array_out(${value}))`,
       [prepareText]: hasParameterWrites(element),
+      [schemaFollowing]: followsSchema(element),
     },
   ).transform({
     decode(text) {

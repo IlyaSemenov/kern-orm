@@ -34,11 +34,12 @@ import type { SchemaObject } from "../../schema/schema"
 import { getColumnName } from "../../table/column"
 import type { AnyDeclaredSource } from "../../table/table"
 import { requireColumn } from "../../table/table"
+import { qualifyTypeName } from "../../type/type-name"
 import { capitalize } from "../../utils/capitalize"
 
 import type { OpenDefinition } from "./context"
 import { CompileContext } from "./context"
-import { nameProjection } from "./identifier"
+import { nameProjection, toSchemaPrefix } from "./identifier"
 import type { OperandPosition } from "./parentheses"
 import { getBinaryPositions, needsParentheses } from "./parentheses"
 import type { Scope } from "./scope"
@@ -46,7 +47,7 @@ import { checkDefinedSources, declareSource, resolveSource } from "./scope"
 
 /** Physical placement of the tables and sequences of a query, fixed at compilation. */
 export interface CompileOptions {
-  /** PostgreSQL schema qualifying every table and sequence whose declaration names none; they stay unqualified when it is not set. */
+  /** PostgreSQL schema qualifying every table and sequence whose declaration names none, and every enum whose name has none; they stay unqualified when it is not set. */
   schemaName?: string
 }
 
@@ -539,9 +540,10 @@ function compileObjectName(
     throw new Error(`${capitalize(object.kind)} "${object.name}" is not part of the schema`)
   }
   // The name itself is quoted as it is, also one with a dot: contributing/decisions/schemas/postgresql-schema-of-a-table.md
-  const schemaName = object.schemaName ?? context.schemaName
-  if (schemaName !== undefined) {
-    return `${quoteIdentifier(schemaName)}.${quoteIdentifier(object.name)}`
+  const schemaPrefix =
+    object.schemaName === undefined ? context.schemaPrefix : toSchemaPrefix(object.schemaName)
+  if (schemaPrefix !== undefined) {
+    return schemaPrefix + quoteIdentifier(object.name)
   }
   if (context.objects === undefined && !regclass) {
     context.addTableName(object)
@@ -643,7 +645,7 @@ function compileExpression(
         operand.kind === "param"
           ? context.bindParam(node, encodePreparedParameter(operand.value, operand.type))
           : compileOperand(context, scope, operand, "cast")
-      return `${value}::${node.type.castType}`
+      return `${value}::${qualifyTypeName(node.type, node.type.castType, context.schemaPrefix)}`
     }
     case "read":
       return node.read(compileOperand(context, scope, node.operand, "read"))

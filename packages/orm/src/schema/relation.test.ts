@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test"
 
+import { equalityOperators } from "../expression/operators/equality"
 import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import type { RelationMap } from "./relation"
@@ -181,6 +183,21 @@ describe("defineRelation", () => {
       ),
     ).toThrow(
       'Relation "form.fields" cannot compare column "position" (integer) of table "form_field_link" with column "id" (uuid) of table "form_field" by SQL =',
+    )
+  })
+
+  it("tells why it rejects an enum and another type of one name", () => {
+    const draft = declareTable("draft", {
+      status: t.enum("status", ["draft"]),
+    })
+    const label = declareTable("label", {
+      status: defineType({ sqlType: "status" }).withOperators(equalityOperators),
+    })
+
+    const declaration = many(label, { from: "status", to: "status" })
+
+    expect(() => defineRelation(draft, "draft", "labels", declaration, () => "label")).toThrow(
+      "may be in different schemas, so give both columns one type",
     )
   })
 

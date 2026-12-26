@@ -4,6 +4,7 @@ import type { ThroughRefs } from "../query/column-refs"
 import type { EmptyRecord } from "../query/state"
 import type { AnyRowSource, ColumnOperators, ContainsKey, KeyOf } from "../table/table"
 import { containsKey, findColumn } from "../table/table"
+import { haveOneSqlType } from "../type/type-name"
 
 import type { Tables } from "./schema"
 
@@ -550,8 +551,12 @@ function checkKeyPairs(subject: string, left: KeySide, right: KeySide): void {
     const leftType = requireType(left, index)
     const rightType = requireType(right, index)
     if (!isEqualityCompatible(leftType, rightType)) {
+      const hint =
+        leftType.castType === rightType.castType && !haveOneSqlType(leftType, rightType)
+          ? "; an enum named without a PostgreSQL schema and a type of defineType may be in different schemas, so give both columns one type"
+          : ""
       throw new Error(
-        `${subject} cannot compare column "${left.columns[index]}" (${leftType.sqlType}) of table "${left.table.name}" with column "${right.columns[index]}" (${rightType.sqlType}) of table "${right.table.name}" by SQL =`,
+        `${subject} cannot compare column "${left.columns[index]}" (${leftType.sqlType}) of table "${left.table.name}" with column "${right.columns[index]}" (${rightType.sqlType}) of table "${right.table.name}" by SQL =${hint}`,
       )
     }
   }

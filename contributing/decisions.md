@@ -158,6 +158,7 @@ The SQL that loads nested queries and relations.
 
 - [Declarations of PostgreSQL objects](decisions/schemas/declarations-of-database-objects.md): `declareTable`, `declareView`, and `declareSequence` state what queries rely on, apart from the definitions that the migrator creates objects of, rather than `define` for both, `declare` in the migrator, or qualified names.
 - [PostgreSQL schema of a table](decisions/schemas/postgresql-schema-of-a-table.md): an option of the declaration, rather than statements over tables of several Dbs, a qualified name such as `"billing.invoice"`, or a function that returns the schema.
+- [PostgreSQL schema of an enum](decisions/schemas/postgresql-schema-of-an-enum.md): an enum named without a schema is in that of the `Db`, rather than in `search_path` or by an explicit option of the type.
 - [Column naming conventions of the table factory](decisions/schemas/column-naming-conventions.md).
 - [Physical names of declared columns](decisions/schemas/physical-names-of-declared-columns.md): a column of a declared table or view holds its name there, and another declaration of a table or view names it again by its key, rather than a name kept in every declaration, only a name of `columnName` kept, or a name read from the key of each declaration.
 - [Read-only view descriptors](decisions/schemas/read-only-views.md): how the descriptor restricts writes and checks the database object.

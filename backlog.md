@@ -47,7 +47,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Integer keys of advisory locks](backlog/integer-keys-of-advisory-locks.md): beside the string keys of `$lock` and `$tryLock`.
 - [Lock timeout of one statement](backlog/lock-timeout-of-one-statement.md): limit each lock wait of a parameterized statement from its first table lock, with one round trip on the pool where the driver supports it.
 - [Migrating every tenant](backlog/migrating-every-tenant.md): a migration command for every schema of a target.
-- [Types in the PostgreSQL schema of a `Db`](backlog/types-in-the-postgresql-schema-of-a-db.md): a cast to a type, such as an enum in the schema of each tenant, that follows the PostgreSQL schema of a `Db` rather than `search_path`.
+- [Types in the PostgreSQL schema of a `Db`](backlog/types-in-the-postgresql-schema-of-a-db.md): a cast to a type of `defineType`, such as a composite type in the schema of each tenant, that follows the PostgreSQL schema of a `Db` rather than `search_path`.
 - [Generated columns](backlog/generated-columns.md): columns that inserts and updates must not set.
 - [Read-only tables](backlog/read-only-tables.md): `readOnly: true` of a table that keeps its keys and rejects inserts, updates, and deletes.
 - [Bulk inserts beyond the parameter limit](backlog/bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.

@@ -185,6 +185,65 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
+  it("finds an enum in the PostgreSQL schema of the Db, whatever that of the table, or in that of its name", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE SCHEMA app;
+        CREATE SCHEMA billing;
+        CREATE TYPE app.status AS ENUM ('draft', 'open');
+        CREATE TYPE billing.status AS ENUM ('due', 'paid');
+        CREATE TABLE app.form (status app.status NOT NULL, history app.status[] NOT NULL);
+        CREATE TABLE billing.payment (status billing.status NOT NULL, form_status app.status NOT NULL);
+      `)
+      const status = t.enum("status", ["draft", "open"])
+      const form = declareTable("form", {
+        status,
+        history: t.array(status),
+      })
+      const payment = defineSnakeTable(
+        "payment",
+        {
+          status: t.enum("billing.status", ["due", "paid"]),
+          formStatus: status,
+        },
+        { schemaName: "billing" },
+      )
+
+      expect(
+        await findSchemaMismatches(
+          bindSchema(defineSchema({ form, payment }), database, { schemaName: "app" }),
+        ),
+      ).toEqual([])
+      expect(
+        await findSchemaMismatches(
+          bindSchema(defineSchema({ payment }), database, { schemaName: "billing" }),
+        ),
+      ).toEqual([
+        {
+          key: "payment",
+          message:
+            'Column "formStatus" (form_status) is of type app.status rather than billing.status',
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("finds an enum in any schema of the search path for a Db without a PostgreSQL schema", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE SCHEMA app;
+        CREATE SCHEMA shared;
+        CREATE TYPE shared.status AS ENUM ('draft', 'open');
+        CREATE TABLE app.form (status shared.status NOT NULL);
+        SET LOCAL search_path = app, shared;
+      `)
+      const form = declareTable("form", {
+        status: t.enum("status", ["draft", "open"]),
+      })
+
+      expect(await findSchemaMismatches(bindSchema(defineSchema({ form }), database))).toEqual([])
+    }))
+
   it("requires a PostgreSQL schema that exists in the search path only for the tables whose declarations name none", () =>
     testTransaction(async () => {
       await database.script(`

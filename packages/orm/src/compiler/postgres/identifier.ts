@@ -1,6 +1,6 @@
-// PostgreSQL identifiers that the compiler generates: the length of a name kept in one, and the names of projections.
+// PostgreSQL identifiers that the compiler generates: the length of a name kept in one, the names of projections, and the prefix of a schema.
 
-import { cutIdentifier, maxCharacterBytes } from "kern-db/builder"
+import { cutIdentifier, maxCharacterBytes, quoteIdentifier } from "kern-db/builder"
 
 /**
  * Most bytes of a name kept whole in a generated identifier.
@@ -20,4 +20,9 @@ export function nameProjection(key: string, index: number): string {
     return key
   }
   return `${cutIdentifier(key, maxNameBytes + maxCharacterBytes)}_${index + 1}`
+}
+
+/** Returns the SQL that qualifies a name by PostgreSQL schema `schemaName`, such as `"app".`, or `undefined` without a schema. */
+export function toSchemaPrefix(schemaName: string | undefined): string | undefined {
+  return schemaName === undefined ? undefined : `${quoteIdentifier(schemaName)}.`
 }

@@ -48,7 +48,7 @@ import { checkSchemaName } from "../utils/schema-name"
 
 /** Physical placement of the tables and sequences of a schema bound to a database. */
 export interface BindOptions {
-  /** PostgreSQL schema of the tables and sequences whose declarations name none; a function is called on every query, such as to resolve the current tenant. */
+  /** PostgreSQL schema of the tables and sequences whose declarations name none, and of the enums whose names have none; a function is called on every query, such as to resolve the current tenant. */
   schemaName?: string | (() => string)
 }
 
@@ -109,7 +109,7 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
    */
   readonly $database: Database
   /**
-   * PostgreSQL schema of the tables and sequences whose declarations name none, or `undefined` for a `Db` bound without `schemaName`.
+   * PostgreSQL schema of the tables and sequences whose declarations name none, and of the enums whose names have none, or `undefined` for a `Db` bound without `schemaName`.
    *
    * Reading it calls the function of `schemaName`, as compiling a query does, such as to resolve the schema of the current tenant.
    */
@@ -241,7 +241,7 @@ export type DbOf<S extends AnySchema> = Db<S["$tables"], S["$sequences"], S[type
 export type AnyDb = DbMethods<Tables, SchemaRelations, AnySchema>
 
 /**
- * Binds a schema to a database; `schemaName` of the options is the default PostgreSQL schema of its tables, views, and sequences.
+ * Binds a schema to a database; `schemaName` of the options is the default PostgreSQL schema of its tables, views, sequences, and enums.
  *
  * Schemas bound to the same database, such as tenant and SaaS schemas, share its connections and transactions.
  * Given a function instead of a database, such as one that reads it from dependency injection, the `Db` calls it for each statement that it runs on the database and at the start of each transaction, session, and lock, in the async context of the caller.

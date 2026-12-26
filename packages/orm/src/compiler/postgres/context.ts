@@ -7,7 +7,7 @@ import type { AnyDb } from "../../execution/db"
 import type { SchemaObject } from "../../schema/schema"
 import { capitalize } from "../../utils/capitalize"
 
-import { maxNameBytes } from "./identifier"
+import { maxNameBytes, toSchemaPrefix } from "./identifier"
 import type { Scope } from "./scope"
 
 /** Compiled definition of a common table expression in `WITH`. */
@@ -37,6 +37,8 @@ export interface OpenDefinition {
  */
 export class CompileContext implements ParameterBinder {
   readonly parameters: TextValue[] = []
+  /** SQL that qualifies the names of the PostgreSQL schema of the statement, such as `"app".`, quoted once for all of them; `undefined` without a schema. */
+  readonly schemaPrefix: string | undefined
   /** Whether a select statement of the compilation locks rows. */
   locksRows = false
   /** Whether the statement is an insert of `DO UPDATE` or `DO SELECT`, which names the row proposed for insertion `excluded`. */
@@ -57,7 +59,8 @@ export class CompileContext implements ParameterBinder {
   #placeholders: Map<object, string> | undefined
 
   constructor(
-    readonly schemaName: string | undefined,
+    /** PostgreSQL schema of the statement, or `undefined` without one. */
+    schemaName: string | undefined,
     /** Tables and sequences that the statement may use, or `undefined` for any. */
     readonly objects: ReadonlySet<SchemaObject> | undefined = undefined,
     /** `Db` that runs the statement, the only one whose interpolated tables and sequences it may name; `undefined` for a statement of no `Db`. */
@@ -65,6 +68,7 @@ export class CompileContext implements ParameterBinder {
     /** Aliases that no alias of `createAlias` takes: those that SQL text gives the sources of the statement, such as of `aliasOf`. */
     reserved?: ReadonlySet<string>,
   ) {
+    this.schemaPrefix = toSchemaPrefix(schemaName)
     this.#aliases = new Set(reserved)
   }
 
@@ -97,7 +101,7 @@ export class CompileContext implements ParameterBinder {
       cteName = `${base}_${index}`
     }
     this.#aliases.add(cteName)
-    if (this.objects === undefined && this.schemaName === undefined) {
+    if (this.objects === undefined && this.schemaPrefix === undefined) {
       ;(this.#cteNames ??= new Set()).add(cteName)
     }
     return cteName

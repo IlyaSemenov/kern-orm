@@ -776,6 +776,14 @@ describe("unionAll", () => {
         key: "ownTags",
         queries: [schema.message.select("ownTags"), schema.event.select("ownTags")],
       },
+      // An enum and another type of its name can be types of two PostgreSQL schemas.
+      ...["status", "text"].map(name => ({
+        key: "status",
+        queries: [
+          eventIds(() => ({ status: param(t.enum(name, ["draft"]), "draft") })),
+          eventIds(() => ({ status: param(defineType({ sqlType: name }), "draft") })),
+        ],
+      })),
     ]
 
     it("rejects reading it, in any order of the queries", () => {

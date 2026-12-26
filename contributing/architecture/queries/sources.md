@@ -88,7 +88,7 @@ The outermost query that reads the rows at any depth defines them once, in its [
 - A field that every query selects as a value of one type is a column of the union, and any other is a [varying field](#varying-fields).
   A column is nullable when it is nullable in one of the queries, and `mayBeNull` is true when it is for one of them, while `hasKnownSqlType` must be for each.
   - `UnionColumns` compares the values, the inputs, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
-  - The runtime compares two types by the identity of their conversions and by `castType`, among which `text` and `varchar` are the same.
+  - The runtime compares two types by the identity of their conversions and by `haveOneSqlType` of `type/type-name.ts`, and takes `text` and `varchar` for the same.
     A type whose call creates conversions, such as `t.array(t.text)` or one of `transform`, passes only when the tables share it.
     The sums that check their range share the decoder of `toSumDecoder` when their arguments share one, so the sums of an integer column and of a nullable one are alike.
     An average of integers and a `numeric` value of the same conversions differ where only the sum of the averages checks its range, as `hasCheckedSumOfAverages` tells.

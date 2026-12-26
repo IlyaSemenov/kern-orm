@@ -4,6 +4,7 @@ The parameters and SQL fragments of the ORM (`expression/sql.ts`) are [expressio
 
 - PostgreSQL infers the type of every parameter from the statement text.
   `param` with a type casts its parameter to the cast type of the type, which omits type parameters such as the scale of `numeric(10,2)`, so that the operators of the type apply even where nothing else types the parameter, and type parameters do not constrain its value.
+  The cast to an enum named without a schema names the [PostgreSQL schema of the statement](../schemas.md).
   `param(type, value)` creates a typed constant expression that queries can select; kern-orm exports no constants of other types than the Boolean `TRUE` and `FALSE`.
   `param` with an expression adds no cast, since operator definitions use it beside that expression, which types it.
   It returns a value that is already an expression, such as an operand of a generic operator, as it is, keeping its type, if it has one, and the nullability of its TypeScript type.

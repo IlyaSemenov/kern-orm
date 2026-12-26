@@ -29,6 +29,7 @@ import {
 import { bindSchema } from "../../execution/db"
 import type { AnyExpression, Expression } from "../../expression/expression"
 import { toExpression, toNode } from "../../expression/expression"
+import { equalityOperators } from "../../expression/operators/equality"
 import { and, not, or } from "../../expression/predicates"
 import { param, sql } from "../../expression/sql"
 import { lower } from "../../lowering/testing"
@@ -38,6 +39,7 @@ import { decodeResult } from "../../result/result"
 import { defineSchema } from "../../schema/schema"
 import type { AnyTable } from "../../table/table"
 import { declareTable } from "../../table/table"
+import { defineType } from "../../type/type"
 import * as t from "../../types"
 
 import { compileStatement, compileTextStatement } from "./compile"
@@ -269,6 +271,25 @@ describe("compileStatement", () => {
 
     expect(compileStatement(lower(query)).text).toEndWith(
       "WHERE $1::integer < $2 AND $3::numeric = $4 AND $5::bpchar = $6",
+    )
+  })
+
+  it("qualifies an enum in a cast with the PostgreSQL schema, unless its name has one", () => {
+    const status = t.enum("status", ["draft", "open"])
+    const query = from(post).where(() =>
+      and(
+        param(status, "draft").eq("draft"),
+        param(t.array(status.nullable()), ["draft"]).eq(["draft"]),
+        param(t.enum("app.status", ["draft"]), "draft").eq("draft"),
+        param(defineType({ sqlType: "status" }).withOperators(equalityOperators), "a").eq("a"),
+      ),
+    )
+
+    expect(compileStatement(lower(query), { schemaName: 'the "app"' }).text).toEndWith(
+      'WHERE $1::"the ""app""".status = $2 AND $3::"the ""app""".status[] = $4 AND $5::app.status = $6 AND $7::status = $8',
+    )
+    expect(compileStatement(lower(query)).text).toEndWith(
+      "WHERE $1::status = $2 AND $3::status[] = $4 AND $5::app.status = $6 AND $7::status = $8",
     )
   })
 
@@ -1422,6 +1443,15 @@ describe("statements of SQL text", () => {
       parameters: ["Survey"],
     })
     expect(compileTextStatement(node).text).toBe('DELETE FROM "form" WHERE name = $1')
+  })
+
+  it("qualifies an enum of param with the PostgreSQL schema, but not of param of the database layer", () => {
+    const status = t.enum("status", ["draft"])
+    const node = toRawSql(sql`SELECT ${param(status, "draft")}, ${paramFragment(status, "draft")}`)
+
+    expect(compileTextStatement(node, { schemaName: "app" }).text).toBe(
+      'SELECT ($1::"app".status), ($2::status)',
+    )
   })
 
   it("rejects a table outside the tables of the statement, and a table bound to a Db other than the one that runs it", () => {

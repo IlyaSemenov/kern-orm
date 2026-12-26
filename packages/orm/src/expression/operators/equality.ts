@@ -1,8 +1,11 @@
+import { followsSchema } from "kern-db/builder"
+
 import type { ExpressionNode, NestedQueryNode } from "../../ast/nodes"
 import { createNode, falseNode } from "../../ast/nodes"
 import type { QueryMapping, ValuesQuery, ValuesQueryValue } from "../../query/operand"
 import type { StateOf } from "../../query/state"
 import type { AnyType, SqlValue } from "../../type/type"
+import { haveOneSqlType } from "../../type/type-name"
 import type { Expression } from "../expression"
 import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
 
@@ -134,15 +137,18 @@ const equalityFamilies: ReadonlyMap<string, string> = /* @__PURE__ */ new Map([
 /**
  * Tells whether SQL `=` compares the values of two types as they are: both have SQL `=`, and they are one SQL type or of one family of `equalityFamilies`.
  *
- * Types are one SQL type when their cast types are equal, whatever their type parameters and the JavaScript representation of their values.
  * Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
  */
 export function isEqualityCompatible(left: AnyType, right: AnyType): boolean {
   if (!hasEquality(left) || !hasEquality(right)) {
     return false
   }
-  if (left.castType === right.castType) {
+  if (haveOneSqlType(left, right)) {
     return true
+  }
+  // The families are of built-in types, and an enum may have the name of one.
+  if (followsSchema(left) || followsSchema(right)) {
+    return false
   }
   const family = equalityFamilies.get(left.castType)
   return family !== undefined && family === equalityFamilies.get(right.castType)

@@ -4,7 +4,7 @@
   Every expression has `isNull` and `isNotNull`.
   The operators of its type replace either method of the same name in types and at runtime alike.
   SQL `=` is a capability of a type given only by the operators of `equalityOperators`, which `orderingOperators` include; these operators are marked, so that another operator named `eq` does not give it, and an array type has them only when its element type has the capability.
-  Two types are compared with `=` as they are, as the keys of a relation, when both have the capability and they are one SQL type by their cast types, whatever their type parameters and the representation of their values, or both belong to an explicit family of one B-tree operator family: `smallint`, `integer`, and `bigint`, or `text` and `varchar`.
+  Two types are compared with `=` as they are, as the keys of a relation, when both have the capability and they are one SQL type by `haveOneSqlType` of `type/type-name.ts`, whatever their type parameters and the representation of their values, or both belong to an explicit family of one B-tree operator family: `smallint`, `integer`, and `bigint`, or `text` and `varchar`.
   Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
   An object condition matches a column by calling the `eq` operator of its type, whichever operator it is, and accepts the values of its single operand; it matches `null` with `IS NULL` without calling operators, except for a type of `transformWithNull` ([values of `NULL`](../types.md#values-of-null)).
   It is typed by the values it returns and the values it accepts in comparisons, which differ for types such as `timestamptz`, which also accepts a `Date`.

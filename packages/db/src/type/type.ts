@@ -13,6 +13,9 @@ const typeBrand = Symbol("kern-db.type")
 /** Internal mark of a composite codec whose encoding runs application writes, retained by derivations and structural copies. */
 export const prepareText = Symbol("kern-db.prepareText")
 
+/** Internal mark of a type whose name follows the PostgreSQL schema of a statement, retained by derivations and structural copies; `followsSchema` reads it. */
+export const schemaFollowing = /* @__PURE__ */ Symbol("kern-db.schemaFollowing")
+
 /**
  * Type of PostgreSQL values: the SQL names of the type and the conversion between JavaScript values and their PostgreSQL text representation.
  *
@@ -26,6 +29,7 @@ export interface Type<
   StoredInput = Input,
 > {
   readonly [prepareText]?: boolean
+  readonly [schemaFollowing]?: boolean
   /** Optional final conversions for non-null parameters and JavaScript null, applied before encoding the stored value. */
   readonly parameterMapping?: ParameterMapping<NonNullable<Input>, StoredInput>
   /** Value types for type inference; absent at runtime. */
@@ -286,6 +290,8 @@ interface TextTypeMembers {
   readonly castToText?: (value: string) => string
   /** Whether a parameter is encoded when it is built, which captures encoders with nested writes. */
   readonly [prepareText]?: boolean
+  /** Whether the name of the type follows the PostgreSQL schema of a statement. */
+  readonly [schemaFollowing]?: boolean
 }
 
 /** Defines the base text codec with `members`. */
@@ -323,6 +329,7 @@ export function defineTextType(
     decodeNull: undefined,
     parameterMapping: undefined,
     [prepareText]: members[prepareText] ?? false,
+    [schemaFollowing]: members[schemaFollowing] ?? false,
     isNullable: false,
   })
 }
@@ -338,6 +345,15 @@ interface NotTypeOptions {
 /** Tells whether `value` is a type, including an object that copies the members of one. */
 export function isType(value: unknown): value is AnyType {
   return typeof value === "object" && value !== null && typeBrand in value
+}
+
+/**
+ * Tells whether `sqlType` and `castType` of `type` name a type in the PostgreSQL schema of a statement, such as those of `enum("form_status", values)` and of an array of its values.
+ *
+ * A query builder that compiles a statement for a schema qualifies such a name with it, and writes any other name as it is.
+ */
+export function followsSchema(type: AnyType): boolean {
+  return type[schemaFollowing] === true
 }
 
 /**
@@ -414,6 +430,7 @@ function createType(
     decodeNull: state.decodeNull,
     parameterMapping: state.parameterMapping,
     [prepareText]: state[prepareText],
+    [schemaFollowing]: state[schemaFollowing],
     ...changes,
     // oxlint-disable-next-line typescript/no-explicit-any -- the caller types the values
     transform({ decode, encode }: Partial<TypeTransform<any, any, any, any>>) {

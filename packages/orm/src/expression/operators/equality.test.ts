@@ -115,6 +115,19 @@ describe("isEqualityCompatible", () => {
     expect(isEqualityCompatible(t.array(t.integer), t.array(t.bigint))).toBe(false)
   })
 
+  it("rejects an enum and another type of one name, which can be types of two PostgreSQL schemas", () => {
+    const status = t.enum("status", ["draft"])
+
+    expect(isEqualityCompatible(status, t.enum("status", ["draft", "open"]).nullable())).toBe(true)
+    expect(
+      isEqualityCompatible(
+        status,
+        defineType({ sqlType: "status" }).withOperators(equalityOperators),
+      ),
+    ).toBe(false)
+    expect(isEqualityCompatible(t.enum("text", ["draft"]), t.varchar)).toBe(false)
+  })
+
   it("rejects a type without SQL =", () => {
     const ltree = defineType({ sqlType: "ltree" })
 

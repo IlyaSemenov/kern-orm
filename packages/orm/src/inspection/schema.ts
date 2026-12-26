@@ -4,12 +4,14 @@ import type { Database } from "kern-db"
 import { param } from "kern-db"
 import * as t from "kern-db/types"
 
+import { toSchemaPrefix } from "../compiler/postgres/identifier"
 import type { AnyDb } from "../execution/db"
 import type { RelationDefinition } from "../schema/relation"
 import { collectDefinitions, formatRelationName } from "../schema/relation"
 import { schemaRelations } from "../schema/schema"
 import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
+import { qualifyTypeName } from "../type/type-name"
 import { capitalize } from "../utils/capitalize"
 
 /** Mismatch between a `Db` schema and the PostgreSQL schemas of its tables. */
@@ -88,7 +90,9 @@ interface CatalogType {
 interface Catalog {
   /** Catalog of the PostgreSQL schema of each table. */
   readonly schemas: Map<AnyRowSource, SchemaCatalog>
-  /** Each SQL type of the columns, or `null` for a type that does not exist. */
+  /** SQL that qualifies the names of the types that follow the PostgreSQL schema of the `Db`, or `undefined` for a `Db` without one. */
+  readonly schemaPrefix: string | undefined
+  /** Each SQL type of the columns, named as statements name it, or `null` for a type that does not exist. */
   readonly types: Map<string, CatalogType | null>
 }
 
@@ -146,6 +150,8 @@ async function readCatalog(
     )
   }
   const defaultSchema = schemaName ?? server.schema
+  // Not that of `current_schema()`, since a statement without a schema finds a type through the whole search path.
+  const schemaPrefix = toSchemaPrefix(schemaName)
   const tablesBySchema = new Map<string, AnyRowSource[]>()
   const sqlTypes = new Set<string>()
   for (const table of tables) {
@@ -157,7 +163,7 @@ async function readCatalog(
     }
     addToGroup(tablesBySchema, tableSchema, table)
     for (const column of Object.values(table.columns)) {
-      sqlTypes.add(column.type.sqlType)
+      sqlTypes.add(qualifyTypeName(column.type, column.type.sqlType, schemaPrefix))
     }
   }
   const schemas = new Map<AnyRowSource, SchemaCatalog>()
@@ -167,7 +173,7 @@ async function readCatalog(
       schemas.set(table, catalog)
     }
   }
-  return { schemas, types: await resolveTypes(database, [...sqlTypes]) }
+  return { schemas, schemaPrefix, types: await resolveTypes(database, [...sqlTypes]) }
 }
 
 /** Reads the catalog of `tables` in PostgreSQL schema `schemaName`. */
@@ -357,7 +363,7 @@ async function readForeignKeys(
 }
 
 /**
- * Resolves `sqlTypes` in the search path of the connection, as the casts of queries do, or to `null` for a type that does not exist.
+ * Resolves `sqlTypes`, named as in the casts of queries, those without a schema in the search path of the connection, or to `null` for a type that does not exist.
  *
  * `format_type` gives one text of each type and modifier, qualified when the search path does not find the type, so that aliases, such as `int4` and `integer`, give the same text.
  */
@@ -416,7 +422,15 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
       problems.push(createProblem(`${subject} does not exist`))
       continue
     }
-    pushDefined(problems, findTypeProblem(subject, column.type.sqlType, actual, catalog))
+    pushDefined(
+      problems,
+      findTypeProblem(
+        subject,
+        qualifyTypeName(column.type, column.type.sqlType, catalog.schemaPrefix),
+        actual,
+        catalog,
+      ),
+    )
     // The catalog does not tell the nullability of the columns of a view or whether an insert into it gives them values.
     if (isView) {
       continue

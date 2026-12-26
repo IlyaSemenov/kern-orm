@@ -53,7 +53,7 @@ A value without an exact JavaScript counterpart is a string, so that no precisio
 - `inet`, `cidr`: `string`, such as `"192.168.0.1"` and `"10.0.0.0/8"`.
 - `vector`: `number[]`, for the `vector` type of the [pgvector](https://github.com/pgvector/pgvector) extension.
 - `array(element)`: one-dimensional array of the element values, such as `array(text)`; the elements of a custom type must be separated by commas in PostgreSQL, as those of all built-in types are.
-- `enum(name, values)`: one of `values`, for an existing PostgreSQL enum `name`.
+- `enum(name, values)`: one of `values`, for an existing PostgreSQL enum `name`; name the schema of an enum that `search_path` does not find, such as `"app.form_status"`.
 
 Date and time strings have a fixed format, so comparing them as strings orders them chronologically.
 

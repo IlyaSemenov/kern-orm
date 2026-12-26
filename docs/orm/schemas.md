@@ -207,6 +207,8 @@ const submissions = await db.submission.select("id", submission => ({
 The declaration takes precedence over `bindSchema`, also when `bindSchema` gets a function or no `schemaName`.
 [`declareView`](./views) and [`declareSequence`](./sequences) take the same option.
 
+The option does not apply to the enums of the columns: name the schema of an enum outside the schema of `db` in its type, such as `t.enum("auth.user_role", ["admin", "member"])`.
+
 If both schemas have a table of the same name, declare each one and give them different keys in `defineSchema`:
 
 ```ts

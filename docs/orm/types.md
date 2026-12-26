@@ -43,7 +43,7 @@ Pass PostgreSQL type parameters with `with`, such as `varchar.with(255)` for `va
 - `vector`, `vector.with(dimensions)`: `number[]`, for the `vector` type of the [pgvector](https://github.com/pgvector/pgvector) extension; sort and filter by its [distances](./queries/operators#vector-distances).
 - `array(element)`: one-dimensional array of the element values, such as `array(text)`; the elements of a custom type must be separated by commas in PostgreSQL, as those of all built-in types are.
   An array has `eq`, `ne`, and `in` when its element type has SQL `=` from [`equalityOperators`](./custom-types#operators).
-- `enum(name, values)`: one of `values`, for an existing PostgreSQL enum `name`.
+- `enum(name, values)`: one of `values`, for an existing PostgreSQL enum `name`; name the schema of an enum outside the [PostgreSQL schema of `db`](./schemas#postgresql-schemas), such as `"public.form_status"`.
 
 Date and time strings have a fixed format, so comparing them as strings orders them chronologically.
 

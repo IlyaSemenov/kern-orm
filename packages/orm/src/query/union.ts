@@ -1,6 +1,7 @@
 // Unions of queries, which `unionAll` makes: the columns that their queries share, in types and at runtime.
 
 import type { IsIndexKey } from "kern-db/builder"
+import { followsSchema } from "kern-db/builder"
 
 import type { AnyDb } from "../execution/db"
 import type { OperatorDefinitions } from "../expression/operators/definitions"
@@ -9,6 +10,7 @@ import type { AnyColumn } from "../table/column"
 import { Column, noColumnAttributes } from "../table/column"
 import type { AnyRowSource, ColumnShape, Selectable } from "../table/table"
 import type { AnyType } from "../type/type"
+import { haveOneSqlType } from "../type/type-name"
 import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
 import { hasCheckedSumOfAverages, replaceOperators } from "./aggregate"
@@ -360,7 +362,7 @@ function getVaryingFormat(
 /** Tells whether two types, apart from `NULL`, have the same values of one PostgreSQL type, with the same conversions. */
 function haveSameValues(left: AnyType, right: AnyType): boolean {
   if (
-    left.castType !== right.castType &&
+    !haveOneSqlType(left, right) &&
     // PostgreSQL compares and writes them alike.
     !(isTextType(left) && isTextType(right))
   ) {
@@ -377,6 +379,7 @@ function haveSameValues(left: AnyType, right: AnyType): boolean {
   )
 }
 
-function isTextType({ castType }: AnyType): boolean {
-  return castType === "text" || castType === "varchar"
+/** Tells whether `type` is `text` or `varchar`, rather than an enum of such a name. */
+function isTextType(type: AnyType): boolean {
+  return (type.castType === "text" || type.castType === "varchar") && !followsSchema(type)
 }
