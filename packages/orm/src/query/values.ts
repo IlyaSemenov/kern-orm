@@ -80,7 +80,7 @@ export interface InsertRows {
 }
 
 /**
- * Returns the columns and the rows of `VALUES` of an insert of `records`, at least one, into `table`, reading the keys and values of each record when it is called.
+ * Returns the columns and the rows of `VALUES` of an insert of `records` into `table`, none without records, reading the keys and values of each record when it is called.
  *
  * The columns are those that some record gives a value other than `undefined`, in the order that the records first give them, and a record that omits one inserts its `DEFAULT`.
  * Several records without values insert the `DEFAULT` of the first column of the table, since `DEFAULT VALUES` inserts one row.
@@ -91,9 +91,6 @@ export function toInsertRows(
   records: readonly unknown[],
   method: string,
 ): InsertRows {
-  if (records.length === 0) {
-    throw new Error(`${method} takes at least one record`)
-  }
   const columns: string[] = []
   const rows: (ExpressionNode | undefined)[][] = []
   for (const record of records) {
@@ -180,12 +177,12 @@ function resolveDefault(column: AnyColumn, value: unknown): ExpressionNode | und
  * A record that omits such a column gets its default instead of `DEFAULT`.
  * A column that no record gives is added after the others.
  * A default that is a function is called for each such record, record by record and column by column, so that an insert that runs again gets new values, as from a default of the database.
- * Without such defaults, `rows` are returned as they are.
+ * Without such defaults, or without records, `rows` are returned as they are.
  * A function that returns `undefined`, which types reject, leaves `DEFAULT` of the database.
  */
 export function addColumnDefaults(table: AnyRowSource, rows: InsertRows): InsertRows {
   const defaulted = findDefaultedColumns(table).insert
-  if (defaulted.length === 0) {
+  if (defaulted.length === 0 || rows.values.length === 0) {
     return rows
   }
   const columns = rows.columns.slice()

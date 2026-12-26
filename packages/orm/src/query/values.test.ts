@@ -80,6 +80,10 @@ describe("toInsertRows", () => {
     })
   })
 
+  it("gives no rows without records", () => {
+    expect(toInsertRows(form, [], "insertMany")).toEqual({ columns: [], values: [] })
+  })
+
   it("takes a query of one value as a value", () => {
     const value = from(form).take().get("name")
 
@@ -89,10 +93,7 @@ describe("toInsertRows", () => {
     })
   })
 
-  it("rejects no records, a record that is not an object, a key that is not a column, and a query other than of one value", () => {
-    expect(() => toInsertRows(form, [], "insertMany")).toThrow(
-      "insertMany takes at least one record",
-    )
+  it("rejects a record that is not an object, a key that is not a column, and a query other than of one value", () => {
     expect(() => toInsertRows(form, [null], "insert")).toThrow(
       'insert takes records of the values of the columns of table "form"',
     )
@@ -109,10 +110,16 @@ describe("toInsertRows", () => {
 })
 
 describe("addColumnDefaults", () => {
-  it("returns the rows as they are for a table without defaults of kern-orm", () => {
+  it("returns the rows as they are for a table without defaults of kern-orm, and without records", () => {
     const rows = toInsertRows(form, [{ name: "Survey" }], "insert")
 
     expect(addColumnDefaults(form, rows)).toBe(rows)
+
+    const task = declareTable("task", {
+      state: t.text.default("draft"),
+    })
+    const noRows = toInsertRows(task, [], "insertMany")
+    expect(addColumnDefaults(task, noRows)).toBe(noRows)
   })
 
   it("gives each record that omits a column its default, calling a function record by record, and adds the columns that no record gives", () => {

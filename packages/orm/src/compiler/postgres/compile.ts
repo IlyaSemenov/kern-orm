@@ -187,9 +187,13 @@ function compileUnchangedRows(
   return `SELECT${fields} FROM ${target}${compileWhere(context, scope, node.filters)}`
 }
 
-/** Compiles the columns and the rows of `VALUES` of an insert, or `DEFAULT VALUES` for one row of the defaults of every column. */
+/** Compiles the columns and the rows of `VALUES` of an insert, `DEFAULT VALUES` for one row of the defaults of every column, or a select of no rows for an insert without rows. */
 function compileValues(context: CompileContext, node: InsertNode): string {
   const { columns, values } = node
+  if (values.length === 0) {
+    // PostgreSQL rejects `VALUES` without rows, and takes a select without fields for any table.
+    return " SELECT WHERE FALSE"
+  }
   if (columns.length === 0) {
     if (values.length !== 1) {
       throw new Error("An insert of several rows must list a column")

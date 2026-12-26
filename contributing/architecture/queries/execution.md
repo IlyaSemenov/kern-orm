@@ -44,7 +44,7 @@
   A condition or another expression, such as of `expr`, does not carry the relations of its queries, so they stay out of the state, and only lowering rejects a relation of one that the `Db` lacks, at runtime.
   The relations of a query only accumulate in its state: `clearSelect`, `get`, `pluck`, the aggregate methods, and replacing a field keep them in types after the runtime drops their nested queries, which never under-approximates the relations that its selections need.
   An awaited query of a `Db` is checked only at runtime: the references of its `select` give the relations of the `Db`, but a nested query of another schema can select others.
-- `$execute` and `recover` of a query of rows, an update, or a delete whose user filter as a whole is the constant `FALSE`, such as of [`none`](filters.md), of `in([])`, or of `after` that no row can follow, compile and check the statement, such as for a row lock outside a transaction, and decode the result of no rows without running the statement (`query/can-skip-statement.ts`, [decision](../../decisions/queries/statements-of-a-false-filter.md)).
+- `$execute` and `recover` of a query of rows, an update, or a delete whose user filter as a whole is the constant `FALSE`, such as of [`none`](filters.md), of `in([])`, or of `after` that no row can follow, and of `insertMany` without records, compile and check the statement, such as for a row lock outside a transaction, and decode the result of no rows without running the statement (`query/can-skip-statement.ts`, [decision](../../decisions/queries/statements-of-a-false-filter.md)).
   - The filter is what `and`, `or`, and `not` reduce their constants to: a contradiction of other conditions, such as two values of one column, runs.
   - PostgreSQL does not see a skipped statement, so it checks no privileges, raises no error that `recover` would check, and fires no trigger `FOR EACH STATEMENT`; `onStatement` does not receive it either.
   - The statement of an aggregate query and of a query of `exists` returns one row, so it runs, and so does the statement of `$select`.
@@ -58,3 +58,4 @@
   - An update without values compiles to a select, so it runs in the same cases.
     An update with values or a delete runs when its fields hold an `aggregate` node or a fragment of `sql` or `joinSql`, or a nested query holds one that interpolates a column of its table or a query, since PostgreSQL rejects an aggregate in `RETURNING`.
     A fragment of `identifier` or `unsafeSql`, and any other fragment of a nested query, does not count there, since running the statement would fire its triggers.
+    An insert without records does not run, whatever its fields.

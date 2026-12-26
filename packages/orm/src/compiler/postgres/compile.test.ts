@@ -1318,6 +1318,20 @@ describe("mutations", () => {
     )
   })
 
+  it("compiles an insert without rows as SELECT WHERE FALSE, whatever its columns", () => {
+    const node: InsertNode = {
+      kind: "insert",
+      target,
+      columns: ["name"],
+      values: [],
+      returning: undefined,
+      rows: "many",
+      value: false,
+    }
+
+    expect(compileStatement(node).text).toBe('INSERT INTO "form" AS "form" SELECT WHERE FALSE')
+  })
+
   it("compiles an update and a delete of the rows of their filters, whose expressions see the occurrence of the table", () => {
     const filters = { user: toNode(toExpression<string>(name, t.text).eq("Survey")) }
     const update: UpdateNode = {

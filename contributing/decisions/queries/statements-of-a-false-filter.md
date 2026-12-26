@@ -8,6 +8,7 @@ await db.form.where(form => form.id.in([])).delete() // 0
 ```
 
 Code often filters by a list from a request or an earlier query, which may be empty, so the statement would cost a round trip for a known result.
+`insertMany` without records resolves without its statement for the same reasons, whatever fields it returns: PostgreSQL rejects an aggregate there also with records.
 The check reads the filter after `and`, `or`, and `not` reduce their constants, so an empty list in one branch of an `or` skips nothing.
 
 PostgreSQL does not see the statement, so it checks no privileges and raises no errors, such as of a missing column.

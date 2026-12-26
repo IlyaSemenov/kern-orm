@@ -272,6 +272,28 @@ describe("canSkipStatement", () => {
     expect(skips(someForms.delete())).toBe(false)
   })
 
+  it("takes an insert without records, whatever its fields", () => {
+    const { form } = schema
+
+    expect(skips(form.insertMany([]))).toBe(true)
+    expect(skips(form.insertMany([]).onConflict("id").merge("name").select("id"))).toBe(true)
+    expect(
+      skips(
+        form.insertMany([]).select(form => ({
+          label: sql(t.text)`upper(${form.name})`,
+        })),
+      ),
+    ).toBe(true)
+    expect(
+      skips(
+        form.insertMany([]).select(() => ({
+          total: count(),
+        })),
+      ),
+    ).toBe(true)
+    expect(skips(form.insertMany([{ id: 1, name: "Survey" }]))).toBe(false)
+  })
+
   it("rejects an update without values, which is a select, for a SQL fragment of a nested query, and takes an update with values and a delete", () => {
     const noForms = schema.form.none()
 

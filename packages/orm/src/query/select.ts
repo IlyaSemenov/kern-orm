@@ -1340,6 +1340,7 @@ export class SelectQuery<
    * Inserts records into the table of a query without clauses, such as a table of a `Db`, in one statement, and resolves to the number of the inserted rows.
    *
    * A record takes the values that `insert` takes, and a column that a record omits gets its default.
+   * Without records, it resolves as an insert of no rows, and a `Db` runs no statement.
    * Select the fields that it returns for the inserted rows after it, such as `insertMany(records).select("id", "email")`, and match them to the records by a key rather than by their order, which PostgreSQL does not guarantee.
    * To handle a conflict of a record with an existing one on a key, call `onConflict` right after `insertMany`.
    * A singleton table, which holds one row, takes `insert` or `upsert` instead.

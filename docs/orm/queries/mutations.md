@@ -22,7 +22,7 @@ await db.field.insertMany([
 ```
 
 A column that a record omits gets its default, also when other records give it a value.
-`insertMany` takes at least one record.
+For an empty array, `insertMany` resolves to `0`, or to `[]` with selected fields, without querying the database.
 
 A value is what the type of its column takes, `null` for `NULL` unless the type [stores another value](../types#values-that-stand-for-null) for it, or a [`sql` fragment](./sql-fragments):
 

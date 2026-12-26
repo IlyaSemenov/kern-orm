@@ -59,7 +59,7 @@
   - The columns of the mutation are those that some record gives a value other than `undefined`, in the order that the records first give them, and a record that lacks one inserts `DEFAULT`; the statement adds the columns that only defaults of kern-orm give after them.
   - Without such columns, one record without values inserts `DEFAULT VALUES`, and several insert the `DEFAULT` of the first column of the table, since `DEFAULT VALUES` inserts one row.
   - The values of an insert see no source, so they cannot refer to a column.
-  - `insertMany` rejects an array without records, which has no statement to compile ([backlog](../../backlog/insert-many-without-records.md)).
+  - `insertMany` without records inserts no rows: it compiles to `INSERT INTO ... SELECT WHERE FALSE`, since PostgreSQL rejects `VALUES` without rows, and a `Db` [never runs it](queries/execution.md#queries-of-a-db), whatever its returned fields.
 - `update` takes the values of its columns or a callback that receives the columns and the relations of the changed rows and returns them.
   - Values without a column to set change no row: PostgreSQL rejects `SET` without assignments, so the update compiles to `SELECT` of its returned fields from the rows of its filters, whose command tag gives their number, and the rows checks of the mutation apply to them, such as `NotFoundError` of a query of `find` without its row.
     - The select takes no row lock of its own, since it changes no row, so it does not hold the rows until the transaction ends, as an update does ([decision](../decisions/mutations/update-without-values.md)).
@@ -94,6 +94,7 @@
     An insert into a singleton table is the exception: they take a target of no columns as the row of the table, `ON CONFLICT ((true))`, whose expression PostgreSQL matches to the unique index of `(true)`, whatever its name; `doNothing` keeps a conflict on any key.
   - `merge` sets each of its columns to the value of the row proposed for insertion, `EXCLUDED`, and without columns every column of the statement apart from the key.
     It rejects a column that a record does not give, also without columns, since `EXCLUDED` holds the default of such a column, which would replace the value of the record; it also rejects a column of the key, which types reject too, a repeated column, and a statement without a column apart from the key.
+    For `insertMany` without records, it takes a column that no record gives, and without columns it is `doNothing`, since `DO UPDATE SET` requires an assignment.
   - `update` takes what `update` of a query takes, and its callback receives the columns of the row proposed for insertion as a second argument, which refer to their own occurrence of the table, `excluded` of `ConflictUpdateNode`; its overloads and the relations of its values follow those of `update` of a query.
   - The values of `DO UPDATE SET` see the existing row under the alias of the target and the proposed row as `excluded`, so the statement takes the alias `excluded` before any source, since PostgreSQL finds `excluded` ambiguous beside a source of that alias, even the table of the insert.
   - PostgreSQL rejects a statement whose rows update one existing record twice, with SQLSTATE `21000`; kern-orm does not compare the values of the records.

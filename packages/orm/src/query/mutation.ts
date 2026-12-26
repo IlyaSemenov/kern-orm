@@ -659,6 +659,11 @@ export class ConflictTarget<
     const target: readonly string[] = this.target
     const updateTarget = toExplicitTarget(insert.table, target, "merge")
     const node = this.insertNode()
+    const hasRecords = node.values.length > 0
+    if (!hasRecords && columns.length === 0) {
+      // No record gives a column to set, which `DO UPDATE` requires, and no row conflicts.
+      return this.doNothing()
+    }
     const merged =
       columns.length === 0 ? node.columns.filter(key => !target.includes(key)) : columns
     if (merged.length === 0) {
@@ -677,7 +682,7 @@ export class ConflictTarget<
         throw new Error(`merge takes each column once, not "${key}" twice`)
       }
       const index = node.columns.indexOf(key)
-      if (index === -1 || node.values.some(row => row[index] === undefined)) {
+      if (hasRecords && (index === -1 || node.values.some(row => row[index] === undefined))) {
         throw new Error(
           `merge cannot set "${key}", which a record does not give, so that its default would replace the value of the record; give it in every record or leave it out of merge`,
         )

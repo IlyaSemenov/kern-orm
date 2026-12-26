@@ -425,12 +425,12 @@ interface MutationParts<Field> extends ResultMode {
   readonly textAliases?: ReadonlySet<string> | undefined
 }
 
-/** Insert statement of rows of `VALUES`. */
+/** Insert statement of rows of `VALUES`, or of no rows. */
 export interface InsertNode<Field = ProjectionNode> extends MutationParts<Field> {
   readonly kind: "insert"
-  /** Keys of the columns of `VALUES`; none for a row of the defaults of every column. */
+  /** Keys of the columns of `VALUES`; none for a row of the defaults of every column. The columns of an insert without rows are not read. */
   readonly columns: readonly string[]
-  /** Rows of `VALUES`, at least one, each with a value of every column in their order, or `undefined` for `DEFAULT`. */
+  /** Rows of `VALUES`, none for an insert of `insertMany` without records, each with a value of every column in their order, or `undefined` for `DEFAULT`. */
   readonly values: readonly (readonly (ExpressionNode | undefined)[])[]
   /** Default scope of the table, as the `scope` filter of the query of the insert, which the action of `ON CONFLICT` on an existing row takes as its condition; the insert itself does not check it. */
   readonly scope?: ExpressionNode | undefined

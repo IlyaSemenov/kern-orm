@@ -97,6 +97,15 @@ A mutation is one statement, and the compiler rejects a statement of more than 6
 
 - Orchid ORM, fails: it split such an insert into several statements in one savepoint, and a failure of a later one left the transaction aborted ([orchid-orm#811](https://github.com/romeerez/orchid-orm/pull/811)).
 
+## Bulk insert of an empty array
+
+`insertMany` of an empty array resolves to `0`, or to an empty array of the selected fields, without running a statement.
+
+- Orchid ORM, same: `createMany` and `insertMany` of an empty array resolve as a query of `none` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/create.ts#L711)).
+- Rails, same: `insert_all` and `upsert_all` of an empty array return an empty result without a statement ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/insert_all.rb#L48-L49)).
+- Django, same: `bulk_create` of an empty list returns it without a statement ([source](https://github.com/django/django/blob/6.0.10/django/db/models/query.py#L788-L789)).
+- Drizzle ORM, differs: `values` of an empty array throws an error ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/query-builders/insert.ts#L157-L159)).
+
 ## Order of the rows of a bulk insert
 
 `insertMany` does not promise the order of the rows it returns, so matching them to its records requires a key.

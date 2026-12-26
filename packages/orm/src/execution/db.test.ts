@@ -189,6 +189,19 @@ describe("none", () => {
   })
 })
 
+describe("insertMany without records", () => {
+  it("resolves to the number or the fields of no rows without a statement, converting the result", async () => {
+    const { db, statements } = connectRecorded()
+    const inserted = db.post.insertMany([])
+
+    expect(await inserted).toBe(0)
+    expect(await inserted.select("id")).toEqual([])
+    expect(await inserted.onConflict().doNothing().pluck("id")).toEqual([])
+    expect(await inserted.pluck("id").transform(ids => ids.length)).toBe(0)
+    expect(statements).toEqual([])
+  })
+})
+
 describe("a filter of in with an empty list", () => {
   it("resolves a query of rows, an update, and a delete without a statement", async () => {
     const { db, statements } = connectRecorded()

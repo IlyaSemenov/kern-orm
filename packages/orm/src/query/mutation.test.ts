@@ -126,6 +126,20 @@ describe("insert", () => {
     })
   })
 
+  it("inserts no rows without records, without calling the defaults of kern-orm", () => {
+    tokens = 0
+    const query = from(task).insertMany([])
+
+    expect(query.toSQL()).toEqual({
+      text: 'INSERT INTO "task" AS "task" SELECT WHERE FALSE',
+      parameters: [],
+    })
+    expect(query.select("id").toSQL().text).toBe(
+      'INSERT INTO "task" AS "task" SELECT WHERE FALSE RETURNING "task"."id" AS "id"',
+    )
+    expect(tokens).toBe(0)
+  })
+
   it("takes an expression as a value", () => {
     expect(schema.form.insert({ name: sql`upper(${"survey"})` }).toSQL().text).toBe(
       'INSERT INTO "form" AS "form" ("name") VALUES (upper($1))',
@@ -292,6 +306,24 @@ describe("conflicts", () => {
     ).toThrow(missing("token"))
   })
 
+  it("take columns of merge that no record gives, or none, for insertMany without records", () => {
+    const inserted = from(vote).insertMany([]).onConflict("id")
+
+    expect(inserted.doNothing().toSQL().text).toBe(
+      'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO NOTHING',
+    )
+    expect(inserted.merge("votes").toSQL().text).toBe(
+      'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO UPDATE SET "votes" = "excluded"."votes"',
+    )
+    expect(inserted.merge().toSQL().text).toBe(
+      'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO NOTHING',
+    )
+    // @ts-expect-error A column of the key.
+    expect(() => inserted.merge("id")).toThrow(
+      'merge cannot set "id", a column of the key of onConflict',
+    )
+  })
+
   it("rejects update without a column to set", () => {
     expect(() => from(vote).insert(record).onConflict("id").update({ note: undefined })).toThrow(
       'update of onConflict takes the value of at least one column of table "vote"; to skip the rows that conflict, use doNothing()',
@@ -304,6 +336,10 @@ describe("conflicts", () => {
     // @ts-expect-error A conflict on any key.
     expect(() => anyKey.merge()).toThrow(
       "merge needs the columns of a key in onConflict, since PostgreSQL updates a record only on a conflict of a named key",
+    )
+    // @ts-expect-error A conflict on any key, also without records.
+    expect(() => from(vote).insertMany([]).onConflict().merge()).toThrow(
+      "merge needs the columns of a key in onConflict",
     )
     // @ts-expect-error A conflict on any key.
     expect(() => anyKey.update({ votes: 0 })).toThrow(
@@ -1422,6 +1458,29 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       ]),
     )
     expect(stored).toEqual(["First", "Second", "Third"])
+  })
+
+  it("inserts no rows without records when the compiled statement runs", async () => {
+    const inserted = db.form.insertMany([])
+    const queries = [
+      inserted,
+      inserted.select("id"),
+      inserted
+        .onConflict("id")
+        .merge("name")
+        .select(form => ({
+          labels: form.fields.pluck("label"),
+        })),
+      inserted.onConflict("id").merge(),
+      inserted.onConflict("id").update({ note: "note" }),
+    ]
+
+    for (const query of queries) {
+      const { count, rows } = await testTransaction(() => database.execute(db.$compile(query)))
+      expect({ count, rows }).toEqual({ count: 0, rows: [] })
+    }
+    expect(await inserted).toBe(0)
+    expect(await inserted.pluck("id")).toEqual([])
   })
 
   it("updates and deletes the rows of their filters, resolving to their number", async () => {
