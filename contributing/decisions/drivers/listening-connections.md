@@ -9,16 +9,14 @@ An error that `onNotification` or `onListening` throws, or with which its promis
 ## `sql.listen` of postgres.js
 
 The driver of postgres.js could register each subscription with `sql.listen`, as the driver of Bun SQL does.
-It needs no listener code in kern-db and no undocumented behavior of postgres.js, but, as checked in postgres.js 4.0.0, 4.1.0, 4.1.1, and 4.2.0:
+It needs no undocumented behavior of postgres.js, but, as checked in postgres.js 4.0.0 to 4.4.0:
 
-- 4.0.0 sends `LISTEN` once after a lost connection; when that attempt fails, such as while the server restarts, the subscription is lost, and a later `sql.listen` of the channel rejects at once with the error of the failed attempt.
-- 4.1.0 and 4.1.1 retry that `LISTEN` after a delay, but `unlisten` of the last listener of a channel leaves the timer of its retry, which holds the process; 4.2.0 clears it.
-- A client with a custom type named for fetching, such as `{ to: "text", from: ["text"] }`, rejects every `sql.listen` with `TYPE_NOT_FOUND`, since its listening client does not fetch types; the driver of kern-db accepts such a client. ([porsager/postgres#1366](https://github.com/porsager/postgres/issues/1366))
-- The errors of the `LISTEN` of a reconnection are dropped, so `onError` would get none ([porsager/postgres#1367](https://github.com/porsager/postgres/issues/1367)).
-- `sql.listen` gives `unlisten` only once its first `LISTEN` completes, so closing a subscription cannot end an attempt that waits for the server, and 4.1.0 and later hold the process with an interval meanwhile.
-- A listener that joins a channel while postgres.js listens to it again gets `onlisten` twice ([porsager/postgres#1368](https://github.com/porsager/postgres/issues/1368)).
+- When the connection is lost while postgres.js sends `LISTEN` again after an earlier loss, every version since 4.1.0 starts two attempts instead of one, the first of them without a delay ([porsager/postgres#1434](https://github.com/porsager/postgres/issues/1434)).
+  While a proxy dropped each connection at its `LISTEN`, one subscription opened about 600 connections a second in 4.2.0, 4.3.0, and 4.4.0, and `onlisten` then ran more than a thousand times once the proxy let it through; the listener of kern-db opened 3 connections in 3 seconds and ran `onListening` once.
+- `sql.listen` gives `unlisten` only once its first `LISTEN` completes, so closing a subscription cannot end an attempt that waits for the server, which holds the process meanwhile.
+- After the last subscription closes, postgres.js keeps the listening connection until the client ends, without holding the process.
+- Versions before 4.3.0 reject every `sql.listen` of a client with a custom type named for fetching with `TYPE_NOT_FOUND`, drop the errors of listening again, and run `onlisten` twice for a listener that joins meanwhile; 4.0.0 also loses the subscription when its first attempt to listen again fails.
 
-Requiring 4.2.0 would fix only the first two.
 The chosen client costs a reliance on `postgres` taking the options that it parsed as they are, by their `shared` field, which postgres.js does for the clients of its own `sql.listen` and `sql.subscribe` in every version 4 but does not document, and `listen` of the driver throws for a client of another copy of postgres.js, whose options the imported copy may read otherwise.
 
 ## A client of the pool of node-postgres

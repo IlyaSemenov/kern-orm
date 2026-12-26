@@ -191,6 +191,7 @@ describe("createSessionListener", () => {
     sessions[0]!.events.lost(lost)
     sessions[0]!.events.lost(lost)
     // The `LISTEN` of `b` was still running on the lost session.
+    // postgres.js started an attempt for the loss and another for the rejected `LISTEN`: https://github.com/porsager/postgres/issues/1434
     sessions[0]!.statements[1]!.reject(new ConnectionError("closed"))
     sessions[0]!.events.notification("a", "late")
     await tick()

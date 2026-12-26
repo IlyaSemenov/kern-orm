@@ -90,7 +90,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Unions of queries of `find` and `findBy` by different keys](backlog/unions-of-queries-of-find-and-findby-by-different-keys.md): a type parameter of the key apart from the state.
 - [Conditional filters of required relations in `use`](backlog/conditional-filters-of-required-relations-in-use.md): branches that differ only by a filter give one query, as they do in a helper.
 - [Schema views](backlog/schema-views.md): restricted views of schemas for shared business logic.
-- [Listening through `sql.listen` of postgres.js](backlog/listening-through-sql-listen-of-postgres-js.md): once postgres.js fixes the issues that made the driver listen on a client of its own.
+- [Listening through `sql.listen` of postgres.js](backlog/listening-through-sql-listen-of-postgres-js.md): once postgres.js stops multiplying its attempts to listen again when a connection is lost during one.
 - [Migration helpers of enums](backlog/migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](backlog/recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Migration tests of changes outside a transaction](backlog/migration-tests-of-changes-outside-a-transaction.md): checking how the changes that run outside a transaction block treat existing rows.
