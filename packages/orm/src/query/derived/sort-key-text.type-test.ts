@@ -6,8 +6,8 @@ import type { ResultOf } from "../select"
 import { from } from "../select"
 
 import { requireOrderedRows } from "./ordered-rows"
-import type { RowWithSortKeyValues } from "./sort-key-values"
-import { createKeysetAnchor, withSortKeyValues } from "./sort-key-values"
+import type { RowWithSortKeyText } from "./sort-key-text"
+import { toSortKeyValues, withSortKeyText } from "./sort-key-text"
 
 const query = from(
   declareTable("item", {
@@ -19,17 +19,17 @@ const query = from(
   .map(String)
 
 test("keeps mapped values and binding and gives operands of both keyset filters", () => {
-  const rowsQuery = withSortKeyValues(query.use(requireOrderedRows))
+  const rowsQuery = withSortKeyText(query.use(requireOrderedRows))
   expectTypeOf(rowsQuery.then).toBeUndefined()
   type Rows = ResultOf<typeof rowsQuery>
-  expectTypeOf<Rows>().toEqualTypeOf<RowWithSortKeyValues<string>[]>()
-  const sortKeyValues: Rows[number]["sortKeyValues"] = { id: "1" }
-  const anchor = createKeysetAnchor(query, sortKeyValues)
-  expectTypeOf(query.after(anchor).before(anchor)).toEqualTypeOf(query)
-  // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.
-  query.after(sortKeyValues)
-  // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.
-  query.before(sortKeyValues)
+  expectTypeOf<Rows>().toEqualTypeOf<RowWithSortKeyText<string>[]>()
+  const sortKeyText: Rows[number]["sortKeyText"] = { id: "1" }
+  const values = toSortKeyValues(query, sortKeyText)
+  expectTypeOf(query.after(values).before(values)).toEqualTypeOf(query)
+  // @ts-expect-error Raw PostgreSQL text must go through toSortKeyValues.
+  query.after(sortKeyText)
+  // @ts-expect-error Raw PostgreSQL text must go through toSortKeyValues.
+  query.before(sortKeyText)
   const item = declareTable("item", {
     id: t.integer,
   })
@@ -39,13 +39,13 @@ test("keeps mapped values and binding and gives operands of both keyset filters"
       parentId: row.$joined.parent.id,
     }))
     .orderBy("parentId")
-  selected.after(createKeysetAnchor(selected, { parentId: "1" }))
-  // @ts-expect-error Raw PostgreSQL text must go through createKeysetAnchor.
-  selected.after(sortKeyValues)
+  selected.after(toSortKeyValues(selected, { parentId: "1" }))
+  // @ts-expect-error Raw PostgreSQL text must go through toSortKeyValues.
+  selected.after(sortKeyText)
   // @ts-expect-error A query of one row has no list of sort values.
-  withSortKeyValues(query.take())
+  withSortKeyText(query.take())
   // @ts-expect-error The selection is closed.
   rowsQuery.select("id")
   // @ts-expect-error Only PostgreSQL text and null are accepted.
-  createKeysetAnchor(query, { id: 1 })
+  toSortKeyValues(query, { id: 1 })
 })

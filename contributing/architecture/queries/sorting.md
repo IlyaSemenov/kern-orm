@@ -42,7 +42,7 @@
   Their counts are non-negative safe integers, sent as parameters; a later call replaces the earlier one.
 - `requireOrderedRows` checks the input of a list helper and returns it unchanged.
   It requires many rows, an order and no limit, offset or row lock.
-  Without groups it rejects a possible aggregate by the conservative check of `query/may-aggregate.ts`, as `withSortKeyValues` does.
+  Without groups it rejects a possible aggregate by the conservative check of `query/may-aggregate.ts`, as `withSortKeyText` does.
   Unlike the check of a select of [`none`](execution.md#queries-of-a-db), it takes a fragment of `identifier` or `unsafeSql`, and a SQL fragment of a nested query that interpolates no column of the query and no query, although its text may name such a column, since rejecting them would leave out lists whose fragments aggregate nothing.
   The caller must supply a deterministic order.
 
@@ -93,7 +93,7 @@
 
 ## Text of sort columns
 
-- `withSortKeyValues` in `query/derived/sort-key-values.ts` pairs each item of a query of many rows with the PostgreSQL text of its sort columns, by the keys that `after` reads their values under, with `null` for SQL NULL ([decision](../../decisions/queries/pages-of-a-list.md)).
+- `withSortKeyText` in `query/derived/sort-key-text.ts` pairs each item of a query of many rows with the PostgreSQL text of its sort columns, by the keys that `after` reads their values under, with `null` for SQL NULL ([decision](../../decisions/queries/pages-of-a-list.md)).
   It returns a `TransformedQuery`, so it closes the selection and the order, preserves the binding and nests as `transform` does.
   It rejects `distinct`, `distinctOn`, groups and possible aggregates, since extra projections or filtering before grouping can change the rows.
 - The columns have the keys of `getOwnKey` and `findKeyFields` in `query/keyset.ts`, shared with `after` and `before`, once per key even with a NULL rank or a repeated key: by column key for the table of the query, and by the key of the selected field for a joined source.
@@ -101,7 +101,7 @@
   A column of the rows of a query must have a [known PostgreSQL type](sources.md#columns).
   A scalar field of the column without a read expression supplies its text by position.
   Any other column gets a separate projection of the column itself without a read expression, under a fresh key for SQL alone ([result decoding](../sql.md#result-decoding)).
-- `createKeysetAnchor` requires exactly those keys, each with a string or, for a column that may be `NULL` and any column of the rows of a query, `null`.
+- `toSortKeyValues` requires exactly those keys, each with a string or, for a column that may be `NULL` and any column of the rows of a query, `null`.
   It creates expressions of parameters without application encoding, cast to the declared cast type of each column.
   The keyset filter sees the parameter's nullness through the cast.
   The type and session settings must give a PostgreSQL output that its input function reads as the same value.

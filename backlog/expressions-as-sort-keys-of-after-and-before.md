@@ -6,4 +6,4 @@
 - A sort key of a query, such as of related records, would be in the condition several times, and PostgreSQL may evaluate each apart.
 - A query over the [rows of the query](../contributing/architecture/queries/sources.md) sorts by both as columns, but PostgreSQL may compute them for many more rows than those of a page, so decide which cases still need a direct form.
 - Whether an expression is `NULL` is unknown, so the condition compares it as a nullable column, whose alternatives of `NULL` an index does not bound, also for one that is never `NULL`, such as `lower()` of a column that is not nullable.
-- `withSortKeyValues`, `createKeysetAnchor`, and `paginateByCursor` reject an expression, since its type tells how to decode it, not its PostgreSQL type, to which they cast the text.
+- `withSortKeyText`, `toSortKeyValues`, and `paginateByCursor` reject an expression, since its type tells how to decode it, not its PostgreSQL type, to which they cast the text.

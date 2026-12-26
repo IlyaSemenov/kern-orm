@@ -97,8 +97,8 @@ test("rejects malformed, unknown and mismatched cursors instead of restarting", 
     )
   }
   for (const [values, message] of [
-    [[], "Expected the values of exactly the sort columns"],
-    [{ id: "1", note: "x" }, "Expected the values of exactly the sort columns"],
+    [[], "Expected the text of exactly the sort columns"],
+    [{ id: "1", note: "x" }, "Expected the text of exactly the sort columns"],
     [{ note: "x" }, 'Invalid sort value for column "id"'],
     [{ id: null }, 'Invalid sort value for column "id"'],
     [{ id: { sql: "raw" } }, 'Invalid sort value for column "id"'],
@@ -115,8 +115,8 @@ test("keeps an invalid sort expression distinct from an invalid cursor", () => {
   const query = schema.submission.orderBy(row => row.note.length())
   const cursor = Buffer.from(JSON.stringify([1, false, { id: "1" }])).toString("base64url")
   for (const [params, method] of [
-    [{}, "withSortKeyValues"],
-    [{ cursor }, "createKeysetAnchor"],
+    [{}, "withSortKeyText"],
+    [{ cursor }, "toSortKeyValues"],
   ] as const) {
     expect(getThrownError(() => paginateByCursor(query, config, params))).toEqual(
       new Error(
@@ -143,7 +143,7 @@ test("checks query shape on the first request too", () => {
   ]) {
     expect(getThrownError(() => paginateByCursor(query, config))).toEqual(
       new Error(
-        "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",
+        "withSortKeyText requires many rows without distinct, distinctOn, grouping or possible aggregates",
       ),
     )
   }

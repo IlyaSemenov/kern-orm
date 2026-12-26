@@ -12,9 +12,9 @@ const result = await db.$select({ page: pageQuery, count: formsQuery.count() })
 
 ## Sort columns alongside the result
 
-`withSortKeyValues` reads each sort column by position in the PostgreSQL result, adding a projection only when no selected field has its original text.
-The result plan pairs those values with each item after its mappings.
-The separate `createKeysetAnchor` turns them into operands of `after` and `before`.
+`withSortKeyText` reads each sort column by position in the PostgreSQL result, adding a projection only when no selected field has its original text.
+The result plan pairs that text with each item after its mappings.
+The separate `toSortKeyValues` turns it into the values of `after` and `before`.
 
 Serializing application values could use just the selected fields of a decoded record.
 An unselected column, a read expression, a conversion of SQL NULL or a mapping can leave that record without the value that PostgreSQL compared.

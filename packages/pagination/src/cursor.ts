@@ -3,12 +3,12 @@ import { Buffer } from "node:buffer"
 import type {
   ListQueryState,
   QueryBinding,
-  RowWithSortKeyValues,
+  RowWithSortKeyText,
   SelectQuery,
   SortKeyText,
   TransformedQueryOf,
 } from "kern-orm"
-import { createKeysetAnchor, requireOrderedRows, reverseOrderBy, withSortKeyValues } from "kern-orm"
+import { requireOrderedRows, reverseOrderBy, toSortKeyValues, withSortKeyText } from "kern-orm"
 
 import type { PaginationConfig } from "./limit"
 import { getLimit } from "./limit"
@@ -52,22 +52,22 @@ export function paginateByCursor<S extends ListQueryState, Binding extends Query
     const decoded = decodeCursor(cursor)
     reverse = decoded.reverse
     if (reverse) query = reverseOrderBy(query)
-    let anchor
+    let values
     try {
-      anchor = createKeysetAnchor(query, decoded.values)
+      values = toSortKeyValues(query, decoded.sortKeyText)
     } catch (cause) {
       if (cause instanceof TypeError) throw new TypeError("Invalid pagination cursor", { cause })
       throw cause
     }
-    query = query.after(anchor)
+    query = query.after(values)
   }
-  return withSortKeyValues(query.limit(limit + 1)).transform(rows =>
+  return withSortKeyText(query.limit(limit + 1)).transform(rows =>
     finalizePage(rows, limit, cursor !== undefined, reverse),
   )
 }
 
-/** Reads the direction and column values of a versioned token, rejecting noncanonical base64 and invalid UTF-8 too. */
-function decodeCursor(cursor: string): { reverse: boolean; values: SortKeyText } {
+/** Reads the direction and the text of the sort columns of a versioned token, rejecting noncanonical base64 and invalid UTF-8 too. */
+function decodeCursor(cursor: string): { reverse: boolean; sortKeyText: SortKeyText } {
   let token: unknown
   if (typeof cursor === "string") {
     const json = Buffer.from(cursor, "base64url").toString()
@@ -87,17 +87,17 @@ function decodeCursor(cursor: string): { reverse: boolean; values: SortKeyText }
   ) {
     throw new TypeError("Invalid pagination cursor")
   }
-  // createKeysetAnchor checks the shape, exact keys and values against the query.
-  return { reverse: token[1], values: token[2] }
+  // toSortKeyValues checks the shape, exact keys and text against the query.
+  return { reverse: token[1], sortKeyText: token[2] }
 }
 
-function encodeCursor(reverse: boolean, values: SortKeyText): string {
-  return Buffer.from(JSON.stringify([1, reverse, values])).toString("base64url")
+function encodeCursor(reverse: boolean, sortKeyText: SortKeyText): string {
+  return Buffer.from(JSON.stringify([1, reverse, sortKeyText])).toString("base64url")
 }
 
 /** Drops the lookahead before reversing, so that both boundaries belong to displayed items. */
 function finalizePage<T>(
-  rows: RowWithSortKeyValues<T>[],
+  rows: RowWithSortKeyText<T>[],
   limit: number,
   anchored: boolean,
   reverse: boolean,
@@ -113,11 +113,11 @@ function finalizePage<T>(
     limit,
     prevCursor:
       rows.length && (reverse ? more : anchored)
-        ? encodeCursor(true, rows[0]!.sortKeyValues)
+        ? encodeCursor(true, rows[0]!.sortKeyText)
         : undefined,
     nextCursor:
       rows.length && (reverse || more)
-        ? encodeCursor(false, rows[rows.length - 1]!.sortKeyValues)
+        ? encodeCursor(false, rows[rows.length - 1]!.sortKeyText)
         : undefined,
   }
 }

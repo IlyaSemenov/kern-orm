@@ -17,7 +17,7 @@ import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
-import { createKeysetAnchor, withSortKeyValues } from "./derived/sort-key-values"
+import { toSortKeyValues, withSortKeyText } from "./derived/sort-key-text"
 import { fixed } from "./fixed"
 import { asc, desc } from "./order"
 import { from } from "./select"
@@ -468,7 +468,7 @@ describe("unionAll", () => {
     unionAll(values, averages).orderBy("amount")
   })
 
-  it("gives withSortKeyValues only fields that are columns of tables or counts in each query", () => {
+  it("gives withSortKeyText only fields that are columns of tables or counts in each query", () => {
     const rows = unionAll(
       schema.message.select("id"),
       schema.event.select(event => ({
@@ -477,11 +477,11 @@ describe("unionAll", () => {
     ).orderBy("id")
     const rejected = `cannot sort by "id": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`
 
-    expect(getThrownError(() => withSortKeyValues(rows))).toEqual(
-      new Error(`withSortKeyValues ${rejected}`),
+    expect(getThrownError(() => withSortKeyText(rows))).toEqual(
+      new Error(`withSortKeyText ${rejected}`),
     )
-    expect(getThrownError(() => createKeysetAnchor(rows, { id: "1" }))).toEqual(
-      new Error(`createKeysetAnchor ${rejected}`),
+    expect(getThrownError(() => toSortKeyValues(rows, { id: "1" }))).toEqual(
+      new Error(`toSortKeyValues ${rejected}`),
     )
   })
 
@@ -1249,14 +1249,14 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
       const latest = (await tagged).toReversed()
       const sorted = unionAll(messages, events).orderBy({ id: "desc" })
       const [{ items }] = (await db.task.where({ id: 1 }).select(() => ({
-        items: withSortKeyValues(sorted.limit(3)),
-      }))) as [{ items: { item: unknown; sortKeyValues: object }[] }]
+        items: withSortKeyText(sorted.limit(3)),
+      }))) as [{ items: { item: unknown; sortKeyText: object }[] }]
 
       expect(await sorted.offset(1).limit(3)).toStrictEqual(latest.slice(1, 4))
       expect(await sorted.after(latest[1]!).limit(3)).toStrictEqual(latest.slice(2, 5))
       expect(await sorted.before(latest[4]!).limit(9)).toStrictEqual(latest.slice(0, 4))
       expect(items).toStrictEqual(
-        latest.slice(0, 3).map(item => ({ item, sortKeyValues: { id: String(item.id) } })),
+        latest.slice(0, 3).map(item => ({ item, sortKeyText: { id: String(item.id) } })),
       )
     })
 
@@ -1288,7 +1288,7 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
           .select(() => ({
             id: fixed("replaced"),
           }))
-        const page = withSortKeyValues(query.limit(2))
+        const page = withSortKeyText(query.limit(2))
         const sentAt = "2025-01-05T10:00:00.000000Z"
         // The text that PostgreSQL gives for the column, rather than that of the read expression.
         const { sentAtText } = await db.message.find(5).select(message => ({
@@ -1298,20 +1298,20 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
 
         expect(messageRow).toStrictEqual({
           item: { id: "replaced", sentAt, kind: "message" },
-          sortKeyValues: { sentAt: sentAtText, id: "5" },
+          sortKeyText: { sentAt: sentAtText, id: "5" },
         })
         expect(eventRow).toStrictEqual({
           item: { id: "replaced", sentAt, kind: "event", next: 7 },
-          sortKeyValues: { sentAt: sentAtText, id: "6" },
+          sortKeyText: { sentAt: sentAtText, id: "6" },
         })
         expect(
           await portableDb.task.find(1).select(() => ({
             page,
           })),
         ).toStrictEqual({ page: [messageRow!, eventRow!] })
-        const anchor = createKeysetAnchor(query, messageRow!.sortKeyValues)
-        expect(await query.after(anchor)).toStrictEqual((await query).slice(1))
-        expect(await query.before(anchor)).toEqual([])
+        const values = toSortKeyValues(query, messageRow!.sortKeyText)
+        expect(await query.after(values)).toStrictEqual((await query).slice(1))
+        expect(await query.before(values)).toEqual([])
       },
     )
 
@@ -1355,14 +1355,13 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
         feed.orderBy(row => [asc(row.author.isNull()), row.author, desc(row.id)]),
       ]) {
         const all = await sorted
-        const texts = await withSortKeyValues<StateOf<typeof sorted>, "bound">(sorted)
+        const texts = await withSortKeyText<StateOf<typeof sorted>, "bound">(sorted)
         expect(all).toHaveLength(6)
         for (let index = 0; index < all.length; index++) {
           const row = all[index]!
-          const anchor = createKeysetAnchor(sorted, texts[index]!.sortKeyValues)
           expect(texts[index]!.item).toEqual(row)
           expect(await sorted.offset(index).limit(2)).toEqual(all.slice(index, index + 2))
-          for (const values of [row, anchor]) {
+          for (const values of [row, toSortKeyValues(sorted, texts[index]!.sortKeyText)]) {
             expect(await sorted.after(values).limit(2)).toEqual(all.slice(index + 1, index + 3))
             expect(await sorted.before(values)).toEqual(all.slice(0, index))
           }

@@ -1,6 +1,6 @@
 # Pagination cursors across PostgreSQL sessions
 
-[`withSortKeyValues`](../docs/orm/queries/sorting.md) reads PostgreSQL text and requires compatible session settings across requests.
+[`withSortKeyText`](../docs/orm/queries/sorting.md) reads PostgreSQL text and requires compatible session settings across requests.
 Check whether a change of session settings can move the page boundary or make a cursor unreadable.
 Distinguish these failures from a change in formatting that only exposes the session offset of a `timestamptz` value.
 
@@ -9,8 +9,8 @@ Vary `DateStyle` between `SQL, DMY` and `SQL, MDY` with an ambiguous date such a
 Compare the returned rows with the expected page, including timestamps a microsecond apart.
 If the boundary always survives, document why and stop.
 
-If a boundary changes or fails to parse, make `withSortKeyValues` and `createKeysetAnchor` round-trip these values exactly across sessions.
-Values in the former format must keep their meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
+If a boundary changes or fails to parse, make `withSortKeyText` and `toSortKeyValues` round-trip these values exactly across sessions.
+Text in the former format must keep its meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
 Consider the UTC expression of `timestamptzPortable`, `to_jsonb(value AT TIME ZONE INTERVAL '00:00') #>> '{}'`, and ensure the anchor interprets the result as UTC even in another time zone.
 
 Check other built-in types, including `interval` with `IntervalStyle` and `money` with `lc_monetary`.

@@ -4,7 +4,7 @@
 Catching every `TypeError` also hides programming errors such as an unsupported query, and matching the message ties callers to its wording.
 
 Export a dedicated error such as `InvalidCursorError` from `@kern-orm/pagination`.
-Use it for invalid or noncanonical base64url, invalid JSON, an unexpected token shape or version, mismatched keys and values rejected by `createKeysetAnchor`.
+Use it for invalid or noncanonical base64url, invalid JSON, an unexpected token shape or version, mismatched keys and text rejected by `toSortKeyValues`.
 Preserve the cause when available.
 Keep query and configuration errors distinguishable, and document which invalid values can still reach PostgreSQL and fail there.
 

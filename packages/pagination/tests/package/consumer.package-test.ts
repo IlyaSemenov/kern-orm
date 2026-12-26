@@ -38,6 +38,6 @@ test("lets bundlers drop cursor pagination from a consumer of numbered pages", a
   const { output } = await bundle.generate({ format: "esm" })
 
   expect(output[0].code).toContain("paginateByPage")
-  expect(output[0].code).not.toContain("withSortKeyValues")
+  expect(output[0].code).not.toContain("withSortKeyText")
   expect(output[0].code).not.toContain("Invalid pagination cursor")
 })

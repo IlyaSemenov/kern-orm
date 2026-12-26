@@ -349,29 +349,30 @@ When the query sorts by a nullable column of a [composite type](https://www.post
 ## Keeping the values of sort columns
 
 To list form names and resume after the last form, you need both its name and its ID, even though `pluck("name")` returns only names.
-`withSortKeyValues` returns an array of `{ item, sortKeyValues }` objects.
+`withSortKeyText` returns an array of `{ item, sortKeyText }` objects.
 
 ```ts
-import { createKeysetAnchor, withSortKeyValues } from "kern-orm"
+import { toSortKeyValues, withSortKeyText } from "kern-orm"
 
 const formsQuery = db.form.orderBy("name", "id").pluck("name")
-const rows = await withSortKeyValues(formsQuery.limit(2))
+const rows = await withSortKeyText(formsQuery.limit(2))
 // [
-//   { item: "Contact", sortKeyValues: { name: "Contact", id: contactId } },
-//   { item: "Survey", sortKeyValues: { name: "Survey", id: surveyId } }
+//   { item: "Contact", sortKeyText: { name: "Contact", id: contactId } },
+//   { item: "Survey", sortKeyText: { name: "Survey", id: surveyId } }
 // ]
 
 const last = rows.at(-1)
 if (last) {
-  const anchor = createKeysetAnchor(formsQuery, last.sortKeyValues)
-  const next = await formsQuery.after(anchor).limit(2)
+  const values = toSortKeyValues(formsQuery, last.sortKeyText)
+  const next = await formsQuery.after(values).limit(2)
 }
 ```
 
 `item` is the value the original query returns, including any `map` conversions.
-`sortKeyValues` contains the value of each sort column as text, before application conversions, with `null` for SQL `NULL`.
-The format of the text may change between versions, so do not parse it: only pass `sortKeyValues` to `createKeysetAnchor`, whose result `after` and `before` take.
-Only share these values with callers allowed to see the underlying columns.
+`sortKeyText` contains the value of each sort column as text, before application conversions, with `null` for SQL `NULL`.
+The format of the text may change between versions, so do not parse it.
+Pass `sortKeyText` to `toSortKeyValues`, and the result to `after` or `before`.
+Only share this text with callers allowed to see the underlying columns.
 
 Sort only by columns of the table and selected columns of [joined tables](./joins), or, after [`from(query)`](./queries-as-sources) and [`unionAll`](./unions), by fields that are columns of tables or `count` in every query that you pass.
 
@@ -381,4 +382,4 @@ For a custom type, check this property with its PostgreSQL output and input func
 The ORM cannot verify it from an application codec.
 
 The query must return many rows ordered as for `after`, without grouping, possible aggregates, raw SQL fields, `distinct` or `distinctOn`.
-The result of `withSortKeyValues` executes and nests like the result of `transform`.
+The result of `withSortKeyText` executes and nests like the result of `transform`.

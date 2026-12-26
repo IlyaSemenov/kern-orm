@@ -39,8 +39,8 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 - Checks of a database and of migrations: any version, also a patch, may make `findSchemaMismatches`, `checkStructure`, `verifyMigrations`, and the structure check of `migrate` that adopts a schema report a problem that they missed, so that a test or an adoption that passed fails; the release notes tell about it.
 - Checks of results: a new check that rejects results that decoded before, such as of the [types of result columns](types-of-result-columns.md), is an option that is off by default.
 - Structures of `describeStructure`, also saved as JSON, compare only with those of the same version of `kern-migrations`.
-- Values of `withSortKeyValues` are opaque, and a minor version may change their format, such as for [cursors across sessions](portable-pagination-cursors.md).
-  `createKeysetAnchor` reads the values of an earlier 1.x as that version did or rejects them, since cursors outlive a deployment and must not skip records silently.
+- The text of `withSortKeyText` is opaque, and a minor version may change its format, such as for [cursors across sessions](portable-pagination-cursors.md).
+  `toSortKeyValues` reads the text of an earlier 1.x as that version did or rejects it, since cursors outlive a deployment and must not skip records silently.
 - Advisory locks: the lock of a string key, `hashtextextended` with seed `0`, is the same in every 1.x, so that different versions exclude each other during a rolling update.
 - Contracts that users implement, such as `Driver`, `Connection`, `StatementExecutor`, `ExternalConnection`, and `ParameterBinder`:
   - A new required member is a major change, and a new optional one is a minor change.

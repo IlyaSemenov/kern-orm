@@ -23,41 +23,41 @@ import type { SelectQueryState, StateOf } from "../state"
 
 // A string index signature alone is assignable to the all-optional column properties of SortKeyValues.
 // One explicit property makes TypeScript check for a shared key, and a symbol cannot be a column key.
-declare const sortKeyText: unique symbol
+declare const sortKeyTextBrand: unique symbol
 
 /** PostgreSQL text of the sort columns, by column key for those of the table of the query and by the key of the selected field for the others, with `null` for SQL NULL. */
 export interface SortKeyText {
   readonly [key: string]: string | null
-  readonly [sortKeyText]?: never
+  readonly [sortKeyTextBrand]?: never
 }
 
-/** One `{ item, sortKeyValues }` object returned by `withSortKeyValues`. */
-export interface RowWithSortKeyValues<T> {
+/** One `{ item, sortKeyText }` object returned by `withSortKeyText`. */
+export interface RowWithSortKeyText<T> {
   /** The value the original query returns, including any `map` conversions. */
   item: T
   /**
    * Text of the sort columns before application conversions, whose format may change between versions.
-   * Pass it through `createKeysetAnchor` for `after` or `before`.
+   * Pass it through `toSortKeyValues` for `after` or `before`.
    */
-  sortKeyValues: SortKeyText
+  sortKeyText: SortKeyText
 }
 
 /**
- * Builds a query that returns an array of `{ item, sortKeyValues }` objects.
+ * Builds a query that returns an array of `{ item, sortKeyText }` objects.
  *
  * The query must return many rows ordered as for `after`, without grouping, aggregates, `distinct` or `distinctOn`.
  * It sorts by columns of its table and selected columns of joined tables.
  * A query over the rows of another query sorts by its columns of tables and counts, not of other expressions.
  * The returned query executes and nests like the result of `transform`.
- * Use `createKeysetAnchor` to pass the text back to `after` or `before`.
+ * Use `toSortKeyValues` to pass the text back to `after` or `before`.
  */
-export function withSortKeyValues<S extends ManyRowsQueryState, Binding extends QueryBinding>(
+export function withSortKeyText<S extends ManyRowsQueryState, Binding extends QueryBinding>(
   query: SelectQuery<S, Binding>,
-): TransformedQueryOf<S, RowWithSortKeyValues<S["result"]>[], Binding>
-export function withSortKeyValues(query: AnySelectQuery): unknown {
-  checkSelectQuery(query, "withSortKeyValues")
+): TransformedQueryOf<S, RowWithSortKeyText<S["result"]>[], Binding>
+export function withSortKeyText(query: AnySelectQuery): unknown {
+  checkSelectQuery(query, "withSortKeyText")
   const { node } = query
-  const columns = getSortColumns(node, "withSortKeyValues")
+  const columns = getSortColumns(node, "withSortKeyText")
   if (
     node.rows !== "many" ||
     node.distinct ||
@@ -66,7 +66,7 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
     mayAggregate(node, node.projections, node.orderBy, node.distinctOn)
   ) {
     throw new Error(
-      "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",
+      "withSortKeyText requires many rows without distinct, distinctOn, grouping or possible aggregates",
     )
   }
 
@@ -104,15 +104,15 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
     attach: Object.freeze({
       extra: projections.length - node.projections.length,
       apply(item: unknown, row: readonly unknown[]) {
-        const sortKeyValues: Record<string, string | null> = {}
+        const sortKeyText: Record<string, string | null> = {}
         for (let index = 0; index < columns.length; index++) {
           const value = row[positions[index]!]
           if (value !== null && typeof value !== "string") {
             throw new TypeError("Expected PostgreSQL text or NULL for a sort column")
           }
-          sortKeyValues[columns[index]!.key] = value
+          sortKeyText[columns[index]!.key] = value
         }
-        return { item, sortKeyValues }
+        return { item, sortKeyText }
       },
     }),
   })
@@ -120,7 +120,7 @@ export function withSortKeyValues(query: AnySelectQuery): unknown {
 }
 
 /** Values of `after` and `before` of a query of state `S`. */
-type AnchorOf<S extends SelectQueryState> = SortKeyValues<
+type SortKeyValuesOf<S extends SelectQueryState> = SortKeyValues<
   S["table"],
   SelectedFieldTypesOf<S["fieldTypes"]>
 >
@@ -132,28 +132,29 @@ interface SortColumn {
 }
 
 /**
- * Converts the PostgreSQL text from `withSortKeyValues` into operands of `after` or `before` on a query with the same sort columns, whose values have the same keys.
+ * Converts the PostgreSQL text from `withSortKeyText` into values for `after` and `before`.
  *
+ * The query must have the same sort columns under the same keys.
  * The database must accept each column's output as input of its declared cast type without changing its value.
  * PostgreSQL validates the text of each non-null value when the statement runs.
  */
-export function createKeysetAnchor<Q extends AnySelectQuery>(
+export function toSortKeyValues<Q extends AnySelectQuery>(
   query: Q,
-  values: SortKeyText,
-): AnchorOf<StateOf<Q>> {
-  checkSelectQuery(query, "createKeysetAnchor")
-  const columns = getSortColumns(query.node, "createKeysetAnchor")
+  sortKeyText: SortKeyText,
+): SortKeyValuesOf<StateOf<Q>> {
+  checkSelectQuery(query, "toSortKeyValues")
+  const columns = getSortColumns(query.node, "toSortKeyValues")
   if (
-    !values ||
-    typeof values !== "object" ||
-    Array.isArray(values) ||
-    Object.keys(values).length !== columns.length
+    !sortKeyText ||
+    typeof sortKeyText !== "object" ||
+    Array.isArray(sortKeyText) ||
+    Object.keys(sortKeyText).length !== columns.length
   ) {
-    throw new TypeError("Expected the values of exactly the sort columns")
+    throw new TypeError("Expected the text of exactly the sort columns")
   }
-  const anchor: Record<string, unknown> = {}
+  const values: Record<string, unknown> = {}
   for (const { key, column } of columns) {
-    const value = Object.hasOwn(values, key) ? values[key] : undefined
+    const value = Object.hasOwn(sortKeyText, key) ? sortKeyText[key] : undefined
     const { type } = requireColumn((column.source as TableSourceNode).table, column.key)
     if (
       value === null
@@ -164,12 +165,12 @@ export function createKeysetAnchor<Q extends AnySelectQuery>(
     }
     // An untyped parameter bypasses application encoders, even for NULL.
     // The cast keeps the parameter's nullness visible to the native keyset filter.
-    anchor[key] = toExpression(
+    values[key] = toExpression(
       createNode({ kind: "cast", operand: toValueNode(value), type }),
       type,
     )
   }
-  return anchor as AnchorOf<StateOf<Q>>
+  return values as SortKeyValuesOf<StateOf<Q>>
 }
 
 // The text of a value is cast to the type of its column, and the type of an expression tells only how to decode it, such as `text` of a `char(3)` value, which the cast would compare in another way.

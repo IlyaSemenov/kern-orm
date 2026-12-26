@@ -117,4 +117,4 @@ const page = await from(totalsQuery)
 
 Such an order can be slow in a large list: PostgreSQL may compute the value for many more rows than the page has, unless it can read them in this order from an index.
 
-[`withSortKeyValues`](./sorting#keeping-the-values-of-sort-columns) and [cursor pagination](../extensions/pagination#joins-and-groups) can sort only by columns of tables and by `count`.
+[`withSortKeyText`](./sorting#keeping-the-values-of-sort-columns) and [cursor pagination](../extensions/pagination#joins-and-groups) can sort only by columns of tables and by `count`.

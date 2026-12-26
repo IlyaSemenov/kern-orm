@@ -16,7 +16,7 @@ import { cte } from "../cte"
 import { fixed } from "../fixed"
 import { from } from "../select"
 
-import { createKeysetAnchor, withSortKeyValues } from "./sort-key-values"
+import { toSortKeyValues, withSortKeyText } from "./sort-key-text"
 
 const item = declareTable("item", {
   id: t.integer.primaryKey(),
@@ -40,7 +40,7 @@ test("reuses selected columns by position, skipping fixed fields and avoiding al
     }))
     .orderBy((row, selected) => [row.label, row.score.isNull(), row.score, selected.$sort1, row.id])
   const original = query.toSQL()
-  const rowsQuery = withSortKeyValues(
+  const rowsQuery = withSortKeyText(
     query
       .map(record => {
         expect(Object.keys(record)).toEqual(["first", "$sort1", "label", "last"])
@@ -52,7 +52,7 @@ test("reuses selected columns by position, skipping fixed fields and avoiding al
     'SELECT "item"."id" AS "$sort1", lower("item"."label") AS "label", "item"."label" AS "$sort2", "item"."score" AS "$sort3" FROM "item" AS "item" ORDER BY 3, "item"."score" IS NULL, 4, 1, 1',
   )
   expect(await rowsQuery).toEqual([
-    { item: "a", sortKeyValues: { label: "A", score: null, id: "5" } },
+    { item: "a", sortKeyText: { label: "A", score: null, id: "5" } },
   ])
   expect(query.toSQL()).toEqual(original)
 })
@@ -62,7 +62,7 @@ test("takes a SQL fragment of a nested query that reads only the columns of that
     score: schema.item.take().get(other => sql(t.integer)`abs(${other.id})`),
   }))
 
-  expect(() => withSortKeyValues(query)).not.toThrow()
+  expect(() => withSortKeyText(query)).not.toThrow()
 })
 
 test("takes an aggregate of a query in the rows of cte, which see no row of the outer query", () => {
@@ -75,7 +75,7 @@ test("takes an aggregate of a query in the rows of cte, which see no row of the 
     peak: from(peaks).max("peak"),
   }))
 
-  expect(() => withSortKeyValues(query)).not.toThrow()
+  expect(() => withSortKeyText(query)).not.toThrow()
 })
 
 test("accepts SQL in the join condition of a nested query that reads only its own columns, and rejects SQL that reads a joined column of the outer query", () => {
@@ -93,22 +93,22 @@ test("accepts SQL in the join condition of a nested query that reads only its ow
       .exists(),
   }))
 
-  expect(() => withSortKeyValues(localQuery)).not.toThrow()
-  expect(getThrownError(() => withSortKeyValues(outerQuery))).toEqual(
+  expect(() => withSortKeyText(localQuery)).not.toThrow()
+  expect(getThrownError(() => withSortKeyText(outerQuery))).toEqual(
     new Error(
-      "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",
+      "withSortKeyText requires many rows without distinct, distinctOn, grouping or possible aggregates",
     ),
   )
 })
 
 test("passes text as parameters with casts from the columns and keeps NULL visible to after", () => {
   const query = schema.item.orderBy(row => [row.score.isNull(), row.score, row.id])
-  const anchor = createKeysetAnchor(query, { score: null, id: "1'::text" })
-  expect(query.after(anchor).toSQL()).toEqual({
+  const values = toSortKeyValues(query, { score: null, id: "1'::text" })
+  expect(query.after(values).toSQL()).toEqual({
     text: 'SELECT FROM "item" AS "item" WHERE "item"."score" IS NULL AND "item"."id" > $1::integer ORDER BY "item"."score" IS NULL, "item"."score", "item"."id"',
     parameters: ["1'::text"],
   })
-  expect(query.before(anchor).toSQL().parameters).toEqual(["1'::text"])
+  expect(query.before(values).toSQL().parameters).toEqual(["1'::text"])
 })
 
 test("takes a joined column by the key of its field, with NULL only after leftJoin, and rejects another expression", () => {
@@ -126,18 +126,18 @@ test("takes a joined column by the key of its field, with NULL only after leftJo
     }))
     .orderBy("parentId", "id")
 
-  expect(withSortKeyValues(query).toSQL().text).toStartWith(
+  expect(withSortKeyText(query).toSQL().text).toStartWith(
     'SELECT "item_2"."id" AS "parentId", "item"."id" + $1 AS "next", "item"."id" AS "$sort1" FROM',
   )
-  expect(
-    query.after(createKeysetAnchor(query, { parentId: null, id: "2" })).toSQL().text,
-  ).toContain(' WHERE "item_2"."id" IS NULL AND "item"."id" > $2::integer ORDER BY')
-  expect(getThrownError(() => createKeysetAnchor(innerQuery, { parentId: null, id: "2" }))).toEqual(
+  expect(query.after(toSortKeyValues(query, { parentId: null, id: "2" })).toSQL().text).toContain(
+    ' WHERE "item_2"."id" IS NULL AND "item"."id" > $2::integer ORDER BY',
+  )
+  expect(getThrownError(() => toSortKeyValues(innerQuery, { parentId: null, id: "2" }))).toEqual(
     new TypeError('Invalid sort value for column "parentId"'),
   )
-  expect(getThrownError(() => withSortKeyValues(query.orderBy("next")))).toEqual(
+  expect(getThrownError(() => withSortKeyText(query.orderBy("next")))).toEqual(
     new Error(
-      "withSortKeyValues sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 3 of the query is another expression",
+      "withSortKeyText sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 3 of the query is another expression",
     ),
   )
 })
@@ -151,24 +151,24 @@ test("selects a joined column once for the keys of two fields that the order nam
     }))
     .orderBy("parentId1", "parentId2", "id")
 
-  expect(withSortKeyValues(query).toSQL().text).toBe(query.toSQL().text)
+  expect(withSortKeyText(query).toSQL().text).toBe(query.toSQL().text)
   expect(
-    query.after(createKeysetAnchor(query, { parentId1: "1", parentId2: "2", id: "3" })).toSQL()
+    query.after(toSortKeyValues(query, { parentId1: "1", parentId2: "2", id: "3" })).toSQL()
       .parameters,
   ).toEqual(["1", "2", "3"])
 })
 
-test("rejects malformed or mismatched values before compiling", () => {
+test("rejects malformed or mismatched text before compiling", () => {
   const query = schema.item.orderBy("id")
   const mismatched: Record<string, string | null>[] = [{}, { id: "1", other: null }]
-  for (const values of mismatched) {
-    expect(getThrownError(() => createKeysetAnchor(query, values))).toEqual(
-      new TypeError("Expected the values of exactly the sort columns"),
+  for (const text of mismatched) {
+    expect(getThrownError(() => toSortKeyValues(query, text))).toEqual(
+      new TypeError("Expected the text of exactly the sort columns"),
     )
   }
   const invalid: Record<string, string | null>[] = [{ label: "1" }, { id: null }, { id: "a\0" }]
-  for (const values of invalid) {
-    expect(getThrownError(() => createKeysetAnchor(query, values))).toEqual(
+  for (const text of invalid) {
+    expect(getThrownError(() => toSortKeyValues(query, text))).toEqual(
       new TypeError('Invalid sort value for column "id"'),
     )
   }
@@ -176,16 +176,16 @@ test("rejects malformed or mismatched values before compiling", () => {
 
 test("rejects orders outside the keyset contract and projections that could change cardinality", () => {
   const sortedQuery = schema.item.orderBy("id")
-  expect(getThrownError(() => withSortKeyValues(schema.item))).toEqual(
-    new Error("withSortKeyValues requires an order of the query"),
+  expect(getThrownError(() => withSortKeyText(schema.item))).toEqual(
+    new Error("withSortKeyText requires an order of the query"),
   )
   for (const query of [
     schema.item.orderBy(row => row.score.isNull()),
     schema.item.orderBy(row => row.id.gt(1)),
   ]) {
-    expect(getThrownError(() => withSortKeyValues(query))).toEqual(
+    expect(getThrownError(() => withSortKeyText(query))).toEqual(
       new Error(
-        "withSortKeyValues sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 1 of the query is another expression",
+        "withSortKeyText sorts only by columns of tables, and by columns and counts that queries passed to from or unionAll select; sort key 1 of the query is another expression",
       ),
     )
   }
@@ -197,9 +197,9 @@ test("rejects orders outside the keyset contract and projections that could chan
       n: count(),
     })),
   ]) {
-    expect(getThrownError(() => withSortKeyValues(query))).toEqual(
+    expect(getThrownError(() => withSortKeyText(query))).toEqual(
       new Error(
-        "withSortKeyValues requires many rows without distinct, distinctOn, grouping or possible aggregates",
+        "withSortKeyText requires many rows without distinct, distinctOn, grouping or possible aggregates",
       ),
     )
   }
@@ -213,16 +213,16 @@ describePostgres("PostgreSQL sort columns", ({ database, testTransaction }) => {
         "CREATE TABLE item (id integer, score integer, label text); INSERT INTO item VALUES (1, NULL, 'A'), (2, 0, 'B')",
       )
       const query = db.item.orderBy("label", "score", "id")
-      const rowsQuery = withSortKeyValues(query.select("label", "score"))
+      const rowsQuery = withSortKeyText(query.select("label", "score"))
       const expected = [
-        { item: { label: "a", score: 0 }, sortKeyValues: { label: "A", score: null, id: "1" } },
-        { item: { label: "b", score: 0 }, sortKeyValues: { label: "B", score: "0", id: "2" } },
+        { item: { label: "a", score: 0 }, sortKeyText: { label: "A", score: null, id: "1" } },
+        { item: { label: "b", score: 0 }, sortKeyText: { label: "B", score: "0", id: "2" } },
       ]
       expect(await rowsQuery).toEqual(expected)
       expect(await db.$select({ rows: rowsQuery })).toEqual({ rows: expected })
       expect(
-        await withSortKeyValues(query.after(createKeysetAnchor(query, expected[0]!.sortKeyValues))),
-      ).toEqual([{ item: {}, sortKeyValues: expected[1]!.sortKeyValues }])
+        await withSortKeyText(query.after(toSortKeyValues(query, expected[0]!.sortKeyText))),
+      ).toEqual([{ item: {}, sortKeyText: expected[1]!.sortKeyText }])
     })
   })
 })

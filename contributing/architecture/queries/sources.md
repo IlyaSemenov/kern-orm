@@ -36,7 +36,7 @@
 - `mayBeNull` tells whether a column may be `NULL` at runtime, conservatively: it is never `NULL` when it leads, through any sources that no left join fills, to a column that is not nullable of a table, to a count, or to `exists`.
   The conditions of [`after` and `before`](sorting.md#rows-after-the-values-of-sort-keys) compare it by that, and take a value passed as `NULL` for any column of such a source, since the types of a column do not tell the runtime that the column is never `NULL`.
 - `hasKnownSqlType` tells whether the type of a column tells its PostgreSQL type: it leads to a column of a table, or is a count.
-  [`withSortKeyValues` and `createKeysetAnchor`](sorting.md#text-of-sort-columns) reject a sort key of another column, since the type of an expression tells how to decode it, not its PostgreSQL type, which the cast of the text needs.
+  [`withSortKeyText` and `toSortKeyValues`](sorting.md#text-of-sort-columns) reject a sort key of another column, since the type of an expression tells how to decode it, not its PostgreSQL type, which the cast of the text needs.
 
 ## Rows
 

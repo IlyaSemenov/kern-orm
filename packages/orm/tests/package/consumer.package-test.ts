@@ -255,8 +255,8 @@ test("lets bundlers drop unused types, query functions, and execution code when 
       "jsonb",
       "reverseOrderBy",
       "includeDeleted",
-      "withSortKeyValues",
-      "createKeysetAnchor",
+      "withSortKeyText",
+      "toSortKeyValues",
       "requireOrderedRows",
     ]
     return markers.filter(marker => code.includes(marker))

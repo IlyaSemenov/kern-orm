@@ -13,7 +13,7 @@ db.form
 
 Support `column.isNull()`, `column.isNotNull()`, and their negations on their own without selecting them, in both directions, including mixed orders like the one above.
 Unlike [arbitrary expressions](expressions-as-sort-keys-of-after-and-before.md), these keys can derive their value from a record by testing the column for `null`.
-Decide whether `withSortKeyValues` and `createKeysetAnchor` should carry the boolean or the column text, considering what a public cursor exposes.
+Decide whether `withSortKeyText` and `toSortKeyValues` should carry the boolean or the column text, considering what a public cursor exposes.
 Test `paginateByCursor` in both directions when the group boundary falls inside a page and when it falls exactly between pages.
 
 Compare query plans with indexes on `(published, (deadline IS NULL), created_at DESC, id DESC)`, `(published, (deadline IS NOT NULL), created_at DESC, id DESC)`, and `(published, created_at, id)`.

@@ -6,7 +6,7 @@ Its entry point exports `paginateByCursor`, `paginateByPage` and the types of th
 ## Compatibility
 
 The package requires `kern-orm` as a [peer](compatibility.md).
-It imports `createKeysetAnchor`, `requireOrderedRows`, `reverseOrderBy` and `withSortKeyValues` from its root and calls `after`, `limit`, `offset`, `transform`, `count` and `db.$select` through the queries of the application.
+It imports `requireOrderedRows`, `reverseOrderBy`, `toSortKeyValues`, and `withSortKeyText` from its root and calls `after`, `limit`, `offset`, `transform`, `count` and `db.$select` through the queries of the application.
 The application and the extension must resolve the same copy of `kern-orm` for the [standalone functions](queries.md#query-objects) to accept the application's queries.
 The package takes a query of `ListQueryState` and reads only `result` of its [state](compatibility.md#public-and-internal-types).
 A page by cursor and a numbered page without totals are queries of `TransformedQueryOf`, which keeps the table, the binding (`QueryBinding`) and the uses of relations; a page with totals is a promise.
@@ -24,9 +24,9 @@ A page by cursor and a numbered page without totals are queries of `TransformedQ
 
 ## Cursor pages
 
-- A token is unpadded base64url of UTF-8 JSON `[1, reverse, values]` with the format version, a Boolean and [sort values](queries/sorting.md#text-of-sort-columns) by the key of the column or of its selected field.
+- A token is unpadded base64url of UTF-8 JSON `[1, reverse, sortKeyText]` with the format version, a Boolean and the [text of the sort columns](queries/sorting.md#text-of-sort-columns) by the key of the column or of its selected field.
   Only `undefined` requests the beginning.
-  Invalid encoding, structure, version or values of the wrong shape throw `TypeError`, and PostgreSQL validates the contents of the text parameters.
+  Invalid encoding, structure, version or text of the wrong shape throw `TypeError`, and PostgreSQL validates the contents of the text.
   The token authenticates nothing and reveals all sort values.
 - The query reverses the order only for a previous cursor, then filters with `after` of the restored operands.
   The finalizer discards the extra row and restores the original order before taking values of the first row for the previous cursor and the last row for the next one.

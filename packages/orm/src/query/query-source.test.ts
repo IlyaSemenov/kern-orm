@@ -17,7 +17,7 @@ import * as t from "../types"
 
 import { aliasOf } from "./alias-of"
 import { columnsOf } from "./columns-of"
-import { createKeysetAnchor, withSortKeyValues } from "./derived/sort-key-values"
+import { toSortKeyValues, withSortKeyText } from "./derived/sort-key-text"
 import { fixed } from "./fixed"
 import { matches } from "./matches"
 import { asc, desc } from "./order"
@@ -332,22 +332,22 @@ describe("after and before over the rows of a query", () => {
     )
   })
 
-  it("take the text of sort columns, from withSortKeyValues and through createKeysetAnchor, only of columns of tables and counts", () => {
+  it("take the text of sort columns, from withSortKeyText and through toSortKeyValues, only of columns of tables and counts", () => {
     const sorted = rows.orderBy("grade", "forms", "id")
 
     expect(
       getCondition(
-        sorted.after(createKeysetAnchor(sorted, { grade: null, forms: "1", id: "2" })).select("id"),
+        sorted.after(toSortKeyValues(sorted, { grade: null, forms: "1", id: "2" })).select("id"),
       ),
     ).toBe(
       `"submission"."grade" IS NULL AND ("submission"."forms", "submission"."id") > (($2::bigint), ($3::integer))`,
     )
     const rejected = `cannot sort by "next": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`
-    expect(getThrownError(() => withSortKeyValues(rows.orderBy("next").select("id")))).toEqual(
-      new Error(`withSortKeyValues ${rejected}`),
+    expect(getThrownError(() => withSortKeyText(rows.orderBy("next").select("id")))).toEqual(
+      new Error(`withSortKeyText ${rejected}`),
     )
-    expect(getThrownError(() => createKeysetAnchor(rows.orderBy("next"), { next: "3" }))).toEqual(
-      new Error(`createKeysetAnchor ${rejected}`),
+    expect(getThrownError(() => toSortKeyValues(rows.orderBy("next"), { next: "3" }))).toEqual(
+      new Error(`toSortKeyValues ${rejected}`),
     )
   })
 })
@@ -819,17 +819,17 @@ describePostgres("in PostgreSQL", ({ database, useTestFixture, wrapTest }) => {
         rows.orderBy("forms", "formId", "id"),
       ]) {
         const all = await query.select("*")
-        const texts = await withSortKeyValues(query.select("id"))
+        const texts = await withSortKeyText(query.select("id"))
         expect(all).toHaveLength(5)
         for (let index = 0; index < all.length; index++) {
           const row = all[index]!
-          const anchor = createKeysetAnchor(query, texts[index]!.sortKeyValues)
+          const values = toSortKeyValues(query, texts[index]!.sortKeyText)
           const next = all.slice(index + 1).map(({ id }) => id)
           const previous = all.slice(0, index).map(({ id }) => id)
           expect(await query.after(row).pluck("id")).toEqual(next)
           expect(await query.before(row).pluck("id")).toEqual(previous)
-          expect(await query.after(anchor).pluck("id")).toEqual(next)
-          expect(await query.before(anchor).pluck("id")).toEqual(previous)
+          expect(await query.after(values).pluck("id")).toEqual(next)
+          expect(await query.before(values).pluck("id")).toEqual(previous)
         }
       }
     },

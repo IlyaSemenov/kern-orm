@@ -125,7 +125,7 @@ export function createKeysetFilter(
     const expression = getKeyExpression(orderBy[index]!.expression)
     const column = getOwnKey(node, expression)
     const own = column === undefined ? undefined : readOwn(given, column)
-    // An expression has a type of its own, such as the operands of `createKeysetAnchor`.
+    // An expression has a type of its own, such as the operands of `toSortKeyValues`.
     if (own !== undefined && !isOperandSource(own) && isReplacedColumn(node, column!)) {
       throw new Error(
         `${method} cannot tell which "${column}" the value is for: the column that the query sorts by or the field selected in its place; select the field under another key`,

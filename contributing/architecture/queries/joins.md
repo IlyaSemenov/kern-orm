@@ -47,6 +47,6 @@
 - The aggregate methods, `exists`, `groupBy`, `distinct`, and `distinctOn` read the joined rows, in which a record of the query can come several times.
 - `find` and `findBy` take [one row by a limit](filters.md#finding-by-a-key).
 - A [row lock](locks.md) locks only the rows of the table of the query.
-- `after`, `before`, and `withSortKeyValues` take a sort key of a joined column from the [selected field](sorting.md#rows-after-the-values-of-sort-keys) of the column.
+- `after`, `before`, and `withSortKeyText` take a sort key of a joined column from the [selected field](sorting.md#rows-after-the-values-of-sort-keys) of the column.
 - A [mutation](../mutations.md#rows-to-change) rejects a query with joins.
 - A page after an offset stays on its table when a [nested query reads a joined source](../sql/nested-rows.md).
