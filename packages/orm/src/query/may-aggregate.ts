@@ -91,7 +91,7 @@ function refersToSources(node: ExpressionNode, sources: QuerySources): boolean {
   return found
 }
 
-/** Tells whether `query`, nested in a statement over the sources of `scope`, holds in any clause, or in the fields that `distinctFields` keeps, an aggregate or a SQL fragment that may aggregate their rows, as `holdsAggregate` tells. */
+/** Tells whether `query`, nested in a statement over the sources of `scope`, holds in any clause, or in the fields that `distinct` compares for an aggregate or `exists`, an aggregate or a SQL fragment that may aggregate their rows, as `holdsAggregate` tells. */
 function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
   const { filters } = query
   const expressions: (ExpressionNode | undefined)[] = [
@@ -104,7 +104,9 @@ function queryMayAggregate(query: QueryNode, scope: AggregateScope): boolean {
   ]
   return (
     query.projections.some(field => fieldMayAggregate(field, scope, false)) ||
-    (query.distinctFields?.some(field => fieldMayAggregate(field, scope, false)) ?? false) ||
+    // Without `distinct`, an aggregate or `exists` reads a replaced field only through a key, which is checked below.
+    (query.distinct &&
+      (query.replacedFields?.some(field => fieldMayAggregate(field, scope, false)) ?? false)) ||
     expressions.some(node => node !== undefined && holdsAggregate(node, scope, false)) ||
     query.groupBy.some(key => holdsAggregate(key, scope, false)) ||
     query.orderBy.some(order => holdsAggregate(order.expression, scope, false)) ||

@@ -1,13 +1,6 @@
 // Lowering of an aggregate query to the statement of its aggregate over the rows that the query chooses.
 
-import type {
-  AggregateNode,
-  ExpressionNode,
-  JoinNode,
-  ScalarProjection,
-  SelectNode,
-  SourceNode,
-} from "../ast/nodes"
+import type { AggregateNode, ExpressionNode, JoinNode, SelectNode, SourceNode } from "../ast/nodes"
 import { createList, createNode, noFilters, noJoins, noOrder } from "../ast/nodes"
 import { bindsReference } from "../ast/references"
 import type { AggregateProjection } from "../query/aggregate"
@@ -15,17 +8,10 @@ import { countProjection } from "../query/aggregate"
 import type { QueryNode } from "../query/node"
 
 import type { LoweringContext } from "./context"
-import { lowerDistinctRows } from "./distinct"
-import {
-  lowerEach,
-  lowerExpression,
-  lowerFilters,
-  lowerKeys,
-  lowerOrder,
-  lowerValue,
-} from "./expression"
+import { lowerEach, lowerExpression, lowerFilters, lowerOrder } from "./expression"
 import { lowerJoins } from "./join"
 import { deriveOrderedSource } from "./order"
+import { lowerRows } from "./rows"
 import { lowerSource } from "./source"
 
 // PostgreSQL rejects sorting by a column beside an aggregate, so the statement has no order: the order only chooses the rows of a page and orders the input of an ordered aggregate.
@@ -36,82 +22,45 @@ export function lowerAggregate(node: QueryNode, context: LoweringContext): Selec
   const aggregate = field.expression
   // The projection of `count(*)` is replaced when a fallback is added, while its call stays.
   const counted = aggregate === countProjection.expression
+  const argument = counted ? undefined : aggregate.arguments[0]!
   let from: SourceNode
   let joins: readonly JoinNode[] = noJoins
   let filters = noFilters
   let args = aggregate.arguments
   let order = noOrder
-  // Statement of the rows that the aggregate reads from a derived source, and the key of the projection of its first argument there.
-  let rows: SelectNode | undefined
-  let valueKey: string | undefined
-  if (node.distinctFields !== undefined) {
-    // `count(*)` reads no values of the rows, and the number of the rows does not depend on their order.
-    const distinctRows = lowerDistinctRows(
-      node,
-      context,
-      counted ? undefined : aggregate.arguments[0],
-      !counted,
-    )
-    rows = distinctRows.query
-    valueKey = distinctRows.valueKey
-    from = node.from
-  } else {
-    from = lowerSource(node.from, context)
-    const orderBy = lowerOrder(node.orderBy, context)
-    const groupBy = lowerKeys(node.groupBy, context)
-    joins = lowerJoins(node.joins, context)
-    filters = lowerFilters(node.filters, context)
-    args = lowerEach(aggregate.arguments, context, lowerExpression)
-    order = field.ordered ? orderBy : noOrder
-    // An aggregate takes the rows before the limit and the offset of its own query, so it reads the rows of a page from a derived source of them.
-    // PostgreSQL assigns an aggregate to the innermost query whose sources its arguments refer to, so an argument that refers only to the sources of enclosing queries, such as a column of the parent row, is read from a derived source as well, whose column the aggregate takes.
-    // It aggregates the groups of a query of groups, one row each, as such a source reads them.
-    if (
-      groupBy !== undefined ||
-      node.limit !== undefined ||
-      node.offset !== undefined ||
-      (!counted && !refersToSources(args[0]!, node))
-    ) {
-      const projections: ScalarProjection[] = []
-      if (!counted) {
-        // The source names the value of the first argument by the key of its projection, whose type is never decoded there.
-        valueKey = "value"
-        projections.push(Object.freeze({ key: valueKey, expression: args[0]!, type: field.type }))
-      }
-      rows = {
-        kind: "select",
-        from,
-        joins,
-        projections,
-        filters,
-        groupBy,
-        having: lowerValue(node.having, context),
-        // `count(*)` reads no values of the rows, and the number of the rows of a page does not depend on their order.
-        orderBy: counted ? noOrder : orderBy,
-        limit: node.limit,
-        offset: node.offset,
-        rows: "many",
-        value: false,
-        guaranteedBy: undefined,
-      }
-    }
-  }
-  if (rows !== undefined) {
-    const derived = deriveOrderedSource(rows, field.ordered)
+  // An aggregate takes the rows before the limit and the offset of its own query, so it reads the rows of a page from a derived source of them, as it does the distinct rows, the first rows of `distinctOn`, and the groups, one row each.
+  // PostgreSQL assigns an aggregate to the innermost query whose sources its arguments refer to, so an argument that refers only to the sources of enclosing queries, such as a column of the parent row, is read from a derived source as well, whose column the aggregate takes.
+  // `string_agg` without them keeps its order in the call, though PostgreSQL merges sort keys of equal text there, which only a volatile function shows: a fallback may aggregate the rows of the query too, which a derived source would hide from it.
+  if (
+    node.distinct ||
+    node.distinctOn.length > 0 ||
+    node.groupBy.length > 0 ||
+    node.limit !== undefined ||
+    node.offset !== undefined ||
+    (argument !== undefined && !refersToSources(argument, node))
+  ) {
+    const rows = lowerRows(node, context, argument)
+    const derived = deriveOrderedSource(rows.query, field.ordered)
     from = derived.source
-    joins = noJoins
-    filters = noFilters
-    if (valueKey !== undefined) {
+    order = derived.order
+    if (rows.valueKey !== undefined) {
       // The arguments after the first are parameters that do not depend on the row, so they stay in the call.
       const sourceArgs: ExpressionNode[] = [
-        createNode({ kind: "column", source: from, key: valueKey }),
+        createNode({ kind: "column", source: from, key: rows.valueKey }),
       ]
       for (let index = 1; index < args.length; index++) {
         sourceArgs.push(args[index]!)
       }
       args = sourceArgs
     }
-    order = derived.order
+  } else {
+    from = lowerSource(node.from, context)
+    joins = lowerJoins(node.joins, context)
+    filters = lowerFilters(node.filters, context)
+    args = lowerEach(args, context, lowerExpression)
+    if (field.ordered) {
+      order = lowerOrder(node.orderBy, context)
+    }
   }
   const call: AggregateNode =
     args === aggregate.arguments && order.length === 0

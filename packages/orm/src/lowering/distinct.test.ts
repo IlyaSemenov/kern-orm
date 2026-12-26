@@ -217,6 +217,25 @@ describe("query of distinct", () => {
       }
     })
 
+    it("aggregate the first field of an expression, also when the query groups by another one", () => {
+      const random = sql(t.doublePrecision)`random()`
+
+      expect(
+        compile(
+          schema.field
+            .select(() => ({
+              value1: random,
+              value2: random,
+            }))
+            .groupBy((_field, selected) => selected.value2)
+            .distinct()
+            .max(() => random),
+        ),
+      ).toBe(
+        'SELECT max("subquery"."value1") AS "max" FROM (SELECT DISTINCT random() AS "value1", random() AS "value2" FROM "form_field" AS "form_field" GROUP BY 2) AS "subquery"',
+      )
+    })
+
     it("reject an argument that the query does not select, wherever the query is", () => {
       const message =
         "An aggregate of a query of distinct reads only its selected fields, since duplicates can differ in any other value; select the value to aggregate it"
@@ -391,6 +410,16 @@ describe("query of distinctOn", () => {
 
       expect(compile(pairs.count())).toBe(
         'SELECT count(*) AS "count" FROM (SELECT DISTINCT ON (1, 2) random() AS "$key1", random() AS "$key2" FROM "form_field" AS "form_field" GROUP BY 1, 2) AS "subquery"',
+      )
+      expect(
+        compile(
+          randoms
+            .groupBy((_field, selected) => [selected.value1, selected.value2])
+            .distinctOn((_field, selected) => selected.value2)
+            .count(),
+        ),
+      ).toBe(
+        'SELECT count(*) AS "count" FROM (SELECT DISTINCT ON (1) random() AS "$key1", random() AS "$group1" FROM "form_field" AS "form_field" GROUP BY 2, 1) AS "subquery"',
       )
       expect(
         getThrownError(() =>

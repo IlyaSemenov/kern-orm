@@ -10,7 +10,7 @@ import type {
   SelectNode,
   TableSourceNode,
 } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import { createNode, noOrder } from "../ast/nodes"
 import { findValueProjection } from "../ast/projections"
 import { text } from "../type/builtins/text"
 
@@ -65,6 +65,9 @@ export function deriveOrderedSource(
   lateral = false,
 ): OrderedSource {
   const { orderBy } = query
+  if (orderBy.length === 0 && offset === query.offset) {
+    return { source: createDerivedSource(query, lateral, replaces), order: noOrder }
+  }
   const projections = query.projections.slice()
   const sorted =
     keepsOrder ||
@@ -89,11 +92,7 @@ export function deriveOrderedSource(
     }
   }
   const derivedQuery = Object.freeze({ ...query, projections, orderBy: positions, offset })
-  const source: DerivedSourceNode<SelectNode> = Object.freeze(
-    replaces === undefined
-      ? { kind: "derived", query: derivedQuery, lateral }
-      : { kind: "derived", query: derivedQuery, lateral, replaces },
-  )
+  const source = createDerivedSource(derivedQuery, lateral, replaces)
   const order: OrderNode[] = []
   for (const { key, direction, nulls } of sortKeys) {
     order.push(
@@ -101,6 +100,19 @@ export function deriveOrderedSource(
     )
   }
   return { source, order }
+}
+
+/** Creates the derived source of `query`, `LATERAL` with `lateral`, which replaces the occurrence of a table `replaces`, if any, for its reader. */
+function createDerivedSource(
+  query: SelectNode,
+  lateral: boolean,
+  replaces: TableSourceNode | undefined,
+): DerivedSourceNode<SelectNode> {
+  return Object.freeze(
+    replaces === undefined
+      ? { kind: "derived", query, lateral }
+      : { kind: "derived", query, lateral, replaces },
+  )
 }
 
 /** Number `0`, the offset that keeps PostgreSQL from merging a derived source into its query. */

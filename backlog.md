@@ -38,7 +38,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Inserting the records of a query](backlog/inserting-the-records-of-a-query.md): `INSERT ... SELECT`.
 - [Queries repeated in a statement](backlog/queries-repeated-in-a-statement.md): a key of groups that holds a query, in `HAVING` and `ORDER BY`.
 - [Parameters of keys without `param`](backlog/parameters-of-keys-without-param.md): whether the error of a key that needs `param` can tell so.
-- [Aggregates over fields of one expression](backlog/aggregates-over-fields-of-one-expression.md): an aggregate and `exists` tell apart two fields of `random()` that the query groups or sorts by.
 - [Queries in aggregates of first rows](backlog/queries-in-aggregates-of-first-rows.md): evaluating the argument only over the first rows of `distinctOn`.
 - [First rows in another order](backlog/first-rows-in-another-order.md): `distinctOn` in an order that does not start with its keys.
 - [First rows after the values of sort keys](backlog/first-rows-after-the-values-of-sort-keys.md): `after` and `before` of a query of `distinctOn`.

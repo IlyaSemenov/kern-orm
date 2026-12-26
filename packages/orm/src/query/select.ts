@@ -1627,21 +1627,17 @@ export class SelectQuery<
    * Creates the query of the value of `projection`, of an aggregate or of `exists` over the rows of this query, which always returns one row.
    *
    * It drops the conversion of `map`, whose callback reads the rows that the value replaces.
-   * A query of `distinct` or `distinctOn` keeps the fields that `projection` replaces: `distinct` compares them, and the keys, the order, and the argument of an aggregate read a selected field through its projection.
+   * It keeps the fields that `projection` replaces: `distinct` compares them, and the keys, the order, and the argument of an aggregate read a selected field through its projection.
    */
   private deriveAggregate(projection: ScalarProjection): AnySelectQuery {
-    const { node } = this
-    const changes: NodeChanges = {
+    return derive(this, {
       projections: [projection],
       rows: "one",
       value: true,
       guaranteed: false,
       conversion: undefined,
-    }
-    if (node.distinct || node.distinctOn.length > 0) {
-      changes.distinctFields = node.projections
-    }
-    return derive(this, changes)
+      replacedFields: this.node.projections,
+    })
   }
 
   /** Creates the query of the aggregate of `method` over `arg`, a column key or a callback that receives the columns and the relations and returns an expression or a query of one value; `delimiter` is the delimiter of `stringAgg`. */

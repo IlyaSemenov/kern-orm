@@ -11,7 +11,7 @@
     A field of an aggregate or of `exists` without a conversion is a scalar, compared by its value.
   - A sort key other than a selected field, as [SQL generation](../sql.md#statements) tells them by the same column or the same expression node: duplicates can differ in its value, so PostgreSQL rejects it, and in packed rows, whose sort keys become projections of their derived source, it would be compared too and leave duplicates.
 - The [aggregate methods](aggregates.md) and [`exists`](aggregates.md#exists) read the distinct rows of the fields that the query selects when they are called, such as the number of the distinct pairs of two columns for the total of a page, which `countDistinct` of one column does not give.
-  They replace the fields, so the node of the query keeps them in `distinctFields`, from which lowering builds a derived source of the rows, as [SQL generation](../sql.md) tells.
+  They replace the fields, so the node of the query keeps them in `replacedFields`, from which lowering builds a derived source of the rows, as [SQL generation](../sql.md) tells.
   - The argument of an aggregate must be a selected field, by the same column or the same expression node, as a sort key must be, since duplicates can differ in any other value; lowering rejects another argument wherever the query is.
     The callback of an aggregate method does not receive the selected fields, so it gives a selected expression only by the node of the expression held apart.
   - Lowering checks the query of those fields as it checks the query that selects them, also its order, which `count()` and `exists` do not depend on.
@@ -32,7 +32,7 @@
 - A query of `distinctOn` that selects nested queries reads its first rows from a derived source where [SQL generation](../sql/nested-rows.md) tells, so that its nested queries run only for the first rows.
 - With [`groupBy`](aggregates.md#groups), it keeps the first group of each key, such as the most common value of each key.
 - The [aggregate methods](aggregates.md) and [`exists`](aggregates.md#exists) read the first rows, such as the number of the groups, or the sum of a column of the first rows in the order of the query, from a derived source of them, as [SQL generation](../sql.md) tells.
-  - They replace the fields, as of another query, and read the fields that the keys, the order, and the argument of an aggregate read through their projections, so that the node of the query keeps them in `distinctFields`; the source selects no other field.
+  - They replace the fields, as of another query, and read the fields that the keys, the order, and the argument of an aggregate read through their projections, so that the node of the query keeps them in `replacedFields`; the source selects no other field.
     The source selects the keys, so an aggregate or `exists` needs no field that SQL selects, which the rows of the query need.
   - Lowering checks the order as it checks the order of the query that selects those fields; `count()` and `exists` do not depend on it.
   - The source evaluates the argument for every row that `DISTINCT ON` reads, also a query in it ([backlog](../../../backlog/queries-in-aggregates-of-first-rows.md)).

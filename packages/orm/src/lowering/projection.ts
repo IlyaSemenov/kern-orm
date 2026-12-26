@@ -62,7 +62,7 @@ export function lowerProjections(
 export function separateNamedFields(
   projections: readonly ProjectionNode[],
   selected: readonly SqlSelectedNode[],
-  { orderBy, groupBy, distinctOn }: QueryNode,
+  { orderBy, groupBy, distinctOn }: Pick<QueryNode, "orderBy" | "groupBy" | "distinctOn">,
 ): readonly ProjectionNode[] {
   let separated = projections
   for (const { expression } of orderBy) {

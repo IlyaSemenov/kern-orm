@@ -86,11 +86,11 @@ export interface QueryNode extends ResultMode {
   /** Keys of `distinctOn`, whose equal values give one row, the first in the order of the query; none without `distinctOn`. */
   readonly distinctOn: readonly ExpressionNode[]
   /**
-   * Fields of a query of `distinct` or `distinctOn` that an aggregate method or `exists` replaced, or `undefined` otherwise.
+   * Fields that an aggregate method or `exists` replaced, or `undefined` for a query of neither.
    *
    * `distinct` compares them, and the keys, the order, and the argument of the aggregate read a selected field through its projection.
    */
-  readonly distinctFields: readonly SelectedNode[] | undefined
+  readonly replacedFields: readonly SelectedNode[] | undefined
   /** Whether `after` or `before` filters the rows by the values of sort keys, which `distinctOn` rejects, since the filter would change the first row of a group. */
   readonly keyset: boolean
   /** Lock of the rows that the query reads. */
@@ -159,7 +159,7 @@ export function createQueryNode(
     offset: undefined,
     distinct: false,
     distinctOn: [],
-    distinctFields: undefined,
+    replacedFields: undefined,
     keyset: false,
     lock: undefined,
     rows: relation === undefined ? getTableRows(from.table) : getRelationRows(relation),

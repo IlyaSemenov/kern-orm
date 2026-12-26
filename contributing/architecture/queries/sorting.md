@@ -20,8 +20,8 @@
     A part of an expression, a condition, or a selected value takes the expression alone, since its kind and identity decide, for example, whether a mutation changes all rows.
     A key of `groupBy` and of `distinctOn` names its field in the same way.
     A key of a selected column of a joined source names the field too, although all its fields have one value, since [`after`, `before`](#rows-after-the-values-of-sort-keys), and the [text of sort columns](#text-of-sort-columns) take its value under the key of the field.
-    An aggregate and `exists` take the expression in place of the name of a field that their statement does not select ([backlog](../../../backlog/aggregates-over-fields-of-one-expression.md)).
-    An aggregate of a query of `distinctOn` whose argument is the expression of one group key reads that key, whichever field the key names.
+    An aggregate and `exists` keep the fields that they replace, so the keys still name them, also when `orderBy` follows the aggregate.
+    An aggregate whose argument is the expression of group keys reads the first field of the expression if it is a key, or else the first of these keys, except after `distinct`, whose statement selects every field.
     A column of the table of the query and a `param` with a type have one value under every key, so their expressions name no field.
     A later selection that replaces the field leaves the order on the old expression, which is the first field that still has it, if any, as for an expression held apart, such as in a variable.
     A field of an aggregate or of `exists` is an expression of its query whose node holds the field, by which lowering finds the projection of the field, so that the statement sorts by it and evaluates the query once: only lowering creates the scalar subquery of an aggregate and `EXISTS` of a query.

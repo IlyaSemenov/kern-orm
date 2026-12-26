@@ -1119,9 +1119,8 @@ describe("distinct", () => {
       selected.exists(),
       selected.take().count().coalesce(0),
     ]) {
-      expect(query.node.distinctFields).toBe(selected.node.projections)
+      expect(query.node.replacedFields).toBe(selected.node.projections)
     }
-    expect(from(post).select("title").count().node.distinctFields).toBeUndefined()
   })
 
   it("rejects distinctOn before or after it", () => {
@@ -1211,11 +1210,11 @@ describe("distinctOn", () => {
     }
   })
 
-  it("keeps the fields that its keys and order may read in the aggregate methods and exists, which replace them", () => {
+  it("keeps the selected fields in the aggregate methods and exists, which replace them", () => {
     const query = from(post).distinctOn("title").orderBy("title").select("id")
 
     for (const aggregate of [query.count(), query.stringAgg("title", ", "), query.exists()]) {
-      expect(aggregate.node.distinctFields).toBe(query.node.projections)
+      expect(aggregate.node.replacedFields).toBe(query.node.projections)
     }
   })
 })
