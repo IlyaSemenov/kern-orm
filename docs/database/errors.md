@@ -122,6 +122,7 @@ Pass it the error of the outermost transaction rather than one that its callback
 Besides `QueryError` and the errors of [lost connections](#lost-connections), statements and transactions reject with these errors:
 
 - `NotFoundError` when a statement requires one row and returns none; see [Rows](./sql#rows).
+- A plain `Error` when a statement with `take` or `get` returns or changes several rows.
 - `ResultDecodeError` when a statement omits a [selected column](./sql#rows), or a value fails to decode, such as when a [`transform`](./types#deriving-types) of its type throws; the error of the decoder is its `cause`.
 - `SuppressedError` from `database.transaction` when its rollback fails after an error, keeping the original error in its `suppressed` chain; when the outermost transaction loses its connection during that rollback, its [`TransactionConnectionError`](#lost-connections) has the `SuppressedError` as its `cause`.
 

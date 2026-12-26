@@ -2,11 +2,7 @@
 
 ## Review of the public contract
 
-Go through each entry point of the packages that reach 1.0 and through their user documentation:
-
-- functions and other values that no use needs, and names that the vocabulary of the documentation no longer uses;
-- the types that `kern-migrations` exports, by the rules of [public and internal types](../contributing/architecture/compatibility.md#public-and-internal-types);
-- observable behavior that applications rely on beyond the signatures, such as the classes and fields of errors, including the [classification](../docs/orm/errors.md#lost-connections) of failures whose outcome is unknown, defaults, and the decoding of the values of PostgreSQL.
+Check that the user documentation describes the defaults and how the packages decode the values of PostgreSQL.
 
 ## Last version before 1.0
 
