@@ -48,13 +48,17 @@ A value without an exact JavaScript counterpart is a string, so that no precisio
 - `json`, `jsonb`: `unknown`; declare the shape of the values with [`of`](#narrowing-values), such as `jsonb.of<{ choices: string[] }>()`.
   Store a missing value as `NULL` in a column that can be `NULL` rather than as a JSON `null` value.
   A parameter passes `null` as `NULL`, and a JSON `null` value reads as `null` too.
+  Numbers inside JSON are JavaScript numbers, so store a number with more than 15 digits, such as an external ID, as a string.
 - `jsonWithJsonNull`, `jsonbWithJsonNull`: `json` and `jsonb` values in which a top-level JSON `null` value is `jsonNull`, apart from `null` of `NULL`; see [JSON `null` values](#json-null-values).
-- `inet`, `cidr`: `string`.
+- `inet`, `cidr`: `string`, such as `"192.168.0.1"` and `"10.0.0.0/8"`.
 - `vector`: `number[]`, for the `vector` type of the [pgvector](https://github.com/pgvector/pgvector) extension.
 - `array(element)`: one-dimensional array of the element values, such as `array(text)`; the elements of a custom type must be separated by commas in PostgreSQL, as those of all built-in types are.
 - `enum(name, values)`: one of `values`, for an existing PostgreSQL enum `name`.
 
 Date and time strings have a fixed format, so comparing them as strings orders them chronologically.
+
+Give a string that you pass as a `timestamptz` an offset, such as `Z` or `+02:00`: PostgreSQL reads a string without a time zone in the `TimeZone` of the session.
+
 kern-db expects the default `DateStyle` (`ISO`), `IntervalStyle` (`postgres`), `extra_float_digits` (`1`), and `bytea_output` (`hex`) settings.
 
 `timestamptz` decodes fastest in a session whose `TimeZone` is `UTC`, where its values have no offset to convert.
@@ -100,6 +104,25 @@ new SQL(process.env.DATABASE_URL!, {
 
 A library that runs on the connections of an application, whose settings it does not choose, can read points in time with [`timestamptzPortable`](#points-in-time-on-any-connection) instead, and `date`, `timestamp`, and `bytea` values by a [read expression](./custom-types#reading-values-by-an-expression) of a type of its own.
 ::::
+
+::: details Infinity and NaN
+- `date`, `timestamp`, and `timestamptz` return the infinite values of PostgreSQL as `"infinity"` and `"-infinity"`.
+- `real` and `doublePrecision` return `Infinity`, `-Infinity`, and `NaN` as numbers.
+- `numeric` returns them as the strings `"Infinity"`, `"-Infinity"`, and `"NaN"`.
+
+The types accept the same values.
+
+`new Date("infinity")` is an invalid date, so compare a value that can be infinite with the string before you convert it:
+
+```ts
+const closesAt = await database.query`SELECT closes_at FROM form WHERE id = ${formId}`.get(
+  t.timestamptz,
+)
+// undefined for a form that never closes
+const closingDate = closesAt === "infinity" ? undefined : new Date(closesAt)
+```
+
+:::
 
 ::: details Years outside 1 to 9999
 These years are written as in `Date.toISOString`: `+010000` for 10000, and `0000` for 1 BC, `-000001` for 2 BC, and so on.

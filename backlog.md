@@ -12,7 +12,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 ### Release
 
 - [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.
-- [Releasing 1.0](backlog/releasing-1-0.md): a review of the public contract, and the last 0.x versions run in applications.
+- [Releasing 1.0](backlog/releasing-1-0.md): the last 0.x versions run in applications, and the release itself.
 
 ## Next
 

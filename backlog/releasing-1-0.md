@@ -1,9 +1,5 @@
 # Releasing 1.0
 
-## Review of the public contract
-
-Check that the user documentation describes the defaults and how the packages decode the values of PostgreSQL.
-
 ## Last version before 1.0
 
 Once all planned breaking changes are in place, run the last 0.x versions in applications that use the packages and in the extension packages, also emitting the declarations of their helpers, and fix what breaks.
