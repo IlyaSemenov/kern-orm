@@ -120,6 +120,11 @@ export const fieldsWithOptionalForm = fieldsWithForm
     otherName: field.$joined.other.name,
   }))
 
+/** Helper that joins a source; see the file header. */
+export const joinForm = defineHelper(schema.field, query =>
+  query.leftJoin({ form: schema.form }, field => field.$joined.form.id.eq(field.formId)),
+)
+
 /** Table and view declaration functions exported by an application; see the file header. */
 export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =
   createTableFactory({ columnName: toSnakeCase })

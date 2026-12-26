@@ -10,7 +10,7 @@
 - The first argument is an object of one source under its name.
   Types reject no source, several sources, and a key that is optional or not a string literal, by `NotOneSource`, and the runtime rejects an object without exactly one own enumerable string key, as `Object.keys` gives them.
   Types check every branch of a union of objects, and take an object of an interface.
-  - The runtime rejects a name that the query already joins a source by, which types do not check, since a helper can join a source that they do not tell.
+  - The runtime rejects a name that the query already joins a source by, which types do not check, since they do not tell every source: a [helper](helpers.md) can join one in only some of its branches, and its callback does not see those of the query it is applied to.
   - A name is any string, such as `toString`, so the sources are kept in objects without a prototype.
 - The source is a query without clauses, as `hasNoClauses` tells, such as a table of a `Db` or a schema or a query of `from`, of a table or of the [rows of a query](sources.md), also with `includeDeleted`, or a result of [`cte`](sources.md#common-table-expressions).
   Types reject a query of values, an aggregate query, a query of `exists`, and a query of `map`, and only the runtime rejects the other clauses, such as `where`, `select`, and `limit`.

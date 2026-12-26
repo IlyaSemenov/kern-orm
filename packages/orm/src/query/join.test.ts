@@ -467,9 +467,10 @@ describe("a query with a join", () => {
       inner
         .use(addFormName)
         .where(field => field.$joined.form.published)
+        .orderBy(field => field.$joined.helperForm.id)
         .toSQL().text,
     ).toBe(
-      `SELECT "form_2"."name" AS "formName" FROM "form_field" AS "form_field" ${joinedForm} LEFT JOIN "form" AS "form_2" ON "form_2"."id" = "form_field"."form_id" WHERE "form"."published"`,
+      `SELECT "form_2"."name" AS "formName" FROM "form_field" AS "form_field" ${joinedForm} LEFT JOIN "form" AS "form_2" ON "form_2"."id" = "form_field"."form_id" WHERE "form"."published" ORDER BY "form_2"."id"`,
     )
     expect(getThrownError(() => schema.field.use(addFormName).use(addFormName))).toEqual(
       new Error('The query already joins a source named "helperForm"; give this one another name'),

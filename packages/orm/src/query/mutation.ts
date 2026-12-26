@@ -147,11 +147,17 @@ interface NotMutationEffect {
   readonly returning: HelperError<"A helper of a mutation can only select fields and map them">
 }
 
+// `unknown` extends only the `joined` part of a helper that joins no source in some branch.
 /** Constraint of a mutation that accepts a helper of table `T` of effect `E`, whose callback reads the relations of its schema context from the mutation. */
 type HelperMutationInput<T extends AnyTable, E extends HelperEffect> = MutationQueryState & {
   readonly table: T
   readonly schema: ReadsContext<E>
-} & ([E["guaranteed"], E["rows"], E["value"]] extends [true, "many", false | "mapped"]
+} & ([E["guaranteed"], E["rows"], E["value"], unknown] extends [
+    true,
+    "many",
+    false | "mapped",
+    E["joined"],
+  ]
     ? [E extends HelperEffect ? keyof E["fields"] : never, E["value"]] extends [never, false]
       ? unknown
       : RecordMutationState
@@ -444,12 +450,12 @@ export class MutationQuery<
     callback: (query: Q, ...args: A) => R,
     ...args: A
   ): R
-  // TypeScript infers the parameters of `Helper` from a helper by the alias, whereas a helper called with a mutation would need an overload of `Helper`, and `use` of a query of a table would infer a generic overloaded function from its last overload only.
+  // TypeScript infers the parameters of `Helper` from a helper by the interface, whereas a helper called with a mutation would need an overload of `Helper`, and `use` of a query of a table would infer a generic overloaded function from its last overload only.
   /**
    * Applies a helper of `defineHelper` that only selects fields and maps them to what the mutation returns, as `use` of a select query does.
    *
-   * A helper that filters, takes one row, or returns values is rejected in types.
-   * A helper that uses `join`, `leftJoin`, `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
+   * A helper that filters, joins, takes one row, or returns values is rejected in types.
+   * A helper that joins only in some cases, or uses `groupBy`, `orderBy`, `reverseOrderBy`, `limit`, `offset`, `distinct`, `distinctOn`, or a row lock fails only at runtime.
    * A selection of no fields fails as well on a mutation that returns the number of its rows.
    */
   use<

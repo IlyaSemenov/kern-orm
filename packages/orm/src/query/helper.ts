@@ -50,7 +50,7 @@ interface HelperState<T extends AnyRowSource, C extends SchemaContext> extends Q
 }
 
 /**
- * Effect of a helper on the selection, rows mode, relations and guarantee of a row of a required relation.
+ * Effect of a helper on the selection, rows mode, relations, joined sources and guarantee of a row of a required relation.
  *
  * `reads` lists the relations of the helper's schema that its callback may read from the query it receives, and `key` identifies its table there.
  */
@@ -73,6 +73,8 @@ export interface HelperEffect {
   readonly reads: UsedRelation
   readonly key: string
   readonly guaranteed: boolean
+  /** What the sources that the helper joins add to the schema context of the query: `refs`, a `JoinedRefs` of each source, or `unknown` when a branch joins none. */
+  readonly joined: unknown
 }
 
 // The effect holds the record of the selected fields without the marker, so that the record of a query does not get it.
@@ -103,6 +105,11 @@ type ReadEffect<
       readonly reads: Extract<UsableRelation<S["schema"]["relations"]>, S["uses"]>
       readonly key: S["schema"]["key"]
       readonly guaranteed: EffectGuarantee<S, Branches>
+      // The union of the references of all branches, so that branches that differ only by their joins give one query rather than a union, which rejects the methods that change the state.
+      // Those of a branch that joins nothing are `unknown`, which absorbs the others, so types give only the sources that every branch joins.
+      readonly joined: unknown extends Branches["schema"]["refs"]
+        ? unknown
+        : { readonly refs: Branches["schema"]["refs"] }
     }
   : never
 
@@ -147,7 +154,8 @@ type HelperInput<T extends AnyRowSource, E extends HelperEffect> = QueryStateOf<
   ReadsContext<E>
 > &
   ValueCheck<E> &
-  (true extends E["grouped"] ? { readonly aggregate: false } : unknown)
+  (true extends E["grouped"] ? { readonly aggregate: false } : unknown) &
+  (unknown extends E["joined"] ? unknown : { readonly rows: "many" })
 
 // A value may follow a selection or `nullable` that the effect cannot see, so even one such branch requires records.
 /** Constraint of `value` of a query that accepts a helper of effect `E`. */
@@ -198,10 +206,12 @@ type ApplyEffect<S extends SelectQueryState, E extends HelperEffect> = ApplySele
 >
 
 // Choosing the changes inside one ChangeState costs fewer instantiations per helper than choosing between two states.
-/** Applies the selection and row effects after the grouping guaranteed by the helper. */
+/** Applies the effects on the joined sources, the selection, and the rows after the grouping guaranteed by the helper. */
 type ApplySelectionEffect<S extends SelectQueryState, E extends HelperEffect> = ChangeState<
   S,
   {
+    // Without a condition on `E`, which keeps TypeScript 6 from giving one query for branches of different rows modes.
+    schema: S["schema"] & E["joined"]
     result: E["value"] extends true
       ? S["aggregate"] extends Grouped
         ? GroupedField<E["output"], E["valueType"]>
@@ -250,6 +260,17 @@ type AppliedGuarantee<
   Guaranteed extends boolean,
 > = Guaranteed extends true ? S["guaranteed"] : false
 
+// The annotation is needed without `strictFunctionTypes`, where the function is bivariant, as for `ExactColumns`.
+/** Invariant wrapper of the `joined` part of the effect of a helper; its property names the reason in errors. */
+interface ExactJoins<in out Joined> {
+  readonly "a choice between helpers must join the same sources in each; make it inside the callback of use": (
+    joined: Joined,
+  ) => Joined
+}
+
+/** Key of the member of `Helper` that tells apart helpers of different joined sources. */
+declare const helperJoins: unique symbol
+
 /**
  * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query with the same binding.
  *
@@ -257,13 +278,16 @@ type AppliedGuarantee<
  * A helper that selects fields or values or maps records requires a query of records.
  * `use` of a mutation also applies a helper that only selects fields and maps them.
  */
-export type Helper<T extends AnyRowSource, E extends HelperEffect, A extends unknown[]> = <
-  S extends HelperInput<T, E>,
-  Binding extends QueryBinding,
->(
-  query: SelectQuery<S, Binding>,
-  ...args: A
-) => E extends HelperEffect ? SelectQuery<ApplyEffect<S, E>, Binding> : never
+export interface Helper<T extends AnyRowSource, E extends HelperEffect, A extends unknown[]> {
+  <S extends HelperInput<T, E>, Binding extends QueryBinding>(
+    query: SelectQuery<S, Binding>,
+    ...args: A
+  ): E extends HelperEffect ? SelectQuery<ApplyEffect<S, E>, Binding> : never
+  // TypeScript does not tell apart the calls of helpers that join different sources, so a helper could stand for one whose sources its query lacks.
+  // Invariant, so that a helper that joins does not stand for one that does not either, which also applies to a query of one row and to a mutation.
+  /** Joined sources of the helper, only in types. */
+  readonly [helperJoins]?: ExactJoins<E["joined"]>
+}
 
 /** Helper of any table, effect, and arguments. */
 // oxlint-disable-next-line typescript/no-explicit-any -- a helper of any effect and arguments

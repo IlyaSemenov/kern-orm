@@ -1064,11 +1064,14 @@ describe("use", () => {
     void blog.post.insert(values).use(returnTable)
   })
 
-  test("rejects a helper that filters or takes one row, which a mutation lacks", () => {
+  test("rejects a helper that filters, joins, or takes one row, which a mutation lacks", () => {
     const filtered = defineHelper(blog.post, query => query.where({ title: "Hello" }))
     const taken = defineHelper(blog.post, query => query.take())
     const found = defineHelper(blog.post, query => query.find("post-id"))
     const optional = defineHelper(blog.post, query => query.take().optional())
+    const joined = defineHelper(blog.post, query =>
+      query.join({ comment: blog.comment }, post => post.$joined.comment.postId.eq(post.id)),
+    )
 
     // @ts-expect-error A mutation does not filter.
     void db.post.insert(values).use(filtered)
@@ -1078,6 +1081,25 @@ describe("use", () => {
     void db.post.insert(values).use(found)
     // @ts-expect-error A mutation does not take one row.
     void db.post.insert(values).use(optional)
+    // @ts-expect-error A mutation does not join.
+    void db.post.insert(values).use(joined)
+  })
+
+  test("applies a helper that joins only in some branches, which fails at runtime where it joins", () => {
+    const maybeJoined = defineHelper(blog.post, (query, joins: boolean) =>
+      joins
+        ? query.join({ comment: blog.comment }, post => post.$joined.comment.postId.eq(post.id))
+        : query,
+    )
+    const joinedEither = defineHelper(blog.post, (query, joinsComment: boolean) =>
+      joinsComment
+        ? query.join({ comment: blog.comment }, post => post.$joined.comment.postId.eq(post.id))
+        : query.join({ other: blog.post }, post => post.$joined.other.id.eq(post.id)),
+    )
+
+    void db.post.insert(values).use(maybeJoined, false)
+    // @ts-expect-error Every branch joins.
+    void db.post.insert(values).use(joinedEither, true)
   })
 
   test("rejects a helper that replaces records with values in any branch", () => {

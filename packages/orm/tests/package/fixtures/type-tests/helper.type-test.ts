@@ -38,6 +38,7 @@ import {
   insertFormWithFieldIds,
   insertFormWithLength,
   isNamed,
+  joinForm,
   licenseQuery,
   licenseSchema,
   mapRows,
@@ -91,6 +92,15 @@ describe("emitted query declarations", () => {
     expectTypeOf<ResultOf<typeof pluckNames>>().toEqualTypeOf<string>()
     expectTypeOf<ResultOf<typeof names>>().toEqualTypeOf<string>()
     names.take().expr().ilike("a%")
+  })
+
+  test("preserves the sources that a helper joins", () => {
+    const fields = schema.field.use(joinForm).select("id", field => ({
+      formName: field.$joined.form.name,
+    }))
+    expectTypeOf<ResultOf<typeof fields>>().toEqualTypeOf<{ id: string; formName: string | null }>()
+    // @ts-expect-error A join could repeat the row.
+    schema.field.take().use(joinForm)
   })
 
   test("preserves the query and its enum values through a generic filter", () => {

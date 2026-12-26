@@ -59,8 +59,13 @@
   `HelperState` leaves out the `refs` of the schema context, such as `$through` of a query of a [relation through a table](selection.md#nested-queries-and-relations), also when the helper is defined with such a query.
   A helper requires its target table of the queries that it is applied to, but not a table that they go through.
   So in types, the callback of a helper has no `$joined` of the query that it is applied to.
-  The effect does not record the sources that the callback [joins](joins.md) either: types give the later callbacks no columns of them, although the runtime does, and do not tell that their names are taken.
-  Types also accept a helper that joins on a query of one row, which `join` rejects at runtime.
+  The `refs` of the query that the callback returns are thus those of the sources that it [joins](joins.md): the effect records them as `joined` and adds them to the query, so that the later callbacks receive the columns of these sources.
+  A helper that joins requires a query of many rows, as `join` does.
+  Branches that differ only by their joins give one query, whose types tell only the sources of every branch.
+  Types also accept a helper with a branch that joins nothing on a query of one row, where `join` fails at runtime.
+  TypeScript may reduce such branches to one of them, as it reduces a choice between two such queries outside a helper: where they join rows under one name and one has more columns, the type of `$joined` may leave those columns out, so selecting the whole source replaces a field that keeps its former type.
+  The type of a helper is invariant in the references that its joins add, by `ExactJoins`, also without `strictFunctionTypes`: a helper does not stand for one that joins no source, or a source under another name or with other columns.
+  Where TypeScript rejects a choice between such helpers, make it inside the callback of `use`.
 - `defineExpression` returns its callback, so it only gives the callback its types: a query of a schema or a `Db` gives the relations of its schema context, and a table only the columns.
   At runtime, the callback receives the references that its caller passes, so it refers to the columns of their occurrence of the table, in whichever query it is called.
   - A call has the type that the callback returns, which must be an expression or a query of one value, so it keeps the nullability and the operators of its values, and `select` takes it as it takes that value: an expression without a type, such as a raw fragment of `sql`, cannot be selected ([selection](selection.md)).

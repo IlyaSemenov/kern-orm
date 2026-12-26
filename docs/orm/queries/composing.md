@@ -100,12 +100,28 @@ const forms = await db.form.select("id").use(selectFormWithFields)
 
 A helper can return one row with `take`, optionally followed by `optional`, `nullable`, or `required`.
 It can also select values with [`pluck`](./selecting#values) or [`get`](./selecting#one-value), [sort and paginate](./sorting) the rows, [remove their duplicates](./selecting#distinct-rows), [keep the first row of each group](./selecting#first-row-of-each-group), [group them](./aggregates#grouping), and [lock them](../locks#locking-rows).
-A helper can also [join a table](./joins) to filter by its columns or select them.
-The result includes the fields that the helper selects, but in the callbacks of later methods, TypeScript does not show the table that the helper joins under `$joined`.
 Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before `take`, `get`, aggregates, such as `count`, and `exists`.
-Apply a helper that calls `join` or `leftJoin` before `take`, `find`, and the other methods that give one row, and only where the query does not join another table under the same name, since a query takes each name once.
 Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
 Call `clearSelect`, aggregate methods such as `count`, `exists`, and `transform` outside the helper.
+
+A helper can also [join a table](./joins), whose columns the callbacks of later methods receive under `$joined`:
+
+```ts
+const joinForm = defineHelper(db.submission, submission =>
+  submission.join({ form: db.form }, columns => columns.$joined.form.id.eq(columns.formId)),
+)
+
+const submissions = await db.submission
+  .use(joinForm)
+  .orderBy(submission => [submission.$joined.form.name, submission.id])
+  .select("id", submission => ({
+    formName: submission.$joined.form.name,
+  }))
+// submissions: { id: string; formName: string }[]
+```
+
+Apply such a helper before `take`, `find`, and the other methods that give one row, and only where the query does not join another table under the same name, since a query takes each name once.
+When a helper joins the table only under a condition, TypeScript does not show it under `$joined` after the helper, so use its columns inside the helper.
 
 If your helper needs the entire ordered list, call `query.use(requireOrderedRows)` before applying a limit or offset.
 It returns the query unchanged and throws for an unordered query, a single row, a limit, an offset, a row lock or a possible aggregate without `groupBy`.

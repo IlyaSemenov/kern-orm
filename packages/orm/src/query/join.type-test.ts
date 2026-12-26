@@ -15,9 +15,10 @@ import { defineSchema } from "../schema/schema"
 import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
+import type { ColumnRefs } from "./column-refs"
 import { includeDeleted } from "./derived/deleted-records"
 import { defineHelper } from "./helper"
-import type { JoinSource, JoinSourceCheck, NotOneSource } from "./join"
+import type { JoinSource, JoinSourceCheck, LeftColumnRefs, NotOneSource } from "./join"
 import { matches } from "./matches"
 import { desc } from "./order"
 import type { QueryResult } from "./rows"
@@ -441,7 +442,7 @@ describe("a query with a join", () => {
     byName.where(field => field.$joined.form.published)
   })
 
-  test("takes helpers of its table, and a helper can join a source for its own callbacks", async () => {
+  test("takes helpers of its table, and a helper can join a source", async () => {
     const addLabel = defineHelper(schema.field, query => query.select("label"))
     const addFormName = defineHelper(schema.field, query =>
       query
@@ -474,8 +475,107 @@ describe("a query with a join", () => {
     ).toEqualTypeOf<{ label: string; formName: string | null }[]>()
     expectTypeOf(await db.field.use(pluckFormName)).toEqualTypeOf<string[]>()
     expectTypeOf(await db.field.use(getFormName)).toEqualTypeOf<string | null>()
-    // @ts-expect-error The query does not tell the sources that a helper joins.
-    db.field.use(addFormName).where(field => field.$joined.helperForm.published)
+    // @ts-expect-error A join could repeat the row.
+    db.field.take().use(addFormName)
+  })
+
+  test("gives the sources that a helper joins to the later callbacks, beside its own and $through", () => {
+    const joinForm = defineHelper(schema.field, query =>
+      query.leftJoin({ helperForm: schema.form }, field =>
+        field.$joined.helperForm.id.eq(field.formId),
+      ),
+    )
+    const joinPublishedForm = defineHelper(schema.field, query =>
+      query.use(joinForm).where(field => field.$joined.helperForm.published),
+    )
+    const joinFields = defineHelper(schema.tag, query => query.join({ field: schema.field }, TRUE))
+
+    joined.use(joinPublishedForm).where(field => {
+      expectTypeOf(field.$joined.form).toEqualTypeOf<ColumnRefs<typeof form>>()
+      expectTypeOf(field.$joined.helperForm.name).toEqualTypeOf<
+        LeftColumnRefs<(typeof form)["columns"]>["name"]
+      >()
+      return TRUE
+    })
+    db.form.select(form => ({
+      tags: form.tags
+        .use(joinFields)
+        .orderBy(tag => [tag.$through.position, tag.$joined.field.label])
+        .pluck("name"),
+    }))
+  })
+
+  test("is one query, with the sources of every branch, after a helper that joins in some branches", async () => {
+    const maybeJoinForm = defineHelper(schema.field, (query, joins: boolean) =>
+      joins
+        ? query
+            .join({ helperForm: schema.form }, field =>
+              field.$joined.helperForm.id.eq(field.formId),
+            )
+            .where(field => field.$joined.helperForm.published)
+        : query,
+    )
+    const joinEither = defineHelper(schema.field, (query, left: boolean) =>
+      left
+        ? query.leftJoin({ form: schema.form }, field => field.$joined.form.id.eq(field.formId))
+        : query.join({ form: schema.form }, field => field.$joined.form.id.eq(field.formId)),
+    )
+    const maybeJoined = db.field.use(maybeJoinForm, flag)
+
+    expectTypeOf(await maybeJoined.select("label")).toEqualTypeOf<{ label: string }[]>()
+    db.field.take().use(maybeJoinForm, false)
+    // @ts-expect-error One of the branches joins no source.
+    maybeJoined.where(field => field.$joined.helperForm.published)
+
+    expectTypeOf(
+      await db.field.use(joinEither, flag).select(field => ({
+        name: field.$joined.form.name,
+      })),
+    ).toEqualTypeOf<{ name: string | null }[]>()
+  })
+
+  test("is one query, with none of the sources, after a helper whose branches join sources under different names", async () => {
+    const joinOne = defineHelper(schema.field, (query, joinsForm: boolean) =>
+      joinsForm ? query.join({ form: schema.form }, TRUE) : query.join({ tag: schema.tag }, TRUE),
+    )
+    const joinedOne = db.field.use(joinOne, flag)
+
+    expectTypeOf(await joinedOne.select("label").take()).toEqualTypeOf<{ label: string }>()
+    // @ts-expect-error One of the branches joins no source of this name.
+    joinedOne.where(field => field.$joined.form.published)
+    // @ts-expect-error One of the branches joins no source of this name.
+    joinedOne.orderBy(field => field.$joined.tag.name)
+    // @ts-expect-error Each of the branches could repeat the row.
+    db.field.take().use(joinOne, flag)
+  })
+
+  test("rejects a choice between helpers that join different sources", async () => {
+    const joinForm = defineHelper(schema.field, query => query.join({ form: schema.form }, TRUE))
+    const leftJoinForm = defineHelper(schema.field, query =>
+      query.leftJoin({ form: schema.form }, TRUE),
+    )
+    const joinTag = defineHelper(schema.field, query => query.join({ tag: schema.tag }, TRUE))
+    const labeled = defineHelper(schema.field, query => query.where({ label: "a" }))
+    const joinLabeled = defineHelper(schema.field, query => query.use(joinForm).use(labeled))
+
+    db.field
+      .use(flag ? joinForm : joinLabeled)
+      .where(field => field.$joined.form.published)
+      .select("id")
+    expectTypeOf(
+      await db.field.use(flag ? joinForm : leftJoinForm).select(field => ({
+        name: field.$joined.form.name,
+      })),
+    ).toEqualTypeOf<{ name: string | null }[]>()
+    // @ts-expect-error The helpers join different sources.
+    db.field.use(flag ? joinForm : joinTag)
+    // @ts-expect-error The helper joins another source.
+    const otherSource: typeof joinForm = joinTag
+    // @ts-expect-error The helper joins no source.
+    const noSource: typeof joinForm = labeled
+    // @ts-expect-error The helper joins a source, so it applies neither to a query of one row nor to a mutation.
+    const source: typeof labeled = joinForm
+    void [otherSource, noSource, source]
   })
 
   test("nests in other queries, whose Db runs it", async () => {

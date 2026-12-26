@@ -153,15 +153,15 @@
 
 - `use` takes a callback or a helper of [`defineHelper`](queries/helpers.md), so that one helper that selects fields and maps them serves a query of a table and a mutation alike; the callback returns the mutation it receives or one derived from it, in types and at runtime, as `use` of a query does.
   - The callback of a helper receives the mutation at runtime, typed as a query of a table, and may call only `select` and `map`, with the columns and the relations of the changed rows.
-  - Types reject a helper with a branch that filters, takes one row or returns values, since the effect of a helper on a mutation describes only the fields of records and their conversion.
+  - Types reject a helper with a branch that filters, takes one row or returns values, and one that joins in every branch, since the effect of a helper on a mutation describes only the fields of records and their conversion.
     Returning values requires `pluck` or `get` on the mutation itself.
-    Types allow joins, sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
+    Types allow joins in some branches, sorting, pagination, distinct rows, and row locks because the effect omits them, and grouping because `use` ignores that part of the effect.
     They also allow `includeDeleted`, which keeps the state of its query.
     These operations fail at runtime because a mutation lacks the corresponding methods, and `reverseOrderBy` and `includeDeleted` require a select query.
   - Types also accept `map` without `select` in a helper, which rejects at runtime on a mutation without earlier fields, since the state does not keep the fields before `map`.
   - The effect does not tell a selection of no fields from no selection, so types keep the number of the rows, whereas that selection returns empty records; a selection that `use` adds to a mutation of the number of its rows must therefore have at least one field, also in a callback, which `use` does not tell from a helper, and `use` rejects it before the mutation runs.
   - The effect gives a mutation of the fields it selects, or whose records `map` extends or replaces as those of a [query](queries/helpers.md), in the rows mode of the changed rows; a helper that does neither leaves the number of the rows.
-  - A mutation applies a helper only with `use`, not as a function of a query: an overload of `Helper` for a mutation would make `use` of a query infer from its last overload only, whereas `use` of a mutation infers the parameters of `Helper` by its alias.
+  - A mutation applies a helper only with `use`, not as a function of a query: an overload of `Helper` for a mutation would make `use` of a query infer from its last overload only, whereas `use` of a mutation infers the parameters of `Helper` by the interface.
   - A callback of `use` comes first among the overloads, since TypeScript keeps the type that the first overload gives to the parameter of a callback.
 
 ## Statements

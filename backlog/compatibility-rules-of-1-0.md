@@ -23,7 +23,7 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
   - Within this guarantee, a minor version may change the internal types:
     - A type that is renamed or moved, also to a public entry point, stays exported under its former name from its former entry point.
     - A new type parameter comes after the others and has a default that keeps the former meaning.
-    - A new part of the state of a query is optional, since the declaration of a query writes the parts of its state out, and its absence keeps the former meaning.
+    - A new part of the state of a query or of the effect of a helper is optional, since the declaration of a query or a helper writes these parts out, and its absence keeps the former meaning.
   - A change that needs declarations to be emitted again is a major change.
   - The guarantee includes the types of `kern-db`, also those of `kern-db/internal`: the declarations of consumers and of `kern-orm` itself name them, and `kern-orm` accepts every later 1.x of `kern-db`.
   - Any version, also a patch, may infer types more precisely and reject calls that always fail at runtime or in PostgreSQL; the release notes tell when this may break code that compiled.
