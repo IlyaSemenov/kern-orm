@@ -43,6 +43,11 @@ In the declaration of a generic function, TypeScript spells out a conditional ty
   - `kern-orm/internal` also exports the types of the root, and the types of `kern-db` whose names the ORM declares itself under the prefix `Db`, such as `DbType`.
   - The declarations of an entry point whose values have types that it does not export must load the internal one: `tsdown.config.ts` of each package lists them and adds `import type {}` to them, which tsdown drops from the sources.
     `kern-orm/types` and the entry points of `kern-db` other than the root, which `kern-orm` re-exports, export all the types of their values instead ([decision](../decisions/packages/internal-entry-points.md)); those that an internal entry point exports are not a contract in the `types` entry points either.
+- Each built-in type of `kern-orm/types` except `boolean` is annotated with a type of its operators from `type/operators.ts`, such as `JsonbTypeOperators`, which the declarations of consumers then name rather than list the operators.
+  So a declaration emitted before an operator was added to the type has the operator too, and still fits `typeof t.jsonb`.
+  Types whose operators may come to differ, such as `date` and `uuid`, have types of their own even while these are equal, although TypeScript takes a type for another whose operators it has, such as in a choice by a condition.
+  A column of `unionAll` whose types have different operators names `OperatorsOfEach` of their sets for the same reason.
+  `boolean` has `EqualityOperators`, the default operators of `Expression`, which the results of comparisons have, so an operator cannot be added to it alone.
 - Keep type-only members of runtime objects under symbol keys and export the types that read them, such as `StateOf`, through the internal entry point when consumer declarations name them.
   Direct indexed access by a `unique symbol` in the signature of a generic method can prevent TypeScript from emitting its declaration in a consumer (TS2527).
   A symbol-keyed constraint on `this` also needs a name, such as `UnmappedType` for `nullable`, including in the entry point of built-in types (TS4023).

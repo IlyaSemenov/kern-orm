@@ -34,14 +34,33 @@ export type {
   InSignature,
 } from "./expression/operators/equality"
 export type { GenericOperator } from "./expression/operators/generic"
-export type { TextOperators, TextTypeOperators } from "./expression/operators/text"
+export type { OrderingOperators } from "./expression/operators/ordering"
+export type { TextOperators } from "./expression/operators/text"
 export type {
   DistanceOperator,
   DistanceSignature,
   VectorOperators,
 } from "./expression/operators/vector"
 export type { Column } from "./table/column"
-export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
+export type {
+  ArrayTypeOperators,
+  ArrayWithoutEqualityTypeOperators,
+  ByteaTypeOperators,
+  DateTypeOperators,
+  EnumTypeOperators,
+  ExactNumberTypeOperators,
+  IntervalTypeOperators,
+  JsonbTypeOperators,
+  JsonTypeOperators,
+  NetworkTypeOperators,
+  NumberTypeOperators,
+  TextTypeOperators,
+  TimestampTypeOperators,
+  TimestamptzTypeOperators,
+  TimeTypeOperators,
+  UuidTypeOperators,
+  VectorTypeOperators,
+} from "./type/operators"
 export type { BaseType, ColumnTypesOf, Type, UnmappedType, ValueMapping } from "./type/type"
 export type {
   BaseDerivableType,

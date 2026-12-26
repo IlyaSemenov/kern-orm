@@ -70,4 +70,4 @@ bench("fields of the columns of a builder chosen at runtime", async () => {
   // Reading the fields computes their types, which a query alone leaves to its consumer.
   const field = rows[0]!.field
   return [field.id, field.label, field.position, field.formId]
-}).types([751, "instantiations"])
+}).types([730, "instantiations"])

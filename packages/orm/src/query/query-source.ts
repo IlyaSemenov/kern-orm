@@ -140,16 +140,16 @@ export type FieldColumnType<
   ? Type<V, D["input"] | NullOf<SqlValue<M, V>>, O, undefined, M>
   : Type<V, D["input"] | NullOf<V>, O>
 
-// An operator that the sets do not share is not left out: `isNull` would then be the base operator, and an object condition would take `null` for a mapped type, whatever the operators of the query that runs.
-/** Operators of a column whose types have the sets of the union `O`: those that all the sets share, and an `UnsharedOperator` for any other. */
+/** Operators of a column whose types have the sets of the union `O`. */
 type CommonOperators<O extends OperatorDefinitions> =
-  true extends IsUnion<O>
-    ? {
-        [K in KeysOfEach<O>]: true extends IsUnion<OperatorIn<O, K>>
-          ? UnsharedOperator
-          : O[K & keyof O]
-      }
-    : O
+  true extends IsUnion<O> ? OperatorsOfEach<O> : O
+
+// An operator that the sets do not share is not left out: `isNull` would then be the base operator, and an object condition would take `null` for a mapped type, whatever the operators of the query that runs.
+// Keep it apart from the condition of `CommonOperators`: declarations then name it with the sets rather than list the operators, so they take an operator that a later version adds to each set.
+/** Operators that all the sets of the union `O` share, and an `UnsharedOperator` for any other. */
+export type OperatorsOfEach<O extends OperatorDefinitions> = {
+  [K in KeysOfEach<O>]: true extends IsUnion<OperatorIn<O, K>> ? UnsharedOperator : O[K & keyof O]
+}
 
 /** Operator `K` of each set of `O` in a tuple, so that an operator whose type is a union stays one, or `undefined` for a set without it. */
 type OperatorIn<O, K> = O extends unknown ? (K extends keyof O ? [O[K]] : undefined) : never

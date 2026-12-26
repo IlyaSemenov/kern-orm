@@ -31,7 +31,11 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
   - The guarantee includes the types of `kern-db`, also those of `kern-db/internal`: the declarations of consumers and of `kern-orm` itself name them, and `kern-orm` accepts every later 1.x of `kern-db`.
   - Any version, also a patch, may infer types more precisely and reject calls that always fail at runtime or in PostgreSQL; the release notes tell when this may break code that compiled.
     A change that rejects a correct call of the public API is a major change, also of a combination of methods that the documentation does not show, and so is one that breaks an emitted declaration.
-  - A minor version may add an operator to a built-in type.
+  - A minor version may add an operator to a built-in type other than `boolean`.
+    Emitted declarations [name the operators of the type](../contributing/architecture/compatibility.md#public-and-internal-types), such as `JsonbTypeOperators`, so they type-check, and their columns get the operator.
+    Not covered are code and declarations that rely on the exact operators of a built-in type, or on another type having all of them, which the release notes tell:
+    - They may stop type-checking, such as `Record<keyof TypeOperators<typeof t.jsonb>, string>`, an emitted declaration of `defineType(t.jsonb).withOperators({ ...t.jsonb.operators })` where `typeof t.jsonb` is required, or a choice between two results of `cte` whose columns no longer have the same operators.
+    - An emitted declaration of a field that is a column of either type, such as `flag ? form.date : form.name`, may offer the new operator, which the other type lacks at runtime.
   - A minor version may add members to a union used only for inputs to the package if all previously valid calls remain valid.
   - A union of values the package returns or passes to a callback is closed by default.
     Adding a member to a closed union or making it open requires a major version because an exhaustive `switch` or a `Record` keyed by the union may fail to compile.

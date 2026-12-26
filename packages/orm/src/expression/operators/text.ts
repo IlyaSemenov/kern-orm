@@ -1,7 +1,7 @@
 import type { ComparisonNode, ExpressionNode } from "../../ast/nodes"
 import { createList, createNode } from "../../ast/nodes"
-import type { ExactNumberTypeOperators } from "../../type/number"
 import { getIntegerType } from "../../type/number"
+import type { ExactNumberTypeOperators, TextTypeOperators } from "../../type/operators"
 import { getTextType } from "../../type/text"
 import type { AnyType } from "../../type/type"
 import type { AnyExpression, Expression } from "../expression"
@@ -15,10 +15,8 @@ import {
 
 import type { BooleanResult, Operand, SqlOperandValue } from "./comparison"
 import { compareNodes } from "./comparison"
-import type { MergeOperators, NoOperators } from "./definitions"
 import type { GenericOperator, OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
-import type { orderingOperators } from "./ordering"
 
 /** Signature of pattern matching: patterns stay strings even when the text values are transformed. */
 export interface PatternSignature extends OperatorSignature {
@@ -90,12 +88,6 @@ export type TextOperators = {
   substr: GenericOperator<SubstrSignature, AnyExpression<string | null>>
   length: GenericOperator<TextLengthSignature, AnyExpression<string | null>>
 }
-
-/** Operators of the built-in text types: those of `orderingOperators` and `textOperators`. */
-export type TextTypeOperators = MergeOperators<
-  MergeOperators<NoOperators, typeof orderingOperators>,
-  TextOperators
->
 
 /**
  * Operators of text types: pattern matching with `LIKE` and `ILIKE`, `contains`, `startsWith`, and `endsWith`, which search for text as it is, and `icontains`, `istartsWith`, and `iendsWith`, which ignore its case, `lower` and `upper`, which convert the case of the text, `trim`, which removes spaces from both of its ends, `left`, `right`, and `substr`, which extract parts of the text, and `length`, which counts its characters.

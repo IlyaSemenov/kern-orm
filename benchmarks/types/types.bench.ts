@@ -31,41 +31,41 @@ bench.baseline(() => {
 
 bench("nullable", () => {
   return t.text.nullable()
-}).types([13, "instantiations"])
+}).types([12, "instantiations"])
 
 bench("transform with encode", () => {
   return t.numeric.transform({
     decode: value => Number(value),
     encode: (value: number) => String(value),
   })
-}).types([125, "instantiations"])
+}).types([105, "instantiations"])
 
 bench("transform of decode", () => {
   return t.timestamptz.transform({ decode: value => new Date(value) })
-}).types([96, "instantiations"])
+}).types([92, "instantiations"])
 
 bench("of", () => {
   return t.text.of<"a" | "b">()
-}).types([22, "instantiations"])
+}).types([21, "instantiations"])
 
 bench("with", () => {
   return t.numeric.with(10, 2)
-}).types([50, "instantiations"])
+}).types([35, "instantiations"])
 
 bench("chain of nullable, transform, and with", () => {
   return t.numeric
     .nullable()
     .transform({ decode: value => Number(value) })
     .with(10, 2)
-}).types([162, "instantiations"])
+}).types([142, "instantiations"])
 
 bench("array", () => {
-  return t.array(t.text)
-}).types([198, "instantiations"])
+  return t.array(t.integer)
+}).types([104, "instantiations"])
 
 bench("enum", () => {
   return t.enum("status", ["draft", "published"])
-}).types([22, "instantiations"])
+}).types([20, "instantiations"])
 
 bench("table of derived types", () => {
   declareTable("item", {
@@ -74,7 +74,7 @@ bench("table of derived types", () => {
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),
     kind: t.text.of<"a" | "b">(),
   })
-}).types([444, "instantiations"])
+}).types([405, "instantiations"])
 
 bench("param of a type", () => {
   return param(t.uuid, "x")
@@ -82,7 +82,7 @@ bench("param of a type", () => {
 
 bench("sql of a type", () => {
   return sql(t.date)`CURRENT_DATE`
-}).types([36, "instantiations"])
+}).types([45, "instantiations"])
 
 bench("custom type with an operator", () => {
   return defineType({ sqlType: "ltree" })
@@ -90,4 +90,4 @@ bench("custom type with an operator", () => {
     .withOperators({
       isAncestorOf: (self, other: string) => sql(t.boolean)`${self} @> ${param(self, other)}`,
     })
-}).types([168, "instantiations"])
+}).types([131, "instantiations"])

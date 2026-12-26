@@ -1,8 +1,8 @@
 // Checks the packed package as a consumer project installs it; the `test:package` script builds it first.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { readdir, readFile, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 
 import { type Consumer, createConsumer, pack, type PackedPackage } from "npm-consumer"
 import { rolldown } from "rolldown"
@@ -118,6 +118,51 @@ describe("types", () => {
           expect(declaration).not.toMatch(/["']kern-db/)
         }),
       )
+    },
+    60_000,
+  )
+
+  test.each(["typescript", "typescript-6"])(
+    "keeps the declarations emitted with %s before built-in types get operators of their own, which their columns then have",
+    async compiler => {
+      await using consumer = await createConsumer({
+        package: packed,
+        fixtures: join(fixtures, "added-operators"),
+      })
+      const compilerOptions = { module: "nodenext", target: "esnext", strict: true, types: [] }
+      const configure = (file: string, options: object) =>
+        writeFile(
+          join(consumer.dir, "tsconfig.json"),
+          JSON.stringify({ compilerOptions: { ...compilerOptions, ...options }, files: [file] }),
+        )
+      await configure("declarations.ts", {
+        declaration: true,
+        emitDeclarationOnly: true,
+        outDir: "emitted",
+      })
+      await consumer.tsc({ compiler })
+
+      // The copy of the package that the consumer has, extracted from the tarball.
+      const dist = dirname(Bun.resolveSync("kern-orm", consumer.dir))
+      let added = 0
+      for (const file of await readdir(dist)) {
+        if (!file.endsWith(".d.mts")) {
+          continue
+        }
+        const declaration = await readFile(join(dist, file), "utf8")
+        const changed = declaration.replaceAll(
+          /(?<=^export type (\w+)TypeOperators = )[^;]+/gm,
+          (operators, name) => {
+            added++
+            return `MergeOperators<${operators}, { addedTo${name}: (self: any) => Expression<boolean> }>`
+          },
+        )
+        await writeFile(join(dist, file), changed)
+      }
+      expect(added).toBeGreaterThan(0)
+
+      await configure("consumer.ts", { noEmit: true, allowImportingTsExtensions: true })
+      await consumer.tsc({ compiler })
     },
     60_000,
   )

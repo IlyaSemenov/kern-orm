@@ -1,8 +1,9 @@
 import * as dbTypes from "kern-db/types"
 
-import type { NoOperators, OperatorDefinitions } from "../../expression/operators/definitions"
-import type { EqualityOperators, HasEquality } from "../../expression/operators/equality"
+import type { OperatorDefinitions } from "../../expression/operators/definitions"
+import type { HasEquality } from "../../expression/operators/equality"
 import { equalityOperators, hasEquality } from "../../expression/operators/equality"
+import type { ArrayTypeOperators, ArrayWithoutEqualityTypeOperators } from "../operators"
 import type { Type } from "../type"
 import { defineType } from "../type"
 
@@ -16,12 +17,16 @@ import { defineType } from "../type"
 export function array<Output, Input, O extends OperatorDefinitions, M>(
   // oxlint-disable-next-line typescript/no-explicit-any -- element parameters do not apply to arrays
   element: Type<Output, Input, O, any, M>,
-): Type<Output[], Input[], HasEquality<O> extends true ? EqualityOperators : NoOperators> {
+): Type<
+  Output[],
+  Input[],
+  HasEquality<O> extends true ? ArrayTypeOperators : ArrayWithoutEqualityTypeOperators
+> {
   const type = defineType(dbTypes.array(element))
   // PostgreSQL compares arrays by their elements, so an array has `=` only when its elements do.
   return (hasEquality(element) ? type.withOperators(equalityOperators) : type) as Type<
     Output[],
     Input[],
-    HasEquality<O> extends true ? EqualityOperators : NoOperators
+    HasEquality<O> extends true ? ArrayTypeOperators : ArrayWithoutEqualityTypeOperators
   >
 }

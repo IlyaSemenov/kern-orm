@@ -45,6 +45,7 @@ export type {
   ArithmeticOperators,
   ExactArithmeticOperators,
 } from "./expression/operators/arithmetic"
+export type { OrderingOperators } from "./expression/operators/ordering"
 export type {
   SubstrSignature,
   TextConversionSignature,
@@ -52,7 +53,6 @@ export type {
   TextLengthSignature,
   TextOperators,
   TextSearchSignature,
-  TextTypeOperators,
 } from "./expression/operators/text"
 export type {
   DistanceOperator,
@@ -92,7 +92,25 @@ export type {
   ComputedResult,
   ComputedValue,
 } from "./type/computed-value"
-export type { ExactNumberTypeOperators, NumberTypeOperators } from "./type/number"
+export type {
+  ArrayTypeOperators,
+  ArrayWithoutEqualityTypeOperators,
+  ByteaTypeOperators,
+  DateTypeOperators,
+  EnumTypeOperators,
+  ExactNumberTypeOperators,
+  IntervalTypeOperators,
+  JsonbTypeOperators,
+  JsonTypeOperators,
+  NetworkTypeOperators,
+  NumberTypeOperators,
+  TextTypeOperators,
+  TimestampTypeOperators,
+  TimestamptzTypeOperators,
+  TimeTypeOperators,
+  UuidTypeOperators,
+  VectorTypeOperators,
+} from "./type/operators"
 export type { BaseType, ColumnTypesOf, UnmappedType, ValueMapping } from "./type/type"
 export type {
   ConvertedScalarQuery,
@@ -191,6 +209,7 @@ export type {
 export type {
   NotColumnFields,
   NotRecordSource,
+  OperatorsOfEach,
   QueryRows,
   ReadTable,
   SourceColumns,

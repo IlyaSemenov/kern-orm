@@ -3,31 +3,17 @@
 import type { DerivableType } from "kern-db"
 import * as dbTypes from "kern-db/types"
 
-import type {
-  ArithmeticOperators,
-  ExactArithmeticOperators,
-} from "../expression/operators/arithmetic"
 import { arithmeticOperators, exactArithmeticOperators } from "../expression/operators/arithmetic"
-import type { MergeOperators, NoOperators } from "../expression/operators/definitions"
 import { orderingOperators } from "../expression/operators/ordering"
 
+import type { ExactNumberTypeOperators, NumberTypeOperators } from "./operators"
 import type { Type } from "./type"
 import { defineType } from "./type"
 
-/** Operators of the built-in floating-point types: those of `orderingOperators` and `arithmeticOperators`. */
-export type NumberTypeOperators = MergeOperators<
-  MergeOperators<NoOperators, typeof orderingOperators>,
-  ArithmeticOperators
->
-
-/** Operators of the built-in integer types and `numeric`: those of `orderingOperators` and `exactArithmeticOperators`. */
-export type ExactNumberTypeOperators = MergeOperators<
-  MergeOperators<NoOperators, typeof orderingOperators>,
-  ExactArithmeticOperators
->
-
 /** Defines a type from a type of kern-db of floating-point numbers with the built-in ordering and arithmetic operators. */
-export function defineNumberType(dbType: DerivableType<number>) {
+export function defineNumberType(
+  dbType: DerivableType<number>,
+): Type<number, number, NumberTypeOperators> {
   return defineType(dbType).withOperators(orderingOperators).withOperators(arithmeticOperators)
 }
 
@@ -36,7 +22,9 @@ export function defineExactNumberType<
   Output extends number | bigint | string,
   Input,
   Parameters extends unknown[] | undefined,
->(dbType: DerivableType<Output, Input, Parameters>) {
+>(
+  dbType: DerivableType<Output, Input, Parameters>,
+): Type<Output, Input, ExactNumberTypeOperators, Parameters> {
   return defineType(dbType).withOperators(orderingOperators).withOperators(exactArithmeticOperators)
 }
 

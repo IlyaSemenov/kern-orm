@@ -4,16 +4,16 @@ import type { DerivableType } from "kern-db"
 import * as dbTypes from "kern-db/types"
 
 import { orderingOperators } from "../expression/operators/ordering"
-import type { TextTypeOperators } from "../expression/operators/text"
 import { textOperators } from "../expression/operators/text"
 
+import type { TextTypeOperators } from "./operators"
 import type { Type } from "./type"
 import { defineType } from "./type"
 
 /** Defines a type from a type of kern-db of strings with the built-in text operators. */
 export function defineTextType<Parameters extends unknown[] | undefined>(
   dbType: DerivableType<string, string, Parameters>,
-) {
+): Type<string, string, TextTypeOperators, Parameters> {
   return defineType(dbType).withOperators(orderingOperators).withOperators(textOperators)
 }
 

@@ -1,5 +1,5 @@
 import { doublePrecision } from "../../type/builtins/numeric"
-import type { NumberTypeOperators } from "../../type/number"
+import type { NumberTypeOperators } from "../../type/operators"
 import type { Expression } from "../expression"
 
 import { applyBinaryOperator } from "./binary"
