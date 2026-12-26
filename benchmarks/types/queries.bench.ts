@@ -598,19 +598,19 @@ bench("relation many of map", async () => {
 
 bench("helper of map", async () => {
   await tenantDb.form.use(withMappedName)
-}).types([1018, "instantiations"])
+}).types([1050, "instantiations"])
 
 bench("helper of map that keeps the fields of a query", async () => {
   await tenantDb.form.select("id").use(withMappedField)
-}).types([1743, "instantiations"])
+}).types([1793, "instantiations"])
 
 bench("helper of map that nests the record of a query", async () => {
   await tenantDb.form.select("id").use(withNestedRecord)
-}).types([1120, "instantiations"])
+}).types([1152, "instantiations"])
 
 bench("insert with a helper of map", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withMappedName)
-}).types([1232, "instantiations"])
+}).types([1264, "instantiations"])
 
 bench("transform of the number of the rows", async () => {
   await tenantDb.form
@@ -621,19 +621,19 @@ bench("transform of the number of the rows", async () => {
 
 bench("helper", async () => {
   await tenantDb.form.select("id").use(withName)
-}).types([1231, "instantiations"])
+}).types([1258, "instantiations"])
 
 bench("helper of relations", async () => {
   await tenantDb.form.select("id").use(withFieldIds)
-}).types([1367, "instantiations"])
+}).types([1398, "instantiations"])
 
 bench("helper of pluck", async () => {
   await tenantDb.form.use(pluckNames)
-}).types([946, "instantiations"])
+}).types([958, "instantiations"])
 
 bench("insert with a helper", async () => {
   await tenantDb.form.insert({ id: "x", name: "x", published: true }).use(withName)
-}).types([1402, "instantiations"])
+}).types([1429, "instantiations"])
 
 bench("unbound query", async () => {
   await formsDb.$execute(

@@ -124,8 +124,9 @@ type GroupedResult<S extends SelectQueryState> = S["value"] extends false
     ? GroupedField<S["result"], S["valueType"]>
     : S["result"]
 
+// Without `out`, TypeScript takes the type of a filtered aggregate, which may have no value in a group, for that of one that always has a value.
 /** Type of a selected operand, carrying its value in a group for a later call of `groupBy`. */
-export interface SelectedOperandType<E extends TypedOperand> extends QueryValueType {
+export interface SelectedOperandType<out E extends TypedOperand> extends QueryValueType {
   readonly mapping: OperandMapping<E>
   readonly input: TypedOperandInput<E>
   readonly operators: TypedOperandOperators<E>

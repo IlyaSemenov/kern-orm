@@ -2,6 +2,7 @@ import type { OneRow, ResultRows, ValueRows } from "kern-db/builder"
 
 import type { NoRelations, SchemaContext, UsableRelation, UsedRelation } from "../schema/relation"
 import type { AnyRowSource } from "../table/table"
+import type { KeysOfEach } from "../utils/type-helpers"
 
 import type { QueryBinding } from "./binding"
 import type { AnySelectQuery, ChangeState, SelectQuery, TableOrQuery } from "./select"
@@ -58,6 +59,9 @@ export interface HelperEffect {
   /** Whether the helper guarantees that the query is grouped. */
   readonly grouped: boolean
   readonly fields: object
+  // Object types with and without an optional key, or a union with and without a member that has additional keys, are assignable to each other, so `fields` alone does not tell them apart.
+  /** Keys of the fields that it selects or `map` adds, always or possibly, only to compare helpers. */
+  readonly keys: PropertyKey
   /** Types of the values of the fields it selects, the `fieldTypes` part of the state that its callback returns, which `having` and the narrowing of grouped selections read. */
   readonly fieldTypes: unknown
   /** Whether the helper selects a value with `pluck` or `get`, converts records with `map`, or keeps records. */
@@ -88,6 +92,11 @@ type ReadEffect<
       readonly fields: S["value"] extends false
         ? { [K in keyof S["result"] as K extends keyof HelperFields ? never : K]: S["result"][K] }
         : EmptyRecord
+      readonly keys: S["value"] extends false
+        ? Exclude<KeysOfEach<S["result"]>, keyof HelperFields>
+        : S["value"] extends "mapped"
+          ? KeysOfEach<ExtendingRow<S["result"], S["fieldTypes"]>["fields"]>
+          : never
       readonly fieldTypes: S["value"] extends false ? S["fieldTypes"] : EmptyRecord
       readonly value: S["value"]
       readonly valueType: S["valueType"]
@@ -103,7 +112,12 @@ type ReadEffect<
       readonly uses: S["uses"]
       // Relations of the schema context that the uses match, so that uses widened to any relation require all of them.
       readonly reads: Extract<UsableRelation<S["schema"]["relations"]>, S["uses"]>
-      readonly key: S["schema"]["key"]
+      // Checks all branches, because any branch that reads a relation requires the key of the table; without one, the helper has the same effect whether it is defined with a table or a schema.
+      readonly key: [
+        Extract<UsableRelation<Branches["schema"]["relations"]>, Branches["uses"]>,
+      ] extends [never]
+        ? string
+        : S["schema"]["key"]
       readonly guaranteed: EffectGuarantee<S, Branches>
       // The union of the references of all branches, so that branches that differ only by their joins give one query rather than a union, which rejects the methods that change the state.
       // Those of a branch that joins nothing are `unknown`, which absorbs the others, so types give only the sources that every branch joins.
@@ -260,16 +274,22 @@ type AppliedGuarantee<
   Guaranteed extends boolean,
 > = Guaranteed extends true ? S["guaranteed"] : false
 
+// `select("name")` and a callback that selects the same column give the types of the values in different forms.
+/** Effect `E` as helpers compare it: without the types of the values that it selects. */
+type ComparedEffect<E extends HelperEffect> = E extends HelperEffect
+  ? Omit<E, "fieldTypes" | "valueType">
+  : never
+
 // The annotation is needed without `strictFunctionTypes`, where the function is bivariant, as for `ExactColumns`.
-/** Invariant wrapper of the `joined` part of the effect of a helper; its property names the reason in errors. */
-interface ExactJoins<in out Joined> {
-  readonly "a choice between helpers must join the same sources in each; make it inside the callback of use": (
-    joined: Joined,
-  ) => Joined
+/** Invariant wrapper of what `ComparedEffect` gives; its property names the reason in errors. */
+interface ExactEffect<in out Compared> {
+  readonly "these helpers have different effects; choose between them inside the callback of use": (
+    effect: Compared,
+  ) => Compared
 }
 
-/** Key of the member of `Helper` that tells apart helpers of different joined sources. */
-declare const helperJoins: unique symbol
+/** Key of the member of `Helper` that tells apart helpers of different effects. */
+declare const helperEffect: unique symbol
 
 /**
  * Helper of `defineHelper` for queries over table `T`: it applies effect `E` to the query it receives with arguments `A` and returns a query with the same binding.
@@ -283,10 +303,9 @@ export interface Helper<T extends AnyRowSource, E extends HelperEffect, A extend
     query: SelectQuery<S, Binding>,
     ...args: A
   ): E extends HelperEffect ? SelectQuery<ApplyEffect<S, E>, Binding> : never
-  // TypeScript does not tell apart the calls of helpers that join different sources, so a helper could stand for one whose sources its query lacks.
-  // Invariant, so that a helper that joins does not stand for one that does not either, which also applies to a query of one row and to a mutation.
-  /** Joined sources of the helper, only in types. */
-  readonly [helperJoins]?: ExactJoins<E["joined"]>
+  // TypeScript does not tell apart the calls of most helpers of different effects: contributing/decisions/queries/choice-between-helpers.md.
+  /** Effect of the helper, only in types. */
+  readonly [helperEffect]?: ExactEffect<ComparedEffect<E>>
 }
 
 /** Helper of any table, effect, and arguments. */

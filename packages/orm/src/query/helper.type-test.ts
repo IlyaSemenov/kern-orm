@@ -275,6 +275,29 @@ describe("defineHelper", () => {
     expectTypeOf<ResultOf<typeof after>>().toEqualTypeOf<number>()
   })
 
+  test("tells the value of an aggregate that a group may lack from one that it always has", () => {
+    const pluckTotal = defineHelper(form, query => query.pluck(row => sum(row.name.length())))
+    const pluckPartial = defineHelper(form, query =>
+      query.pluck(row => sum(row.name.length(), { filter: row.published })),
+    )
+    const getTotal = defineHelper(form, query => query.get(row => sum(row.name.length())))
+    const getPartial = defineHelper(form, query =>
+      query.get(row => sum(row.name.length(), { filter: row.published })),
+    )
+    const groups = db.form.groupBy("name")
+
+    // @ts-expect-error A group without rows that pass the filter has no value.
+    const plucking: typeof pluckTotal = pluckPartial
+    // @ts-expect-error A group without rows that pass the filter has no value.
+    const getting: typeof getTotal = getPartial
+    void [plucking, getting]
+
+    const chosen = groups.use(query => (flag ? query.use(pluckTotal) : query.use(pluckPartial)))
+    expectTypeOf<ResultOf<typeof chosen>>().toEqualTypeOf<number | null>()
+    const chosenOne = groups.use(query => (flag ? query.use(getTotal) : query.use(getPartial)))
+    expectTypeOf<ResultOf<typeof chosenOne>>().toEqualTypeOf<number | null>()
+  })
+
   test("locks the rows of the query", () => {
     const locked = defineHelper(schema.form, form => form.select("name").forUpdate())
 
@@ -482,6 +505,87 @@ describe("defineHelper", () => {
     const nullable = defineHelper(schema.form, form => form.take().nullable())
     // @ts-expect-error The value of a missing row is never null.
     db.form.get("name").use(nullable)
+  })
+
+  test("rejects a helper with a different effect in place of a helper", () => {
+    const all = defineHelper(schema.form, form => form)
+    const published = defineHelper(schema.form, form => form.where({ published: true }))
+    const select = defineHelper(schema.form, form => form.select("name"))
+    const take = defineHelper(schema.form, form => form.take())
+
+    // @ts-expect-error The helper selects no field.
+    const selecting: typeof select = all
+    // @ts-expect-error The helper selects a field, so an insert returns a record with it.
+    const same: typeof all = select
+    // @ts-expect-error The helper gives a list.
+    const taking: typeof take = all
+    // @ts-expect-error The helper filters, so the record of a required relation may be missing.
+    const keeping: typeof all = published
+    // @ts-expect-error The helpers give different rows.
+    db.form.use(flag ? take : all)
+    void [selecting, same, taking, keeping]
+  })
+
+  test("rejects a helper that may select or add a field in place of one that does not", () => {
+    const all = defineHelper(schema.form, form => form)
+    const maybeSelect = defineHelper(schema.form, form => (flag ? form.select("name") : form))
+    const selectId = defineHelper(schema.form, form => form.select("id"))
+    const selectIdMaybeName = defineHelper(schema.form, form =>
+      form.select(columns => ({
+        id: columns.id,
+        ...(flag ? { name: columns.name } : undefined),
+      })),
+    )
+    const copy = defineHelper(schema.form, form => form.map(record => ({ ...record })))
+    const maybeAdd = defineHelper(schema.form, form =>
+      form.map(record => ({ ...record, ...(flag ? { name: "Survey" } : undefined) })),
+    )
+
+    // @ts-expect-error A branch of the helper selects a field.
+    const branch: typeof all = maybeSelect
+    // @ts-expect-error The helper may select another field.
+    const optional: typeof selectId = selectIdMaybeName
+    // @ts-expect-error The helper may add a field.
+    const added: typeof copy = maybeAdd
+    void [branch, optional, added]
+  })
+
+  test("accepts a helper that selects a column in a callback where one that selects it by its key is expected", () => {
+    const selectName = defineHelper(schema.form, form => form.select("name"))
+    const selectColumn = defineHelper(schema.form, form =>
+      form.select(columns => ({
+        name: columns.name,
+      })),
+    )
+    const pluckName = defineHelper(schema.form, form => form.pluck("name"))
+    const pluckColumn = defineHelper(schema.form, form => form.pluck(columns => columns.name))
+
+    const helpers: (typeof selectName)[] = [selectName, selectColumn]
+    const values: (typeof pluckName)[] = [pluckName, pluckColumn]
+    void [helpers, values]
+    db.form.use(flag ? selectName : selectColumn).select("id")
+  })
+
+  test("applies a choice between helpers in a callback, or as the argument where one type fits both", async () => {
+    const all = defineHelper(schema.form, form => form)
+    const published = defineHelper(schema.form, form => form.where({ published: true }))
+    const sorted = defineHelper(schema.form, form => form.orderBy("name"))
+    const selectName = defineHelper(schema.form, form => form.select("name"))
+    const selectId = defineHelper(schema.form, form => form.select("id"))
+    const take = defineHelper(schema.form, form => form.take().select("name"))
+
+    expectTypeOf(
+      await db.form.use(form => (flag ? form.use(selectName) : form.use(selectId))),
+    ).toEqualTypeOf<{ name: string }[] | { id: string }[]>()
+    expectTypeOf(
+      await db.form.use(form => (flag ? form.use(take) : form.use(selectName))),
+    ).toEqualTypeOf<{ name: string } | { name: string }[]>()
+    expectTypeOf(await db.form.use(flag ? published : all).select("id")).toEqualTypeOf<
+      { id: string }[]
+    >()
+    expectTypeOf(await db.form.use(flag ? sorted : all).select("id")).toEqualTypeOf<
+      { id: string }[]
+    >()
   })
 
   test("rejects a helper that clears the selection or returns an aggregate or another query", () => {
@@ -746,6 +850,19 @@ describe("relations", () => {
     )
   })
 
+  test("accepts helpers without relations for each other, defined with a table and with a schema", () => {
+    const ofTable = defineHelper(form, query => query.select("name"))
+    const ofSchema = defineHelper(forms.form, query => query.orderBy("name").select("name"))
+    const helpers: (typeof ofTable)[] = [ofTable, ofSchema]
+    const either: typeof ofSchema = flag ? ofTable : ofSchema
+
+    forms.form.use(either).select("id")
+    expectTypeOf(helpers).items.toEqualTypeOf(ofSchema)
+    // @ts-expect-error The helper selects a relation of the schema.
+    const reading: typeof ofTable = withFields
+    void reading
+  })
+
   test("requires the relations that a helper reads in the value of pluck", () => {
     const counts = defineHelper(tenant.field, query => query.pluck(field => field.answers.count()))
     expectTypeOf(tenantDb.field.use(counts)).resolves.toEqualTypeOf<number[]>()
@@ -826,6 +943,22 @@ describe("relations", () => {
 
     // @ts-expect-error The forms of the helper are under another key, whose relations have no `fields`.
     moved.elsewhere.use(withFields)
+
+    const maybeWithFields = defineHelper(forms.form, (form, read: boolean) =>
+      read ? form.use(withFields) : form,
+    )
+    const insert = moved.elsewhere.insert({
+      id: "a",
+      name: "Survey",
+      ownerId: "b",
+      published: true,
+    })
+    // @ts-expect-error One of the branches reads `fields`.
+    moved.elsewhere.use(maybeWithFields, false)
+    // @ts-expect-error One of the branches reads `fields`.
+    maybeWithFields(moved.elsewhere, false)
+    // @ts-expect-error One of the branches reads `fields`.
+    void insert.use(maybeWithFields, false)
   })
 
   test("rejects a query without the relations of a helper whose nested query has widened relations", () => {

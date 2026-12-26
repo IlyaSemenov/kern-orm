@@ -1116,6 +1116,19 @@ describe("use", () => {
     void db.post.insert(values).select("id").use(maybeTitles, true)
   })
 
+  test("rejects a choice between helpers of different results, which a callback can make", async () => {
+    const same = defineHelper(blog.post, query => query)
+    const maybeTitle = defineHelper(blog.post, query => (flag ? query.select("title") : query))
+
+    // @ts-expect-error Only one of the helpers selects a field.
+    void db.post.insert(values).use(flag ? withTitle : same)
+    // @ts-expect-error A branch of one of the helpers selects a field.
+    void db.post.insert(values).use(flag ? maybeTitle : same)
+    expectTypeOf(
+      await db.post.insert(values).use(query => (flag ? query.use(withTitle) : query)),
+    ).toEqualTypeOf<number | { title: string }>()
+  })
+
   test("rejects a helper of another table", () => {
     const ofComment = defineHelper(comment, query => query.select("postId"))
 

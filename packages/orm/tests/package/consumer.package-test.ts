@@ -139,10 +139,10 @@ describe("types", () => {
   )
 
   test(
-    "rejects an upsert by the query of another key, a choice of rows of cte with different columns, and a helper of other joins with strictNullChecks alone",
+    "rejects an upsert by the query of another key, a choice of rows of cte with different columns, and a helper with a different effect with strictNullChecks alone",
     () =>
       consumer.checkTypes({
-        include: ["found-key/*.ts", "cte-columns.ts", "helper-joins.ts"],
+        include: ["found-key/*.ts", "cte-columns.ts", "helper-effects.ts"],
         compilerOptions: {
           strict: false,
           strictNullChecks: true,

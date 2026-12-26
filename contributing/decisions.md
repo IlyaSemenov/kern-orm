@@ -20,6 +20,7 @@ Query objects, their types, and the methods that choose rows.
 - [Relations in the references of callbacks](decisions/queries/relations-in-callbacks.md).
 - [One parameter of `$execute` for every class of query](decisions/queries/execute-parameter.md).
 - [`ResultOf` of a helper](decisions/queries/result-of-a-helper.md): one type for a record or value of a query and of a helper.
+- [Choice between helpers](decisions/queries/choice-between-helpers.md): made in a callback of `use`, rather than by a signature of `use` that takes a union of helpers.
 - [Values of a helper](decisions/queries/values-of-a-helper.md): a helper of `pluck` or `get` takes a query of records and replaces the selection.
 - [Arrays of nodes not frozen](decisions/queries/unfrozen-node-arrays.md).
 - [Comments of nested queries left out](decisions/queries/comments-of-nested-queries.md): only the query that runs a statement writes its comment.

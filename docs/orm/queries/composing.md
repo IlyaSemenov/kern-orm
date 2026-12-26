@@ -123,6 +123,16 @@ const submissions = await db.submission
 Apply such a helper before `take`, `find`, and the other methods that give one row, and only where the query does not join another table under the same name, since a query takes each name once.
 When a helper joins the table only under a condition, TypeScript does not show it under `$joined` after the helper, so use its columns inside the helper.
 
+To choose between helpers that give different fields or rows, make the choice in a callback of `use`:
+
+```ts
+const forms = await db.form.use(form =>
+  withFields ? form.use(selectFormWithFields) : form.use(selectFormSummary),
+)
+```
+
+The result is that of either helper, whereas TypeScript rejects most such choices in the argument, as in `use(withFields ? selectFormWithFields : selectFormSummary)`.
+
 If your helper needs the entire ordered list, call `query.use(requireOrderedRows)` before applying a limit or offset.
 It returns the query unchanged and throws for an unordered query, a single row, a limit, an offset, a row lock or a possible aggregate without `groupBy`.
 
