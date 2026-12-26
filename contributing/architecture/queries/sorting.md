@@ -107,4 +107,6 @@
   It creates expressions of parameters without application encoding, cast to the declared cast type of each column.
   The keyset filter sees the parameter's nullness through the cast.
   The type and session settings must give a PostgreSQL output that its input function reads as the same value.
+  Built-in types do under the settings that decoding requires, `DateStyle` `ISO`, `IntervalStyle` `postgres`, and a positive `extra_float_digits`, with any `TimeZone`, since the text of a `timestamptz` has its offset.
+  Under others, the text can read as another value without an error, such as `03/04/2026` of `SQL, DMY` under `SQL, MDY`, or a `real` rounded by `extra_float_digits` of 0 ([backlog](../../../backlog/portable-pagination-cursors.md)).
   An optional symbol key in `SortKeyText` keeps the text record from matching the all-optional `SortKeyValues` of a declared table directly.

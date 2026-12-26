@@ -1,18 +1,18 @@
 # Pagination cursors across PostgreSQL sessions
 
-[`withSortKeyText`](../docs/orm/queries/sorting.md) reads PostgreSQL text and requires compatible session settings across requests.
-Check whether a change of session settings can move the page boundary or make a cursor unreadable.
-Distinguish these failures from a change in formatting that only exposes the session offset of a `timestamptz` value.
+[`withSortKeyText`](../docs/orm/queries/sorting.md#keeping-the-values-of-sort-columns) reads PostgreSQL text, which gives the same values on another connection only under the settings that kern-orm expects ([text of sort columns](../contributing/architecture/queries/sorting.md#text-of-sort-columns)).
+Code that runs on connections whose settings it does not choose, such as a library on the pool of an application, cannot rely on them.
+There, a cursor can move the page boundary without an error, also for a column of `timestamptzPortable`, whose text is that of the column rather than of its read expression.
 
-Issue a cursor on one connection and follow it on another for `date`, `timestamp` and `timestamptz`.
-Vary `DateStyle` between `SQL, DMY` and `SQL, MDY` with an ambiguous date such as 3 April, and vary `TimeZone` independently with ISO dates.
-Compare the returned rows with the expected page, including timestamps a microsecond apart.
-If the boundary always survives, document why and stop.
+On PostgreSQL 19, the text of these types changed its value or did not parse when settings differed between the connections:
 
-If a boundary changes or fails to parse, make `withSortKeyText` and `toSortKeyValues` round-trip these values exactly across sessions.
-Text in the former format must keep its meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
-Consider the UTC expression of `timestamptzPortable`, `to_jsonb(value AT TIME ZONE INTERVAL '00:00') #>> '{}'`, and ensure the anchor interprets the result as UTC even in another time zone.
+- `date`, `timestamp`, and `timestamptz` between `SQL, DMY` or `German, DMY` and a `DateStyle` that reads the month first;
+- `interval` from `IntervalStyle` `sql_standard` to `postgres`: `-1 day -2 hours` reads as `-1 day +2 hours`;
+- `real` and `double precision` from `extra_float_digits` of 0;
+- `money` between values of `lc_monetary`.
 
-Check other built-in types, including `interval` with `IntervalStyle` and `money` with `lc_monetary`.
-Decide which need a portable representation and which require documented settings.
-Cover the affected cases in tests, update the [query architecture](../contributing/architecture/queries.md), the sorting and [pagination](../docs/orm/extensions/pagination.md) guides, and add a changeset for behavior changes.
+`timestamptz` under `ISO` kept its value between time zones, also at the hour that a clock change repeats.
+
+- Consider the text of the read expression of a type, such as the UTC text of `timestamptzPortable`, and ensure that the anchor interprets it as UTC even in another time zone.
+- Text in the former format must keep its meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
+- Cover the affected types in tests, update the sorting and [pagination](../docs/orm/extensions/pagination.md) guides, and add a changeset.

@@ -61,7 +61,7 @@ Cursors are neither signed nor encrypted, so anyone with the URL can read or cha
 ### Sort columns
 
 Sort by columns of the table and selected columns of [joined tables](../queries/joins#pagination), in any directions and with any place of `NULL`.
-For custom types, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
+If your database changes the default [connection settings](../types#connection-settings), such as `DateStyle`, or you sort by a column of a custom type, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
 
 ### Joins and groups
 

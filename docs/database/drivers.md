@@ -138,7 +138,7 @@ PostgreSQL can log error `25P01` for this check even when the script committed s
 ## Connection poolers
 
 With these drivers, queries, scripts, and transactions with their options and advisory locks work through transaction pooling, such as of PgBouncer.
-A pooler may reject [connection settings](./types#built-in-types) such as `bytea_output`; set those for the role in PostgreSQL instead, with `ALTER ROLE`.
+A pooler may reject [connection settings](./types#connection-settings) such as `bytea_output`; set those for the role in PostgreSQL instead, with `ALTER ROLE`.
 
 Create a second database, which connects to PostgreSQL directly or through session pooling, for what needs a connection of its own:
 

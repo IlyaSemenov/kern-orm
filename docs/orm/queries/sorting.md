@@ -391,10 +391,12 @@ Only share this text with callers allowed to see the underlying columns.
 
 Sort only by columns of the table and selected columns of [joined tables](./joins), or, after [`from(query)`](./queries-as-sources) and [`unionAll`](./unions), by fields that are columns of tables or `count` in every query that you pass.
 
-Use columns whose PostgreSQL output reads back as the same value of the column's cast type.
-Keep compatible session settings across requests, including ISO `DateStyle` for timestamps and positive `extra_float_digits` for floating-point values.
-For a custom type, check this property with its PostgreSQL output and input functions.
-The ORM cannot verify it from an application codec.
+The text gives the same values on any connection with the [connection settings](../types#connection-settings) that kern-orm expects, whatever its `TimeZone`.
+If the database or the role sets others, such as another `DateStyle`, set the expected ones in the client, or the next page can start at another record without an error.
+This applies to columns of [`timestamptzPortable`](../types#points-in-time-on-any-connection) too.
+
+For a column of a custom type, check that PostgreSQL reads the text of a value back as the same value, on another connection too.
+For example, the text of `money` depends on the `lc_monetary` setting.
 
 The query must return many rows ordered as for `after`, without grouping, possible aggregates, raw SQL fields, `distinct` or `distinctOn`.
 The result of `withSortKeyText` executes and nests like the result of `transform`.

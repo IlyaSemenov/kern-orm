@@ -55,7 +55,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Standalone null tests as sort keys](backlog/standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
 - [Ranks of `NULL` of composite columns](backlog/null-ranks-of-composite-columns.md): `isNull()` and `isNotNull()` before a composite column in the order of `after` and `before`.
 - [Shorter pagination cursors](backlog/shorter-pagination-cursors.md): values by position in public URLs, with a choice of how to validate the keys.
-- [Pagination cursors across PostgreSQL sessions](backlog/portable-pagination-cursors.md): checking that dates and timestamps preserve the page boundary across session settings.
+- [Pagination cursors across PostgreSQL sessions](backlog/portable-pagination-cursors.md): cursors that keep the page boundary on connections whose settings the code does not choose, such as of a library.
 - [Expressions as sort keys of `after` and `before`](backlog/expressions-as-sort-keys-of-after-and-before.md): sort keys of aggregates and related records, and an index and cursors for other expressions.
 - [Index bounds of nullable sort keys](backlog/index-bounds-of-nullable-sort-keys.md): a condition of `after` that an index bounds by every column after `NULL` of a rank of `NULL` that comes first, or last after other sort keys.
 - [Further capabilities of joins](backlog/further-capabilities-of-joins.md): row locks of joined sources, a record of a left join that is `null` without a match, and other kinds of joins.

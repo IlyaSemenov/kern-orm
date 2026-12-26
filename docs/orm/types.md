@@ -49,12 +49,31 @@ Date and time strings have a fixed format, so comparing them as strings orders t
 
 Give a string that you pass as a `timestamptz` an offset, such as `Z` or `+02:00`: PostgreSQL reads a string without a time zone in the `TimeZone` of the session.
 
+::: details Infinity and NaN
+- `date`, `timestamp`, and `timestamptz` return the infinite values of PostgreSQL as `"infinity"` and `"-infinity"`.
+- `real` and `doublePrecision` return `Infinity`, `-Infinity`, and `NaN` as numbers.
+- `numeric` returns them as the strings `"Infinity"`, `"-Infinity"`, and `"NaN"`.
+
+The types accept the same values.
+
+`new Date("infinity")` is an invalid date, so compare a value that can be infinite with the string before you convert it:
+
+```ts
+const closesAt = await db.form.find(formId).get("closesAt")
+// undefined for a form that never closes
+const closingDate = closesAt === "infinity" ? undefined : new Date(closesAt)
+```
+
+:::
+
+::: details Years outside 1 to 9999
+These years are written as in `Date.toISOString`: `+010000` for 10000, and `0000` for 1 BC, `-000001` for 2 BC, and so on.
+Such strings do not sort chronologically.
+:::
+
+### Connection settings
+
 kern-orm expects the default `DateStyle` (`ISO`), `IntervalStyle` (`postgres`), `extra_float_digits` (`1`), and `bytea_output` (`hex`) settings.
-
-`timestamptz` decodes fastest in a session whose `TimeZone` is `UTC`, where its values have no offset to convert.
-If the SQL of the application does not depend on the time zone of the session, such as through `now()::date` or `date_trunc('day', created_at)`, set `TimeZone` to `UTC` in the connection options of the client, as the settings below show for `DateStyle`.
-
-:::: details Databases with other settings
 Another `DateStyle` or `bytea_output` makes dates and binary values fail to decode, while another `IntervalStyle` changes the format of `interval` strings, and an `extra_float_digits` of 0 or less rounds `real` and `doublePrecision` values, without an error.
 If the database or the role sets other values, set the defaults in the connection options of the client, which take precedence:
 
@@ -92,30 +111,10 @@ new SQL(process.env.DATABASE_URL!, {
 
 :::
 
+`timestamptz` decodes fastest in a session whose `TimeZone` is `UTC`, where its values have no offset to convert.
+If the SQL of the application does not depend on the time zone of the session, such as through `now()::date` or `date_trunc('day', created_at)`, set `TimeZone` to `UTC` in the connection options of the client, as shown above for `DateStyle`.
+
 A library that runs on the connections of an application, whose settings it does not choose, can read points in time with [`timestamptzPortable`](#points-in-time-on-any-connection) instead, and `date`, `timestamp`, and `bytea` values by a [read expression](./custom-types#reading-values-by-an-expression) of a type of its own.
-::::
-
-::: details Infinity and NaN
-- `date`, `timestamp`, and `timestamptz` return the infinite values of PostgreSQL as `"infinity"` and `"-infinity"`.
-- `real` and `doublePrecision` return `Infinity`, `-Infinity`, and `NaN` as numbers.
-- `numeric` returns them as the strings `"Infinity"`, `"-Infinity"`, and `"NaN"`.
-
-The types accept the same values.
-
-`new Date("infinity")` is an invalid date, so compare a value that can be infinite with the string before you convert it:
-
-```ts
-const closesAt = await db.form.find(formId).get("closesAt")
-// undefined for a form that never closes
-const closingDate = closesAt === "infinity" ? undefined : new Date(closesAt)
-```
-
-:::
-
-::: details Years outside 1 to 9999
-These years are written as in `Date.toISOString`: `+010000` for 10000, and `0000` for 1 BC, `-000001` for 2 BC, and so on.
-Such strings do not sort chronologically.
-:::
 
 ## Points in time on any connection
 
