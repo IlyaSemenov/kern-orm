@@ -3,12 +3,13 @@
 import type { IsIndexKey } from "kern-db/builder"
 
 import type { ColumnRefNode, ExpressionNode, ScalarProjection } from "../ast/nodes"
+import type { OperatorDefinitions, UnsharedOperator } from "../expression/operators/definitions"
 import type { AnyColumn } from "../table/column"
 import { Column, noColumnAttributes } from "../table/column"
 import type { AnyRowSource, ColumnShape, RowSource, TableKeys } from "../table/table"
 import { isColumnKey, requireColumn } from "../table/table"
 import type { AnyType, SqlValue, Type } from "../type/type"
-import type { IsUnion } from "../utils/type-helpers"
+import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
 import { isAggregateQuery, isSelectedAsValue } from "./aggregate"
 import { isExistsQuery } from "./exists"
@@ -130,10 +131,28 @@ export type ColumnsFromEntries<Entries extends [string, AnyType]> = [Entries] ex
     } & {}
   : never
 
-/** Type of the column of a field whose values decode to `V` and have type `D`: it accepts `null` where the value may be `NULL`, such as of a column of a left join. */
-export type FieldColumnType<V, D extends QueryValueType> = D extends { readonly mapping: infer M }
-  ? Type<V, D["input"] | NullOf<SqlValue<M, V>>, D["operators"], undefined, M>
-  : Type<V, D["input"] | NullOf<V>, D["operators"]>
+/** Type of the column of a field whose values decode to `V` and have type `D`: it accepts `null` where the value may be `NULL`, such as of a column of a left join, and has the operators `O` of the types `D`. */
+export type FieldColumnType<
+  V,
+  D extends QueryValueType,
+  O extends OperatorDefinitions = CommonOperators<D["operators"]>,
+> = D extends { readonly mapping: infer M }
+  ? Type<V, D["input"] | NullOf<SqlValue<M, V>>, O, undefined, M>
+  : Type<V, D["input"] | NullOf<V>, O>
+
+// An operator that the sets do not share is not left out: `isNull` would then be the base operator, and an object condition would take `null` for a mapped type, whatever the operators of the query that runs.
+/** Operators of a column whose types have the sets of the union `O`: those that all the sets share, and an `UnsharedOperator` for any other. */
+type CommonOperators<O extends OperatorDefinitions> =
+  true extends IsUnion<O>
+    ? {
+        [K in KeysOfEach<O>]: true extends IsUnion<OperatorIn<O, K>>
+          ? UnsharedOperator
+          : O[K & keyof O]
+      }
+    : O
+
+/** Operator `K` of each set of `O` in a tuple, so that an operator whose type is a union stays one, or `undefined` for a set without it. */
+type OperatorIn<O, K> = O extends unknown ? (K extends keyof O ? [O[K]] : undefined) : never
 
 /** `null` where `V` includes it, and `never` otherwise. */
 type NullOf<V> = null extends V ? null : never

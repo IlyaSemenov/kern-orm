@@ -132,6 +132,8 @@ export const submission = declareTable("submission", {
 })
 ```
 
+To call an [operator of your own](../custom-types#operators) on a common column, also define the type with this operator once and use it in all the tables.
+
 PostgreSQL converts the values of a common column to one type.
 For example, `0.1` of a `real` column reads as `0.10000000149011612` beside `avg` of such a column, which is `double precision`.
 

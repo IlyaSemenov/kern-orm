@@ -10,6 +10,7 @@ import type {
   ScalarProjection,
 } from "../ast/nodes"
 import { createNode, noOrder } from "../ast/nodes"
+import type { OperatorDefinitions } from "../expression/operators/definitions"
 import { orderingOperators } from "../expression/operators/ordering"
 import type { AnyType, TypeInput, TypeOperators } from "../type/type"
 import { createType, defineType } from "../type/type"
@@ -45,6 +46,15 @@ const averagesOfIntegers = /* @__PURE__ */ new WeakSet<AnyType>()
 /** Tells whether `type` is that of an average of `smallint` or `integer` values whose sum checks its range, which a type with a read expression does not. */
 export function hasCheckedSumOfAverages(type: AnyType): boolean {
   return type.read === undefined && averagesOfIntegers.has(type)
+}
+
+/** Copies `type` with the given operators, keeping the check of the range of its sum. */
+export function replaceOperators(type: AnyType, operators: OperatorDefinitions): AnyType {
+  const replaced = createType(type, operators)
+  if (averagesOfIntegers.has(type)) {
+    averagesOfIntegers.add(replaced)
+  }
+  return replaced
 }
 
 const noFallbacks: readonly ExpressionNode[] = /* @__PURE__ */ Object.freeze([])

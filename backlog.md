@@ -16,7 +16,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ## Next
 
-- [Common columns of types with different operators](backlog/common-columns-of-types-with-different-operators.md): `unionAll` keeps the operators that its queries share, before a built-in type gets a new one.
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.

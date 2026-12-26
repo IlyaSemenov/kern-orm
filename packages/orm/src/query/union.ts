@@ -3,6 +3,7 @@
 import type { IsIndexKey } from "kern-db/builder"
 
 import type { AnyDb } from "../execution/db"
+import type { OperatorDefinitions } from "../expression/operators/definitions"
 import type { NoRelations, UsedRelation } from "../schema/relation"
 import type { AnyColumn } from "../table/column"
 import { Column, noColumnAttributes } from "../table/column"
@@ -10,7 +11,7 @@ import type { AnyRowSource, ColumnShape, Selectable } from "../table/table"
 import type { AnyType } from "../type/type"
 import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
-import { hasCheckedSumOfAverages } from "./aggregate"
+import { hasCheckedSumOfAverages, replaceOperators } from "./aggregate"
 import type { QueryBinding } from "./binding"
 import { noContext } from "./column-refs"
 import type { QueryNode, SelectedNode, VaryingSelectionNode } from "./node"
@@ -102,18 +103,14 @@ type VaryingKeysOf<F> = F extends unknown
   ? { [K in keyof F]-?: [Extract<F[K], VaryingFieldMarker>] extends [never] ? never : K }[keyof F]
   : never
 
-/** Tells whether each state of `S` has a value of one type under `K`. */
+/** Tells whether each state of `S` has a value of one type under `K`, whatever its operators. */
 type IsUnionColumn<S extends SelectQueryState, K> =
   // `boolean` for values of which one type narrows the other, such as by `of`, which the runtime does not tell apart.
-  IsUnion<UnionFieldType<S, K>> extends true ? false : HasOneOperatorSet<UnionFieldType<S, K>>
-
-/** Tells whether `D`, a description of `UnionFieldType`, is of values with the same operators; those that extend the others differ from them. */
-type HasOneOperatorSet<D> = [D] extends [NotAField]
-  ? false
-  : // Not by `infer`, which would give only the operators that the others extend.
-    true extends IsUnion<D["operators" & keyof D]>
+  IsUnion<UnionFieldType<S, K>> extends true
     ? false
-    : true
+    : [UnionFieldType<S, K>] extends [NotAField]
+      ? false
+      : true
 
 /** `UnionFieldType` of a query that has no value of a column under the key. */
 interface NotAField {
@@ -121,7 +118,7 @@ interface NotAField {
 }
 
 // Without `NULL`, so that a field that only one of the queries can have as `NULL` has one type.
-/** Description of the field `K` in each state of `S`: one type when its values, inputs, operators, and conversions are equal. */
+/** Description of the field `K` in each state of `S`: one type when its values, inputs, and conversions are equal. */
 type UnionFieldType<S extends SelectQueryState, K> = S extends unknown
   ? K extends keyof S["result"] & keyof SourceFieldTypes<S>
     ? {} extends Pick<S["result"], K>
@@ -135,7 +132,6 @@ type UnionValueType<V, D> = D extends QueryValueType
   ? {
       readonly output: NonNullable<V>
       readonly input: NonNullable<D["input"]>
-      readonly operators: D["operators"]
       readonly mapping: D extends { readonly mapping: infer M } ? M : undefined
     }
   : NotAField
@@ -152,7 +148,7 @@ export type UnionColumns<S extends SelectQueryState> = ColumnsFromEntries<
   }[keyof S["result"] & string]
 >
 
-/** Type of a common column of the types `D`, which have the same operators and conversions: it takes the values of each, such as those of a type and of the same one that `of` narrows. */
+/** Type of a common column of the types `D`, which have the same conversions: it takes the values of each, such as those of a type and of the same one that `of` narrows. */
 type CommonFieldType<D extends QueryValueType> = [D] extends [{ readonly mapping: infer M }]
   ? { input: D["input"]; operators: D["operators"]; mapping: M }
   : { input: D["input"]; operators: D["operators"] }
@@ -241,7 +237,7 @@ export function unionAll(...queries: AnySelectQuery[]): AnySelectQuery {
   const columns: Record<string, AnyColumn> = {}
   let unreadable: PropertyDescriptorMap | undefined
   for (const [key, given] of fields) {
-    const type = findCommonType(given)
+    const type = findCommonType(key, given)
     if (type !== undefined) {
       columns[key] = new Column(type, noColumnAttributes)
     } else if (given.every(hasValue)) {
@@ -265,19 +261,65 @@ export function unionAll(...queries: AnySelectQuery[]): AnySelectQuery {
   return derive(db === undefined ? rows : bindQuery(rows, db), { projections })
 }
 
-/** Returns the type of the column of `fields`, those of the queries under one key, or `undefined` when a query lacks the field or their types differ in more than `NULL`. */
-function findCommonType(fields: readonly (SelectedNode | undefined)[]): AnyType | undefined {
+/** Returns the type of the column of `fields`, those of the queries under `key`, or `undefined` when a query lacks the field or their types differ in more than `NULL` and operators. */
+function findCommonType(
+  key: string,
+  fields: readonly (SelectedNode | undefined)[],
+): AnyType | undefined {
   let common: AnyType | undefined
+  let operators: OperatorDefinitions | undefined
   for (const field of fields) {
     const type = field === undefined ? undefined : findValueType(field)
-    if (type === undefined || (common !== undefined && !areCompatibleColumnTypes(common, type))) {
+    if (type === undefined || (common !== undefined && !haveSameValues(common, type))) {
       return undefined
     }
+    operators =
+      operators === undefined ? type.operators : findCommonOperators(key, operators, type.operators)
     if (common === undefined || (type.isNullable && !common.isNullable)) {
       common = type
     }
   }
-  return common
+  return common === undefined || operators === undefined || operators === common.operators
+    ? common
+    : replaceOperators(common, operators)
+}
+
+// Types take two operators of one signature for the same, so one that differs only in its implementation must fail at runtime.
+/** Returns the operators of a column under `key` whose types have the sets `left` and `right`: one that they do not share throws an error with the reason. */
+function findCommonOperators(
+  key: string,
+  left: OperatorDefinitions,
+  right: OperatorDefinitions,
+): OperatorDefinitions {
+  if (left === right) {
+    return left
+  }
+  let common: OperatorDefinitions | undefined
+  const reject = (name: string) => {
+    // Without a prototype, a name such as `__proto__` is an own property.
+    common ??= Object.assign(Object.create(null) as OperatorDefinitions, left)
+    common[name] = createUnsharedOperator(key, name)
+  }
+  for (const name of Object.keys(left)) {
+    if (!Object.hasOwn(right, name) || left[name] !== right[name]) {
+      reject(name)
+    }
+  }
+  for (const name of Object.keys(right)) {
+    if (!Object.hasOwn(left, name)) {
+      reject(name)
+    }
+  }
+  return common === undefined ? left : Object.freeze(common)
+}
+
+/** Creates the operator `name` of the column `key` that the types of the column do not share, which throws an error with the reason. */
+function createUnsharedOperator(key: string, name: string): () => never {
+  return () => {
+    throw new TypeError(
+      `Operator "${name}" of column "${key}" of unionAll is not the same in all the queries; call it in the queries that have it, or define the type with this operator once for all the tables`,
+    )
+  }
 }
 
 /** Tells whether `field` of a query is a value, also one that a query of `get` selects, which types can take for that of a column. */
@@ -291,7 +333,7 @@ function createUnreadableGetter(key: string): PropertyDescriptor {
     enumerable: true,
     get(): never {
       throw new TypeError(
-        `Field "${key}" of unionAll is not a common column, since its values differ between the queries, such as in PostgreSQL types, conversions, or operators, or come from get; select values of one type, define an array type or a type with conversions, such as t.array(t.text), once for all the tables, and add expr() to a query of get`,
+        `Field "${key}" of unionAll is not a common column, since its values differ between the queries, such as in PostgreSQL types or conversions, or come from get; select values of one type, define an array type or a type with conversions, such as t.array(t.text), once for all the tables, and add expr() to a query of get`,
       )
     },
   }
@@ -315,8 +357,8 @@ function getVaryingFormat(
 }
 
 // Compared by identity: neither the values nor the types of TypeScript tell two conversions apart, such as of an integer and of one that counts tenths.
-/** Tells whether two types, apart from `NULL`, have the same values of one PostgreSQL type, with the same conversions and operators. */
-function areCompatibleColumnTypes(left: AnyType, right: AnyType): boolean {
+/** Tells whether two types, apart from `NULL`, have the same values of one PostgreSQL type, with the same conversions. */
+function haveSameValues(left: AnyType, right: AnyType): boolean {
   if (
     left.castType !== right.castType &&
     // PostgreSQL compares and writes them alike.
@@ -324,27 +366,14 @@ function areCompatibleColumnTypes(left: AnyType, right: AnyType): boolean {
   ) {
     return false
   }
-  if (
-    left.encode !== right.encode ||
-    left.decode !== right.decode ||
-    left.read !== right.read ||
-    left.decodeNull !== right.decodeNull ||
-    left.parameterMapping !== right.parameterMapping ||
-    // The union has the type of one of the queries, whose sum must check the same range in any order of them.
-    hasCheckedSumOfAverages(left) !== hasCheckedSumOfAverages(right)
-  ) {
-    return false
-  }
-  if (left.operators === right.operators) {
-    return true
-  }
-  const names = Object.keys(left.operators)
   return (
-    names.length === Object.keys(right.operators).length &&
-    names.every(
-      name =>
-        Object.hasOwn(right.operators, name) && left.operators[name] === right.operators[name],
-    )
+    left.encode === right.encode &&
+    left.decode === right.decode &&
+    left.read === right.read &&
+    left.decodeNull === right.decodeNull &&
+    left.parameterMapping === right.parameterMapping &&
+    // The union has the type of one of the queries, whose sum must check the same range in any order of them.
+    hasCheckedSumOfAverages(left) === hasCheckedSumOfAverages(right)
   )
 }
 

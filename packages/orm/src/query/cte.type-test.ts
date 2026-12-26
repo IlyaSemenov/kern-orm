@@ -6,6 +6,7 @@ import { createDatabase } from "kern-db"
 import { bindSchema } from "../execution/db"
 import { count, max } from "../expression/aggregates"
 import { TRUE } from "../expression/constants"
+import { sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
@@ -13,6 +14,7 @@ import * as t from "../types"
 
 import { cte } from "./cte"
 import { fixed } from "./fixed"
+import { matches } from "./matches"
 import { from } from "./select"
 import type { StateOf } from "./state"
 
@@ -181,6 +183,48 @@ describe("a choice", () => {
     expectTypeOf(await rows.pluck("name")).toEqualTypeOf<(string | null)[]>()
     // @ts-expect-error Only the name of one of the tables can be NULL.
     cte(flag ? names : db.submission.select("name"))
+  })
+
+  test("keeps the operators that the types of a column share in both queries", async () => {
+    const short = t.text.withOperators({ isShort: self => self.length().lt(10) })
+    const names = db.form.select("name")
+    const shortNames = db.form.select(() => ({
+      name: sql(short)`'a'`,
+    }))
+    for (const rows of [from(flag ? names : shortNames), from(cte(flag ? names : shortNames))]) {
+      expectTypeOf(await rows.where({ name: "a" }).pluck("name")).toEqualTypeOf<string[]>()
+      rows.where(row => row.name.like("a%"))
+      // @ts-expect-error An operator of only one of the types.
+      rows.where(row => row.name.isShort())
+      // @ts-expect-error The query that runs may lack the method.
+      rows.where(row => (row.name.isShort.bind, TRUE))
+    }
+  })
+
+  test("rejects what only the operators of one of the queries take", () => {
+    const mapped = t.text.nullable().transformWithNull({ decodeNull: () => "none" })
+    const mappedEq = mapped.withOperators({
+      eq: (self, value: string) => self.eq(value.toLowerCase()),
+    })
+    const nullTest = t.text.withOperators({ isNull: (self, value: string) => self.eq(value) })
+    const choice = flag
+      ? db.form.select(() => ({
+          mapped: sql(mapped)`NULL`,
+          text: sql(t.text)`'a'`,
+        }))
+      : db.form.select(() => ({
+          mapped: sql(mappedEq)`NULL`,
+          text: sql(nullTest)`'a'`,
+        }))
+    for (const names of [from(choice), from(cte(choice))]) {
+      // @ts-expect-error The eq of one of the types does not take null.
+      names.where({ mapped: null })
+      // @ts-expect-error The eq of one of the types does not take null.
+      names.where(row => matches(row, { mapped: null }))
+      // @ts-expect-error One of the types replaces isNull.
+      names.where(row => row.text.isNull())
+      names.where(row => row.text.isNotNull())
+    }
   })
 
   test("between results of cte takes those of the same columns, also of different tables", async () => {

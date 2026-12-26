@@ -3,6 +3,7 @@ import { describe, expectTypeOf, test } from "bun:test"
 import type { DerivableType, Type as DbType } from "kern-db"
 import { defineType as defineDbType } from "kern-db"
 
+import type { Expression } from "../expression/expression"
 import { coalesce } from "../expression/functions"
 import type { NoOperators } from "../expression/operators/definitions"
 import { orderingOperators } from "../expression/operators/ordering"
@@ -133,6 +134,36 @@ describe("Type of kern-db", () => {
     // @ts-expect-error The encoder of `text` takes no number.
     const wide: Type<string, string | number> = defineType({ sqlType: "text" })
     void wide
+  })
+})
+
+describe("withOperators", () => {
+  test("adds an operator that returns what a generic function takes", () => {
+    const filterBy = <R extends Expression<boolean>>(check: (self: Expression<number>) => R) => {
+      const form = declareTable("form", {
+        position: t.integer.withOperators({ check }),
+      })
+      return from(form).where(row => row.position.check())
+    }
+    void filterBy(position => position.eq(1))
+  })
+
+  test("adds an operator that never returns", () => {
+    const form = declareTable("form", {
+      position: t.integer.withOperators({
+        fail: (): never => {
+          throw new Error("unsupported")
+        },
+      }),
+    })
+    from(form).where(row => {
+      expectTypeOf(row.position.fail).returns.toBeNever()
+      return row.position.eq(1)
+    })
+  })
+
+  test("keeps the operators of any type callable", () => {
+    void ((value: Expression<number, { check: any }>) => value.check(1))
   })
 })
 

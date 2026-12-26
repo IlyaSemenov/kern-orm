@@ -14,6 +14,7 @@ import * as t from "../types"
 import type { QueryBinding } from "./binding"
 import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
+import { matches } from "./matches"
 import type { NotColumnFields, SourceQueryCheck } from "./query-source"
 import type { AnySelectQuery, BindingOf } from "./select"
 import { from } from "./select"
@@ -313,20 +314,71 @@ describe("a union of queries with different fields", () => {
     expectTypeOf(await tagged.count()).toEqualTypeOf<number>()
   })
 
-  test("reads a field of operators that extend those of another query only in the records", async () => {
-    const extended = t.integer.withOperators({ isPositive: self => self.gt(0) })
+  test("keeps the operators that the types of a common column share", async () => {
+    const extended = t.integer.withOperators({
+      isPositive: self => self.gt(0),
+      isMultiple: (self, of: number) => self.mod(of).eq(0),
+    })
+    const other = t.integer.withOperators({
+      isMultiple: (self, of: string) => self.mod(Number(of)).eq(0),
+    })
     const positions = db.message.select("id", "position")
     const checked = db.message.select("id", () => ({
       position: sql(extended)`1`,
     }))
     for (const query of [unionAll(positions, checked), unionAll(checked, positions)]) {
       expectTypeOf((await query)[0]!.position).toEqualTypeOf<number>()
-      query.where({ id: "a" })
-      // @ts-expect-error A field of different operators.
-      query.where({ position: 1 })
-      // @ts-expect-error A field of different operators.
+      query.where({ position: 1 }).orderBy("position").after({ position: 1 })
       query.where(row => row.position.gt(0))
+      // @ts-expect-error An operator of only one of the types.
+      query.where(row => row.position.isPositive())
     }
+
+    const differing = unionAll(
+      checked,
+      db.message.select("id", () => ({
+        position: sql(other)`1`,
+      })),
+    )
+    differing.where(row => row.position.gt(0))
+    // @ts-expect-error An operator whose operands differ.
+    differing.where(row => row.position.isMultiple(2))
+  })
+
+  test("keeps a shared operator with a union type and one with a numeric name", () => {
+    const { eq, ne } = t.integer.operators
+    const compared = t.integer.withOperators({ compare: flag ? eq : ne, 0: ne })
+    const extended = compared.withOperators({ isPositive: self => self.gt(0) })
+    const query = unionAll(
+      db.message.select("id", () => ({
+        position: sql(compared)`1`,
+      })),
+      db.message.select("id", () => ({
+        position: sql(extended)`1`,
+      })),
+    )
+    query.where(row => row.position.compare(1))
+    query.where(row => row.position[0](1))
+  })
+
+  test("rejects a value that the replaced eq of only one of the types does not take", () => {
+    const mapped = t.text.nullable().transformWithNull({ decodeNull: () => "none" })
+    const mappedEq = mapped.withOperators({
+      eq: (self, value: string) => self.eq(value.toLowerCase()),
+    })
+    const query = unionAll(
+      db.message.select("id", () => ({
+        text: sql(mapped)`NULL`,
+      })),
+      db.message.select("id", () => ({
+        text: sql(mappedEq)`NULL`,
+      })),
+    )
+    query.orderBy("text")
+    // @ts-expect-error The eq of one of the types does not take null.
+    query.where({ text: null })
+    // @ts-expect-error The eq of one of the types does not take null.
+    query.where(row => matches(row, { text: null }))
   })
 
   test("takes a field for a column whose type of() narrows in one query", () => {

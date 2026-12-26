@@ -14,6 +14,7 @@ import { param, sql } from "../expression/sql"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import type { AnyType } from "../type/type"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -468,6 +469,87 @@ describe("unionAll", () => {
     unionAll(values, averages).orderBy("amount")
   })
 
+  describe("of types with different operators", () => {
+    const eventIds = (type: AnyType) =>
+      schema.event.select(() => ({
+        id: sql(type)`1`,
+      })) as unknown as typeof messages
+
+    /** Error of a call of the operator `name` of the column `id`. */
+    const createUnsharedOperatorError = (name: string) =>
+      new TypeError(
+        `Operator "${name}" of column "id" of unionAll is not the same in all the queries; call it in the queries that have it, or define the type with this operator once for all the tables`,
+      )
+
+    it("keeps the operators that all the types share, in any order of the queries", () => {
+      const checkedType = t.integer.withOperators({ isPositive: self => self.gt(0) })
+      const equalType = defineType(t.integer).withOperators({ eq: t.integer.operators.eq })
+      const checked = eventIds(checkedType)
+      const equal = eventIds(equalType.nullable())
+      /** Tells which operators of the column `id` of the union can be called. */
+      const getOperators = (query1: typeof messages, ...others: (typeof messages)[]) => {
+        const names: string[] = []
+        for (const name of ["eq", "gt", "isPositive"]) {
+          try {
+            unionAll(query1, ...others).where((row: any) => row.id[name](1))
+            names.push(name)
+          } catch (error) {
+            expect(error).toEqual(createUnsharedOperatorError(name))
+          }
+        }
+        return names
+      }
+
+      expect(getOperators(checked, checked)).toEqual(["eq", "gt", "isPositive"])
+      for (const [query1, query2] of [
+        [messages, checked],
+        [checked, messages],
+      ] as const) {
+        expect(getOperators(query1, query2)).toEqual(["eq", "gt"])
+        expect(getOperators(query1, query2, equal)).toEqual(["eq"])
+        expect(getOperators(equal, query1, query2)).toEqual(["eq"])
+        expect(getOperators(unionAll(query1, query2) as never, query1)).toEqual(["eq", "gt"])
+      }
+      expect(compile(unionAll(messages, equal).where({ id: 1 }).orderBy("id"))).toEndWith(
+        `WHERE "union"."id" = $1 ORDER BY 1`,
+      )
+    })
+
+    it("rejects an operator that the types implement differently, also from one function", () => {
+      const isPositive = (self: Expression<number>) => sql(t.boolean)`${self} > 0`
+      const createPositive = () => eventIds(t.integer.withOperators({ isPositive }))
+      const customEq = eventIds(t.integer.withOperators({ eq: self => self.isNull() }))
+
+      const positive = unionAll(createPositive(), createPositive()).orderBy("id")
+      expect(getThrownError(() => positive.where((row: any) => row.id.isPositive()))).toEqual(
+        createUnsharedOperatorError("isPositive"),
+      )
+      expect(getThrownError(() => unionAll(messages, customEq).where({ id: 1 }))).toEqual(
+        createUnsharedOperatorError("eq"),
+      )
+    })
+
+    it("keeps an average of integers apart from other numeric values", () => {
+      const { averages, values } = createAmounts()
+      const checked = from(
+        declareTable("checked", {
+          amount: defineType({ sqlType: "integer" }).withOperators({
+            isSet: self => self.isNotNull(),
+          }),
+        }),
+      ).select(row => ({
+        amount: avg(row.amount),
+      })) as unknown as typeof averages
+
+      for (const all of [unionAll(averages, checked), unionAll(checked, averages)]) {
+        all.orderBy("amount")
+        expect(getThrownError(() => unionAll(all, values).orderBy("amount"))).toBeInstanceOf(
+          TypeError,
+        )
+      }
+    })
+  })
+
   it("gives withSortKeyText only fields that are columns of tables or counts in each query", () => {
     const rows = unionAll(
       schema.message.select("id"),
@@ -671,17 +753,15 @@ describe("unionAll", () => {
   describe("of a field that every query selects as a value of another type", () => {
     const error = (key: string) =>
       new TypeError(
-        `Field "${key}" of unionAll is not a common column, since its values differ between the queries, such as in PostgreSQL types, conversions, or operators, or come from get; select values of one type, define an array type or a type with conversions, such as t.array(t.text), once for all the tables, and add expr() to a query of get`,
+        `Field "${key}" of unionAll is not a common column, since its values differ between the queries, such as in PostgreSQL types or conversions, or come from get; select values of one type, define an array type or a type with conversions, such as t.array(t.text), once for all the tables, and add expr() to a query of get`,
       )
-    const customEq = t.integer.withOperators({ eq: self => self.isNull() })
     const { averages, values } = createAmounts()
     const eventIds = (selection: (row: any) => object) => schema.event.select(selection as never)
-    /** Pairs of queries with a field under `key` that differs in its conversions, its operators, or its SQL type, or that `get` selects. */
+    /** Pairs of queries with a field under `key` that differs in its conversions or its SQL type, or that `get` selects. */
     const cases = [
       { key: "id", queries: [messages, eventIds(row => ({ id: row.tenths }))] },
       { key: "id", queries: [messages, eventIds(row => ({ id: row.author }))] },
       { key: "id", queries: [messages, eventIds(() => ({ id: count() }))] },
-      { key: "id", queries: [messages, eventIds(() => ({ id: sql(customEq)`1` }))] },
       { key: "id", queries: [messages, eventIds(row => ({ id: row.task.get("id") }))] },
       // Only the sum of the averages checks its range.
       { key: "amount", queries: [averages, values] },

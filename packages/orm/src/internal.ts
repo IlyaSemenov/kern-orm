@@ -28,7 +28,9 @@ export type {
   BoundOperators,
   MergeOperators,
   NoOperators,
+  NotASharedOperator,
   OperatorDefinitions,
+  UnsharedOperator,
 } from "./expression/operators/definitions"
 export type {
   ApplySignature,

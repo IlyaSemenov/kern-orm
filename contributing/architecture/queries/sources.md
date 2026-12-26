@@ -19,8 +19,12 @@
   - `from` infers the type of the query as a whole, so that the check sees every query of a union.
   - The node does not tell a query that selected nothing from one with an empty list of fields, so a query must have selected fields.
   - Only the runtime rejects a field of a query of `get`, whose type does not tell that it is `NULL` without a row; its `expr()` has a type that does.
-- In types, a column has the type of its field, whose values, input, and operators must be one type rather than a union, so that a value that a filter, `matches`, or `after` takes fits every branch.
-  - The check compares the types of the resulting columns, with their inputs, operators, and conversions, so a value type that is a union itself, such as of a nullable, Boolean, or enum column, passes.
+- In types, a column has the type of its field, whose values and input must be one type rather than a union, so that a value that a filter, `matches`, or `after` takes fits every branch.
+  - The check compares the types of the resulting columns, with their inputs and conversions, so a value type that is a union itself, such as of a nullable, Boolean, or enum column, passes.
+  - A column of types with different operators keeps those that they share, by `CommonOperators`, so that a new operator of a built-in type does not reject a query that has this type in one branch and a custom type in another.
+    Any other operator becomes an `UnsharedOperator`, whose method in types is not a function, since the query that runs may lack it.
+    Leaving it out would allow what only one branch takes: the base `isNull` where a type replaces it, or `null` in an object condition where a type of `transformWithNull` replaces `eq`.
+  - A choice between results of `cte` requires equal sets of operators, since the types of their columns must be equal.
   - It sees only the branches that TypeScript keeps: TypeScript reduces `flag ? form.status : form.name` to the type of one branch when the other is assignable to it, also when they encode values differently.
     Code that chooses a column by a flag must choose the condition instead, or select each column under a key of its own.
   - An optional field, an index key, and the fields of a query inside a helper that its marker does not tell are rejected, since not every record has them.
@@ -83,11 +87,14 @@ The outermost query that reads the rows at any depth defines them once, in its [
   It returns a query over their rows that has selected all the fields, so that a later `select` adds fields and replaces them by key ([decision](../../decisions/queries/unions-of-queries.md)).
 - A field that every query selects as a value of one type is a column of the union, and any other is a [varying field](#varying-fields).
   A column is nullable when it is nullable in one of the queries, and `mayBeNull` is true when it is for one of them, while `hasKnownSqlType` must be for each.
-  - `UnionColumns` compares the values, the inputs, the operators, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
-  - The runtime compares two types by the identity of their conversions and operators, and by `castType`, among which `text` and `varchar` are the same.
+  - `UnionColumns` compares the values, the inputs, and the conversions apart from `NULL`, and cannot tell apart two types that are equal in them, such as an integer and one that encodes tenths.
+  - The runtime compares two types by the identity of their conversions and by `castType`, among which `text` and `varchar` are the same.
     A type whose call creates conversions, such as `t.array(t.text)` or one of `transform`, passes only when the tables share it.
     The sums that check their range share the decoder of `toSumDecoder` when their arguments share one, so the sums of an integer column and of a nullable one are alike.
     An average of integers and a `numeric` value of the same conversions differ where only the sum of the averages checks its range, as `hasCheckedSumOfAverages` tells.
+  - Operators do not decide whether a field is a common column: the column keeps those that its types share, as in a [choice between queries](#columns).
+    Types compare the operators of one name by their types, and the runtime by identity, so two calls of `withOperators` with one function give different operators, unless `defineGenericOperator` created it.
+    At runtime, an operator that the types do not share throws an error with the reason when it is called.
 - PostgreSQL gives a column of the union the type that the values of all the queries convert to.
   Lowering adds no cast to the type of the field, which would change the values of an expression, such as `avg` of a `real` column, which is `double precision`.
 - Each query stays as it is in a derived source, over which its member of `UNION ALL` selects the columns by key in one order, so the order of the fields of a query does not matter.
