@@ -840,6 +840,18 @@ describe("upsert", () => {
     votes.vote.findBy(key).upsert({ votes: 1, title: "Hello" })
   })
 
+  test("takes no values where an insert requires none apart from the key", () => {
+    const { settings } = defineSchema({
+      settings: declareTable("settings", {
+        userId: t.uuid.primaryKey(),
+        theme: t.text.hasDefault(),
+      }),
+    })
+    settings.find("user-id").upsert({})
+    // @ts-expect-error A missing record has no value of a column that an insert requires.
+    votes.vote.findBy(key).upsert({})
+  })
+
   test("takes the values by the key of the query, which a query of another key does not stand for", () => {
     const item = declareTable(
       "item",

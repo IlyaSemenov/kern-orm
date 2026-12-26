@@ -91,6 +91,7 @@ Filters, queries in expressions, and SQL fragments.
 - [No guaranteed order of the rows of `insertMany`](decisions/mutations/order-of-inserted-rows.md).
 - [Actions of a conflict as methods of `onConflict`](decisions/mutations/conflict-actions.md).
 - [Types of `upsert`](decisions/mutations/upsert-types.md): the state of `find` as an interface, and values of a mapped type of their own.
+- [Upsert without values by `DO SELECT`](decisions/mutations/upsert-without-values.md): rather than an update of the key to itself or a select after `DO NOTHING`, which run on PostgreSQL 18 too.
 - [Update without values as a select without a lock](decisions/mutations/update-without-values.md).
 - [Defaults of kern-orm added when the insert runs](decisions/mutations/runtime-defaults-when-the-insert-runs.md).
 - [Defaults of updates only beside other assignments](decisions/mutations/defaults-of-updates.md): an update without values touches no record, and an explicit value wins.

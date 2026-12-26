@@ -432,23 +432,39 @@ export interface InsertNode<Field = ProjectionNode> extends MutationParts<Field>
   readonly columns: readonly string[]
   /** Rows of `VALUES`, at least one, each with a value of every column in their order, or `undefined` for `DEFAULT`. */
   readonly values: readonly (readonly (ExpressionNode | undefined)[])[]
-  /** Default scope of the table, as the `scope` filter of the query of the insert, which an update of `ON CONFLICT` takes as its condition; the insert itself does not check it. */
+  /** Default scope of the table, as the `scope` filter of the query of the insert, which the action of `ON CONFLICT` on an existing row takes as its condition; the insert itself does not check it. */
   readonly scope?: ExpressionNode | undefined
   /** `ON CONFLICT` of the insert, or `undefined` for an insert that rejects a row that conflicts on a key. */
   readonly conflict?: ConflictNode | undefined
 }
 
-/** `ON CONFLICT` of an insert: a row that conflicts on `target` updates the existing row by `update`, if the row satisfies its `where`, or is skipped, as `DO NOTHING`, without `update`. */
+/** `ON CONFLICT` of an insert: what `action` does with a row that conflicts on `target`. */
 export interface ConflictNode {
   /**
-   * What a row conflicts on: the keys of the columns of a key of the table, in its order, none for any key, which only `DO NOTHING` takes, or `"singleton"` for the unique index of `(true)` of a singleton table, which holds its one row.
+   * What a row conflicts on: the keys of the columns of a key of the table, in its order, none for any key, which only an action `skip` takes, or `"singleton"` for the unique index of `(true)` of a singleton table, which holds its one row.
    */
   readonly target: readonly string[] | "singleton"
-  readonly update?: ConflictUpdateNode | undefined
+  readonly action: ConflictActionNode
 }
 
-/** `DO UPDATE SET` of `ON CONFLICT`, whose values see the existing row as the target of the insert and the row proposed for insertion as `excluded`. */
+/** Action of `ON CONFLICT` for a row that conflicts, as what it does rather than as its SQL. */
+export type ConflictActionNode = ConflictSkipNode | ConflictKeepNode | ConflictUpdateNode
+
+/** Skips the row that conflicts, as `DO NOTHING`, so that the statement neither counts nor returns it. */
+export interface ConflictSkipNode {
+  readonly kind: "skip"
+}
+
+/** Leaves the existing row unchanged, and counts and returns it as a row of the statement, as `DO SELECT`. */
+export interface ConflictKeepNode {
+  readonly kind: "keep"
+  /** Condition of `WHERE` on the existing row, or `undefined` for every row that conflicts; an existing row that does not satisfy the condition is neither counted nor returned. */
+  readonly where?: ExpressionNode | undefined
+}
+
+/** Updates the existing row, as `DO UPDATE SET`, whose values see the existing row as the target of the insert and the row proposed for insertion as `excluded`. */
 export interface ConflictUpdateNode {
+  readonly kind: "update"
   /** Assignments of `SET`, at least one, with unique keys. */
   readonly set: readonly AssignmentNode[]
   /** Occurrence of the table that stands for the row proposed for insertion, `EXCLUDED` of PostgreSQL, which the values of `set` refer to and which is in no `FROM`. */

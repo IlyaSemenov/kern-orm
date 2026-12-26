@@ -133,8 +133,12 @@ function compileMutation(context: CompileContext, node: MutationStatementNode): 
 
 /** Compiles a mutation, whose expressions see the occurrence of its table, apart from the values of an insert, which see no source, and the values of `DO UPDATE SET`, which also see the row proposed for insertion as `excluded`. */
 function compileMutationBody(context: CompileContext, node: MutationStatementNode): string {
-  // PostgreSQL finds `excluded` of `DO UPDATE` ambiguous beside a source of that alias, even the table of the insert, so the statement takes the alias before any source.
-  if (node.kind === "insert" && node.conflict?.update !== undefined) {
+  // PostgreSQL finds `excluded` of `DO UPDATE` and `DO SELECT` ambiguous beside a source of that alias, even the table of the insert, so the statement takes the alias before any source.
+  if (
+    node.kind === "insert" &&
+    node.conflict !== undefined &&
+    node.conflict.action.kind !== "skip"
+  ) {
     context.namesExcludedRow = true
     context.createAlias(excludedAlias)
   }
@@ -162,6 +166,9 @@ function compileMutationBody(context: CompileContext, node: MutationStatementNod
   const { returning } = node
   if (returning !== undefined && returning.length > 0) {
     text += ` RETURNING${compileProjections(context, scope, returning)}`
+  } else if (node.kind === "insert" && node.conflict?.action.kind === "keep") {
+    // `DO SELECT` requires `RETURNING`; the result reads only the number of the rows, by the command tag.
+    text += " RETURNING 1"
   }
   return text
 }
@@ -207,20 +214,20 @@ function compileValues(context: CompileContext, node: InsertNode): string {
   return text
 }
 
-/** Alias of the row proposed for insertion in `DO UPDATE` of `ON CONFLICT`, which PostgreSQL names `EXCLUDED`. */
+/** Alias of the row proposed for insertion in `DO UPDATE` and `DO SELECT` of `ON CONFLICT`, which PostgreSQL names `EXCLUDED`. */
 const excludedAlias = "excluded"
 
 /**
  * Compiles `ON CONFLICT` of an insert, which names the physical columns of its key, or the expression `(true)` of the unique index of a singleton table, or nothing for an insert without it.
  *
- * The values and the condition of `DO UPDATE` see the existing row in `scope`, the occurrence of the table of the insert, and the row proposed for insertion as `excluded`.
+ * The values of `DO UPDATE` and the condition of the action see the existing row in `scope`, the occurrence of the table of the insert, and the row proposed for insertion as `excluded`.
  */
 function compileConflict(context: CompileContext, scope: Scope, node: InsertNode): string {
   const { conflict } = node
   if (conflict === undefined) {
     return ""
   }
-  const { target, update } = conflict
+  const { target, action } = conflict
   let text = " ON CONFLICT"
   // PostgreSQL infers the unique index of the expression `(true)`, whatever its name, as it infers the index of the columns of a key.
   if (target === "singleton") {
@@ -233,15 +240,30 @@ function compileConflict(context: CompileContext, scope: Scope, node: InsertNode
       text += ")"
     }
   }
-  if (update === undefined) {
-    return `${text} DO NOTHING`
+  switch (action.kind) {
+    case "skip":
+      return `${text} DO NOTHING`
+    case "keep":
+      // contributing/decisions/mutations/upsert-without-values.md
+      return `${text} DO SELECT${compileConflictWhere(context, scope, action.where)}`
+    case "update": {
+      // `compileMutation` took the alias before any source, so no source of the statement takes it.
+      const excluded: Scope = { source: action.excluded, alias: excludedAlias, outer: scope }
+      text += ` DO UPDATE SET${compileAssignments(context, excluded, node.target, action.set)}`
+      return text + compileConflictWhere(context, excluded, action.where)
+    }
+    default:
+      return action satisfies never
   }
-  // `compileMutation` took the alias before any source, so no source of the statement takes it.
-  const excluded: Scope = { source: update.excluded, alias: excludedAlias, outer: scope }
-  text += ` DO UPDATE SET${compileAssignments(context, excluded, node.target, update.set)}`
-  return update.where === undefined
-    ? text
-    : `${text} WHERE ${compileExpression(context, excluded, update.where)}`
+}
+
+/** Compiles `WHERE` of the action of `ON CONFLICT`, or nothing without a condition. */
+function compileConflictWhere(
+  context: CompileContext,
+  scope: Scope,
+  where: ExpressionNode | undefined,
+): string {
+  return where === undefined ? "" : ` WHERE ${compileExpression(context, scope, where)}`
 }
 
 /** Compiles the assignments of `SET` of an update or of `DO UPDATE` to the columns of the table of `target`, whose values see the sources of `scope`. */
@@ -546,12 +568,12 @@ function compileName(context: CompileContext, node: NameNode): string {
 /**
  * Compiles an alias that SQL text gives a source, such as a table of `aliasOf` or rows of `rowsOf`, which the compiler reserves before it creates its own.
  *
- * It rejects `excluded` in an insert of `ON CONFLICT ... DO UPDATE` that the compiler builds, such as of `onConflict(...).update(...)`, `merge`, or `upsert`, which reserves that name for the row proposed for insertion.
+ * It rejects `excluded` in an insert of `ON CONFLICT` with `DO UPDATE` or `DO SELECT` that the compiler builds, such as of `onConflict(...).update(...)`, `merge`, or `upsert`, which reserves that name for the row proposed for insertion.
  */
 function compileTextAlias(context: CompileContext, alias: string): string {
   if (context.namesExcludedRow && alias === excludedAlias) {
     throw new Error(
-      `An alias "${excludedAlias}" of SQL text is reserved for the row proposed for insertion in ON CONFLICT DO UPDATE; give its source another alias`,
+      `An alias "${excludedAlias}" of SQL text is reserved for the row proposed for insertion in ON CONFLICT; give its source another alias`,
     )
   }
   return quoteIdentifier(alias)

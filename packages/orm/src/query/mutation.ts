@@ -6,6 +6,7 @@ import { createComment, toValueRows } from "kern-db/builder"
 
 import type {
   AssignmentNode,
+  ConflictActionNode,
   ConflictNode,
   ExpressionNode,
   InsertNode,
@@ -621,8 +622,13 @@ export class ConflictTarget<
     this: ConflictTarget<S, Binding>,
   ): MutationQuery<ChangeMutationState<S, { changed: SkippedRows<S["changed"]> }>, Binding>
   doNothing(): unknown {
-    const rows = this.insert.node.rows
-    return this.derive(Object.freeze({ target: this.target }), rows === "one" ? "optional" : rows)
+    const { insert } = this
+    const { rows } = insert.node
+    return addConflict(
+      insert as AnyMutationQuery,
+      Object.freeze({ target: this.target, action: skipAction }),
+      rows === "one" ? "optional" : rows,
+    )
   }
 
   // The values come from the inserted rows, so a column that a record omits would take its default; it must be given by every record.
@@ -645,7 +651,7 @@ export class ConflictTarget<
   merge(...columns: string[]): unknown {
     const { insert } = this
     const target: readonly string[] = this.target
-    const updateTarget = toUpdateTarget(insert.table, target, "merge")
+    const updateTarget = toExplicitTarget(insert.table, target, "merge")
     const node = this.insertNode()
     const merged =
       columns.length === 0 ? node.columns.filter(key => !target.includes(key)) : columns
@@ -672,10 +678,11 @@ export class ConflictTarget<
       }
       set.push(Object.freeze({ key, value: createNode({ kind: "column", source: excluded, key }) }))
     }
-    return this.derive(
+    return addConflict(
+      insert as AnyMutationQuery,
       Object.freeze({
         target: updateTarget,
-        update: Object.freeze({ set, excluded, where: node.scope }),
+        action: Object.freeze({ kind: "update", set, excluded, where: node.scope }),
       }),
       node.rows,
     )
@@ -714,7 +721,7 @@ export class ConflictTarget<
   ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Binding>
   update(set: unknown): unknown {
     const { insert } = this
-    const target = toUpdateTarget(insert.table, this.target, "update")
+    const target = toExplicitTarget(insert.table, this.target, "update")
     const node = this.insertNode()
     const excluded = createExcluded(insert.table)
     const assignments = toAssignments(node.target, set, insert.context, excluded)
@@ -724,10 +731,11 @@ export class ConflictTarget<
         `update of onConflict takes the value of at least one column of table "${insert.table.name}"; to skip the rows that conflict, use doNothing()`,
       )
     }
-    return this.derive(
+    return addConflict(
+      insert as AnyMutationQuery,
       Object.freeze({
         target,
-        update: Object.freeze({ set: assignments, excluded, where: node.scope }),
+        action: Object.freeze({ kind: "update", set: assignments, excluded, where: node.scope }),
       }),
       node.rows,
     )
@@ -744,28 +752,31 @@ export class ConflictTarget<
   private insertNode(): InsertNode<SelectedNode> {
     return this.insert.node as InsertNode<SelectedNode>
   }
+}
 
-  /** Applies `conflict` to the insert, keeping its binding and changing rows `rows`. */
-  private derive(conflict: ConflictNode, rows: ResultRows): AnyMutationQuery {
-    const { insert } = this
-    const node = this.insertNode()
-    return new MutationQuery(
-      insert.table,
-      Object.freeze({
-        kind: "insert",
-        target: node.target,
-        columns: node.columns,
-        values: node.values,
-        conflict,
-        returning: undefined,
-        rows,
-        value: false,
-        comment: insert.node.comment,
-      }),
-      insert.context,
-      insert.db as AnyDb | undefined,
-    )
-  }
+/** Adds `conflict` to an insert without returned fields, preserving its binding and using `rows` as the rows mode of the result. */
+function addConflict(
+  insert: AnyMutationQuery,
+  conflict: ConflictNode,
+  rows: ResultRows,
+): AnyMutationQuery {
+  const node = insert.node as InsertNode<SelectedNode>
+  return new MutationQuery(
+    insert.table,
+    Object.freeze({
+      kind: "insert",
+      target: node.target,
+      columns: node.columns,
+      values: node.values,
+      conflict,
+      returning: undefined,
+      rows,
+      value: false,
+      comment: insert.node.comment,
+    }),
+    insert.context,
+    insert.db as AnyDb | undefined,
+  )
 }
 
 /** Type of the parameter of `then` of a conflict target, which makes awaiting the target before an action a type error. */
@@ -786,12 +797,18 @@ export interface ConflictKeyRequired {
   readonly "merge and update need the columns of a key in onConflict": never
 }
 
+/** Action of `doNothing`. */
+const skipAction: ConflictActionNode = /* @__PURE__ */ Object.freeze({ kind: "skip" })
+
+/** Action of `upsert` without values that keeps any existing row. */
+const keepAction: ConflictActionNode = /* @__PURE__ */ Object.freeze({ kind: "keep" })
+
 /**
- * Returns the target of `DO UPDATE` of `method` of a conflict on the columns `target` of a key of `table`: the columns, or without them the unique index of `(true)` of a singleton table.
+ * Returns the target of `method`, which updates or keeps the existing record, of a conflict on the columns `target` of a key of `table`: the columns, or without them the unique index of `(true)` of a singleton table.
  *
- * It rejects a target without columns of another table, since PostgreSQL requires an explicit conflict target for `DO UPDATE`.
+ * PostgreSQL requires an explicit conflict target for both `DO UPDATE` and `DO SELECT`, so only a singleton table takes a target without columns.
  */
-function toUpdateTarget(
+function toExplicitTarget(
   table: AnyTable,
   target: readonly string[],
   method: string,
@@ -839,12 +856,12 @@ export function createInsert(
   return createInsertInto(query, records, rows, method)
 }
 
-// One statement of `ON CONFLICT ... DO UPDATE`, rather than an update followed by an insert without its row, so that concurrent upserts of a missing record do not reject with a unique violation.
+// One statement of `ON CONFLICT`, rather than an update followed by an insert without its row, so that concurrent upserts of a missing record do not reject with a unique violation.
 /**
  * Creates the upsert of `values` by `query`, a query of `find` or `findBy` of a table without other clauses, or of a singleton table without clauses.
  *
- * It inserts the values of the key of `query` with `values`, and on a conflict on that key, or on the row of a singleton table, sets the columns of `values` of the existing record, as `merge` of `onConflict` does.
- * It rejects another query, a value of a nullable column of the key that may be `NULL`, values that are not an object, a value of a column of the key, and values without a value other than `undefined`.
+ * It inserts the values of the key of `query` with `values`, and on a conflict on that key, or on the row of a singleton table, sets the columns of `values` of the existing record, as `merge` of `onConflict` does, or leaves the record unchanged when `values` has no value other than `undefined`.
+ * It rejects another query, a value of a nullable column of the key that may be `NULL`, values that are not an object, and a value of a column of the key.
  */
 export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutationQuery {
   const { table } = query
@@ -877,16 +894,22 @@ export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutatio
     record[column] = value
     hasValues = true
   }
-  if (!hasValues) {
-    throw new Error(
-      key.length === 0
-        ? "upsert takes the value of at least one column; to insert the row unless it exists, use insert(...).onConflict().doNothing()"
-        : "upsert takes the value of at least one column other than the key; to insert the record of the key unless it exists, use insert(...).onConflict(...).doNothing()",
-    )
-  }
   const insert = createInsertInto(query, [record], "one", "upsert")
-  // `find` and `findBy` take only the values of the columns of a key, and the query of a singleton table has none, whose conflict `merge` takes on its row.
-  return new ConflictTarget(insert, key.length === 0 ? key : findKey(table, key)!).merge()
+  // `find` and `findBy` take only the values of the columns of a key, and the query of a singleton table has none, whose conflict is on its row.
+  const target = key.length === 0 ? key : findKey(table, key)!
+  if (hasValues) {
+    return new ConflictTarget(insert, target).merge()
+  }
+  // Without a column to set, the existing row stays untouched, also by `UPDATE` triggers and defaults of updates, as by an update without values.
+  const { scope } = query.node.filters
+  return addConflict(
+    insert,
+    Object.freeze({
+      target: toExplicitTarget(table, target, "upsert"),
+      action: scope === undefined ? keepAction : Object.freeze({ kind: "keep", where: scope }),
+    }),
+    "one",
+  )
 }
 
 // `ON CONFLICT` finds no conflict of `NULL`, so each upsert of it would insert another record.
@@ -908,7 +931,7 @@ function toUpsertKeyValue(table: AnyRowSource, column: string, value: unknown): 
   )
 }
 
-/** Creates the insert of `records` into the occurrence of the table of `query`, in rows mode `rows` of the method named by `method`, keeping the default scope for an update of `ON CONFLICT`. */
+/** Creates the insert of `records` into the occurrence of the table of `query`, in rows mode `rows` of the method named by `method`, keeping the default scope for the action of `ON CONFLICT` on an existing row. */
 function createInsertInto(
   query: AnySelectQuery,
   records: readonly unknown[],

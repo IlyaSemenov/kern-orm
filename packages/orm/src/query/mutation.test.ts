@@ -429,6 +429,41 @@ describe("upsert", () => {
     )
   })
 
+  it("keeps the existing record without a value to set, inserting a missing one with its defaults", () => {
+    tokens = 0
+    const settings = declareTable(
+      "settings",
+      {
+        formId: t.integer.columnName("form_id"),
+        userId: t.integer.columnName("user_id"),
+        theme: t.text.hasDefault(),
+      },
+      { unique: [["formId", "userId"]] },
+    )
+    const found = from(settings).findBy({ userId: 2, formId: 1 })
+    const text =
+      'INSERT INTO "settings" AS "settings" ("user_id", "form_id") VALUES ($1, $2) ON CONFLICT ("form_id", "user_id") DO SELECT RETURNING'
+
+    for (const values of [{}, { theme: undefined }]) {
+      expect(found.upsert(values).toSQL()).toEqual({ text: `${text} 1`, parameters: ["2", "1"] })
+    }
+    expect(found.upsert({}).get("theme").toSQL().text).toBe(`${text} "settings"."theme" AS "theme"`)
+    expect(from(task).findBy({ name: "Write", state: "done" }).upsert({}).toSQL()).toEqual({
+      text: 'INSERT INTO "task" AS "task" ("name", "state", "token") VALUES ($1, $2, $3) ON CONFLICT ("name", "state") DO SELECT RETURNING 1',
+      parameters: ["Write", "done", "token-1"],
+    })
+    const preferences = declareTable(
+      "preferences",
+      {
+        locale: t.text.hasDefault(),
+      },
+      { singleton: true },
+    )
+    expect(from(preferences).upsert({}).toSQL().text).toBe(
+      'INSERT INTO "preferences" AS "preferences" DEFAULT VALUES ON CONFLICT ((true)) DO SELECT RETURNING 1',
+    )
+  })
+
   it("changes rows one and returns the fields selected after it", () => {
     const upserted = from(vote).findBy({ formId: 1, userId: 2 }).upsert({ votes: 3 })
 
@@ -554,7 +589,7 @@ describe("upsert", () => {
     ).toEqual(["a", "x"])
   })
 
-  it("rejects a value of a column of the key, values without a value, and values that are no object", () => {
+  it("rejects a value of a column of the key and values that are no object", () => {
     const found = from(vote).find(5) as AnySelectQuery
 
     expect(() => found.upsert({ id: 6, votes: 1 })).toThrow(
@@ -563,16 +598,8 @@ describe("upsert", () => {
     expect(found.upsert({ id: undefined, votes: 1 }).toSQL().text).toBe(
       'INSERT INTO "vote" AS "vote" ("id", "votes") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "votes" = "excluded"."votes"',
     )
-    for (const values of [{}, { votes: undefined }]) {
-      expect(() => found.upsert(values)).toThrow(
-        "upsert takes the value of at least one column other than the key; to insert the record of the key unless it exists, use insert(...).onConflict(...).doNothing()",
-      )
-    }
     expect(() => found.upsert(null as never)).toThrow(
       'upsert takes the values of the columns of table "vote"',
-    )
-    expect(() => from(license).upsert({ token: undefined } as never)).toThrow(
-      "upsert takes the value of at least one column; to insert the row unless it exists, use insert(...).onConflict().doNothing()",
     )
   })
 
@@ -735,6 +762,14 @@ describe("defaults of updates", () => {
     expect(from(post).find(1).update({ title: undefined }).toSQL()).toEqual({
       text: 'SELECT FROM "post" AS "post" WHERE "post"."id" = $1',
       parameters: ["1"],
+    })
+    expect(revisions).toBe(0)
+  })
+
+  it("leave the existing record of an upsert without a column to set unchanged", () => {
+    expect(from(post).findBy({ title: "Draft" }).upsert({}).toSQL()).toEqual({
+      text: 'INSERT INTO "post" AS "post" ("title", "revision") VALUES ($1, $2) ON CONFLICT ("title") DO SELECT RETURNING 1',
+      parameters: ["Draft", "0"],
     })
     expect(revisions).toBe(0)
   })
@@ -921,6 +956,22 @@ describe("mutations of a table with soft delete", () => {
       `${insert} ON CONFLICT ("id") DO UPDATE SET "title" = $3 WHERE ${live}`,
     )
     expect(posts.find(1).upsert({ title: "x" }).toSQL().text).toBe(`${merge} WHERE ${live}`)
+    const settings = from(
+      declareTable(
+        "settings",
+        {
+          id: t.integer.primaryKey(),
+          deletedAt: t.timestamptz.nullable(),
+        },
+        { softDelete: "deletedAt" },
+      ),
+    )
+    const keep =
+      'INSERT INTO "settings" AS "settings" ("id") VALUES ($1) ON CONFLICT ("id") DO SELECT'
+    expect(settings.find(1).upsert({}).toSQL().text).toBe(
+      `${keep} WHERE "settings"."deletedAt" IS NULL RETURNING 1`,
+    )
+    expect(settings.use(includeDeleted).find(1).upsert({}).toSQL().text).toBe(`${keep} RETURNING 1`)
     expect(posts.use(includeDeleted).insert(record).onConflict("id").merge().toSQL().text).toBe(
       merge,
     )
@@ -1821,6 +1872,16 @@ describePostgres("soft delete in PostgreSQL", ({ database, testTransaction, useT
 })
 
 describePostgres("upsert in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+  const settings = declareTable(
+    "settings",
+    {
+      userId: t.integer.columnName("user_id").primaryKey(),
+      theme: t.text.hasDefault(),
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    },
+    { softDelete: "deletedAt" },
+  )
+
   useTestFixture(() =>
     database.script(`
       CREATE TABLE vote (
@@ -1832,10 +1893,16 @@ describePostgres("upsert in PostgreSQL", ({ database, testTransaction, useTestFi
         UNIQUE (form_id, user_id)
       );
       INSERT INTO vote (id, form_id, user_id, votes, note) OVERRIDING SYSTEM VALUE VALUES (100, 1, 1, 2, 'kept');
+      CREATE TABLE settings (
+        user_id integer PRIMARY KEY,
+        theme text NOT NULL DEFAULT 'light',
+        deleted_at timestamptz
+      );
+      INSERT INTO settings VALUES (1, 'dark', NULL), (2, 'dark', '2020-01-01Z');
     `),
   )
 
-  const db = bindSchema(defineSchema({ vote }), database)
+  const db = bindSchema(defineSchema({ vote, settings }), database)
 
   it("inserts the record of a missing key and updates the values of an existing one, returning its row", async () => {
     const result = await testTransaction(async () => ({
@@ -1861,6 +1928,32 @@ describePostgres("upsert in PostgreSQL", ({ database, testTransaction, useTestFi
       ],
     })
   })
+
+  it("returns the existing record as it is without values, inserting a missing one with its defaults", () =>
+    testTransaction(async () => {
+      // An update, also one that sets the same values, writes a new version of the row at another place.
+      const place = db.settings.find(1).get(() => sql(t.text)`ctid::text`)
+      const before = await place
+
+      expect(await db.settings.find(1).upsert({}).select("userId", "theme")).toEqual({
+        userId: 1,
+        theme: "dark",
+      })
+      expect(await db.settings.find(1).upsert({ theme: undefined })).toBe(1)
+      expect(await db.settings.find(1).upsert({}).select()).toEqual({})
+      expect(await place).toBe(before)
+      expect(await db.settings.find(3).upsert({}).get("theme")).toBe("light")
+      expect(await db.settings.find(4).upsert({})).toBe(1)
+      expect(await db.settings.orderBy("userId").pluck("userId")).toEqual([1, 3, 4])
+    }))
+
+  it("rejects without values for a deleted record unless includeDeleted allows it", () =>
+    testTransaction(async () => {
+      const missing = new NotFoundError("Query found no row to change")
+
+      await expect(db.$execute(db.settings.find(2).upsert({}))).rejects.toEqual(missing)
+      expect(await db.settings.use(includeDeleted).find(2).upsert({}).get("theme")).toBe("dark")
+    }))
 })
 
 describePostgres(
@@ -2055,7 +2148,11 @@ describePostgres(
 )
 
 describePostgres("concurrent upserts in PostgreSQL", ({ database, wrapTestWithCommits }) => {
-  const db = bindSchema(defineSchema({ vote, license }), database)
+  const settings = declareTable("settings", {
+    userId: t.integer.columnName("user_id").primaryKey(),
+    theme: t.text.hasDefault(),
+  })
+  const db = bindSchema(defineSchema({ vote, license, settings }), database)
   const testWithCommits = wrapTestWithCommits(it, {
     connect: connectToDatabase,
     prepare: () =>
@@ -2074,6 +2171,7 @@ describePostgres("concurrent upserts in PostgreSQL", ({ database, wrapTestWithCo
           note text
         );
         CREATE UNIQUE INDEX license_singleton_idx ON license ((true));
+        CREATE TABLE settings (user_id integer PRIMARY KEY, theme text NOT NULL DEFAULT 'light');
       `),
   })
 
@@ -2095,6 +2193,24 @@ describePostgres("concurrent upserts in PostgreSQL", ({ database, wrapTestWithCo
         },
       )
       expect(await db.vote.select("votes")).toEqual([{ votes: 2 }])
+    },
+  )
+
+  // Orchid ORM 1.78.47 turns an upsert without the values of the update into orCreate, which reads the record, and without it looks for it again and inserts it in a second statement, which misses an insert that another transaction has not committed and rejects with a unique violation once it commits: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/upsert.ts#L47-L66, https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L186-L253
+  testWithCommits(
+    "returns the record inserted by a concurrent transaction when the upsert has no values",
+    async () => {
+      await whileHolding(
+        db,
+        () => db.settings.find(1).upsert({ theme: "dark" }),
+        async (_, commit) => {
+          const { result } = await startWaiting(db, () =>
+            db.settings.find(1).upsert({}).get("theme"),
+          )
+          await commit()
+          expect(await result).toBe("dark")
+        },
+      )
     },
   )
 

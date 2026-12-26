@@ -1161,7 +1161,7 @@ describe("mutations", () => {
       target: from(field).node.from,
       columns: ["id", "formId"],
       values: [[createParameter(1), createParameter(2)]],
-      conflict: { target: ["id", "formId"] },
+      conflict: { target: ["id", "formId"], action: { kind: "skip" } },
       returning: undefined,
       rows: "optional",
       value: false,
@@ -1173,7 +1173,7 @@ describe("mutations", () => {
     expect(
       compileStatement({
         ...node,
-        conflict: { target: [] },
+        conflict: { target: [], action: { kind: "skip" } },
         returning: [{ key: "id", expression: createRef(node.target, "id"), type: t.integer }],
       }).text,
     ).toBe(
@@ -1190,7 +1190,8 @@ describe("mutations", () => {
       values: [[createParameter(1), createParameter("Survey")]],
       conflict: {
         target: ["id"],
-        update: {
+        action: {
+          kind: "update",
           set: [
             {
               key: "name",
@@ -1212,6 +1213,33 @@ describe("mutations", () => {
     )
   })
 
+  it("compiles DO SELECT of ON CONFLICT, which returns a constant for a statement without fields", () => {
+    const node: InsertNode = {
+      kind: "insert",
+      target,
+      columns: ["id"],
+      values: [[createParameter(1)]],
+      conflict: { target: ["id"], action: { kind: "keep" } },
+      returning: undefined,
+      rows: "one",
+      value: false,
+    }
+    const text =
+      'INSERT INTO "form" AS "form" ("id") VALUES ($1) ON CONFLICT ("id") DO SELECT RETURNING'
+
+    expect(compileStatement(node)).toMatchObject({ text: `${text} 1`, counted: "number" })
+    expect(compileStatement({ ...node, returning: [] })).toMatchObject({
+      text: `${text} 1`,
+      counted: "records",
+    })
+    expect(
+      compileStatement({
+        ...node,
+        returning: [{ key: "name", expression: createRef(target, "name"), type: t.text }],
+      }).text,
+    ).toBe(`${text} "form"."name" AS "name"`)
+  })
+
   it("compiles the target of the row of a singleton table as the expression of its unique index", () => {
     const excluded: TableSourceNode = { kind: "table", table: form }
     const node: InsertNode = {
@@ -1221,7 +1249,11 @@ describe("mutations", () => {
       values: [[createParameter("Survey")]],
       conflict: {
         target: "singleton",
-        update: { set: [{ key: "name", value: createRef(excluded, "name") }], excluded },
+        action: {
+          kind: "update",
+          set: [{ key: "name", value: createRef(excluded, "name") }],
+          excluded,
+        },
       },
       returning: undefined,
       rows: "one",
@@ -1233,7 +1265,7 @@ describe("mutations", () => {
     )
   })
 
-  it("keeps the alias excluded of DO UPDATE from a table of that name", () => {
+  it("keeps the alias excluded of DO UPDATE and DO SELECT from a table of that name", () => {
     const table = declareTable("excluded", {
       id: t.integer.primaryKey(),
     })
@@ -1246,7 +1278,8 @@ describe("mutations", () => {
       values: [[createParameter(1)]],
       conflict: {
         target: ["id"],
-        update: {
+        action: {
+          kind: "update",
           set: [{ key: "id", value: createRef(excluded, "id") }],
           excluded,
         },
@@ -1258,6 +1291,13 @@ describe("mutations", () => {
 
     expect(compileStatement(node).text).toBe(
       'INSERT INTO "excluded" AS "excluded_2" ("id") VALUES ($1) ON CONFLICT ("id") DO UPDATE SET "id" = "excluded"."id" RETURNING "excluded_2"."id" AS "id"',
+    )
+    const where = toNode(sql`${toExpression(createRef(occurrence, "id"))} > 0`)
+    expect(
+      compileStatement({ ...node, conflict: { target: ["id"], action: { kind: "keep", where } } })
+        .text,
+    ).toBe(
+      'INSERT INTO "excluded" AS "excluded_2" ("id") VALUES ($1) ON CONFLICT ("id") DO SELECT WHERE "excluded_2"."id" > 0 RETURNING "excluded_2"."id" AS "id"',
     )
   })
 
@@ -1311,7 +1351,7 @@ describe("mutations", () => {
     })
   })
 
-  it("omits RETURNING of a mutation that returns no fields, which counts its rows", () => {
+  it("omits RETURNING of a delete that returns no fields, which counts its rows", () => {
     const node: DeleteNode = {
       kind: "delete",
       target,

@@ -147,7 +147,7 @@ describe("alias", () => {
           lockedBy: sql(t.text)`${lockedBy(excluded)}`,
         }))
     const shadowing = new Error(
-      'An alias "excluded" of SQL text is reserved for the row proposed for insertion in ON CONFLICT DO UPDATE; give its source another alias',
+      'An alias "excluded" of SQL text is reserved for the row proposed for insertion in ON CONFLICT; give its source another alias',
     )
 
     expect(

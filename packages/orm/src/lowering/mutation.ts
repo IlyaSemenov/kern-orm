@@ -98,22 +98,41 @@ function lowerRow(
   return lowerEach(row, context, lowerValue)
 }
 
-/** Lowers the values of `DO UPDATE` of `ON CONFLICT` of an insert into `table`, and its condition, adding the defaults of its updates apart from the columns of the key of the conflict, and keeping a conflict without such defaults and queries as it is. */
+/** Lowers the action of `ON CONFLICT` of an insert into `table`: its condition, and the values of an update, adding the defaults of updates apart from the columns of the key of the conflict; a conflict without such defaults and queries stays as it is. */
 function lowerConflict(
   conflict: ConflictNode | undefined,
   table: AnyRowSource,
   context: LoweringContext,
 ): ConflictNode | undefined {
-  if (conflict?.update === undefined) {
-    return conflict
+  if (conflict === undefined) {
+    return undefined
   }
-  const { target, update } = conflict
-  const keyColumns = target === "singleton" ? undefined : target
-  const set = lowerEach(addUpdateDefaults(table, update.set, keyColumns), context, lowerAssignment)
-  const where = update.where && lowerExpression(update.where, context)
-  return set === update.set && where === update.where
-    ? conflict
-    : Object.freeze({ target, update: Object.freeze({ set, excluded: update.excluded, where }) })
+  const { target, action } = conflict
+  switch (action.kind) {
+    case "skip":
+      return conflict
+    case "keep": {
+      const where = action.where && lowerExpression(action.where, context)
+      return where === action.where
+        ? conflict
+        : Object.freeze({ target, action: Object.freeze({ kind: "keep", where }) })
+    }
+    case "update": {
+      const { excluded } = action
+      const keyColumns = target === "singleton" ? undefined : target
+      const set = lowerEach(
+        addUpdateDefaults(table, action.set, keyColumns),
+        context,
+        lowerAssignment,
+      )
+      const where = action.where && lowerExpression(action.where, context)
+      return set === action.set && where === action.where
+        ? conflict
+        : Object.freeze({ target, action: Object.freeze({ kind: "update", set, excluded, where }) })
+    }
+    default:
+      return action satisfies never
+  }
 }
 
 function lowerAssignment(assignment: AssignmentNode, context: LoweringContext): AssignmentNode {

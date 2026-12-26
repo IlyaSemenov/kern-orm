@@ -100,10 +100,10 @@ export interface ResultPlan extends ResultMode {
   readonly conversion?: ResultConversion | undefined
 }
 
-/** Result plan of a compiled statement: the plan of its rows, and how a mutation that returns no fields reads the number of the rows it changes. */
+/** Result plan of a compiled statement: the plan of its rows, and how a mutation without SQL projections reads the number of its rows. */
 export interface StatementPlan extends ResultPlan {
   /**
-   * How the result reads the number of the rows that a mutation without `RETURNING` changes, which only its command tag gives: `number` resolves to the number, and `records` to as many records without fields, for a mutation that selects none.
+   * How the result reads the number of the rows of a mutation without SQL projections, from its command tag, also when the statement returns rows of a constant, as `DO SELECT` requires: `number` resolves to the number, and `records` to as many records of `recordTemplate`, which hold only its fixed fields, for a mutation that selects no field of SQL.
    * `undefined` for a statement whose rows are its result.
    */
   readonly counted: "number" | "records" | undefined

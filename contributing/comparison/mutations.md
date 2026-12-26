@@ -72,6 +72,12 @@ A mutation reads the related records that it selects in its own statement, atomi
 - Orchid ORM, fails: `upsert` of a query of `find` or `findBy`, which takes the values of the update and of the insert apart, runs an `UPDATE`, and without a row a second statement that inserts the record unless the update in it finds one ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/create.md#upsert), [source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280)).
   So of two concurrent upserts of a missing record, one rejects with a unique violation, and its scopes, such as soft delete, filter the update but not the insert, so the upsert of a soft-deleted record by its key rejects with a unique violation too, unless the query includes the deleted records.
 
+## Upserts without values
+
+`upsert` without values, such as of an empty PATCH, returns the existing record unchanged, or inserts a missing one with its defaults, in one statement of `ON CONFLICT ... DO SELECT`, so that concurrent upserts of a missing record do not reject with a unique violation.
+
+- Orchid ORM, fails: `upsert` without the values of the update becomes `orCreate`, a `SELECT`, and without a row a second statement that looks for the record again and inserts it, which misses an insert that a concurrent transaction has not committed yet, and rejects with a unique violation once it commits ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/upsert.ts#L47-L66), [the second statement](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L186-L253)).
+
 ## Upserts of the row of a singleton table
 
 `upsert` of the query of a singleton table inserts its row, or sets the values of the existing row, in one statement of `ON CONFLICT ((true)) DO UPDATE`, so that concurrent upserts of the missing row do not reject with a unique violation.

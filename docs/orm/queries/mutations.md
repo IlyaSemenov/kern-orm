@@ -223,7 +223,16 @@ await db.answer.findBy({ submissionId, fieldId }).upsert({ value })
 `upsert` inserts the record of the key with the values, or sets the values of the existing record, in one statement, so that a concurrent request that inserts the same record does not make it fail on a duplicate key.
 Pass the values that [`insert`](#inserting) takes, apart from the columns of the key, since a missing record is inserted.
 A column that you omit, or give as `undefined`, gets its default in a new record and keeps its value in an existing one, unless it has a [default of updates](../tables#defaults-of-updates).
-`upsert` takes at least one value other than `undefined`.
+
+To read a record and create it on first use, such as the settings of a form, pass an empty object to `upsert`:
+
+```ts
+const settings = await db.formSettings.findBy({ formId }).upsert({}).select("theme", "locale")
+```
+
+Without a value to set, `upsert` inserts a missing record with its defaults and leaves an existing one unchanged.
+It then requires PostgreSQL 19, and a table whose other columns are nullable or have defaults.
+Unlike an `upsert` with values, it does not lock an existing record.
 
 Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
 

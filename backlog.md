@@ -21,7 +21,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [JSON operators](backlog/json-operators.md): `->`, `->>`, and functions of JSON paths typed by the shape.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
-- [Empty changes](backlog/empty-changes.md): `upsert` without values that keeps an existing record or inserts a missing one with its defaults, and `insertMany` without records that changes nothing.
+- [`insertMany` without records](backlog/insert-many-without-records.md): accept an empty array and change no rows.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
@@ -74,6 +74,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
 - [Changes in common table expressions](backlog/changes-in-common-table-expressions.md): `INSERT`, `UPDATE`, and `DELETE` in `WITH`, and rows locked there.
 - [Correlated common table expressions](backlog/correlated-common-table-expressions.md): `cte` of a query that reads a row of a query around it.
+- [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): SQL for a version that the application states, such as 18.
 - [Values before an update](backlog/values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.
 - [Statement timeout of test transactions](backlog/statement-timeout-of-test-transactions.md): opt-in `statement_timeout` and `lock_timeout` of each test level.
 - [External transactions in the tests of their owner](backlog/external-transactions-in-tests-of-their-owner.md): whether `externalTransaction` takes whether its transaction counts as a transaction of `transaction`.

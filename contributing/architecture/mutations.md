@@ -30,9 +30,9 @@
 - `delete` of a query of a table with [soft delete](schemas.md) creates an update that sets its column to `now()`, so it takes the defaults of updates.
   It adds the default scope of the table even when the query leaves it out, so that it changes no record that is already deleted.
 - `delete({ hard: true })` deletes the rows of the query, and takes any table, so that code shared by several tables can pass it ([decision](../decisions/mutations/soft-delete.md)).
-- `DO UPDATE` of `merge`, `update` of `onConflict`, and `upsert` takes the `scope` filter of the query as its `WHERE` on the existing row, so that it changes a deleted record only after `includeDeleted`.
-  The insert keeps the filter as `scope` of `InsertNode`, though the insert itself does not check it, and `ConflictTarget` moves it to `where` of `ConflictUpdateNode`.
-  With the filter, a row that conflicts with a deleted record is neither inserted nor updated: a mutation of rows `one`, of `insert` or `upsert`, rejects with `NotFoundError`, and one of `insertMany` skips the row.
+- `DO UPDATE` of `merge`, `update` of `onConflict`, and `upsert`, and `DO SELECT` of `upsert` without values take the `scope` filter of the query as their `WHERE` on the existing row, so that they change or return a deleted record only after `includeDeleted`.
+  The insert keeps the filter as `scope` of `InsertNode`, though the insert itself does not check it, and the action of the conflict takes it as its `where`.
+  With the filter, a row that conflicts with a deleted record is neither inserted, updated, nor returned: a mutation of rows `one`, of `insert` or `upsert`, rejects with `NotFoundError`, and one of `insertMany` skips the row.
 - Inserts and updates may set the column.
 
 ## Values
@@ -59,7 +59,7 @@
   - The columns of the mutation are those that some record gives a value other than `undefined`, in the order that the records first give them, and a record that lacks one inserts `DEFAULT`; the statement adds the columns that only defaults of kern-orm give after them.
   - Without such columns, one record without values inserts `DEFAULT VALUES`, and several insert the `DEFAULT` of the first column of the table, since `DEFAULT VALUES` inserts one row.
   - The values of an insert see no source, so they cannot refer to a column.
-  - `insertMany` rejects an array without records, which has no statement to compile.
+  - `insertMany` rejects an array without records, which has no statement to compile ([backlog](../../backlog/insert-many-without-records.md)).
 - `update` takes the values of its columns or a callback that receives the columns and the relations of the changed rows and returns them.
   - Values without a column to set change no row: PostgreSQL rejects `SET` without assignments, so the update compiles to `SELECT` of its returned fields from the rows of its filters, whose command tag gives their number, and the rows checks of the mutation apply to them, such as `NotFoundError` of a query of `find` without its row.
     - The select takes no row lock of its own, since it changes no row, so it does not hold the rows until the transaction ends, as an update does ([decision](../decisions/mutations/update-without-values.md)).
@@ -77,7 +77,7 @@
   - `DO UPDATE SET` gets no default of updates of a column of the key of its conflict, by its physical name, so that it keeps the key on which it found the record, as `merge` and `upsert` do, and a repeated upsert finds the same record; an assignment of `update` of `onConflict` still sets such a column.
   - An assignment of the column wins, also of `EXCLUDED` by `merge`, and a function that returns `undefined`, which types reject, adds no assignment.
   - A column is set by its physical name, so an assignment under another key of the same physical column wins too, and of several defaults of one physical column only the first that gives a value, in the order of the columns, applies, since PostgreSQL rejects two assignments of one column.
-  - An update without assignments gets no defaults of updates, so it stays a select of its rows.
+  - An update without assignments gets no defaults of updates, so it stays a select of its rows; neither does an `upsert` without values, which updates nothing.
   - The node of the mutation keeps the assignments as given, as it keeps the records of an insert.
 
 ## Conflicts
@@ -98,26 +98,33 @@
   - The values of `DO UPDATE SET` see the existing row under the alias of the target and the proposed row as `excluded`, so the statement takes the alias `excluded` before any source, since PostgreSQL finds `excluded` ambiguous beside a source of that alias, even the table of the insert.
   - PostgreSQL rejects a statement whose rows update one existing record twice, with SQLSTATE `21000`; kern-orm does not compare the values of the records.
   - PostgreSQL checks `NOT NULL` and `CHECK` of a row before its conflict, so a record must be complete even when it updates the existing one; the row also takes the values of sequences and fires `BEFORE INSERT` triggers.
+- The node of the insert holds what the action does with an existing row, to skip, keep, or update it, rather than its SQL, so that only the compiler chooses `DO NOTHING`, `DO SELECT`, or `DO UPDATE`.
 - A `ConflictTarget` is no query: its `then` takes no callback and rejects, so that TypeScript rejects awaiting it and an insert without an action rejects instead of resolving without running.
 
 ## Upserts
 
 - `upsert` of a query of `find` or `findBy` inserts the record of the values of the key with its values and, on a conflict on that key, sets the columns of its values of the existing record: it is the insert of the record with `onConflict` of the key and `merge` without columns, as `INSERT ... ON CONFLICT (key) DO UPDATE SET column = EXCLUDED.column`, one statement, so that concurrent upserts of a missing record do not reject with a unique violation.
   An update of other values than the inserted ones, such as an increment of a counter, is an insert with `onConflict` and `update`.
+- When the object of values is empty or every value is `undefined`, the existing record stays unchanged, as after an update without values: the statement is the insert with `ON CONFLICT (key) DO SELECT`, which returns the existing row without writing it, and requires PostgreSQL 19 ([decision](../decisions/mutations/upsert-without-values.md)).
+  - It takes no lock on the existing row, unlike `DO UPDATE`, so another transaction may change the row before the transaction of the upsert ends.
+  - It still attempts the insert, whose checks, sequences, and `BEFORE INSERT` triggers run as in any [conflict](#conflicts).
+  - It needs the privileges `INSERT` and `SELECT` but not `UPDATE`, and an existing row that a row security policy of `SELECT` hides rejects with the error of the policy rather than `NotFoundError`.
+  - `DO SELECT` requires `RETURNING`, so without selected fields the statement returns the constant `1` for each row, and the result reads the number of the rows from the command tag, as of another mutation.
 - It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries/execution.md#comments) or `includeDeleted`, by that key ([finding by a key](queries/filters.md#finding-by-a-key)), and to a [query of a singleton table](queries/filters.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
   - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, and the row locks; after `use`, the state is that of the query that its callback returns.
   - At runtime, it rejects a query whose node keeps no values of the key, such as with `where` before or after `find`, `optional`, a relation, selected fields, an order, or a row lock, also on a singleton table, such as after `take` or `where`.
 - Its values are those of an insert without the columns of the key, `UpsertValues`, a mapped type of its own ([decision](../decisions/mutations/upsert-types.md)).
   - A column that they omit or give as `undefined` gets its default in an inserted record, also a default of kern-orm, and keeps its value in an updated one, unless it has a default of updates.
-  - At runtime, it rejects values that are no object, a value of a column of the key, and values without a value other than `undefined` ([backlog](../../backlog/empty-changes.md)).
+  - Types take no values only where the record of the key is complete without them, since PostgreSQL checks `NOT NULL` of the inserted row before its conflict.
+  - At runtime, it rejects values that are no object and a value of a column of the key.
 - The key has no `NULL`, of which `ON CONFLICT` finds no conflict, so that a repeated upsert does not insert another record: for a nullable column of the key, `upsert` takes, at runtime, only a parameter that is not `NULL`, such as of a value or of `param`, rather than a query or another expression ([decision](../decisions/mutations/nullable-keys-of-upsert.md)).
   PostgreSQL rejects `NULL` of another column.
-- It changes rows `one`, since the statement inserts or updates the record, so it resolves to `1`, and the fields selected after it are those of the record, inserted or updated.
+- It changes rows `one`, since the statement inserts, updates, or returns the record, so it resolves to `1`, and the fields selected after it are those of the record.
   When [soft delete](#soft-delete) skips the record, it rejects with `NotFoundError`.
 
 ## Results
 
-- A mutation resolves to the number of the rows it changes, which the command tag of its statement gives without `RETURNING`.
+- A mutation resolves to the number of the rows it changes, or keeps in an `upsert` without values, which the command tag of its statement gives, also beside the constant that `RETURNING` of such an upsert returns.
   - A mutation of rows `one`, such as of `find`, rejects with `NotFoundError` without a row, and one of rows `optional` or `nullable` resolves to `0`.
   - A mutation of one row rejects several rows, as a query of one row rejects them, such as of a database that lacks a key of its table or of `find` with an expression of a column, such as ``find(sql`id`)``.
   - Its state has `number` as the value of rows `one`, the rows mode of the changed rows as `changed`, and `returning: false`, so that `QueryResult` and the `then` of a query type its result.
@@ -131,6 +138,7 @@
 - The fields of `RETURNING` may nest the rows of queries, such as of the relations of the changed rows, which lowering packs as scalar subqueries of `RETURNING`, as in a select list, so the mutation and the reads of its nested rows are one statement, atomic without a transaction or a savepoint of their own.
   - The nested queries read the snapshot of the statement ([PostgreSQL](https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-MODIFYING)): the database before the mutation, apart from the columns of the changed row, which are its values after an insert or an update.
     So a nested query of the table of the mutation, such as of the form of a changed field after an update of forms, reads its records before the change.
+    The existing row of a conflict may be newer than the snapshot, so a nested query may miss a row that `RETURNING` gives, such as one that a concurrent transaction inserted.
     A nested query with a [row lock](queries/locks.md) reads a row that it waited for as it is after the wait.
 - A mutation checks its rows and decodes its result after the statement, so its rejection there, such as with `NotFoundError` of a nested `find`, with several rows of a mutation of one row, or with a value that fails to decode, comes after the change and does not undo it.
   Undoing the change with the error requires a transaction around the mutation; awaiting a mutation adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries/execution.md#statement-recovery) ends before decoding.
