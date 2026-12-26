@@ -116,6 +116,15 @@ A naming convention is an option of the declarations of tables and views, `creat
 - Prisma ORM, lacks: a model with `@@schema` belongs to that schema ([docs](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/multi-schema)), and a model without it to the default schema of the client, which the `schema` option of `PrismaPg` sets, so a schema per tenant requires a client per schema ([source](https://github.com/prisma/prisma/blob/7.10.1/packages/adapter-pg/src/pg.ts#L171-L173)), and schemas per tenant were requested in [prisma#12420](https://github.com/prisma/prisma/issues/12420).
 - Orchid ORM, same: the `schema` option of `orchidORM` takes a function, which it calls for every query and subquery ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/orm-setup.md#global-db-schema)).
 
+## Tables of several PostgreSQL schemas in one query
+
+`schemaName` in the options of `declareTable`, `declareView`, and `declareSequence` names the PostgreSQL schema of the object, whatever that of the `Db`, so one query uses tables of several schemas.
+
+- Orchid ORM, same: `schema` in the options of a table overrides that of `orchidORM`, and also takes a function or comes from the table factory ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/define-tables.md#table-db-schema)).
+- Drizzle ORM, differs: `pgSchema(name)` gives `table`, `view`, `materializedView`, `enum`, and `sequence` that declare objects of the schema ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/schema.ts#L11-L66)).
+- Kysely, differs: a key of the types of the database may be qualified, such as `"user.permission"`, and queries name the table by it ([docs](https://github.com/kysely-org/kysely/blob/v0.29.8/site/docs/recipes/0007-schemas.md)).
+- Prisma ORM, same: `@@schema` of a model names its schema, one of those that `schemas` of the data source lists ([docs](https://github.com/prisma/web/blob/08b603bce80696c491917427507d201a4a98f6b4/apps/docs/content/docs/orm/v7/prisma-schema/data-model/multi-schema.mdx)).
+
 ## Tables of one row
 
 A table declared with `singleton: true` holds at most one row, which a query of the table reads, upserts, updates, and deletes without a key or `all`.

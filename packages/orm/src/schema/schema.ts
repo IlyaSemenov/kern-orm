@@ -31,7 +31,7 @@ export const schemaRelations = Symbol("kern-orm.schema.relations")
 /** Tables by their keys; a key must not start with `$`, which is reserved for schema and `Db` members. */
 export type Tables = Record<string, AnyDeclaredSource>
 
-/** Table, view, or sequence of a schema, which a statement names in the PostgreSQL schema of its `Db`. */
+/** Table, view, or sequence of a schema, which a statement names in the PostgreSQL schema of its declaration, or else of its `Db`. */
 export type SchemaObject = AnyDeclaredSource | AnySequence
 
 /** Tables and sequences by their keys, as an object part of a schema definition takes them. */

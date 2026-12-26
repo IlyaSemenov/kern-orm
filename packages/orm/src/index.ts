@@ -131,5 +131,6 @@ export type {
 } from "./table/table"
 export { createTableFactory, declareRows, declareTable, declareView } from "./table/table"
 export { toSnakeCase } from "./table/snake-case"
+export type { DeclarationOptions } from "./utils/schema-name"
 // Not a public contract: without these exports, declarations name the types through kern-db where it resolves; see contributing/decisions/packages/internal-entry-points.md.
 export type * from "kern-db/internal"

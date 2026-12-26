@@ -123,7 +123,7 @@ export class TransformedQuery<
   }
 
   /**
-   * Compiles the query into SQL text and parameters; `schemaName` qualifies its tables.
+   * Compiles the query into SQL text and parameters; `schemaName` qualifies the tables whose declarations name no PostgreSQL schema.
    *
    * A query bound to a `Db` compiles as the `Db` executes it, with the PostgreSQL schema of the `Db`, and rejects options.
    */

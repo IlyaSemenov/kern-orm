@@ -33,7 +33,7 @@ The cost is two functions of each name in `kern-orm`, at its root and in `kern-o
 The alternatives:
 
 - A template of `kern-db` that takes an expression, through a member that a binder of the ORM renders, would let a fragment of either kind nest in the other, so a module could mix both functions `sql`.
-  But an expression is not SQL text on its own: the name of its table takes the PostgreSQL schema of its statement, a query in it is lowered into a statement, and the aliases of its sources are created by the compiler, so only the compiler of the ORM renders it.
+  But an expression is not SQL text on its own: the name of its table may take the PostgreSQL schema of its statement, a query in it is lowered into a statement, and the aliases of its sources are created by the compiler, so only the compiler of the ORM renders it.
   The types of `query` and `script` of a `Database`, of `queryOn`, and of the helpers of the migrator would then take a fragment that holds an expression, and reject it only when the statement compiles, where they reject it in types.
   Lowering, the aliases that SQL text reserves, and the check of the `Db` of a table would visit the fragments of `kern-db` for the expressions in them, or the ORM would copy each such fragment into a node when it is interpolated.
 - A fragment with a type parameter of what it holds, nothing by default, such as `SqlFragment<AnyExpression>`, would keep that rejection in types, and the signatures of `kern-db` that take a fragment would stay as they are.

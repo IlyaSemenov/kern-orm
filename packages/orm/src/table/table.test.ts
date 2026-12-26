@@ -417,6 +417,38 @@ describe("declareTable", () => {
       ).toThrow('The singleton option of table "license" must be a boolean')
     })
   })
+
+  describe("schemaName", () => {
+    const columns = {
+      id: t.uuid.primaryKey(),
+    }
+
+    it("tells the PostgreSQL schema of the table, as its option declares", () => {
+      expect(declareTable("invoice", columns, { schemaName: "billing" }).schemaName).toBe("billing")
+      expect(declareTable("invoice", columns, {}).schemaName).toBeUndefined()
+      expect(declareTable("invoice", columns).schemaName).toBeUndefined()
+    })
+
+    it("rejects an option that is not a non-empty string, such as a function, or is longer than PostgreSQL keeps", () => {
+      const error = new TypeError(
+        'The schemaName option of table "invoice" must be a non-empty string',
+      )
+      const options = { schemaName: () => "billing" } as unknown as TableOptions<"id", never>
+      const longName = "b".repeat(64)
+
+      expect(getThrownError(() => declareTable("invoice", columns, options))).toEqual(error)
+      expect(getThrownError(() => declareTable("invoice", columns, { schemaName: "" }))).toEqual(
+        error,
+      )
+      expect(
+        getThrownError(() => declareTable("invoice", columns, { schemaName: longName })),
+      ).toEqual(
+        new Error(
+          `Cannot use "${longName}" as the name of a PostgreSQL schema: it is longer than 63 bytes in UTF-8, so PostgreSQL would truncate it to "${"b".repeat(63)}"; use a shorter name`,
+        ),
+      )
+    })
+  })
 })
 
 describe("createTableFactory", () => {
@@ -616,6 +648,16 @@ describe("createTableFactory", () => {
     expect(answer.keys.primaryKey).toEqual(["submissionId", "fieldId"])
   })
 
+  it("keeps the PostgreSQL schema of the options of a table and of a view", () => {
+    const columns = {
+      userId: t.uuid,
+    }
+    const options = { schemaName: "billing" }
+
+    expect(defineSnakeCaseTable("invoice", columns, options).schemaName).toBe("billing")
+    expect(defineSnakeCaseView("debtor", columns, options).schemaName).toBe("billing")
+  })
+
   it("keeps the checks of declareTable", () => {
     expect(() =>
       defineSnakeCaseTable("form", {
@@ -777,6 +819,22 @@ describe("declareView", () => {
     expect(view.columns.ownerId.attributes.name).toBe("ownerId")
     expect(view.columns.title.attributes.name).toBe("title")
     expect(view.columns.heading.attributes.name).toBe("form_title")
+  })
+
+  it("tells the PostgreSQL schema of the view, as its option declares, and ignores the options of tables", () => {
+    const columns = {
+      userId: t.uuid,
+      groupId: t.uuid,
+    }
+    const options = { schemaName: "billing", singleton: true, unique: [["userId", "groupId"]] }
+
+    const view = declareView("debtor", columns, options)
+
+    expect(view.schemaName).toBe("billing")
+    expect(view.singleton).toBe(false)
+    expect(view.keys.primaryKey).toBeUndefined()
+    expect(view.keys.unique).toEqual([])
+    expect(declareView("debtor", columns).schemaName).toBeUndefined()
   })
 
   it("rejects a name of the view or of a column that is longer than PostgreSQL keeps", () => {

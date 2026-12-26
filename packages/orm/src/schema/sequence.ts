@@ -1,4 +1,4 @@
-// Sequences of schemas: the descriptor of a sequence, and its reference in a schema or a `Db`, which names it in the PostgreSQL schema of the statement and calls its functions.
+// Sequences of schemas: the descriptor of a sequence, and its reference in a schema or a `Db`, which names it in its PostgreSQL schema and calls its functions.
 
 import { checkIdentifierLength } from "kern-db/builder"
 
@@ -10,15 +10,19 @@ import { toExpression, toFunctionOperandNode } from "../expression/expression"
 import type { Operand, SqlOperandValue } from "../expression/operators/comparison"
 import { bigint } from "../type/builtins/numeric"
 import type { TypeInput, TypeOperators, TypeOutput } from "../type/type"
+import type { DeclarationOptions } from "../utils/schema-name"
+import { getDeclaredSchemaName } from "../utils/schema-name"
 
 /**
  * Descriptor of a PostgreSQL sequence by its name, which a schema includes beside its tables.
  *
- * Like a table, it has no PostgreSQL schema: a `Db` names it in its own.
+ * Like a table, it is in the PostgreSQL schema of the `Db` that runs a statement unless its declaration names another.
  */
 export interface Sequence<Name extends string = string> {
   readonly kind: "sequence"
   readonly name: Name
+  /** PostgreSQL schema that the `schemaName` option of `declareSequence` gives, or `undefined` for a sequence in that of the `Db`. */
+  readonly schemaName: string | undefined
 }
 
 /** Sequence of any name. */
@@ -31,13 +35,17 @@ export type Sequences = Record<string, AnySequence>
 export type SequenceValue<T extends TypeOutput<typeof bigint> | null = TypeOutput<typeof bigint>> =
   Expression<T, TypeOperators<typeof bigint>, TypeInput<typeof bigint>>
 
-/** Declares a sequence of a schema by its name in PostgreSQL, such as `declareSequence("form_number_seq")`. */
-export function declareSequence<Name extends string>(name: Name): Sequence<Name> {
+/** Declares a sequence of a schema by its name in PostgreSQL, such as `declareSequence("form_number_seq")`; `options` name the PostgreSQL schema of a sequence outside that of the `Db`. */
+export function declareSequence<Name extends string>(
+  name: Name,
+  options?: DeclarationOptions,
+): Sequence<Name> {
   if (typeof name !== "string" || name === "") {
     throw new TypeError("declareSequence() takes the name of a sequence as a non-empty string")
   }
   checkIdentifierLength("a sequence", name)
-  return Object.freeze({ kind: "sequence", name })
+  const schemaName = getDeclaredSchemaName(`sequence "${name}"`, options)
+  return Object.freeze({ kind: "sequence", name, schemaName })
 }
 
 /** Tells whether `value` is a sequence, by its kind, which no table, view, or other value of a schema part has. */
@@ -46,7 +54,7 @@ export function isSequence(value: unknown): value is AnySequence {
 }
 
 /**
- * Sequence of a schema or a `Db`, such as `db.formNumberSeq`, which a statement names in the PostgreSQL schema of the `Db` that runs it.
+ * Sequence of a schema or a `Db`, such as `db.formNumberSeq`, which a statement names in the PostgreSQL schema of its declaration, or else of the `Db` that runs it.
  *
  * Interpolated into SQL, such as of `$query`, it becomes the name of the sequence, as in `ALTER SEQUENCE ${db.formNumberSeq} RESTART`.
  * Its methods return expressions of the functions of the sequence, for SQL and for queries alike.

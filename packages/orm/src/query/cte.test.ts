@@ -363,6 +363,14 @@ describe("the name of a definition", () => {
         `WITH "form_cte" AS (SELECT "form_2"."id" AS "id" FROM "${schemaName}"."form" AS "form_2") SELECT "form"."id" AS "id" FROM "form_cte" AS "form" WHERE "form"."id" IN (SELECT "form_cte_2"."id" AS "id" FROM "${schemaName}"."form_cte" AS "form_cte_2")`,
       )
     }
+    // The declaration of the table may give the schema too.
+    const qualifiedCte = declareTable("form_cte", formCte.columns, { schemaName: "other" })
+    expect(
+      from(forms)
+        .where(row => row.id.in(from(qualifiedCte).pluck("id")))
+        .select("id")
+        .toSQL().text,
+    ).toContain('IN (SELECT "form_cte_2"."id" AS "id" FROM "other"."form_cte" AS "form_cte_2")')
   })
 
   it("may be that of a sequence, whose functions take the name as a constant", () => {

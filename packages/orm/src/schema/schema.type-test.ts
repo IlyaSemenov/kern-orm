@@ -4,12 +4,13 @@ import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase } from "kern-db"
 
 import { bindSchema } from "../execution/db"
-import type { SelectQuery } from "../query/select"
+import type { ResultOf, SelectQuery } from "../query/select"
 import { from } from "../query/select"
 import type { EmptyRecord, InitialQueryState, StateOf } from "../query/state"
 import type { AnyDeclaredSource } from "../table/table"
-import { declareRows, declareTable } from "../table/table"
+import { declareRows, declareTable, declareView } from "../table/table"
 import * as t from "../types"
+import type { DeclarationOptions } from "../utils/schema-name"
 
 import type { Relation, SchemaContext } from "./relation"
 import { many, one } from "./relation"
@@ -155,6 +156,52 @@ describe("$relations", () => {
       }
     }>()
     expectTypeOf(defineSchema({ post })[schemaRelations]).toEqualTypeOf<EmptyRecord>()
+  })
+
+  test("tells apart two tables of one name and the same columns in different PostgreSQL schemas", () => {
+    const template = declareTable("post", post.columns, { schemaName: "saas" })
+    const both = defineSchema({ post, template, comment }).$relations({
+      post: {
+        comments: many(comment, { from: "id", to: "postId" }),
+      },
+      comment: {
+        post: one(post, { from: "postId", to: "id", required: true }),
+        template: one(template, { from: "postId", to: "id", required: true }),
+      },
+    })
+
+    expectTypeOf(both[schemaRelations].comment).toEqualTypeOf<{
+      post: Relation<"one", typeof post, "post", true, undefined>
+      template: Relation<"one", typeof template, "template", true, undefined>
+    }>()
+    // The relations of the related table are those of its key alone.
+    const query = both.comment.select(row => ({
+      post: row.post.select(related => ({
+        count: related.comments.count(),
+      })),
+    }))
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ post: { count: number } }>()
+  })
+
+  test("tells apart a view and one of the same name and columns whose options may name a PostgreSQL schema", () => {
+    const options: DeclarationOptions = { schemaName: "saas" }
+    const columns = {
+      postId: t.uuid,
+    }
+    const stats = declareView("stats", columns)
+    const sharedStats = declareView("stats", columns, options)
+
+    const both = defineSchema({ post, stats, sharedStats }).$relations({
+      post: {
+        stats: many(stats, { from: "id", to: "postId" }),
+        sharedStats: many(sharedStats, { from: "id", to: "postId" }),
+      },
+    })
+
+    expectTypeOf(both[schemaRelations].post).toEqualTypeOf<{
+      stats: Relation<"many", typeof stats, "stats", false, undefined>
+      sharedStats: Relation<"many", typeof sharedStats, "sharedStats", false, undefined>
+    }>()
   })
 
   test("gives the relations to a table under a numeric key, however it is written", () => {

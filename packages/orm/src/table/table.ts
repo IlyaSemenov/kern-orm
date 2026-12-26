@@ -2,6 +2,8 @@ import { checkIdentifierLength, isRecordKey } from "kern-db/builder"
 
 import type { AnyType, ColumnTypesOf, TypeInput, TypeOperators, TypeOutput } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
+import type { DeclarationOptions } from "../utils/schema-name"
+import { getDeclaredSchemaName } from "../utils/schema-name"
 import type { IsUnion } from "../utils/type-helpers"
 
 import type { AnyColumn, columnDefault, ToColumn } from "./column"
@@ -54,7 +56,7 @@ export interface TableKeys<
 type DeclaredSourceKind = "table" | "view"
 
 /**
- * Immutable descriptor of a source of rows that a query reads, a table, a view, or the rows of another query: physical name, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
+ * Immutable descriptor of a source of rows that a query reads, a table, a view, or the rows of another query: physical name, PostgreSQL schema, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
  *
  * The rows of a query have the name of the table that it reads.
  * The same table or view can belong to several schemas.
@@ -66,9 +68,13 @@ export interface RowSource<
   Keys extends AnyTableKeys = AnyTableKeys,
   Singleton extends boolean = boolean,
   SoftDelete extends string | undefined = string | undefined,
+  SchemaName extends string | undefined = string | undefined,
 > {
   readonly kind: DeclaredSourceKind | "query"
   readonly name: Name
+  // A type parameter, so that types tell apart two tables of one name and the same columns in two PostgreSQL schemas, as a relation finds the key of its target by its type.
+  /** PostgreSQL schema that the `schemaName` option of the declaration gives, or `undefined` for a table or view in that of the `Db`; `string | undefined` where the type of the table does not tell it. */
+  readonly schemaName: SchemaName
   readonly columns: Columns
   readonly keys: Keys
   /** Whether the table holds at most one row, as the `singleton` option of `declareTable` declares; `boolean` where the type of the table does not tell it. */
@@ -84,7 +90,8 @@ export interface Table<
   Keys extends AnyTableKeys = AnyTableKeys,
   Singleton extends boolean = boolean,
   SoftDelete extends string | undefined = string | undefined,
-> extends RowSource<Name, Columns, Keys, Singleton, SoftDelete> {
+  SchemaName extends string | undefined = string | undefined,
+> extends RowSource<Name, Columns, Keys, Singleton, SoftDelete, SchemaName> {
   readonly kind: "table"
 }
 
@@ -92,7 +99,8 @@ export interface Table<
 export interface View<
   Name extends string = string,
   Columns extends ColumnShape = ColumnShape,
-> extends RowSource<Name, Columns, TableKeys<undefined, never>, false, undefined> {
+  SchemaName extends string | undefined = string | undefined,
+> extends RowSource<Name, Columns, TableKeys<undefined, never>, false, undefined, SchemaName> {
   readonly kind: "view"
 }
 
@@ -123,14 +131,14 @@ export interface DeclaredRows<Columns extends ColumnShape = ColumnShape> {
 }
 
 /**
- * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, whether the table holds at most one row, and the column that marks its deleted records.
+ * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, whether the table holds at most one row, the column that marks its deleted records, and its PostgreSQL schema.
  *
  * The columns of the primary key are of `PrimaryKeyColumn`.
  */
 export interface TableOptions<
   Column extends string = string,
   PrimaryKeyColumn extends string = Column,
-> {
+> extends DeclarationOptions {
   /** Columns of a primary key of several columns; mark a primary key of one column with `primaryKey()`. */
   readonly primaryKey?: readonly [PrimaryKeyColumn, PrimaryKeyColumn, ...PrimaryKeyColumn[]]
   /** Unique keys of several columns; mark a unique key of one column with `unique()`. */
@@ -337,6 +345,14 @@ type DefinedSoftDelete<O> = O extends unknown
     : Extract<O["softDelete" & keyof O], string | undefined>
   : never
 
+// Distributive, as `DefinedSoftDelete`.
+/** PostgreSQL schema that options `O` of a declaration name, or `undefined` without one. */
+type DefinedSchemaName<O> = O extends unknown
+  ? [O["schemaName" & keyof O]] extends [never]
+    ? undefined
+    : Extract<O["schemaName" & keyof O], string | undefined>
+  : never
+
 /** Key of each single column of `K`. */
 type SingleColumnKey<K> = K extends string ? readonly [K] : never
 
@@ -377,18 +393,45 @@ export type IsExactKey<K> =
           : true
       : false
 
+// The schema is inferred from its option rather than from the type of the options, so that a literal with an option of tables, such as `softDelete`, is rejected.
 /**
  * Declares an ordinary or materialized PostgreSQL view for read queries.
  * View columns follow the same naming rules as table columns.
  * Use `createTableFactory` to share a column naming convention with tables, or `columnName()` to specify a physical name.
  * View columns cannot declare keys or defaults.
+ * `options` name the PostgreSQL schema of a view outside that of the `Db`.
  */
 export function declareView<
   Name extends string,
   Definitions extends Record<string, AnyType | Column<AnyType, undefined, false>>,
->(name: Name, definitions: Definitions): View<Name, ToColumns<Definitions>>
-export function declareView(name: string, definitions: ColumnDefinitions): AnyRowSource {
-  return createRowSource("view", name, definitions, undefined, undefined)
+  const SchemaName extends string | undefined,
+>(
+  name: Name,
+  definitions: Definitions,
+  options: { readonly schemaName: SchemaName },
+): View<Name, ToColumns<Definitions>, SchemaName>
+/**
+ * Declares an ordinary or materialized PostgreSQL view for read queries.
+ * View columns follow the same naming rules as table columns.
+ * Use `createTableFactory` to share a column naming convention with tables, or `columnName()` to specify a physical name.
+ * View columns cannot declare keys or defaults.
+ * `options` name the PostgreSQL schema of a view outside that of the `Db`.
+ */
+export function declareView<
+  Name extends string,
+  Definitions extends Record<string, AnyType | Column<AnyType, undefined, false>>,
+  const SchemaName extends string | undefined = undefined,
+>(
+  name: Name,
+  definitions: Definitions,
+  options?: { readonly schemaName?: SchemaName },
+): View<Name, ToColumns<Definitions>, SchemaName | undefined>
+export function declareView(
+  name: string,
+  definitions: ColumnDefinitions,
+  options?: DeclarationOptions,
+): AnyRowSource {
+  return createRowSource("view", name, definitions, options, undefined)
 }
 
 /**
@@ -406,6 +449,7 @@ export function declareTable<Name extends string, Definitions extends ColumnDefi
   ToColumns<Definitions>,
   DefinedKeys<ToColumns<Definitions>, undefined>,
   false,
+  undefined,
   undefined
 >
 // A required parameter, rather than an optional one, keeps `undefined` of an argument such as `flag ? options : undefined` in `Options`, so that its keys are not taken for certain.
@@ -414,7 +458,7 @@ export function declareTable<Name extends string, Definitions extends ColumnDefi
  *
  * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
  * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
- * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, and name the column that marks its deleted records.
+ * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, and name the column that marks its deleted records and the PostgreSQL schema of a table outside that of the `Db`.
  */
 export function declareTable<
   Name extends string,
@@ -432,7 +476,8 @@ export function declareTable<
   ToColumns<Definitions>,
   DefinedKeys<ToColumns<Definitions>, Options>,
   DefinedSingleton<Options>,
-  DefinedSoftDelete<Options>
+  DefinedSoftDelete<Options>,
+  DefinedSchemaName<Options>
 >
 export function declareTable(
   name: string,
@@ -494,20 +539,14 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
         options,
         deriveColumnName,
       )) as typeof declareTable,
-    declareView: ((name: string, definitions: ColumnDefinitions) =>
-      createRowSource(
-        "view",
-        name,
-        definitions,
-        undefined,
-        deriveColumnName,
-      )) as typeof declareView,
+    declareView: ((name: string, definitions: ColumnDefinitions, options?: DeclarationOptions) =>
+      createRowSource("view", name, definitions, options, deriveColumnName)) as typeof declareView,
     declareRows: ((definitions: ColumnDefinitions) =>
       createDeclaredRows(definitions, deriveColumnName)) as typeof declareRows,
   }
 }
 
-/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, and keys and defaults on view columns. */
+/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, and keys and defaults on view columns; a view takes only the options of `DeclarationOptions`. */
 function createRowSource(
   kind: DeclaredSourceKind,
   name: string,
@@ -515,13 +554,16 @@ function createRowSource(
   options: TableOptions | undefined,
   deriveColumnName: ((key: string) => string) | undefined,
 ): AnyDeclaredSource {
+  // Types accept a variable whose type has more options, which the type of a view does not tell.
+  const tableOptions = kind === "table" ? options : undefined
   checkIdentifierLength(`a ${kind}`, name)
+  const schemaName = getDeclaredSchemaName(`${kind} "${name}"`, options)
   const columns = createColumns(kind, `${kind} "${name}"`, definitions, deriveColumnName)
-  const singleton = options?.singleton
+  const singleton = tableOptions?.singleton
   if (singleton !== undefined && typeof singleton !== "boolean") {
     throw new TypeError(`The singleton option of table "${name}" must be a boolean`)
   }
-  const softDelete = options?.softDelete
+  const softDelete = tableOptions?.softDelete
   if (softDelete !== undefined) {
     checkSoftDelete(name, columns, softDelete)
     if (singleton === true) {
@@ -531,8 +573,9 @@ function createRowSource(
   return Object.freeze({
     kind,
     name,
+    schemaName,
     columns: Object.freeze(columns),
-    keys: defineKeys(name, columns, options),
+    keys: defineKeys(name, columns, tableOptions),
     singleton: singleton === true,
     softDelete,
   })

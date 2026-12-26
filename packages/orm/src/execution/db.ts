@@ -48,7 +48,7 @@ import { checkSchemaName } from "../utils/schema-name"
 
 /** Physical placement of the tables and sequences of a schema bound to a database. */
 export interface BindOptions {
-  /** PostgreSQL schema of the tables and sequences; a function is called on every query, such as to resolve the current tenant. */
+  /** PostgreSQL schema of the tables and sequences whose declarations name none; a function is called on every query, such as to resolve the current tenant. */
   schemaName?: string | (() => string)
 }
 
@@ -109,7 +109,7 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
    */
   readonly $database: Database
   /**
-   * PostgreSQL schema of the tables and sequences, or `undefined` for a `Db` bound without `schemaName`.
+   * PostgreSQL schema of the tables and sequences whose declarations name none, or `undefined` for a `Db` bound without `schemaName`.
    *
    * Reading it calls the function of `schemaName`, as compiling a query does, such as to resolve the schema of the current tenant.
    */
@@ -138,13 +138,13 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
   /**
    * Starts a query of the SQL statement of the template, which resolves to the number of the rows of its command tag when awaited, such as the rows that an `UPDATE` changes; `select`, `get`, and `pluck` return the fields of its rows instead.
    *
-   * Interpolated values become query parameters, `sql` fragments and expressions stay SQL, a table or a sequence of the `Db`, such as `db.form`, becomes its name, qualified by the PostgreSQL schema of the `Db`, and another query becomes a subquery, as in `sql`.
+   * Interpolated values become query parameters, `sql` fragments and expressions stay SQL, a table or a sequence of the `Db`, such as `db.form`, becomes its name, qualified by the PostgreSQL schema of its declaration, or else of the `Db`, and another query becomes a subquery, as in `sql`.
    */
   readonly $query: DbSqlQueryTemplate
   /**
    * Returns the template that starts a query of a SQL statement on `executor`, such as a driver, a connection, or an object with `execute` of its own: `` db.$queryOn(connection)`SELECT 1 FROM ${db.form}` ``.
    *
-   * The template interpolates what `$query` does and names the tables and sequences of the `Db` in its PostgreSQL schema, but the statement runs where `execute` of the executor runs it, rather than where the `Db` runs its queries: a `Database` runs it in its ambient transaction or session, a driver on any pooled connection, and a connection on itself.
+   * The template takes the same interpolations as `$query`, but the statement runs where `execute` of the executor runs it, rather than where the `Db` runs its queries: a `Database` runs it in its ambient transaction or session, a driver on any pooled connection, and a connection on itself.
    */
   $queryOn(executor: StatementExecutor): DbSqlQueryTemplate
   /**
@@ -241,7 +241,7 @@ export type DbOf<S extends AnySchema> = Db<S["$tables"], S["$sequences"], S[type
 export type AnyDb = DbMethods<Tables, SchemaRelations, AnySchema>
 
 /**
- * Binds a schema to a database, placing its tables and sequences in a PostgreSQL schema.
+ * Binds a schema to a database; `schemaName` of the options is the default PostgreSQL schema of its tables, views, and sequences.
  *
  * Schemas bound to the same database, such as tenant and SaaS schemas, share its connections and transactions.
  * Given a function instead of a database, such as one that reads it from dependency injection, the `Db` calls it for each statement that it runs on the database and at the start of each transaction, session, and lock, in the async context of the caller.
@@ -294,7 +294,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     )
   }
 
-  /** Compiles the statement of SQL text of `node` as this `Db` runs it: in the PostgreSQL schema that it resolves at this compilation, naming only its tables and sequences. */
+  /** Compiles the statement of SQL text of `node` as this `Db` runs it: with the PostgreSQL schema that it resolves at this compilation, naming only its tables and sequences. */
   function compileText(node: RawSqlNode): SqlStatement {
     return compileTextStatement(
       lowerTextStatement(node, definitions, db),

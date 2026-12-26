@@ -29,6 +29,7 @@ See [Queries](./queries/) for selecting, filtering, and changing records.
 To keep a table to one row, such as the settings of an application, see [Singleton Tables](./singleton-tables).
 To mark deleted records instead of deleting their rows, see [Soft Delete](./soft-delete).
 To read a PostgreSQL view, see [Views](./views).
+To query a table of another PostgreSQL schema, see [Tables of several PostgreSQL schemas](./schemas#tables-of-several-postgresql-schemas).
 
 ## Columns
 

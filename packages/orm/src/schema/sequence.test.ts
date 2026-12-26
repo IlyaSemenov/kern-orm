@@ -27,7 +27,7 @@ function bindRecorded(schemaName?: string | (() => string)) {
 }
 
 it("is a frozen descriptor of its name", () => {
-  expect(claimSeq).toEqual({ kind: "sequence", name: "claim_seq" })
+  expect(claimSeq).toEqual({ kind: "sequence", name: "claim_seq", schemaName: undefined })
   expect(Object.isFrozen(claimSeq)).toBe(true)
 })
 
@@ -61,6 +61,21 @@ describe("names", () => {
     tenant = "tenant_2"
 
     expect(query.toSQL().text).toBe('ALTER SEQUENCE "tenant_2"."claim_seq" RESTART')
+  })
+
+  it("names a sequence in the PostgreSQL schema of its declaration, whatever that of the Db", () => {
+    const invoiceSeq = declareSequence("invoice_seq", { schemaName: "billing" })
+    const db = bindSchema(
+      defineSchema({ invoiceSeq }),
+      createDatabase({ driver: createRecordingDriver().driver }),
+      { schemaName: "tenant" },
+    )
+
+    expect(
+      db.$query`SELECT last_value, ${db.invoiceSeq.nextval()} FROM ${db.invoiceSeq}`.toSQL().text,
+    ).toBe(
+      `SELECT last_value, nextval('"billing"."invoice_seq"'::regclass) FROM "billing"."invoice_seq"`,
+    )
   })
 
   it("leaves the name unqualified without a PostgreSQL schema", () => {

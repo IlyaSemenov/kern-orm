@@ -122,6 +122,94 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
+  it("checks a table in the PostgreSQL schema of its declaration, whatever that of the Db, also the foreign key of a relation between schemas", () =>
+    testTransaction(async () => {
+      // A table of the same name in each schema.
+      await database.script(`
+        CREATE SCHEMA app;
+        CREATE SCHEMA billing;
+        CREATE TABLE app.item (id integer PRIMARY KEY);
+        CREATE TABLE billing.item (
+          id integer PRIMARY KEY,
+          item_id integer NOT NULL REFERENCES app.item,
+          other_id integer NOT NULL REFERENCES billing.item
+        );
+        CREATE TABLE app.payment (item_id integer NOT NULL REFERENCES billing.item);
+      `)
+      const item = declareTable("item", {
+        id: t.integer.primaryKey(),
+      })
+      const billedItem = defineSnakeTable(
+        "item",
+        {
+          id: t.integer.primaryKey(),
+          itemId: t.integer,
+          otherId: t.integer,
+        },
+        { schemaName: "billing" },
+      )
+      const missing = declareTable(
+        "missing",
+        {
+          id: t.integer,
+        },
+        { schemaName: "billing" },
+      )
+      const payment = defineSnakeTable("payment", {
+        itemId: t.integer,
+      })
+      const items = defineSchema({ item, billedItem, missing, payment }).$relations({
+        billedItem: {
+          item: one(item, { from: "itemId", to: "id", required: true }),
+          // Its foreign key references the table of the same name in the other schema.
+          other: one(item, { from: "otherId", to: "id", required: true }),
+        },
+        payment: {
+          item: one(billedItem, { from: "itemId", to: "id", required: true }),
+        },
+      })
+
+      expect(
+        await findSchemaMismatches(bindSchema(items, database, { schemaName: "app" })),
+      ).toEqual([
+        {
+          key: "missing",
+          message: 'Table "missing" does not exist in schema "billing"',
+          affectsReads: true,
+        },
+        {
+          key: "billedItem",
+          message: "Required relation billedItem.other has no foreign key of its columns",
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("requires a PostgreSQL schema that exists in the search path only for the tables whose declarations name none", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE SCHEMA billing;
+        CREATE TABLE billing.item (id integer NOT NULL);
+        SET LOCAL search_path = missing;
+      `)
+      const columns = {
+        id: t.integer,
+      }
+      const item = declareTable("item", columns)
+      const billedItem = declareTable("item", columns, { schemaName: "billing" })
+
+      expect(
+        await findSchemaMismatches(bindSchema(defineSchema({ billedItem }), database)),
+      ).toEqual([])
+      await expect(
+        findSchemaMismatches(bindSchema(defineSchema({ item, billedItem }), database)),
+      ).rejects.toEqual(
+        new Error(
+          "Cannot resolve the PostgreSQL schema: current_schema() is NULL, since no schema of the search path exists",
+        ),
+      )
+    }))
+
   it("finds a relation of another kind under the name of a table", () =>
     testTransaction(async () => {
       await database.script("CREATE SEQUENCE item")

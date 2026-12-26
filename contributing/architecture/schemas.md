@@ -14,7 +14,7 @@
   - A default of updates takes what a default of kern-orm takes, which [an update](mutations.md#values) sets in a column that it omits, and `defaultOnUpdate` rejects `undefined` as `default` does.
     It keeps whether an insert may omit the column, in its attributes and in its type, since an insert does not give it: a column requires `hasDefault`, `default`, or a nullable type for that.
     The type of a column does not tell it, so that no column costs types more for it.
-- **Table** (`table/`): immutable descriptor of a physical table name, its columns, and its keys, with no relations, PostgreSQL schema, or database connection.
+- **Table** (`table/`): immutable descriptor of a physical table name, its columns, its keys, and a PostgreSQL schema that it may name, with no relations or database connection.
   `declareTable` accepts types and columns and turns each type into a column without a key or a default.
   A column is found only under an own key of the columns: a lookup ignores properties inherited from the object prototype, such as `toString`.
   - `isDeclaredSource` tells a declared table or view at runtime by its kind, and nothing checks the rest of its shape.
@@ -24,9 +24,14 @@
   - A key of one column is marked on its column, and a key of several columns is listed in the options of `declareTable`, so that each key has one place.
     `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
+  - `schemaName` in the options of `declareTable`, `declareView`, and `declareSequence` names the PostgreSQL schema of the object in every statement, before that of the `Db` or of `toSQL`, so that one statement uses objects of several schemas ([decision](../decisions/schemas/postgresql-schema-of-a-table.md)).
+    - The compiler qualifies the name in one place, `compileObjectName`, for queries, mutations, and names interpolated into SQL text alike.
+    - The type of a table or a view tells the schema by its parameter `SchemaName`, since types find the key of the target of a relation in the schema by the type of the target, and two tables of one name and the same columns differ only by their PostgreSQL schemas.
+    - A view takes only this option: `declareView` ignores the options of tables that a variable of a wider type has.
+    - `getDeclaredSchemaName` of `utils/schema-name.ts` rejects a value other than a non-empty string, such as a function, which only `bindSchema` takes.
   - Physical names must fit the 63 bytes that PostgreSQL keeps of an identifier: it truncates a longer name with only a notice, so two names that share their first 63 bytes would name one table, column, or PostgreSQL schema, such as of two tenants.
     - The functions that declare tables, views, rows, and sequences reject a longer name by `checkIdentifierLength` of the [builder API](sql.md), also of a column, whether it comes from `columnName`, a naming convention, or the key.
-      `checkSchemaName` of `utils/schema-name.ts` rejects a longer `schemaName`: `bindSchema` checks a string once and the result of a function at each call, and `toSQL` of an unbound query checks its option.
+      `checkSchemaName` of `utils/schema-name.ts` rejects a longer `schemaName`: `bindSchema` checks a string once and the result of a function at each call, `toSQL` of an unbound query checks its option, and a declaration checks its own.
     - They count bytes in UTF-8, since a declaration has no connection that tells the encoding or `max_identifier_length` of the server; counting 4 bytes for each character other than ASCII, as for the names that the compiler generates, would reject names that PostgreSQL keeps.
       In another server encoding a name may take more or fewer bytes; the [schema check](#schema-check) finds a table or a column whose accepted name PostgreSQL has truncated.
   - Keys state what the database guarantees, by a constraint, a unique index, or the query of a view; kern-orm creates no constraints from them.
@@ -79,9 +84,9 @@
   - A query is tied to a table by object identity, so it cannot run against a table variant such as one with a different physical name ([backlog](../../backlog/table-variants.md)).
     This covers tables shared between schemas that differ only in PostgreSQL schema and relations.
   - The type of an object part without sequences gives its tables as the part itself, rather than splitting its keys by the kind of their objects ([decision](../decisions/schemas/sequences-in-object-parts.md)).
-- **Sequence** (`schema/sequence.ts`): immutable descriptor of the name of a PostgreSQL sequence, with no PostgreSQL schema, which `declareSequence` creates and a schema includes beside its tables, in `$sequences`.
+- **Sequence** (`schema/sequence.ts`): immutable descriptor of the name of a PostgreSQL sequence, and of a PostgreSQL schema that it may name as a table does, which `declareSequence` creates and a schema includes beside its tables, in `$sequences`.
   A schema and a `Db` give a reference of each sequence under its key, created once, unbound for a schema and bound to the `Db` for a `Db`, as the queries of their tables are.
-  - Interpolated into SQL text, a reference is the name of the sequence, which the compiler qualifies with the PostgreSQL schema of the statement and checks against the sequences of a `Db`, as the name of an interpolated table.
+  - Interpolated into SQL text, a reference is the name of the sequence, which the compiler qualifies with the PostgreSQL schema of the sequence or of the statement and checks against the sequences of a `Db`, as the name of an interpolated table.
   - `nextval`, `currval`, and `setval` of a reference are expressions of the type `bigint`, which decodes a `bigint`, as of a column of that type.
     They take the sequence as a constant of its qualified name cast to `regclass`, such as `nextval('"app"."form_number_seq"'::regclass)`, rather than as a parameter, as PostgreSQL writes the default of a `serial` column, so that the name adds no parameter and the template of a script takes `nextval` and `currval`.
   - A reference bound to a `Db` compiles only in a statement of that `Db`, in its name and in its functions alike, and an unbound one in a statement of any `Db` whose schema includes the sequence.
@@ -129,12 +134,13 @@ Column keys must not start with `$` either, which keeps such names free for memb
 
 ## Schema check
 
-`findSchemaMismatches` (`inspection/schema.ts`, exported from `kern-orm/testing`) compares the tables and views of a `Db` with its PostgreSQL schema.
+`findSchemaMismatches` (`inspection/schema.ts`, exported from `kern-orm/testing`) compares the tables and views of a `Db` with the catalog of the PostgreSQL schema of each: that of its declaration, or else that of the `Db`, or `current_schema()` without one.
+A required relation between tables of two schemas needs a foreign key to the target in its own schema.
 Each mismatch identifies the object by its key in the `Db` schema, describes the problem, and indicates whether it affects reads.
 For a relation, `key` identifies the source table.
 Returning a list lets tests in any test runner filter out accepted mismatches and assert that the list is empty.
 
-- It reads `pg_catalog` through `$database` of the `Db`, so that it runs in the ambient transaction, such as a test transaction in which migrations have created the tables, and in the PostgreSQL schema that `$schemaName` gives, read once, or `current_schema()` for a `Db` bound without one.
+- It reads `pg_catalog` through `$database` of the `Db`, so that it runs in the ambient transaction, such as a test transaction in which migrations have created the tables, and reads `$schemaName` once.
   `information_schema` omits unique indexes that no constraint creates, such as partial ones and those of expressions, and hides objects by privileges.
 - It requires PostgreSQL 17, for `to_regtypemod`, and rejects on an older server before reading the catalog.
   It reads the columns of PostgreSQL 18, `conenforced` and `conperiod`, from the row of `pg_constraint` as JSON, so that the statement runs on PostgreSQL 17, which lacks them.

@@ -1545,6 +1545,40 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "several-postgresql-schemas",
+          title: "Tables of several PostgreSQL schemas in one query",
+          description:
+            "Relate and join tables of different PostgreSQL schemas, such as those of the application and of a billing service.",
+          research: research("schemas.md#tables-of-several-postgresql-schemas-in-one-query"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`schemaName` of a table.",
+              href: "/orm/schemas#tables-of-several-postgresql-schemas",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`pgSchema`.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/schema.ts#L11-L42`,
+            },
+            kysely: {
+              status: "supported",
+              note: "Qualified names in the types of the database.",
+              href: `${kysely}/site/docs/recipes/0007-schemas.md`,
+            },
+            prisma: {
+              status: "supported",
+              note: "`@@schema`.",
+              href: "https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/multi-schema",
+            },
+            orchid: {
+              status: "supported",
+              note: "`schema` of a table.",
+              href: `${orchid}/docs/src/guide/define-tables.md#table-db-schema`,
+            },
+          },
+        },
+        {
           id: "schema-per-tenant",
           title: "A schema per tenant",
           description:

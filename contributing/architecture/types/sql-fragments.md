@@ -15,7 +15,7 @@ The parameters and SQL fragments of the ORM (`expression/sql.ts`) are [expressio
   - The compiler rejects it in a parameter node of any origin when the statement compiles.
 - A string pattern of `like` and `ilike` is PostgreSQL text and is never encoded with the type of the expression, which `transform` can give another representation; a pattern expression keeps its own encoding.
 - Raw SQL fragments keep interpolations as nodes; parameters are numbered only when the complete statement is compiled, across nested queries, in the order of the text apart from the definitions of [`WITH`](../sql.md#with).
-- `sql` interpolates a query of a table without clauses, such as `db.form`, as the name of its table, which the compiler qualifies with the PostgreSQL schema of the statement and checks against the tables of a `Db`, as an occurrence of the table.
+- `sql` interpolates a query of a table without clauses, such as `db.form`, as the name of its table, which the compiler qualifies with the PostgreSQL schema of the table or of the statement and checks against the tables of a `Db`, as an occurrence of the table.
   - The name of a table of a query bound to a `Db` compiles only in a statement of that `Db`, as a nested query does.
   - A [sequence](../schemas.md) of a schema or a `Db`, such as `db.formNumberSeq`, interpolates as its name in the same way.
 - `aliasOf` of `query/alias-of.ts` creates a table of SQL text under an alias, of a table of a `Db`, such as `db.job`, or of the declaration of a table or view, and rejects another query of the table, as `columnsOf` does, a table of `aliasOf`, and declared rows.

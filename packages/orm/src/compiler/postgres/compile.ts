@@ -46,7 +46,7 @@ import { checkDefinedSources, declareSource, resolveSource } from "./scope"
 
 /** Physical placement of the tables and sequences of a query, fixed at compilation. */
 export interface CompileOptions {
-  /** PostgreSQL schema qualifying every table and sequence; they stay unqualified when it is not set. */
+  /** PostgreSQL schema qualifying every table and sequence whose declaration names none; they stay unqualified when it is not set. */
   schemaName?: string
 }
 
@@ -522,7 +522,7 @@ function compileUnion(
 }
 
 /**
- * Compiles the name of `object`, a table, a view, or a sequence, qualified by the PostgreSQL schema of the statement, rejecting an object outside the objects of the statement.
+ * Compiles the name of `object`, a table, a view, or a sequence, qualified by the PostgreSQL schema of its declaration, or else of the statement, rejecting an object outside the objects of the statement.
  *
  * With `regclass`, the name is the value of a constant, which PostgreSQL never reads as a common table expression.
  */
@@ -534,8 +534,10 @@ function compileObjectName(
   if (context.objects !== undefined && !context.objects.has(object)) {
     throw new Error(`${capitalize(object.kind)} "${object.name}" is not part of the schema`)
   }
-  if (context.schemaName !== undefined) {
-    return `${quoteIdentifier(context.schemaName)}.${quoteIdentifier(object.name)}`
+  // The name itself is quoted as it is, also one with a dot: contributing/decisions/schemas/postgresql-schema-of-a-table.md
+  const schemaName = object.schemaName ?? context.schemaName
+  if (schemaName !== undefined) {
+    return `${quoteIdentifier(schemaName)}.${quoteIdentifier(object.name)}`
   }
   if (context.objects === undefined && !regclass) {
     context.addTableName(object)

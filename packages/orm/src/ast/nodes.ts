@@ -243,7 +243,7 @@ export interface FragmentNode {
   readonly fragment: SqlFragment
 }
 
-/** Name of a table, a view, or a sequence of a schema in an expression, qualified by the PostgreSQL schema of the statement. */
+/** Name of a table, a view, or a sequence of a schema in an expression, qualified by the PostgreSQL schema of its declaration, or else of the statement. */
 export interface NameNode {
   readonly kind: "name"
   readonly object: SchemaObject

@@ -1,4 +1,4 @@
-// Comparison of the tables of a `Db` with the catalog of its PostgreSQL schema, such as in tests after migrating.
+// Comparison of the tables of a `Db` with the catalog of their PostgreSQL schemas, such as in tests after migrating.
 
 import type { Database } from "kern-db"
 import { param } from "kern-db"
@@ -12,7 +12,7 @@ import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
 import { capitalize } from "../utils/capitalize"
 
-/** Mismatch between a `Db` schema and its PostgreSQL schema. */
+/** Mismatch between a `Db` schema and the PostgreSQL schemas of its tables. */
 export interface SchemaMismatch {
   /** Key of the object in the `Db` schema, such as `user` for `db.user`. */
   readonly key: string
@@ -84,21 +84,27 @@ interface CatalogType {
   readonly hasModifier: boolean
 }
 
-/** Catalog of the tables of a `Db` in its PostgreSQL schema. */
+/** Catalog of the tables of a `Db`. */
 interface Catalog {
+  /** Catalog of the PostgreSQL schema of each table. */
+  readonly schemas: Map<AnyRowSource, SchemaCatalog>
+  /** Each SQL type of the columns, or `null` for a type that does not exist. */
+  readonly types: Map<string, CatalogType | null>
+}
+
+/** Catalog of the tables of a `Db` in one PostgreSQL schema. */
+interface SchemaCatalog {
   readonly schemaName: string
   readonly relations: Map<string, CatalogRelation>
   readonly indexes: Map<string, CatalogIndex[]>
   readonly foreignKeys: Map<string, CatalogForeignKey[]>
-  /** Each SQL type of the columns, or `null` for a type that does not exist. */
-  readonly types: Map<string, CatalogType | null>
 }
 
 // `to_regtypemod` appeared in PostgreSQL 17.
 const minimumServerVersion = 170000
 
 /**
- * Finds the mismatches of the tables of `db` and its PostgreSQL schema, such as a missing column or a key without a unique index, resolving to an empty array when they match.
+ * Finds the mismatches of the tables of `db` and their PostgreSQL schemas, such as a missing column or a key without a unique index, resolving to an empty array when they match.
  *
  * It reads the catalog in the ambient transaction, such as a test transaction in which migrations have created the tables, and requires PostgreSQL 17 or newer.
  * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key, a unique index of `(true)` of a singleton table, no default of the column of `softDelete`, and a foreign key of each required relation `one` to a table.
@@ -123,7 +129,7 @@ export async function findSchemaMismatches(db: AnyDb): Promise<SchemaMismatch[]>
   return mismatches
 }
 
-/** Reads the catalog of `tables` in PostgreSQL schema `schemaName`, or in `current_schema()` when it is `undefined`. */
+/** Reads the catalog of `tables`, each in the PostgreSQL schema of its declaration, or else in `schemaName`, or in `current_schema()` when that is `undefined`. */
 async function readCatalog(
   database: Database,
   schemaName: string | undefined,
@@ -139,25 +145,43 @@ async function readCatalog(
       `findSchemaMismatches requires PostgreSQL 17 or newer, but the server is ${server.version}`,
     )
   }
-  const resolvedSchema = schemaName ?? server.schema
-  if (resolvedSchema === null) {
-    throw new Error(
-      "Cannot resolve the PostgreSQL schema: current_schema() is NULL, since no schema of the search path exists",
-    )
-  }
-  const names = [...new Set(tables.map(table => table.name))]
+  const defaultSchema = schemaName ?? server.schema
+  const tablesBySchema = new Map<string, AnyRowSource[]>()
   const sqlTypes = new Set<string>()
   for (const table of tables) {
+    const tableSchema = table.schemaName ?? defaultSchema
+    if (tableSchema === null) {
+      throw new Error(
+        "Cannot resolve the PostgreSQL schema: current_schema() is NULL, since no schema of the search path exists",
+      )
+    }
+    addToGroup(tablesBySchema, tableSchema, table)
     for (const column of Object.values(table.columns)) {
       sqlTypes.add(column.type.sqlType)
     }
   }
+  const schemas = new Map<AnyRowSource, SchemaCatalog>()
+  for (const [name, schemaTables] of tablesBySchema) {
+    const catalog = await readSchemaCatalog(database, name, schemaTables)
+    for (const table of schemaTables) {
+      schemas.set(table, catalog)
+    }
+  }
+  return { schemas, types: await resolveTypes(database, [...sqlTypes]) }
+}
+
+/** Reads the catalog of `tables` in PostgreSQL schema `schemaName`. */
+async function readSchemaCatalog(
+  database: Database,
+  schemaName: string,
+  tables: readonly AnyRowSource[],
+): Promise<SchemaCatalog> {
+  const names = [...new Set(tables.map(table => table.name))]
   return {
-    schemaName: resolvedSchema,
-    relations: await readRelations(database, resolvedSchema, names),
-    indexes: await readIndexes(database, resolvedSchema, names),
-    foreignKeys: await readForeignKeys(database, resolvedSchema, names),
-    types: await resolveTypes(database, [...sqlTypes]),
+    schemaName,
+    relations: await readRelations(database, schemaName, names),
+    indexes: await readIndexes(database, schemaName, names),
+    foreignKeys: await readForeignKeys(database, schemaName, names),
   }
 }
 
@@ -364,22 +388,21 @@ async function resolveTypes(
 
 /** Returns the problems of `table` in `catalog`, such as a missing column. */
 function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
-  const relation = catalog.relations.get(table.name)
+  const { schemaName, relations, indexes: indexesByTable } = catalog.schemas.get(table)!
+  const relation = relations.get(table.name)
   if (relation === undefined) {
     return [
       createProblem(
-        `${capitalize(table.kind)} "${table.name}" does not exist in schema "${catalog.schemaName}"`,
+        `${capitalize(table.kind)} "${table.name}" does not exist in schema "${schemaName}"`,
       ),
     ]
   }
   const isView = isViewKind(relation.kind)
   if (table.kind === "view" && !isView) {
-    return [createProblem(`"${table.name}" in schema "${catalog.schemaName}" is not a view`)]
+    return [createProblem(`"${table.name}" in schema "${schemaName}" is not a view`)]
   }
   if (!isView && !isTableKind(relation.kind)) {
-    return [
-      createProblem(`"${table.name}" in schema "${catalog.schemaName}" is not a table or a view`),
-    ]
+    return [createProblem(`"${table.name}" in schema "${schemaName}" is not a table or a view`)]
   }
   const problems: Problem[] = []
   const definedNames = new Set<string>()
@@ -438,7 +461,7 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
       )
     }
   }
-  const indexes = catalog.indexes.get(table.name) ?? []
+  const indexes = indexesByTable.get(table.name) ?? []
   const { primaryKey, unique } = table.keys
   if (primaryKey !== undefined) {
     const problem = findKeyProblem(table, "Primary key", primaryKey, indexes)
@@ -553,7 +576,7 @@ function findRelationProblem(
   const { source, target } = definition
   // A missing or another relation of either table is the problem of that table, and a view has no foreign keys.
   for (const table of [source, target]) {
-    const relation = catalog.relations.get(table.name)
+    const relation = catalog.schemas.get(table)!.relations.get(table.name)
     if (relation === undefined || !isTableKind(relation.kind)) {
       return undefined
     }
@@ -570,10 +593,11 @@ function findRelationProblem(
     )
   }
   // The pairs of columns are compared as a set, since the order of the columns of a foreign key does not change what it guarantees.
-  const matching = (catalog.foreignKeys.get(source.name) ?? []).filter(
+  const targetSchema = catalog.schemas.get(target)!.schemaName
+  const matching = (catalog.schemas.get(source)!.foreignKeys.get(source.name) ?? []).filter(
     foreignKey =>
       foreignKey.target === target.name &&
-      foreignKey.targetSchema === catalog.schemaName &&
+      foreignKey.targetSchema === targetSchema &&
       foreignKey.from.length === pairs.size &&
       foreignKey.from.every((name, index) => pairs.has(formatPair(name, foreignKey.to[index]!))),
   )

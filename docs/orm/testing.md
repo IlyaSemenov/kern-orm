@@ -493,7 +493,8 @@ test("the tables match the database", async () => {
 })
 ```
 
-In the test transaction, `findSchemaMismatches` checks that the PostgreSQL schema of the `Db` (such as the current tenant's schema) meets these requirements.
+In the test transaction, `findSchemaMismatches` checks each table and view in its PostgreSQL schema: that of its [declaration](./schemas#tables-of-several-postgresql-schemas), or else that of the `Db`, such as the schema of the current tenant.
+It finds where the database does not meet these requirements:
 
 - each table and view has its declared columns under their physical names and with their declared types;
 - the object described by `declareTable` is a table or a view, and the object described by `declareView` is an ordinary or materialized view;

@@ -258,7 +258,7 @@ function createFragment(
 /**
  * Creates the node of the SQL of a template, whose interpolations stay structured nodes.
  *
- * An interpolated expression keeps its node, and a query of a table without clauses and a sequence of a schema become the name of the table or the sequence, qualified by the PostgreSQL schema of the statement.
+ * An interpolated expression keeps its node, and a query of a table without clauses and a sequence of a schema become the name of the table or the sequence, qualified by the PostgreSQL schema of its declaration, or else of the statement.
  * A table of `aliasOf` becomes the name of its table with its alias, and rows of `rowsOf` their name alone.
  * Another query of a table becomes a query in an expression, which lowering replaces with its SQL.
  * A SQL fragment of the database layer becomes a node that the layer renders.

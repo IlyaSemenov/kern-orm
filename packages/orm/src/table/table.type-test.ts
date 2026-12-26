@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import * as t from "../types"
+import type { DeclarationOptions } from "../utils/schema-name"
 
 import type { Column } from "./column"
 import { toSnakeCase } from "./snake-case"
@@ -271,6 +272,60 @@ describe("declareTable", () => {
 
     declareTable<"form", typeof columns, { singleton: true }>("form", columns, { singleton: true })
     void [declareSingleton, declareUnique, declareDeleted, declareAny, declareUnsuitable]
+  })
+
+  test("types the PostgreSQL schema, undefined without it, or string | undefined where the options do not tell it", () => {
+    const columns = {
+      id: t.uuid,
+    }
+    const options: TableOptions<"id"> = {}
+    const billing = { schemaName: "billing" } as const
+
+    expectTypeOf(declareTable("invoice", columns, billing).schemaName).toEqualTypeOf<"billing">()
+    expectTypeOf(
+      declareTable("invoice", columns, { schemaName: "billing" }).schemaName,
+    ).toEqualTypeOf<"billing">()
+    expectTypeOf(declareTable("invoice", columns, {}).schemaName).toEqualTypeOf<undefined>()
+    expectTypeOf(declareTable("invoice", columns).schemaName).toEqualTypeOf<undefined>()
+    expectTypeOf(
+      declareTable("invoice", columns, flag ? billing : undefined).schemaName,
+    ).toEqualTypeOf<"billing" | undefined>()
+    expectTypeOf(declareTable("invoice", columns, options).schemaName).toEqualTypeOf<
+      string | undefined
+    >()
+    expectTypeOf<Table<"invoice">["schemaName"]>().toEqualTypeOf<string | undefined>()
+  })
+})
+
+describe("declareView", () => {
+  test("types the PostgreSQL schema as declareTable does", () => {
+    const columns = {
+      id: t.uuid,
+    }
+    const options: DeclarationOptions = { schemaName: "billing" }
+    const billing = { schemaName: "billing" } as const
+
+    expectTypeOf(declareView("debtor", columns, billing).schemaName).toEqualTypeOf<"billing">()
+    expectTypeOf(declareView("debtor", columns, {}).schemaName).toEqualTypeOf<undefined>()
+    expectTypeOf(declareView("debtor", columns).schemaName).toEqualTypeOf<undefined>()
+    expectTypeOf(
+      declareView("debtor", columns, flag ? billing : undefined).schemaName,
+    ).toEqualTypeOf<"billing" | undefined>()
+    expectTypeOf(declareView("debtor", columns, options).schemaName).toEqualTypeOf<
+      string | undefined
+    >()
+  })
+
+  test("rejects the options of tables", () => {
+    const columns = {
+      id: t.uuid,
+      deletedAt: t.timestamptz.nullable(),
+    }
+
+    // @ts-expect-error A view takes no such option.
+    declareView("debtor", columns, { softDelete: "deletedAt" })
+    // @ts-expect-error A view takes no such option, also beside its own.
+    declareView("debtor", columns, { schemaName: "billing", softDelete: "deletedAt" })
   })
 })
 

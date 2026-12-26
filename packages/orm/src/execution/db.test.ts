@@ -22,7 +22,7 @@ import type { AnySelectQuery } from "../query/select"
 import { from, SelectQuery } from "../query/select"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
-import { declareTable } from "../table/table"
+import { declareTable, declareView } from "../table/table"
 import * as t from "../types"
 
 import { bindSchema } from "./db"
@@ -768,6 +768,72 @@ it("resolves a schema name function on each compilation of a bound query", () =>
   expect(query.toSQL().text).toContain('FROM "tenant_1"."post"')
   tenant = "tenant_2"
   expect(query.toSQL().text).toContain('FROM "tenant_2"."post"')
+})
+
+describe("tables and views whose declarations name a PostgreSQL schema", () => {
+  const user = declareTable("user", {
+    id: t.integer.primaryKey(),
+    name: t.text,
+  })
+  const invoice = declareTable(
+    "invoice",
+    {
+      id: t.integer.primaryKey(),
+      userId: t.integer,
+      total: t.integer,
+    },
+    { schemaName: "billing" },
+  )
+  // The name of a table of the Db in another PostgreSQL schema.
+  const customer = declareView(
+    "user",
+    {
+      userId: t.integer,
+    },
+    { schemaName: "billing" },
+  )
+  const billed = defineSchema({ user, invoice, customer }).$relations({
+    user: {
+      invoices: many(invoice, { from: "id", to: "userId" }),
+    },
+  })
+  const database = createDatabase({ driver: createRecordingDriver().driver })
+
+  it("a query names each in its PostgreSQL schema, beside a table in that of the Db", () => {
+    let tenant = "tenant_1"
+    const db = bindSchema(billed, database, { schemaName: () => tenant })
+    const query = db.user
+      .where(row => row.id.in(db.customer.pluck("userId")))
+      .select(row => ({
+        total: row.invoices.sum("total"),
+      }))
+    tenant = "tenant_2"
+
+    expect(query.toSQL().text).toBe(
+      'SELECT (SELECT sum("invoice"."total") AS "sum" FROM "billing"."invoice" AS "invoice" WHERE "invoice"."userId" = "user"."id") AS "total" FROM "tenant_2"."user" AS "user" WHERE "user"."id" IN (SELECT "user_2"."userId" AS "userId" FROM "billing"."user" AS "user_2")',
+    )
+    expect(db.$query`SELECT FROM ${db.user}, ${db.invoice}`.toSQL().text).toBe(
+      'SELECT FROM "tenant_2"."user", "billing"."invoice"',
+    )
+  })
+
+  it("a mutation names its table in the PostgreSQL schema of the declaration", () => {
+    const db = bindSchema(billed, database, { schemaName: "app" })
+
+    expect(db.invoice.insert({ id: 1, userId: 2, total: 3 }).toSQL().text).toBe(
+      'INSERT INTO "billing"."invoice" AS "invoice" ("id", "userId", "total") VALUES ($1, $2, $3)',
+    )
+    expect(db.invoice.find(1).delete().toSQL().text).toBe(
+      'DELETE FROM "billing"."invoice" AS "invoice" WHERE "invoice"."id" = $1',
+    )
+  })
+
+  it("a query names a table in the PostgreSQL schema of its declaration without one of the Db, and whatever that of toSQL", () => {
+    const text = 'SELECT "invoice"."id" AS "id" FROM "billing"."invoice" AS "invoice"'
+
+    expect(bindSchema(billed, database).invoice.select("id").toSQL().text).toBe(text)
+    expect(billed.invoice.select("id").toSQL({ schemaName: "app" }).text).toBe(text)
+  })
 })
 
 it("gives its PostgreSQL schema by $schemaName, calling a schema name function when read", () => {

@@ -231,6 +231,7 @@ export function createQueryRows(
     kind: "query",
     method,
     name,
+    schemaName: undefined,
     columns: Object.freeze(
       unreadable === undefined ? columns : Object.defineProperties(columns, unreadable),
     ),

@@ -17,7 +17,7 @@
     `query` of a `Database` is this template of the database, a property rather than a method ([decision](../decisions/sql-queries/query-of-a-database-as-a-property.md)).
     Its queries call `execute` of the database when they run, also one that the application has replaced.
   - The template compiles as a template of `sql` of the layer with `compileFragment`, so it takes its fragments and no table, expression, or query of the ORM.
-  - `$query` of a `Db` compiles the raw SQL node of its template, as `sql` builds it, with the lowering and compilation of the `Db` (`lowerTextStatement` and `compileTextStatement`), so that its interpolated tables and sequences are named in the PostgreSQL schema that the `Db` resolves at each compilation, and the queries interpolated into it, such as of `exists` in a condition, are lowered and checked against the `Db`.
+  - `$query` of a `Db` compiles the raw SQL node of its template, as `sql` builds it, with the lowering and compilation of the `Db` (`lowerTextStatement` and `compileTextStatement`), so that its interpolated tables and sequences are qualified by the rules of its queries at each compilation, and the queries interpolated into it, such as of `exists` in a condition, are lowered and checked against the `Db`.
     The source holds the `Db` in its closure: the query has no `Db` or node of the ORM.
   - `$queryOn` of a `Db` returns the template of `$query` on an executor, and rejects a value without `execute`, as `queryOn` does ([decision](../decisions/sql-queries/query-of-a-db-on-an-executor.md)).
     Its statement compiles as that of `$query`, so it rejects a table or query of another `Db` as `$query` does, and runs only by `execute` of the executor, which need not belong to the database of the `Db`.

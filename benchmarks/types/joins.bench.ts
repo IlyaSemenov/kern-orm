@@ -135,7 +135,7 @@ bench("join of the rows of a query", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([2115, "instantiations"])
+}).types([2116, "instantiations"])
 
 bench("leftJoin of a callback", async () => {
   await tenantDb.form
@@ -146,7 +146,7 @@ bench("leftJoin of a callback", async () => {
     .select("id", form => ({
       label: form.$joined.last.label,
     }))
-}).types([2456, "instantiations"])
+}).types([2458, "instantiations"])
 
 bench("query over the rows of a query", async () => {
   await from(
@@ -156,7 +156,7 @@ bench("query over the rows of a query", async () => {
   )
     .where(row => row.total.gt(1))
     .select("formId", "total")
-}).types([2027, "instantiations"])
+}).types([2028, "instantiations"])
 
 bench("two reads of the rows of cte", async () => {
   const totals = cte(
@@ -167,7 +167,7 @@ bench("two reads of the rows of cte", async () => {
   await from(totals)
     .where(row => row.total.eq(from(totals).max("total")))
     .select("formId", "total")
-}).types([2372, "instantiations"])
+}).types([2373, "instantiations"])
 
 bench("leftJoin of the rows of cte", async () => {
   const totals = cte(
@@ -180,7 +180,7 @@ bench("leftJoin of the rows of cte", async () => {
     .select("id", form => ({
       fields: form.$joined.totals.total,
     }))
-}).types([2508, "instantiations"])
+}).types([2511, "instantiations"])
 
 bench("query over the rows of two queries", async () => {
   await unionAll(
@@ -193,7 +193,7 @@ bench("query over the rows of two queries", async () => {
   )
     .where(row => row.text.eq("a"))
     .orderBy("id")
-}).types([3504, "instantiations"])
+}).types([3505, "instantiations"])
 
 bench("query over the rows of two queries with different fields", async () => {
   await unionAll(
@@ -207,4 +207,4 @@ bench("query over the rows of two queries with different fields", async () => {
   )
     .where(row => row.id.eq("a"))
     .orderBy("id")
-}).types([4005, "instantiations"])
+}).types([4006, "instantiations"])

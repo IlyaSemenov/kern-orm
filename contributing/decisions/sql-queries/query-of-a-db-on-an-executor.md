@@ -1,7 +1,7 @@
 # `$queryOn` of a `Db`
 
 `$queryOn` of a `Db` takes a `StatementExecutor` and returns the template of `$query` on it, as `queryOn` of `kern-db` returns the template of `query` of a `Database` on it.
-So a statement that must run on a driver, a connection, or a wrapper of `execute` names the tables of the `Db` as `$query` does, in the PostgreSQL schema that the `Db` resolves when the statement compiles, rather than by `identifier` with the schema and the name of each table.
+So a statement that must run on a driver, a connection, or a wrapper of `execute` names the tables of the `Db` as `$query` does, rather than by `identifier` with the schema and the name of each table.
 
 ```ts
 await db.$queryOn(connection)`UPDATE ${db.job} SET locked_by = ${worker} WHERE id = ${jobId}`

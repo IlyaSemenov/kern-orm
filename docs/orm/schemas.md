@@ -171,6 +171,54 @@ Read the PostgreSQL schema of a `Db` with `$schemaName`, which calls the functio
 db.$schemaName // "tenant_1"
 ```
 
+### Tables of several PostgreSQL schemas
+
+To query a table of another PostgreSQL schema together with the tables of `db`, such as the users that a sign-in service keeps in `auth`, name the schema in the declaration of the table:
+
+```ts
+export const submission = declareTable("form_submission", {
+  id: t.uuid.primaryKey(),
+  userId: t.uuid,
+})
+
+export const user = declareTable(
+  "user",
+  {
+    id: t.uuid.primaryKey(),
+    email: t.text,
+  },
+  { schemaName: "auth" },
+)
+
+export const schema = defineSchema({ submission, user }).$relations({
+  submission: {
+    user: one(user, { from: "userId", to: "id", required: true }),
+  },
+})
+
+export const db = bindSchema(schema, database, { schemaName: "app" })
+
+// Reads "app"."form_submission" and "auth"."user".
+const submissions = await db.submission.select("id", submission => ({
+  user: submission.user.select("email"),
+}))
+```
+
+The declaration takes precedence over `bindSchema`, also when `bindSchema` gets a function or no `schemaName`.
+[`declareView`](./views) and [`declareSequence`](./sequences) take the same option.
+
+If both schemas have a table of the same name, declare each one and give them different keys in `defineSchema`:
+
+```ts
+export const form = declareTable("form", {
+  id: t.uuid.primaryKey(),
+  name: t.text,
+})
+export const formTemplate = declareTable("form", form.columns, { schemaName: "saas" })
+
+export const schema = defineSchema({ form, formTemplate })
+```
+
 ## Inspecting the declarations of a schema
 
 Read table and view declarations from `db.$schema.$tables` and sequence declarations from `db.$schema.$sequences`.
