@@ -104,6 +104,8 @@
 
 ## Text functions
 
+- `contains`, `startsWith`, and `endsWith` of `textOperators` are `LIKE`, and `icontains`, `istartsWith`, and `iendsWith` are `ILIKE`, of a pattern whose wildcards and backslashes in the searched text are escaped: in JavaScript for a string, whose pattern is one parameter, and by `replace` for an expression or a query.
+  As for `like`, the trailing spaces of `char` count in the text that they search, so `endsWith` of a shorter value does not match, but not in a searched expression of `char`, since PostgreSQL drops them when it converts the value to `text`.
 - `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length` of `textOperators` are operators rather than [functions](#functions-of-expressions), since their first operand is text and only text types have them.
 - The result of `lower`, `upper`, `trim`, `left`, `right`, and `substr` is an expression of `text`, and of `length` of `integer`, whatever the type they are called on, since PostgreSQL returns these types for `varchar`, `char`, and `citext` too, and a decoder of `transform` expects values that it encoded rather than results of a function.
   It is `NULL` when the expression or another operand can be.

@@ -77,14 +77,14 @@ const forms = await db.form.where({ published: true }).use(selectFormSummary)
 `use` passes the arguments that follow the helper to the further parameters of its callback:
 
 ```ts
-const searchForms = defineHelper(db.form, (query, pattern: string) =>
-  query.where(form => form.name.ilike(pattern)),
+const searchForms = defineHelper(db.form, (query, search: string) =>
+  query.where(form => form.name.icontains(search)),
 )
 
-const forms = await db.form.select("id", "name").use(searchForms, "%survey%")
+const forms = await db.form.select("id", "name").use(searchForms, "survey")
 ```
 
-A helper is also a function of a query: `searchForms(db.form, "%survey%")` is the same as `db.form.use(searchForms, "%survey%")`.
+A helper is also a function of a query: `searchForms(db.form, "survey")` is the same as `db.form.use(searchForms, "survey")`.
 
 A helper can also select [related records](./relations):
 

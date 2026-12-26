@@ -18,7 +18,7 @@ Operators by type:
 - every type: `isNull` and `isNotNull`;
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
 - ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, `gte`, and `between`;
-- `text`, `varchar`, and `char`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
+- `text`, `varchar`, and `char`: `like`, `ilike`, `contains`, `startsWith`, `endsWith`, `icontains`, `istartsWith`, `iendsWith`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
 
@@ -70,6 +70,28 @@ await db.submission
   )
   .select("id")
 ```
+
+## Searching text
+
+To find the records whose text contains what a user typed, call `icontains`:
+
+```ts
+await db.form.where(form => form.name.icontains(search)).select("id", "name")
+```
+
+It ignores case; to match it, call `contains`.
+To look only at the beginning or the end of the text, call `startsWith` or `endsWith`, or `istartsWith` or `iendsWith` to ignore case.
+
+These operators search for the text as it is, so `%`, `_`, and `\` have no special meaning.
+An empty string matches every value other than `NULL`.
+
+To write a pattern with the wildcards `%` and `_`, call `like`, or `ilike` to ignore case:
+
+```ts
+await db.form.where(form => form.name.ilike("draft%2026")).select("id")
+```
+
+Do not put text from a user into such a pattern, since its `%` and `_` would match any characters.
 
 ## Parts of text
 

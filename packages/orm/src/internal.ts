@@ -51,6 +51,7 @@ export type {
   TextEndSignature,
   TextLengthSignature,
   TextOperators,
+  TextSearchSignature,
   TextTypeOperators,
 } from "./expression/operators/text"
 export type {

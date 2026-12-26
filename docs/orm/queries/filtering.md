@@ -44,7 +44,7 @@ import { TRUE } from "kern-orm"
 
 const forms = await db.form
   .where(onlyPublished ? { published: true } : TRUE)
-  .where(form => (search ? form.name.ilike(`%${search}%`) : TRUE))
+  .where(form => (search ? form.name.icontains(search) : TRUE))
   .select("id", "name")
 ```
 

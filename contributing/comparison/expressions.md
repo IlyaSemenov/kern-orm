@@ -75,6 +75,20 @@ The operators of the value of a query are those of the expression that `expr` gi
 - Django, same: the lookup `range`, such as `filter(pub_date__range=(start, end))` ([docs](https://github.com/django/django/blob/6.0.10/docs/ref/models/querysets.txt#L3470-L3492)).
 - Prisma ORM, lacks: a filter has `gte` and `lte` together, such as `{ position: { gte: 1, lte: 10 } }` ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/field_filter_types.rs#L424-L435)).
 
+## Searching text
+
+`contains`, `startsWith`, and `endsWith` of text match case, and `icontains`, `istartsWith`, and `iendsWith` ignore it.
+All of them escape `%`, `_`, and `\` in the searched text, also of an expression or a query.
+
+- Orchid ORM, differs: `contains`, `startsWith`, and `endsWith` ignore case, and `containsSensitive`, `startsWithSensitive`, and `endsWithSensitive` match it ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/where.md#text-operators)).
+  They escape `%` and `_` of a string, but not `\`, so `contains: "C:\\"` matches text that ends with `C:%`.
+  In the value of a query, they put two backslashes before `%` and `_`, which `LIKE` reads as a backslash and a wildcard, and they escape nothing in an expression ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/operators.ts#L226-L250)).
+- Prisma ORM, differs: `contains`, `startsWith`, and `endsWith` match case, and ignore it with `mode: "insensitive"` ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/field_filter_types.rs#L524-L545)).
+  They escape nothing, so `%` and `_` of the searched text match any characters ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/query-builders/sql-query-builder/src/filter/visitor.rs#L997-L1041)).
+- Django, same: the lookups `contains`, `startswith`, and `endswith`, and `icontains`, `istartswith`, and `iendswith`, which compare the text in upper case, escape the three characters, also of an expression ([docs](https://github.com/django/django/blob/6.0.10/docs/ref/models/querysets.txt#L3219-L3468), [source](https://github.com/django/django/blob/6.0.10/django/db/backends/postgresql/base.py#L150-L171)).
+- Rails, lacks: a condition writes `LIKE` in SQL text, and `sanitize_sql_like` escapes the three characters in a string ([source](https://github.com/rails/rails/blob/v8.1.4.1/activerecord/lib/active_record/sanitization.rb#L132-L138)).
+- Drizzle ORM and Kysely, lack: they have `like` and `ilike` of a pattern alone ([Drizzle ORM](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/expressions/conditions.ts#L556-L603), [Kysely](https://github.com/kysely-org/kysely/blob/v0.29.8/src/operation-node/operator-node.ts#L17-L21)).
+
 ## Arithmetic of expressions
 
 Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` also `mod`, whose result has the type of the expression they are called on, such as `item.price.mul(item.quantity)`.

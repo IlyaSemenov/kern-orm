@@ -40,6 +40,45 @@ it.each(["like", "ilike"] as const)(
   },
 )
 
+it.each([
+  ["contains", "LIKE", "%a%"],
+  ["startsWith", "LIKE", "a%"],
+  ["endsWith", "LIKE", "%a"],
+  ["icontains", "ILIKE", "%a%"],
+  ["istartsWith", "ILIKE", "a%"],
+  ["iendsWith", "ILIKE", "%a"],
+] as const)(
+  "%s matches a string by %s with the pattern %s, and an expression whatever its characters",
+  (operator, sqlOperator, pattern) => {
+    const name = sql(encodedText.withOperators(textOperators))`name`
+
+    expect(from(user).where(name[operator]("a")).toSQL()).toMatchObject({
+      text: `SELECT FROM "user" AS "user" WHERE (name) ${sqlOperator} $1`,
+      parameters: [pattern],
+    })
+    const [before, after] = pattern.split("a")
+    expect(
+      from(user)
+        .where(columns => name[operator](columns.name))
+        .toSQL().text,
+    ).toBe(
+      `SELECT FROM "user" AS "user" WHERE (name) ${sqlOperator} (` +
+        (before && "'%' || ") +
+        String.raw`replace(replace(pg_catalog.replace("user"."name", E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_')` +
+        (after && " || '%'") +
+        ")",
+    )
+  },
+)
+
+it("contains rejects a value other than a string, an expression, or a query of one value", () => {
+  for (const value of [undefined, null, 1, ["a"]]) {
+    expect(() => param(t.text, "a").contains(value as never)).toThrow(
+      new TypeError("contains takes a string, an expression, or a query of one value"),
+    )
+  }
+})
+
 it.each(["lower", "upper"] as const)(
   "%s calls the function and gives an expression of text, whatever the type it is called on",
   operator => {
@@ -144,6 +183,71 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       { lower: "prefix:ann", upper: "PREFIX:ANN", length: 10 },
       { lower: null, upper: null, length: null },
     ])
+  })
+
+  it("finds text as it is, also of special characters, a backslash at its end, and an expression", async () => {
+    // Orchid ORM does not escape a backslash, which then escapes the wildcard after it: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/operators.ts#L249
+    const cases = [
+      ["50% off", "0% o", true],
+      ["500 off", "0% o", false],
+      ["a_b", "a_b", true],
+      ["acb", "a_b", false],
+      [String.raw`C:\dir`, "C:\\", true],
+      ["C:%", "C:\\", false],
+      [String.raw`a\%b`, String.raw`\%`, true],
+      ["any", "", true],
+    ] as const
+    for (const [text, searched, found] of cases) {
+      const query = accounts.take().select(() => ({
+        string: param(t.text, text).contains(searched),
+        expression: param(t.text, text).contains(param(t.text, searched)),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        string: found,
+        expression: found,
+      })
+    }
+  })
+
+  it("finds the text of a citext expression as it is", () =>
+    testTransaction(async () => {
+      await database.script`CREATE EXTENSION citext`
+      const citext = defineType({ sqlType: "citext" }).withOperators(textOperators)
+      const query = accounts.take().select(() => ({
+        path: param(t.text, String.raw`C:\dir`).contains(param(citext, "C:\\")),
+        wildcard: param(t.text, "C:%").contains(param(citext, "C:\\")),
+      }))
+
+      expect(await query).toEqual({ path: true, wildcard: false })
+    }))
+
+  it("finds text at either end, with or without its case, and gives NULL for NULL", async () => {
+    const query = accounts.take().select(() => ({
+      startsWith: param(t.text, "Survey").startsWith("Sur"),
+      startsWithCase: param(t.text, "Survey").startsWith("sur"),
+      startsWithMiddle: param(t.text, "Survey").startsWith("vey"),
+      istartsWith: param(t.text, "Survey").istartsWith("sur"),
+      endsWith: param(t.text, "Survey").endsWith("vey"),
+      endsWithMiddle: param(t.text, "Survey").endsWith("Sur"),
+      iendsWith: param(t.text, "Survey").iendsWith("VEY"),
+      icontains: param(t.text, "Survey").icontains(param(t.varchar, "RV")),
+      nullText: param(t.text.nullable(), null).contains("a"),
+      nullSearched: param(t.text, "a").contains(param(t.text.nullable(), null)),
+    }))
+
+    expect(await testTransaction(async () => await query)).toEqual({
+      startsWith: true,
+      startsWithCase: false,
+      startsWithMiddle: false,
+      istartsWith: true,
+      endsWith: true,
+      endsWithMiddle: false,
+      iendsWith: true,
+      icontains: true,
+      nullText: null,
+      nullSearched: null,
+    })
   })
 
   it("removes spaces from both ends of text and keeps others", async () => {

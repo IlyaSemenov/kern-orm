@@ -84,7 +84,7 @@ Add the operators that PostgreSQL has for the type with `withOperators`, reusing
 
 - `equalityOperators`: `eq`, `ne`, and `in`, for a type with SQL `=`.
 - `orderingOperators`: those of `equalityOperators`, and `lt`, `lte`, `gt`, `gte`, and `between`, for an ordered type.
-- `textOperators`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`, for a type of strings.
+- `textOperators`: `like`, `ilike`, `contains`, `startsWith`, `endsWith`, `icontains`, `istartsWith`, `iendsWith`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`, for a type of strings.
 - `arithmeticOperators`: `add`, `sub`, `mul`, and `div`, for a type of numbers; their results have the type of the expression.
 - `exactArithmeticOperators`: those of `arithmeticOperators`, and `mod`, for a type of integers or exact numbers.
 - `vectorOperators`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`, for a vector type of pgvector, such as `halfvec`.
@@ -98,7 +98,9 @@ const citext = defineType({ sqlType: "citext" }).withOperators({
 })
 ```
 
-`like` and `ilike` send a string pattern as it is; to encode a pattern with a type, pass `param(type, pattern)`.
+PostgreSQL ignores the case of `citext` in every comparison, also in those of `like` and `contains`.
+
+Operators that match text, such as `like` and `contains`, do not encode a string with the type; to encode it, pass `param(type, text)`.
 
 To add an operator of your own, include a function under the name of the operator in the object passed to `withOperators`.
 The function receives the expression the operator is called on and the call arguments, and returns an expression.

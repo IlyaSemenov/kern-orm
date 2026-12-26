@@ -42,6 +42,8 @@ test("text operators can only be added to types with string values", () => {
   t.integer.withOperators({ ...orderingOperators, ...textOperators })
   // @ts-expect-error A single text operator also requires string values.
   t.integer.withOperators({ like: textOperators.like })
+  // @ts-expect-error A search of text requires string values too.
+  t.integer.withOperators({ contains: textOperators.contains })
 })
 
 test("text operators survive a transform after they were added and take string patterns", () => {
@@ -56,13 +58,16 @@ test("text operators survive a transform after they were added and take string p
 
   // @ts-expect-error A pattern is a string, not the transformed representation.
   param(tags, ["a"]).like(["a"])
+  param(tags, ["a"]).contains("a")
+  // @ts-expect-error The searched text is a string, not the transformed representation.
+  param(tags, ["a"]).contains(["a"])
 })
 
-test("pattern matching is nullable when either side is", () => {
+test("pattern matching and searches of text are nullable when either side is", () => {
   const name = param(t.text, "a")
   const nullableName = param(t.text.nullable(), null)
 
-  for (const operator of ["like", "ilike"] as const) {
+  for (const operator of ["like", "ilike", "contains", "istartsWith"] as const) {
     expectTypeOf(name[operator]("a%")).toEqualTypeOf<Expression<boolean>>()
     expectTypeOf(nullableName[operator]("a%")).toEqualTypeOf<Expression<boolean | null>>()
     expectTypeOf(name[operator](nullableName)).toEqualTypeOf<Expression<boolean | null>>()
