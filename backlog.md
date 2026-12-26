@@ -9,7 +9,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
-- [Extension points of kern-db](backlog/extension-points-of-kern-db.md): how drivers, executors, and external connections that users write gain an operation in a minor version without ignoring it silently.
+- [Contract of `kern-db/builder`](backlog/contract-of-kern-db-builder.md): what to hide and to document in the entry point for query builders before 1.0.
 
 ### Release
 

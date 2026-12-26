@@ -122,6 +122,7 @@ In a configuration that cannot listen, a driver takes the listener of `createUns
 ## Compatibility
 
 A custom driver relies on the contract of `driver.ts`, and on `QueryError`, `ConnectionError`, and `toDriverError` of `driver-error.ts`, which it imports from `kern-db` at runtime ([decision](../decisions/drivers/error-classes-of-kern-db.md)).
+From 1.0, the contract gains an operation as an optional method ([decision](../decisions/drivers/new-operations-of-contracts.md)).
 
 ## Tests of the contract
 

@@ -9,9 +9,12 @@ A per-statement timeout would replace the reaper's CTE and bound such a read if 
 
 - Let a caller bound each lock wait of one statement that can run in a transaction block, including a table lock taken during parsing.
   Reuse the [transaction option](../contributing/architecture/transactions.md#settings): an integer from 0 to 2147483647 milliseconds, with 0 disabling the timeout and invalid values rejected before acquiring a connection or sending SQL.
-- Consider an execution option on `Database.execute` and an immutable `.lockTimeout(ms)` on typed ORM queries and SQL queries started by `query`, `queryOn`, `$query`, and `$queryOn`.
-  For [queries on an executor](../contributing/architecture/sql-queries.md), decide how an executor advertises support: a wrapper with only `execute(statement)` could silently ignore an extra argument.
-  A timed query must use the caller's executor and must reject before sending SQL if that executor cannot enforce the timeout.
+- Consider a method of a `Database` beside `execute`.
+  An option of `execute` would be lost where an application replaces `execute` with a wrapper that passes only the statement on.
+- Consider an immutable `.lockTimeout(ms)` on typed ORM queries and SQL queries started by `query`, `queryOn`, `$query`, and `$queryOn`.
+  For [queries on an executor](../contributing/architecture/sql-queries.md), an executor enforces the timeout by an optional method of its own ([decision](../contributing/decisions/drivers/new-operations-of-contracts.md)), since a wrapper with only `execute(statement)` would silently ignore an extra argument.
+  A timed query must use the caller's executor and must reject before sending SQL if that executor lacks the method.
+  The wrappers of `execute` inside the packages, including those used by `database.query` and a `Db`, must pass the new method on.
 - On the pool, use one reserved connection at its default isolation level; in a session, use its existing connection.
   In an ambient transaction, preserve its isolation and leave commit to its owner.
   Use the coordinator's nested-level rules to restore the enclosing timeout on success and after a recoverable failure, including in test and external transactions.

@@ -17,6 +17,7 @@ The rows of a large result read as they arrive, such as through a cursor, as `st
 ## Cancelling queries
 
 A running query cancelled on the server by an `AbortSignal`, as `signal` of `execute` of Kysely does with `inflightQueryAbortStrategy` of `'cancel query'`, which tries `pg_cancel_backend`, or of `'kill session'`, which tries `pg_terminate_backend`; its default, `'ignore query'`, only stops waiting for the result ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/util/abort.ts)).
+The methods of a connection for the first two are optional, and on a connection without the method, a query with a `signal` and such a strategy rejects before it runs.
 
 - Decide how a cancelled query in a transaction ends it, since PostgreSQL aborts the transaction.
 

@@ -1,6 +1,6 @@
 # Drivers recognized by their methods, databases by a brand
 
-`isDriver` checks that `execute`, `executeScript`, `acquire`, and `close` are functions, and `isDatabase` recognizes a database by a brand of `Symbol.for`, which `createDatabase` sets as a property that is not enumerable:
+`isDriver` checks that `execute`, `executeScript`, `acquire`, `close`, and `listen` are functions, and `isDatabase` recognizes a database by a brand of `Symbol.for`, which `createDatabase` sets as a property that is not enumerable:
 
 ```ts
 // A package that takes the driver or the database of an application

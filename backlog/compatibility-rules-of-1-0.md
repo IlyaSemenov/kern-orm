@@ -42,8 +42,12 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
 - Values of `withSortKeyValues` are opaque, and a minor version may change their format, such as for [cursors across sessions](portable-pagination-cursors.md).
   `createKeysetAnchor` reads the values of an earlier 1.x as that version did or rejects them, since cursors outlive a deployment and must not skip records silently.
 - Advisory locks: the lock of a string key, `hashtextextended` with seed `0`, is the same in every 1.x, so that different versions exclude each other during a rolling update.
-- Extension points: a new required member of a contract that users implement, such as `Driver`, `StatementExecutor`, or `ExternalConnection`, is a major change, and a new optional one is a minor change.
-  An operation that needs an optional member rejects when it is missing.
+- Contracts that users implement, such as `Driver`, `Connection`, `StatementExecutor`, `ExternalConnection`, and `ParameterBinder`:
+  - A new required member is a major change, and a new optional one is a minor change.
+    This is an exception to the guarantees of types above: an implementation that already has a member of its own under that name, and its emitted declaration, may stop type-checking.
+  - A new operation is an optional method of its own, and where the method is missing and the other methods do not give all that the caller asked for, it rejects before sending SQL ([decision](../contributing/decisions/drivers/new-operations-of-contracts.md)).
+  - Any version, including a patch, may check more of the existing contract in `describeDriverContract`, so that a driver that broke the contract unnoticed fails.
+- Objects that only the packages create, such as a `Database` and a `Db`: a minor version may add members to their types, so an object of an application that implements such a type, such as a test double, may stop compiling.
 - Minimum versions: a minor version may drop a runtime that its project no longer maintains; raising another documented minimum, such as of TypeScript or a client library, is a major change.
 - A new major version of `kern-db`: `kern-orm` moves to it only in a major version of its own, since it re-exports the entry points of `kern-db`, also `kern-db/builder`.
   `kern-migrations` does too, unless its peer range also keeps the former version, such as `^1.0.0 || ^2.0.0`, which is a minor change.
