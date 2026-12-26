@@ -130,7 +130,7 @@ test("takes a joined column by the key of its field, with NULL only after leftJo
     'SELECT "item_2"."id" AS "parentId", "item"."id" + $1 AS "next", "item"."id" AS "$sort1" FROM',
   )
   expect(query.after(toSortKeyValues(query, { parentId: null, id: "2" })).toSQL().text).toContain(
-    ' WHERE "item_2"."id" IS NULL AND "item"."id" > $2::integer ORDER BY',
+    ' WHERE "item_2"."id" IS NOT DISTINCT FROM NULL AND "item"."id" > $2::integer ORDER BY',
   )
   expect(getThrownError(() => toSortKeyValues(innerQuery, { parentId: null, id: "2" }))).toEqual(
     new TypeError('Invalid sort value for column "parentId"'),

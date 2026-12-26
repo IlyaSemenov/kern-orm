@@ -54,7 +54,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Bulk inserts beyond the parameter limit](backlog/bulk-inserts-beyond-the-parameter-limit.md): `unnest` of arrays, or statements in a transaction.
 - [Errors for invalid pagination parameters](backlog/pagination-input-errors.md): distinguishing bad cursors, page numbers and requested limits from programming errors.
 - [Standalone null tests as sort keys](backlog/standalone-null-sort-keys.md): sorting by whether a column is null, then by other columns.
-- [Composite columns in keyset pagination](backlog/composite-sort-columns.md): distinguishing a missing value from a value with missing fields in `after` and `before`.
+- [Ranks of `NULL` of composite columns](backlog/null-ranks-of-composite-columns.md): `isNull()` and `isNotNull()` before a composite column in the order of `after` and `before`.
 - [Shorter pagination cursors](backlog/shorter-pagination-cursors.md): values by position in public URLs, with a choice of how to validate the keys.
 - [Pagination cursors across PostgreSQL sessions](backlog/portable-pagination-cursors.md): checking that dates and timestamps preserve the page boundary across session settings.
 - [Expressions as sort keys of `after` and `before`](backlog/expressions-as-sort-keys-of-after-and-before.md): sort keys of aggregates and related records, and an index and cursors for other expressions.

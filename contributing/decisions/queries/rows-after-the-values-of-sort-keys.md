@@ -87,7 +87,7 @@ It reads every page of a list, while `after` is a filter of a query whose order 
 ## SQL forms
 
 The condition compares adjacent sort keys of one direction as rows, `(a, b) > ($1, $2)`, joins the others as alternatives, `a > $1 OR (a = $1 AND ...)`, and adds the bound of the first sort keys before alternatives, `a >= $1 AND (a > $1 OR ...)`.
-A nullable column without its rank whose rows of `NULL` come after the values is compared as alternatives, `a > $1 OR a IS NULL`.
+A nullable column without its rank whose rows of `NULL` come after the values is compared as alternatives, `a > $1 OR a IS NOT DISTINCT FROM NULL`, since `a IS NULL` also holds for a composite value whose fields are all `NULL`; it is the same condition for other types, so the form does not depend on the type.
 A rank and its column are compared as rows, `(a IS NULL, a, id) > (FALSE, $1, $2)`; where no rank comes after that of the value, the condition selects the rows of its rank, `a IS NULL AND id > $1`, and for `NULL` of the rank that comes first, it compares the rank and the sort keys after the column as rows, `(NOT a IS NULL, id) > (FALSE, $1)`; a rank after sort keys of its direction continues their comparison of rows, `(b, a IS NULL, a, id) > ($1, FALSE, $2, $3)`, which an index of all of them bounds.
 A value whose `NULL` only PostgreSQL tells, such as a column of the row of a parent query, is compared as alternatives also after the rank, since rows that compare `NULL`, `(a IS NULL, a, id) > (TRUE, NULL, $2)`, leave out the rows of `NULL` after it.
 

@@ -12,10 +12,12 @@ import { param, sql } from "../expression/sql"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import type { QueryBinding } from "./binding"
 import { reverseOrderBy } from "./derived/reverse-order-by"
+import { toSortKeyValues, withSortKeyText } from "./derived/sort-key-text"
 import type { OrderDirection } from "./order"
 import { desc } from "./order"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -97,12 +99,12 @@ describe("createKeysetFilter", () => {
       // `NULL` comes last in ascending order.
       expect(compileFilter(items.orderBy("score", "id").after({ score: 3, id: 5 }))).toEqual({
         filter:
-          '"item"."score" > $1 OR "item"."score" IS NULL OR ("item"."score" = $2 AND "item"."id" > $3)',
+          '"item"."score" > $1 OR "item"."score" IS NOT DISTINCT FROM NULL OR ("item"."score" = $2 AND "item"."id" > $3)',
         parameters: ["3", "3", "5"],
       })
       expect(
         compileFilter(items.orderBy({ score: "desc nulls last" }).after({ score: 3 })).filter,
-      ).toBe('"item"."score" < $1 OR "item"."score" IS NULL')
+      ).toBe('"item"."score" < $1 OR "item"."score" IS NOT DISTINCT FROM NULL')
       // `NULL` comes first in descending order, and a comparison leaves it out.
       expect(
         compileFilter(items.orderBy({ score: "desc", id: "desc" }).after({ score: 3, id: 5 }))
@@ -118,24 +120,26 @@ describe("createKeysetFilter", () => {
         '("item"."score", "item"."id") < ($1, $2)',
       )
       expect(compileFilter(items.orderBy({ score: "desc" }).before({ score: 3 })).filter).toBe(
-        '"item"."score" > $1 OR "item"."score" IS NULL',
+        '"item"."score" > $1 OR "item"."score" IS NOT DISTINCT FROM NULL',
       )
     })
 
     it("takes null as the value of the rows of NULL, without comparing it", () => {
       expect(compileFilter(items.orderBy("score", "id").after({ score: null, id: 5 }))).toEqual({
-        filter: '"item"."score" IS NULL AND "item"."id" > $1',
+        filter: '"item"."score" IS NOT DISTINCT FROM NULL AND "item"."id" > $1',
         parameters: ["5"],
       })
       expect(
         compileFilter(items.orderBy({ score: "desc", id: "desc" }).after({ score: null, id: 5 }))
           .filter,
-      ).toBe('"item"."score" IS NOT NULL OR ("item"."score" IS NULL AND "item"."id" < $1)')
+      ).toBe(
+        '"item"."score" IS DISTINCT FROM NULL OR ("item"."score" IS NOT DISTINCT FROM NULL AND "item"."id" < $1)',
+      )
       expect(compileFilter(items.orderBy("id", "score").after({ id: 5, score: null })).filter).toBe(
         '"item"."id" > $1',
       )
       expect(compileFilter(items.orderBy("score").before({ score: null })).filter).toBe(
-        '"item"."score" IS NOT NULL',
+        '"item"."score" IS DISTINCT FROM NULL',
       )
       // No row comes after `NULL` where it comes last.
       expect(compileFilter(items.orderBy("score").after({ score: null })).filter).toBe("FALSE")
@@ -155,16 +159,18 @@ describe("createKeysetFilter", () => {
 
       const { text } = query.toSQL()
       expect(text).toContain(
-        'WHERE "item_2"."score" > "item"."score" OR ("item_2"."score" IS NULL AND "item"."score" IS NOT NULL) OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id") ORDER BY',
+        'WHERE "item_2"."score" > "item"."score" OR ("item_2"."score" IS NOT DISTINCT FROM NULL AND "item"."score" IS DISTINCT FROM NULL) OR (("item_2"."score" IS NOT DISTINCT FROM ("item"."score")) AND "item_2"."id" > "item"."id") ORDER BY',
       )
       expect(text).toContain(
-        'WHERE "item_3"."score" < (nullif("item"."score", 0)) OR ("item_3"."score" IS NULL AND (nullif("item"."score", 0)) IS NOT NULL) OR (("item_3"."score" IS NOT DISTINCT FROM (nullif("item"."score", 0))) AND "item_3"."id" < "item"."id") ORDER BY',
+        'WHERE "item_3"."score" < (nullif("item"."score", 0)) OR ("item_3"."score" IS NOT DISTINCT FROM NULL AND (nullif("item"."score", 0)) IS DISTINCT FROM NULL) OR (("item_3"."score" IS NOT DISTINCT FROM (nullif("item"."score", 0))) AND "item_3"."id" < "item"."id") ORDER BY',
       )
       const { filter } = compileFilter(
         items.orderBy({ score: "desc" }).after({ score: others.find(7).get("score") }),
       )
       expect(filter).toStartWith('"item"."score" < (SELECT "item_2"."score" AS "score" FROM')
-      expect(filter).toEndWith('IS NULL AND "item"."score" IS NOT NULL)')
+      expect(filter).toEndWith(
+        'IS NOT DISTINCT FROM NULL AND "item"."score" IS DISTINCT FROM NULL)',
+      )
     })
 
     it("compares an expression that is never NULL as a value: a column that is not nullable and a parameter, also of param of a nullable type", () => {
@@ -186,7 +192,7 @@ describe("createKeysetFilter", () => {
 
       const { text } = query.toSQL()
       expect(text).toContain(
-        'WHERE "item_2"."score" > "item"."rank" OR "item_2"."score" IS NULL OR ("item_2"."score" = "item"."rank" AND "item_2"."id" > "item"."id") ORDER BY',
+        'WHERE "item_2"."score" > "item"."rank" OR "item_2"."score" IS NOT DISTINCT FROM NULL OR ("item_2"."score" = "item"."rank" AND "item_2"."id" > "item"."id") ORDER BY',
       )
       expect(text).toContain(
         'WHERE ("item_3"."score", "item_3"."id") < ("item"."rank", "item"."id") ORDER BY',
@@ -198,13 +204,13 @@ describe("createKeysetFilter", () => {
         compileFilter(
           items.orderBy("score", "id").after({ score: param(t.integer.nullable(), null), id: 5 }),
         ).filter,
-      ).toBe('"item"."score" IS NULL AND "item"."id" > $1')
+      ).toBe('"item"."score" IS NOT DISTINCT FROM NULL AND "item"."id" > $1')
       expect(
         compileFilter(
           items.orderBy("score", "id").after({ score: param(t.integer.nullable(), 2), id: 5 }),
         ).filter,
       ).toBe(
-        '"item"."score" > $1::integer OR "item"."score" IS NULL OR ("item"."score" = $1::integer AND "item"."id" > $2)',
+        '"item"."score" > $1::integer OR "item"."score" IS NOT DISTINCT FROM NULL OR ("item"."score" = $1::integer AND "item"."id" > $2)',
       )
     })
 
@@ -228,10 +234,10 @@ describe("createKeysetFilter", () => {
         }))
 
       expect(query.toSQL().text).toContain(
-        '"item_3"."score" > "item_2"."rank" OR ("item_3"."score" IS NULL AND "item_2"."rank" IS NOT NULL)',
+        '"item_3"."score" > "item_2"."rank" OR ("item_3"."score" IS NOT DISTINCT FROM NULL AND "item_2"."rank" IS DISTINCT FROM NULL)',
       )
       expect(innerQuery.toSQL().text).toContain(
-        '"item_3"."score" > "item_2"."rank" OR "item_3"."score" IS NULL OR',
+        '"item_3"."score" > "item_2"."rank" OR "item_3"."score" IS NOT DISTINCT FROM NULL OR',
       )
     })
   })
@@ -357,7 +363,7 @@ describe("createKeysetFilter", () => {
         compileFilter(nextQuery.orderBy({ next: "desc" }, "id").before({ next: 3, id: 5 })),
       ).toEqual({
         filter:
-          '"item"."rank" + $2 > $3 OR "item"."rank" + $4 IS NULL OR ("item"."rank" + $5 = $6 AND "item"."id" < $7)',
+          '"item"."rank" + $2 > $3 OR "item"."rank" + $4 IS NOT DISTINCT FROM NULL OR ("item"."rank" + $5 = $6 AND "item"."id" < $7)',
         parameters: ["1", "1", "3", "1", "1", "3", "5"],
       })
     })
@@ -392,7 +398,7 @@ describe("createKeysetFilter", () => {
         .orderBy("parentRank", "id")
 
       expect(compileFilter(query.after({ parentRank: null, id: 5 })).filter).toBe(
-        '"item_2"."rank" IS NULL AND "item"."id" > $1',
+        '"item_2"."rank" IS NOT DISTINCT FROM NULL AND "item"."id" > $1',
       )
       expect(getThrownError(() => innerQuery.after({ parentRank: null, id: 5 }))).toEqual(
         new TypeError('after got NULL for field "parentRank", which is not nullable'),
@@ -577,7 +583,7 @@ describe("createKeysetFilter", () => {
       parameters: ["250", "5"],
     })
     expect(compileFilter(products.orderBy("note", "id").after({ note: "", id: 5 }))).toEqual({
-      filter: '"product"."note" IS NULL AND "product"."id" > $1',
+      filter: '"product"."note" IS NOT DISTINCT FROM NULL AND "product"."id" > $1',
       parameters: ["5"],
     })
     expect(compileFilter(products.orderBy("note").before({ note: "draft" })).filter).toBe(
@@ -1264,6 +1270,63 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     })
   })
 
+  describe("rows of a column of a composite type", () => {
+    const pairType = defineType({ sqlType: "pair" })
+    const sample = declareTable("sample", {
+      id: t.integer.primaryKey(),
+      rank: t.integer,
+      pair: pairType.nullable(),
+    })
+    const samples = bindSchema(defineSchema({ sample }), database).sample
+
+    // `IS NULL` holds for `(,)` as it does for `NULL`, and neither `IS NULL` nor `IS NOT NULL` holds for `(1,)`.
+    useTestFixture(() =>
+      database.script(`
+        CREATE TYPE pair AS (a integer, b integer);
+        CREATE TABLE sample (id integer PRIMARY KEY, rank integer NOT NULL, pair pair);
+        INSERT INTO sample
+        SELECT row_number() OVER (), rank, pair::pair
+        FROM unnest(ARRAY[1, 2]) AS rank, unnest(ARRAY['(1,2)', NULL, '(,)', '(1,)', '(,2)', NULL, '(,)', '(1,)', '(1,2)']) AS pair;
+      `),
+    )
+
+    it("are those after and before each row, whichever of its fields are NULL, for every direction and placement of NULL", async () => {
+      await testTransaction(async () => {
+        for (const pair of nullableDirections) {
+          for (const id of idDirections) {
+            for (const keys of [
+              [{ pair }, { id }],
+              [{ rank: "asc" }, { pair }, { id }],
+            ] as const) {
+              const sorted = samples.orderBy(...keys)
+              const sortedByParent = from(sample).orderBy(...keys)
+              const all = await sorted.select("id", "rank", "pair", outer => ({
+                after: sortedByParent.after(outer).pluck("id"),
+                before: sortedByParent.before(outer).pluck("id"),
+              }))
+              const ids = all.map(row => row.id)
+              const texts = await withSortKeyText(sorted.pluck("id"))
+              expect(all).toHaveLength(18)
+              for (const [index, row] of all.entries()) {
+                const message = `${JSON.stringify(keys)} ${JSON.stringify(row)}`
+                const after = ids.slice(index + 1)
+                const before = ids.slice(0, index)
+                expect({ after: row.after, before: row.before }, message).toEqual({ after, before })
+                for (const values of [
+                  { ...row, pair: param(pairType.nullable(), row.pair) },
+                  toSortKeyValues(sorted, texts[index]!.sortKeyText),
+                ]) {
+                  expect(await sorted.after(values).pluck("id"), message).toEqual(after)
+                  expect(await sorted.before(values).pluck("id"), message).toEqual(before)
+                }
+              }
+            }
+          }
+        }
+      })
+    })
+  })
+
   describe("query plans", () => {
     const groups = 200
     const perGroup = 100
@@ -1332,6 +1395,24 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       expect(plan.sequentialScans).toBe(0)
       // Beside the rows of the page, it reads at most the rows of the first value, which the rest of the condition filters.
       expect(plan.rowsRead).toBeLessThanOrEqual(perGroup + 20)
+    })
+
+    it("read only the rows of a page after NULL of a nullable sort key, whose test PostgreSQL matches with IS NULL of an index", async () => {
+      const page = db.item
+        .orderBy("score", "id")
+        .after({ score: null, id: 10003 })
+        .limit(20)
+        .select("id")
+      const explained = await testTransaction(() =>
+        explainStatement(database, db.$compile(page), { plan: "custom" }),
+      )
+
+      expect(summarize(explained.plan)).toEqual({ rowsRead: 20, sequentialScans: 0 })
+      expect(
+        explained.findNodes(node => node["Index Name"] === "item_score_rank_id"),
+      ).toMatchObject([
+        { "Index Cond": expect.stringMatching(/score IS NULL.* AND \(id > 10003\)/) },
+      ])
     })
 
     it("read only the rows of a page after the values of a nullable sort key after its rank, also of NULL, from an index of both", async () => {

@@ -306,7 +306,7 @@ describe("after and before over the rows of a query", () => {
             .after({ [key]: 2 })
             .select("id"),
         ),
-      ).toBe(`"submission"."${key}" > $2 OR "submission"."${key}" IS NULL`)
+      ).toBe(`"submission"."${key}" > $2 OR "submission"."${key}" IS NOT DISTINCT FROM NULL`)
     }
   })
 
@@ -318,7 +318,7 @@ describe("after and before over the rows of a query", () => {
           .before({ id: null } as never)
           .select("id"),
       ),
-    ).toBe(`"submission"."id" IS NOT NULL`)
+    ).toBe(`"submission"."id" IS DISTINCT FROM NULL`)
     expect(
       getCondition(
         rows
@@ -340,7 +340,7 @@ describe("after and before over the rows of a query", () => {
         sorted.after(toSortKeyValues(sorted, { grade: null, forms: "1", id: "2" })).select("id"),
       ),
     ).toBe(
-      `"submission"."grade" IS NULL AND ("submission"."forms", "submission"."id") > (($2::bigint), ($3::integer))`,
+      `"submission"."grade" IS NOT DISTINCT FROM NULL AND ("submission"."forms", "submission"."id") > (($2::bigint), ($3::integer))`,
     )
     const rejected = `cannot sort by "next": in each query passed to from or unionAll, it must be a column of a table or a count; pass its value to after or before instead`
     expect(getThrownError(() => withSortKeyText(rows.orderBy("next").select("id")))).toEqual(

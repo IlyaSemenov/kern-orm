@@ -344,7 +344,22 @@ In ascending order, `field.hint.isNull()` puts the fields without a hint last.
 To put them first, sort by `field.hint.isNotNull()` and index `(hint IS NOT NULL)`.
 Then a page after a record without a hint also reads the records without a hint before it.
 
-When the query sorts by a nullable column of a [composite type](https://www.postgresql.org/docs/current/functions-comparison.html) or by a null test on a composite column, `after` and `before` can skip or repeat records.
+### Composite sort columns
+
+To sort by a column of a [composite type](https://www.postgresql.org/docs/current/rowtypes.html), pass its value to `after` or `before` with [`param`](../types#types-in-queries), since PostgreSQL cannot compare the column with a plain parameter:
+
+```ts
+const fieldsQuery = db.field.orderBy("size", "id").select("id", "size")
+
+const page = await fieldsQuery
+  .after({
+    size: param(sizeType.nullable(), lastField.size),
+    id: lastField.id,
+  })
+  .limit(20)
+```
+
+Do not put `isNull()` or `isNotNull()`, also negated, before such a column, even one that is never `NULL`: they also test the fields of the value, so `after` and `before` could skip or repeat records.
 
 ## Keeping the values of sort columns
 

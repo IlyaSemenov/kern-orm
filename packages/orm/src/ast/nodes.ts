@@ -223,11 +223,17 @@ export interface InQueryNode {
 
 /**
  * A PostgreSQL null test.
- * Both tests are false for a row value with a mix of `NULL` and non-null fields.
+ *
+ * `IS NULL` and `IS NOT NULL` test the fields of a composite value, and both are false for a mix of `NULL` and non-null fields.
+ * The operators with `DISTINCT` tell `NULL` itself from every value, also from a composite value whose fields are all `NULL`.
  */
 export interface NullTestNode {
   readonly kind: "nullTest"
-  readonly operator: "IS NULL" | "IS NOT NULL"
+  readonly operator:
+    | "IS NULL"
+    | "IS NOT NULL"
+    | "IS NOT DISTINCT FROM NULL"
+    | "IS DISTINCT FROM NULL"
   readonly operand: ExpressionNode
 }
 
@@ -510,7 +516,7 @@ export function createNode<N extends ExpressionNode>(node: N): N {
   return Object.freeze(node)
 }
 
-/** Creates a null test node, `operand IS NULL` or `operand IS NOT NULL`. */
+/** Creates a null test node, such as `operand IS NULL`. */
 export function createNullTestNode(
   operand: ExpressionNode,
   operator: NullTestNode["operator"],

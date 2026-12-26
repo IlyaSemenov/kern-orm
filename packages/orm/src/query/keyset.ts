@@ -216,20 +216,21 @@ export function createKeysetFilter(
     // Whether `NULL` comes before the other values in the order that the rows are compared in.
     const nullsFirst =
       (order.nulls === undefined ? order.direction === "desc" : order.nulls === "first") !== reverse
+    // The null tests below are written with `DISTINCT`, since `IS NULL` and `IS NOT NULL` read the fields of a composite value; for other values PostgreSQL parses both forms into the same test, so an index bounds them alike.
     let after: ExpressionNode | undefined
     let tie: ExpressionNode | undefined
     if (!nullable) {
       // `NULL` of an expression compares as unknown, so it chooses no row from this sort key on.
     } else if (isNull === true) {
       // No comparison reads `NULL`: the rows of `NULL` tie, and every other row is on one side of them.
-      tie = createNullTestNode(key, "IS NULL")
-      after = nullsFirst ? createNullTestNode(key, "IS NOT NULL") : falseNode
+      tie = createNullTestNode(key, "IS NOT DISTINCT FROM NULL")
+      after = nullsFirst ? createNullTestNode(key, "IS DISTINCT FROM NULL") : falseNode
     } else if (isNull === false) {
       // A comparison leaves out the rows of `NULL`, which is right where they come first.
       if (!nullsFirst) {
         after = combineNodes("or", [
           compare(key, operator, anchor),
-          createNullTestNode(key, "IS NULL"),
+          createNullTestNode(key, "IS NOT DISTINCT FROM NULL"),
         ])
         tie = compare(key, "=", anchor)
       }
@@ -238,8 +239,8 @@ export function createKeysetFilter(
       after = combineNodes("or", [
         compare(key, operator, anchor),
         combineNodes("and", [
-          createNullTestNode(nullsFirst ? anchor : key, "IS NULL"),
-          createNullTestNode(nullsFirst ? key : anchor, "IS NOT NULL"),
+          createNullTestNode(nullsFirst ? anchor : key, "IS NOT DISTINCT FROM NULL"),
+          createNullTestNode(nullsFirst ? key : anchor, "IS DISTINCT FROM NULL"),
         ]),
       ])
       tie = createNotDistinctNode(key, anchor)
