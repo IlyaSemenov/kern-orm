@@ -1,10 +1,12 @@
 // Uses the types and queries of `kern-db` and `kern-orm` together, as an application that requires both; prints whether `kern-db`, `kern-orm`, and their entry points of types recognize the types of each other, without PostgreSQL.
 
 import type { Driver } from "kern-db"
-import { createDatabase, defineType as defineDbType, isType as isDbType, param } from "kern-db"
+import { createDatabase, defineType as defineDbType, param } from "kern-db"
+import { isType as isDbType } from "kern-db/builder"
 import * as dbTypes from "kern-db/types"
 import { bindSchema, declareTable, defineSchema, defineType, equalityOperators } from "kern-orm"
-import { defineType as defineOrmDbType, isType as isOrmDbType } from "kern-orm/db"
+import { defineType as defineOrmDbType } from "kern-orm/db"
+import { isType as isOrmDbType } from "kern-orm/db/builder"
 import * as ormDbTypes from "kern-orm/db/types"
 import * as t from "kern-orm/types"
 

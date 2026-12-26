@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, onTestFinished, test as bunTest } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, createStatement } from "kern-db"
+import { createDatabase } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
 
 const { driver, statements } = createRecordingDriver()
@@ -19,7 +19,7 @@ const lateFinished = Promise.withResolvers<void>()
 
 /** Executes a statement named `text`. */
 async function run(text: string): Promise<void> {
-  await database.execute(createStatement(text))
+  await database.execute({ text, parameters: [] })
 }
 
 test("times out", async () => {

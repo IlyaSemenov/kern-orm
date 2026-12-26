@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, test } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, createStatement } from "kern-db"
+import { createDatabase } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
 
 const { driver, statements } = createRecordingDriver()
@@ -17,13 +17,13 @@ test(
   "times out",
   () =>
     testTransaction(async () => {
-      await database.execute(createStatement("timed out"))
+      await database.execute({ text: "timed out", parameters: [] })
       await nextStarted.promise
-      await database.execute(createStatement("late while running"))
+      await database.execute({ text: "late while running", parameters: [] })
       // A timer keeps the async context of the test and fires after its transaction has ended.
       setTimeout(() => {
         database
-          .execute(createStatement("late after end"))
+          .execute({ text: "late after end", parameters: [] })
           .then(
             () => lateResults.push("ran"),
             (error: Error) => lateResults.push(error.message),
@@ -37,7 +37,7 @@ test(
 test("runs after the timed-out test", () =>
   testTransaction(async () => {
     nextStarted.resolve()
-    await database.execute(createStatement("next"))
+    await database.execute({ text: "next", parameters: [] })
     await lateFinished.promise
   }))
 
@@ -48,7 +48,7 @@ test(
   () =>
     testTransaction(async () => {
       attempt += 1
-      await database.execute(createStatement(`attempt ${attempt}`))
+      await database.execute({ text: `attempt ${attempt}`, parameters: [] })
       if (attempt === 1) {
         throw new Error("The first attempt fails")
       }

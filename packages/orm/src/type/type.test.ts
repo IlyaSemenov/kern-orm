@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import type { DerivableType } from "kern-db"
-import { defineType as defineDbType, isType as isDbType } from "kern-db"
+import { defineType as defineDbType } from "kern-db"
+import { isType as isDbType } from "kern-db/builder"
 import { jsonb as dbJsonb } from "kern-db/types"
 
 import { orderingOperators } from "../expression/operators/ordering"

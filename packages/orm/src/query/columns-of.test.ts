@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { getRejection, getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import type { SqlStatement } from "kern-db"
-import { createDatabase, createStatement, identifier, param, queryOn, sql } from "kern-db"
+import { createDatabase, identifier, param, queryOn, sql } from "kern-db"
 import type { AnySqlColumns } from "kern-db/builder"
 import { startSqlQuery } from "kern-db/builder"
 
@@ -277,14 +277,14 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
   it("reads the record that a statement built as text returns, selected by the text of the columns", () =>
     testTransaction(async () => {
       const jobColumns = columnsOf(aliasOf(db.job, "j"), "*")
-      const statement = createStatement(
-        `WITH claimed AS (
+      const statement = {
+        text: `WITH claimed AS (
            UPDATE job j SET locked_by = $1 WHERE j.id = $2::text::integer
            RETURNING ${jobColumns.text}
          )
          SELECT * FROM claimed`,
-        ["worker", "1"],
-      )
+        parameters: ["worker", "1"],
+      }
 
       const row = await startSqlQuery(() => statement, database)
         .select({

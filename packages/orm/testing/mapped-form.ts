@@ -1,9 +1,9 @@
 import type { ComparisonSignature, JsonNull } from "kern-orm"
-import { compare, declareTable, defineGenericOperator, jsonNull } from "kern-orm"
+import { declareTable, defineGenericOperator, jsonNull, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
-const sameValue = defineGenericOperator<ComparisonSignature>((self, value) =>
-  compare(self, "=", value),
+const sameValue = defineGenericOperator<ComparisonSignature>(
+  (self, value) => sql(t.boolean)`${self} = ${param(self, value)}`,
 )
 const varchar = t.varchar.withOperators({ sameValue })
 /** Text and date columns that have distinct application representations of absence. */

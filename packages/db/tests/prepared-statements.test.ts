@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
 import type { Driver } from "kern-db"
-import { createStatement } from "kern-db"
 import { bunSqlDriver } from "kern-db/bun-sql"
 import { nodePostgresDriver } from "kern-db/node-postgres"
 import { postgresJsDriver } from "kern-db/postgres-js"
@@ -30,7 +29,7 @@ for (const [name, createDriver] of drivers) {
     it("prepares no statement under a name, on the pool and on a reserved connection", async () => {
       const driver = createDriver()
       try {
-        const statement = createStatement("SELECT $1::integer", ["1"])
+        const statement = { text: "SELECT $1::integer", parameters: ["1"] }
         // Each runs twice, since a client may name a statement that runs again.
         await driver.execute(statement)
         await driver.execute(statement)
@@ -38,9 +37,10 @@ for (const [name, createDriver] of drivers) {
         try {
           await connection.execute(statement)
           await connection.execute(statement)
-          const { rows } = await connection.execute(
-            createStatement("SELECT name FROM pg_prepared_statements"),
-          )
+          const { rows } = await connection.execute({
+            text: "SELECT name FROM pg_prepared_statements",
+            parameters: [],
+          })
 
           expect(rows).toEqual([])
         } finally {

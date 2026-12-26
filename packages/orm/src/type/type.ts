@@ -1,5 +1,5 @@
 import type { DerivableType, NullTransform, TypeOptions, TypeTransform } from "kern-db"
-import { defineType as defineDbType, isType as isDbType } from "kern-db"
+import { defineType as defineDbType } from "kern-db"
 import type {
   AcceptedNull,
   AcceptedValues,
@@ -9,6 +9,7 @@ import type {
   ParameterMapping,
   typeValues,
 } from "kern-db/builder"
+import { isType as isDbType } from "kern-db/builder"
 
 import type { AnyExpression, Expression } from "../expression/expression"
 import { getType, toExpression, toNode } from "../expression/expression"

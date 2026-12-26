@@ -1,5 +1,4 @@
 import type { Database } from "kern-db"
-import { createStatement } from "kern-db"
 import { isTransactionControl } from "kern-db/builder"
 import type { Knex } from "knex"
 
@@ -37,7 +36,7 @@ export function createClientClass(
       if (isTransactionControl(query.sql)) {
         throw createUnsupportedError("transaction control statements; use knex.transaction")
       }
-      const statement = createStatement(query.sql, encodeBindings(query.bindings))
+      const statement = { text: query.sql, parameters: encodeBindings(query.bindings) }
       const execute = () => database.execute(statement)
       let result
       try {

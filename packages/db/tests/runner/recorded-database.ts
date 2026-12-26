@@ -1,7 +1,7 @@
 // Database of the scenarios of node:test and Vitest, whose driver records every statement and release with its connection in the log of the scenario.
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, createStatement } from "kern-db"
+import { createDatabase } from "kern-db"
 
 import { record } from "./record"
 
@@ -18,5 +18,5 @@ export const database = createDatabase({ driver, test: true })
 
 /** Executes a statement named `text`. */
 export async function run(text: string): Promise<void> {
-  await database.execute(createStatement(text))
+  await database.execute({ text, parameters: [] })
 }

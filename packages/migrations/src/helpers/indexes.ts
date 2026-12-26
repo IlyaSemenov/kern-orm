@@ -1,5 +1,7 @@
+import { Buffer } from "node:buffer"
+
 import { identifier, sql, sqlText, unsafeSql } from "kern-db"
-import { maxIdentifierBytes, truncateIdentifier } from "kern-db/builder"
+import { maxIdentifierBytes } from "kern-db/builder"
 
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
 import { endLineComment, type SqlInput, toSqlText } from "../sql"
@@ -126,7 +128,7 @@ export function createSingletonIndex(
   let name = options.name
   if (name === undefined) {
     name = `${table}_singleton_idx`
-    if (truncateIdentifier(name) !== name) {
+    if (isNameTooLong(name)) {
       throw new Error(
         `Cannot name the singleton index of table ${table}: ${name} is longer than ${maxIdentifierBytes} bytes, so pass name to createSingletonIndex`,
       )
@@ -259,10 +261,15 @@ function getIndexName(
     throw describe(`column ${repeated} repeats, so pass name`)
   }
   const name = `${table}_${names.join("_")}_idx`
-  if (truncateIdentifier(name) !== name) {
+  if (isNameTooLong(name)) {
     throw describe(`${name} is longer than ${maxIdentifierBytes} bytes, so pass a shorter name`)
   }
   return name
+}
+
+/** Tells whether `name` takes more bytes in UTF-8 than PostgreSQL keeps of an identifier. */
+function isNameTooLong(name: string): boolean {
+  return Buffer.byteLength(name) > maxIdentifierBytes
 }
 
 /** Returns the column of an element of an index that is a plain column with an optional ordering, such as `position DESC`, or `undefined` for another element. */

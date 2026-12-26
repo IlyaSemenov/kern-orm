@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import type { Driver, TextValue } from "kern-db"
-import { ConnectionError, createStatement, ListenNotSupportedError } from "kern-db"
+import { ConnectionError, ListenNotSupportedError } from "kern-db"
 import { nodePostgresDriver } from "kern-db/node-postgres"
 import { describeDriverContract } from "kern-db/testing"
 import type { PoolConfig } from "pg"
@@ -17,7 +17,7 @@ function createPool(config?: PoolConfig) {
 
 /** Selects the first value of a statement on the pool of `driver`. */
 async function selectValue(driver: Driver, text: string, parameters: readonly TextValue[] = []) {
-  const { rows } = await driver.execute(createStatement(text, parameters))
+  const { rows } = await driver.execute({ text, parameters })
   return rows[0]![0]
 }
 
@@ -65,13 +65,13 @@ describe.skipIf(!DATABASE_URL)("nodePostgresDriver", () => {
     const driver = nodePostgresDriver(pool)
     try {
       const connection = await driver.acquire()
-      const { rows } = await connection.execute(createStatement("SELECT pg_backend_pid()"))
+      const { rows } = await connection.execute({ text: "SELECT pg_backend_pid()", parameters: [] })
       await selectValue(admin, "SELECT pg_terminate_backend($1)", [rows[0]![0]!])
       // The client emits `error` without a running query, which would terminate the process without a listener.
       await broken
 
       const error = await connection
-        .execute(createStatement("SELECT 1"))
+        .execute({ text: "SELECT 1", parameters: [] })
         .catch((error: unknown) => error)
       expect(error).toBeInstanceOf(ConnectionError)
       await connection.release()

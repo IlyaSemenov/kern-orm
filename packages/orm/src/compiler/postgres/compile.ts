@@ -1,5 +1,5 @@
 import type { SqlStatement } from "kern-db"
-import { createStatement, literal } from "kern-db"
+import { literal } from "kern-db"
 import {
   addComment,
   encodePreparedParameter,
@@ -122,7 +122,7 @@ export function compileTextStatement(
 ): SqlStatement {
   const context = new CompileContext(options.schemaName, objects, db, node.textAliases)
   const text = compileExpression(context, undefined, node)
-  return createStatement(text, context.parameters)
+  return { text, parameters: context.parameters }
 }
 
 /** Compiles a mutation after `WITH` of the common table expressions that it reads, as `compileQuery` does an outermost query. */

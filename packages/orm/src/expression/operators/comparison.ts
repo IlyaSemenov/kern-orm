@@ -80,11 +80,7 @@ export interface ComparisonSignature extends OperatorSignature {
   ) => Expression<BooleanResult<this["sqlValue"] | SqlOperandValue<V, this["mapping"]>>>
 }
 
-/**
- * Compares an expression with a value, another expression, or a query of one value, encoding a plain value with the type of the expression.
- *
- * Operators of custom types build comparisons with it, such as `compare(self, "ILIKE", pattern)`.
- */
+/** Compares an expression with a value, another expression, or a query of one value, encoding a plain value with the type of the expression. */
 export function compare<T, I, M, V>(
   self: AnyExpression<T, I, M>,
   operator: ComparisonNode["operator"],

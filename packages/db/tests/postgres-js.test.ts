@@ -7,7 +7,6 @@ import type { Database, Driver, SqlStatement } from "kern-db"
 import {
   ConnectionError,
   createDatabase,
-  createStatement,
   identifier,
   ListenNotSupportedError,
   param,
@@ -36,7 +35,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     try {
       // Acquiring before any statement makes the reserve open the first connection of the pool.
       const connection = await driver.acquire()
-      const { rows } = await connection.execute(createStatement("SELECT 1"))
+      const { rows } = await connection.execute({ text: "SELECT 1", parameters: [] })
       await connection.release()
 
       expect(rows).toEqual([["1"]])
@@ -52,15 +51,11 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
       const connection = await driver.acquire()
       let pid
       try {
-        pid = (await connection.execute(createStatement("SELECT pg_backend_pid()"))).rows[0]![0]
+        pid = (await connection.execute({ text: "SELECT pg_backend_pid()", parameters: [] }))
+          .rows[0]![0]
         // postgres.js refuses a statement of 65534 parameters or more before sending it, which leaves the exchange of messages and the status of the connection intact.
         const error = await connection
-          .execute(
-            createStatement(
-              "SELECT 1",
-              Array.from({ length: 65534 }, () => null),
-            ),
-          )
+          .execute({ text: "SELECT 1", parameters: Array.from({ length: 65534 }, () => null) })
           .catch((error: unknown) => error)
         expect(error).toBeInstanceOf(ConnectionError)
         expect(error).toMatchObject({
@@ -71,7 +66,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
         await connection.release()
       }
 
-      const { rows } = await driver.execute(createStatement("SELECT pg_backend_pid()"))
+      const { rows } = await driver.execute({ text: "SELECT pg_backend_pid()", parameters: [] })
       expect(rows[0]![0]).toBe(pid)
     } finally {
       await driver.close()
@@ -133,9 +128,9 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
       const driver = postgresJsDriver(sql)
       try {
         // A zone other than that of the server, which the listening connection reports.
-        const { rows } = await driver.execute(createStatement("SHOW TimeZone"))
+        const { rows } = await driver.execute({ text: "SHOW TimeZone", parameters: [] })
         const timeZone = rows[0]![0] === "Asia/Tokyo" ? "Europe/Berlin" : "Asia/Tokyo"
-        await driver.execute(createStatement(`SET TimeZone = '${timeZone}'`))
+        await driver.execute({ text: `SET TimeZone = '${timeZone}'`, parameters: [] })
         const before = { queries: queries.length, reported: reported.length }
         const recorder = createSubscriptionRecorder()
         using _subscription = driver.listen(
@@ -176,7 +171,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     /** Expects a statement on the pool of `driver` to reject with an unsent `ConnectionError` whose cause has `code`. */
     async function expectUnsent(driver: Driver, code: unknown) {
       const error = await driver
-        .execute(createStatement("SELECT 1"))
+        .execute({ text: "SELECT 1", parameters: [] })
         .catch((error: unknown) => error)
       expect(error).toBeInstanceOf(ConnectionError)
       expect(error).toMatchObject({ unsent: true, cause: { code } })
@@ -268,7 +263,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
         )
         try {
           const error = await driver
-            .execute(createStatement("SELECT 1"))
+            .execute({ text: "SELECT 1", parameters: [] })
             .catch((error: unknown) => error)
 
           expect(received).toBe(true)
@@ -289,11 +284,11 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     const driver = postgresJsDriver(sql)
     try {
       const [own] = await sql`SELECT 'kern' AS value`
-      const pooled = await driver.execute(createStatement("SELECT 'kern'"))
+      const pooled = await driver.execute({ text: "SELECT 'kern'", parameters: [] })
       const connection = await driver.acquire()
       let reserved
       try {
-        reserved = await connection.execute(createStatement("SELECT 'kern'"))
+        reserved = await connection.execute({ text: "SELECT 'kern'", parameters: [] })
       } finally {
         await connection.release()
       }

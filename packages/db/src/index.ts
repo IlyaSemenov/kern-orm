@@ -8,7 +8,7 @@ export type {
   TypeOutput,
   TypeTransform,
 } from "./type/type"
-export { defineType, isType } from "./type/type"
+export { defineType } from "./type/type"
 export type { JsonNull } from "./type/builtins/json"
 export { jsonNull } from "./type/builtins/json"
 export type { SynchronousResult } from "./utils/synchronous"
@@ -34,7 +34,7 @@ export type {
   StatementExecutor,
   TextValue,
 } from "./driver"
-export { createStatement, isDriver } from "./driver"
+export { isDriver } from "./driver"
 export type {
   CompletedStatementEvent,
   FailedStatementEvent,

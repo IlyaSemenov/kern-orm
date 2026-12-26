@@ -15,7 +15,7 @@
 
 ## Compatibility
 
-The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `sql`, `sqlText`, and `unsafeSql` of `kern-db`, `isSqlFragment`, `truncateIdentifier`, and `maxIdentifierBytes` of `kern-db/builder`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
+The migrator follows the [contract of package compatibility](compatibility.md), and relies on `execute`, `query`, `script`, `transaction`, `session`, `isInTransactionBlock`, `lock`, `pollLock`, and `close` of the `Database` of `kern-db`, `$database` and `$schemaName` of a `Db` of `kern-orm`, `createDatabase`, `isDatabase`, `isDriver`, `queryOn`, `identifier`, `joinSql`, `literal`, `sql`, `sqlText`, and `unsafeSql` of `kern-db`, `isSqlFragment` and `maxIdentifierBytes` of `kern-db/builder`, and the types of their options and results that it uses, such as the `searchPath` option of transactions and sessions and the text values of `execute`.
 
 ## Migrations
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 
 import { getRejection, getThrownError } from "@kern-orm/test-harness/errors"
-import { ConnectionError, createStatement, QueryError } from "kern-db"
+import { ConnectionError, QueryError } from "kern-db"
 import { bunSqlDriver } from "kern-db/bun-sql"
 import { describeDriverContract } from "kern-db/testing"
 
@@ -62,10 +62,10 @@ describe.skipIf(!process.versions.bun || !DATABASE_URL)("bunSqlDriver", () => {
     const driver = createDriver()
     const connection = await driver.acquire()
     try {
-      const statement = createStatement(
-        "SELECT NULL::jsonb, 'null'::jsonb, TIMESTAMP '2026-01-01 12:00:00.123456', '\\x00ff80'::bytea, $1::text",
-        ["Привет 🌍"],
-      )
+      const statement = {
+        text: "SELECT NULL::jsonb, 'null'::jsonb, TIMESTAMP '2026-01-01 12:00:00.123456', '\\x00ff80'::bytea, $1::text",
+        parameters: ["Привет 🌍"],
+      }
       for (let run = 0; run < 2; run++) {
         const { rows } = await connection.execute(statement)
         expect(rows).toEqual([
@@ -86,7 +86,7 @@ describe.skipIf(!process.versions.bun || !DATABASE_URL)("bunSqlDriver", () => {
         await expect(
           driver.executeScript("SELECT 1; START TRANSACTION; " + end),
         ).rejects.toBeInstanceOf(ConnectionError)
-        await expect(driver.execute(createStatement("SAVEPOINT probe"))).rejects.toThrow(
+        await expect(driver.execute({ text: "SAVEPOINT probe", parameters: [] })).rejects.toThrow(
           "transaction blocks",
         )
       }
@@ -111,10 +111,10 @@ describe.skipIf(!process.versions.bun || !DATABASE_URL)("bunSqlDriver", () => {
     }
     const driver = bunSqlDriver(pool)
     try {
-      const rejected = await getRejection(driver.execute(createStatement("SELECT 1/0")))
+      const rejected = await getRejection(driver.execute({ text: "SELECT 1/0", parameters: [] }))
       expect(rejected).toBeInstanceOf(QueryError)
       expect(rejected).toMatchObject({ code: "22012" })
-      const cleanup = await getRejection(driver.execute(createStatement("SELECT 1")))
+      const cleanup = await getRejection(driver.execute({ text: "SELECT 1", parameters: [] }))
       expect(cleanup).toBeInstanceOf(ConnectionError)
       expect(cleanup).toMatchObject({ cause: failure, unsent: false })
     } finally {
@@ -126,7 +126,7 @@ describe.skipIf(!process.versions.bun || !DATABASE_URL)("bunSqlDriver", () => {
     const driver = createDriver({ max: 1 })
     const connection = await driver.acquire()
     try {
-      const statement = createStatement("SELECT 42")
+      const statement = { text: "SELECT 42", parameters: [] }
       const pending = connection.execute(statement)
       const releasing = connection.release()
       const again = connection.release()

@@ -6,7 +6,6 @@ export {
   maxCharacterBytes,
   maxIdentifierBytes,
   quoteIdentifier,
-  truncateIdentifier,
 } from "./identifier"
 export type { ResultMode } from "./result"
 export {
@@ -33,7 +32,7 @@ export { createSqlColumns } from "./sql/columns"
 export { addComment, createComment } from "./sql/comment"
 export type { GuaranteedColumnKeys, IsIndexKey, PickSelectedColumns } from "./selected-columns"
 export type { AnyType, TypeOutput } from "./type/type"
-export { decodeNull } from "./type/type"
+export { decodeNull, isType } from "./type/type"
 export { rejectThenable } from "./utils/synchronous"
 export type { ParameterBinder, SqlFragment } from "./sql/fragment"
 export { isSqlFragment, renderFragment } from "./sql/fragment"

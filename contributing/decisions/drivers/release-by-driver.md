@@ -11,7 +11,7 @@ Each driver tells this from what it has seen on the connection and from the stat
 // The caller only releases the connection, whatever happened on it.
 const connection = await driver.acquire()
 try {
-  await connection.execute(createStatement("SELECT 1"))
+  await connection.execute({ text: "SELECT 1", parameters: [] })
 } finally {
   await connection.release()
 }

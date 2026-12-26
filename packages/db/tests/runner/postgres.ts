@@ -1,7 +1,7 @@
 // Database in PostgreSQL at DATABASE_URL for the scenarios of node:test and Vitest with a test that times out, whose driver records every completed statement and release in the log of the scenario.
 
 import type { DriverResult, SqlStatement } from "kern-db"
-import { createDatabase, createStatement } from "kern-db"
+import { createDatabase } from "kern-db"
 import { postgresJsDriver } from "kern-db/postgres-js"
 import postgres from "postgres"
 
@@ -48,7 +48,7 @@ export const database = createDatabase({
 
 /** Executes a statement without parameters and returns its first value. */
 async function run(text: string) {
-  const { rows } = await database.execute(createStatement(text))
+  const { rows } = await database.execute({ text, parameters: [] })
   return rows[0]?.[0]
 }
 

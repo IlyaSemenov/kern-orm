@@ -1,7 +1,7 @@
 // Harness of the benchmarks: a transaction whose changes roll back, and median timings of statements and JavaScript.
 
 import type { DriverResult } from "kern-orm"
-import { createDatabase, createStatement } from "kern-orm"
+import { createDatabase } from "kern-orm"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import postgres from "postgres"
 
@@ -27,7 +27,7 @@ export async function runBenchmark(body: (run: Run) => Promise<void>): Promise<v
     throw new Error("Set DATABASE_URL, such as in .env.test.local, to an empty database")
   }
   await using database = createDatabase({ driver: postgresJsDriver(postgres(url, { max: 1 })) })
-  const run: Run = async text => (await database.execute(createStatement(text))).rows
+  const run: Run = async text => (await database.execute({ text, parameters: [] })).rows
   // A transaction rolls back when its callback throws, so the callback throws this error once the body completes; other errors propagate.
   const rollback = new Error("Roll back the changes of the benchmark")
   try {

@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, test } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, createStatement } from "kern-db"
+import { createDatabase } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
 
 const { driver, statements, releases } = createRecordingDriver()
@@ -15,7 +15,7 @@ const { testTransaction, useTestFixture } = createTestHelpers(database, {
 
 /** Executes a statement named `text`. */
 async function run(text: string): Promise<void> {
-  await database.execute(createStatement(text))
+  await database.execute({ text, parameters: [] })
 }
 
 useTestFixture(() => run("migrate"))

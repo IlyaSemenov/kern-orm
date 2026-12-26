@@ -5,7 +5,6 @@ export type {
   OperandOf,
   SqlValueOf,
 } from "./expression/operators/comparison"
-export { compare } from "./expression/operators/comparison"
 export type { OperatorSignature } from "./expression/operators/generic"
 export { defineGenericOperator } from "./expression/operators/generic"
 export type { EqualityOperators, InSignature } from "./expression/operators/equality"
@@ -74,9 +73,7 @@ export type {
   TextValue,
 } from "kern-db"
 export { isOutcomeUnknown, TransactionConnectionError } from "kern-db"
-export { createStatement } from "kern-db"
-export type { DriverErrorFields } from "kern-db"
-export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "kern-db"
+export { ConnectionError, ListenNotSupportedError, QueryError } from "kern-db"
 export { isQueryError, isUniqueViolation } from "kern-db"
 export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-db"
 export type { ScalarOperand } from "./query/operand"

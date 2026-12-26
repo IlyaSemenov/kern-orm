@@ -1,7 +1,6 @@
 // Query binding and the members that depend on whether a query is bound to a `Db`.
 
 import type { QueryError, SqlStatement } from "kern-db"
-import { createStatement } from "kern-db"
 
 import type { CompileOptions } from "../compiler/postgres/compile"
 import { compileStatement } from "../compiler/postgres/compile"
@@ -193,7 +192,7 @@ export function compileToSQL(query: AnyQuery, options: CompileOptions | undefine
       undefined,
       node.comment,
     )
-    return createStatement(text, parameters)
+    return { text, parameters }
   }
   // When the binding is unknown, the caller can still pass options, which the `Db` would not apply.
   if (options !== undefined) {

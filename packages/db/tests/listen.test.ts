@@ -8,7 +8,7 @@ import { connect, createServer } from "node:net"
 import { fileURLToPath } from "node:url"
 
 import type { Driver } from "kern-db"
-import { ConnectionError, createDatabase, createStatement } from "kern-db"
+import { ConnectionError, createDatabase } from "kern-db"
 import { bunSqlDriver } from "kern-db/bun-sql"
 import { nodePostgresDriver } from "kern-db/node-postgres"
 import { postgresJsDriver } from "kern-db/postgres-js"
@@ -262,10 +262,13 @@ describe.skipIf(!DATABASE_URL)("listen", () => {
         expect(backends).toHaveLength(1)
 
         await admin`SELECT pg_terminate_backend(${backends[0]!.pid}, 5000)`
-        expect((await database.execute(createStatement("SELECT 'pool'"))).rows).toEqual([["pool"]])
+        expect((await database.execute({ text: "SELECT 'pool'", parameters: [] })).rows).toEqual([
+          ["pool"],
+        ])
         expect(
           await database.transaction(
-            async () => (await database.execute(createStatement("SELECT 'transaction'"))).rows,
+            async () =>
+              (await database.execute({ text: "SELECT 'transaction'", parameters: [] })).rows,
           ),
         ).toEqual([["transaction"]])
         await recorder.until(() => recorder.listenings === 2)

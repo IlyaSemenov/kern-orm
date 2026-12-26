@@ -9,7 +9,7 @@ import type {
   StatementExecutor,
   TransactionOptions,
 } from "kern-db"
-import { createStatement, isDatabase, QueryError } from "kern-db"
+import { isDatabase, QueryError } from "kern-db"
 import type { InitialSqlQueryState } from "kern-db/builder"
 import { SqlQuery, startSqlQuery } from "kern-db/builder"
 
@@ -336,7 +336,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     },
     $compile(query) {
       const { text, parameters } = compile(query)
-      return createStatement(text, parameters)
+      return { text, parameters }
     },
     async $execute<Q extends DbQuery<T, R>>(query: Q) {
       const compiled = compile(query)
