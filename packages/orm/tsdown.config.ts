@@ -3,9 +3,9 @@ import { defineConfig } from "tsdown"
 /**
  * Declarations that load the internal entry point: those of the entry points whose values have types that they do not export.
  *
- * `types` and `db/types` export all the types of their values instead; see contributing/decisions/packages/internal-entry-points.md.
+ * `types`, `db/types`, `db/builder`, and the drivers export all the types of their values instead; see contributing/decisions/packages/internal-entry-points.md.
  */
-const internalConsumers = ["index.d.mts", "db.d.mts"]
+const internalConsumers = ["index.d.mts", "db.d.mts", "testing.d.mts"]
 
 export default defineConfig({
   entry: [

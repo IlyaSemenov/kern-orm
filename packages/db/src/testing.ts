@@ -1,5 +1,4 @@
 export type { CommitTestOptions } from "./testing/database-copies"
-export type { Driver, ListenHandlers } from "./driver"
 export type { DriverContractOptions, DriverContractRunner } from "./testing/driver-contract"
 export { describeDriverContract } from "./testing/driver-contract"
 export type { ExplainedPlan, ExplainStatementOptions, PlanNode } from "./testing/explain"
@@ -22,3 +21,7 @@ export type {
   TestTransactionOptions,
 } from "./testing/test-helpers"
 export { createTestHelpers, openTestFixture, openTestTransaction } from "./testing/test-helpers"
+// The types that the declarations of these values name, so that a module that imports only this entry point emits its declarations; see contributing/decisions/packages/internal-entry-points.md.
+export type { Database, IsolationLevel } from "./database"
+export type { StatementExecutor } from "./driver"
+export type * from "./drivers/contract-types"

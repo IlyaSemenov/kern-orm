@@ -12,6 +12,7 @@
 - Keep the package test of each package in `packages/*/tests/package/consumer.package-test.ts`, with the modules of its consumer in `fixtures/` beside it.
   Add a scenario to it only if it can pass on the sources and fail because of how a package is built, published, installed, resolved, or imported; npm-consumer's [guide to choosing what to test](https://github.com/IlyaSemenov/npm-consumer#choosing-what-to-test) lists such scenarios.
 - Export a value of every new kind that users create with a package, such as a driver or a table, from the consumer modules in `fixtures/` of its package test, so that the test emits its declaration.
+  For each entry point that exports values, add a fixture that imports only that entry point, and emit its declarations in a separate program: other entry points in the program can hide a missing type.
 - Keep the test harness shared by the tests of a package in `packages/*/testing/`, and that of an example in `examples/*/testing/`, importing packages by name.
   Keep a harness that the tests of several packages share, such as `describePostgres` of a `Database` and the recording driver, in the private workspace `testing/`, `@kern-orm/test-harness`, which they import by name and declare in `devDependencies` as `workspace:*`.
 - Use `examples/` as acceptance tests of the public API in realistic multi-schema setups.

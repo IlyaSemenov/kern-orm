@@ -5,6 +5,12 @@ import { join } from "node:path"
 
 import { type Consumer, createConsumer } from "npm-consumer"
 
+/** Options of the checks of modules of the clients, whose own declarations have errors. */
+const clientOptions = {
+  compilerOptions: { types: ["bun"] },
+  ignoreDependencyErrors: ["@types/bun", "bun-types", "@types/node", "postgres"],
+}
+
 let consumer: Consumer
 
 beforeAll(async () => {
@@ -37,6 +43,19 @@ describe("types", () => {
     await Promise.all(
       files.map(file =>
         consumer.checkDeclarations({ include: [file], ignoreDependencyErrors: ["postgres"] }),
+      ),
+    )
+  }, 60_000)
+
+  test("names the types of the drivers of node-postgres and Bun SQL through the entry point that a module imports", async () => {
+    await using consumer = await createConsumer({
+      package: join(import.meta.dirname, "../.."),
+      fixtures: join(import.meta.dirname, "fixtures/drivers"),
+      dependencies: ["postgres", "pg", "@types/pg", "@types/bun"],
+    })
+    await Promise.all(
+      ["node-postgres-helper.ts", "bun-sql-helper.ts"].map(file =>
+        consumer.checkDeclarations({ ...clientOptions, include: [file] }),
       ),
     )
   }, 60_000)

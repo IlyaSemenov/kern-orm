@@ -1,12 +1,24 @@
 # Workspaces
 
-How to add workspace packages and subpath exports, and how to declare the dependencies of packages.
+Where to place code, how to add workspace packages and entry points, and how to declare the dependencies of packages.
+
+## Directories
+
+- Keep publishable packages in `packages/`, private usage examples in `examples/`, and benchmarks in `benchmarks/`.
+- Keep production code in `packages/*/src/`, and place tests and their shared harness as the [testing conventions](testing.md#placing-tests) describe.
+- Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.
 
 ## Packages
 
 - Name a workspace directory by the responsibility of its package rather than by its npm name, such as `packages/db` for `kern-db`.
 - Register every workspace package and its subpath exports in `paths` of the root `tsconfig.json`; tests, examples, and typecheck resolve packages to their sources through it.
 - Copy the root `LICENSE` into the directory of every published package: npm packs only the license file of the package directory.
+
+## Entry points
+
+- Write the entry point `.` in `src/index.ts` and each subpath export in `src/<subpath>.ts`, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, and keep only explicit public exports in it.
+- Choose the entry point that exports a type as [public and internal types](../architecture/compatibility.md#public-and-internal-types) describe; when in doubt, start with `src/internal.ts`.
+- Cover a new entry point in the package test, as the [testing conventions](testing.md#placing-tests) describe.
 
 ## Dependencies
 

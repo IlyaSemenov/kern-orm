@@ -23,6 +23,15 @@ afterAll(() => consumer?.dispose())
 describe("types", () => {
   test("emits and checks declarations", () => consumer.checkDeclarations(checkOptions), 60_000)
 
+  test("names the inferred types of a module through the entry point that it imports", async () => {
+    // A module of another entry point in the program would name the types that an entry point fails to export or to load from the root.
+    await Promise.all(
+      ["cli-helper.ts", "testing-helper.ts"].map(file =>
+        consumer.checkDeclarations({ ...checkOptions, include: [file] }),
+      ),
+    )
+  }, 60_000)
+
   test(
     "checks the types with the oldest supported TypeScript",
     () => consumer.checkTypes({ ...checkOptions, compiler: "typescript-6" }),

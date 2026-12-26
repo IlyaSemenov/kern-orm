@@ -14,7 +14,7 @@ export default defineConfig({
   format: "esm",
   dts: true,
   // TypeScript names an inferred type only through a module that the program loads, and tsdown drops an empty import of types from the sources.
-  // `builder` and `types` export all the types of their values instead.
+  // The other entry points export all the types of their values instead.
   // See contributing/decisions/packages/internal-entry-points.md.
   banner: ({ fileName }) =>
     fileName === "index.d.mts" ? { dts: 'import type {} from "./internal.mjs";' } : undefined,

@@ -1,2 +1,2 @@
 export { nodePostgresDriver } from "./drivers/node-postgres"
-export type { ListenSubscription } from "./driver"
+export type * from "./drivers/contract-types"

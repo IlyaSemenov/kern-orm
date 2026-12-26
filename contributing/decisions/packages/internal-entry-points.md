@@ -21,10 +21,11 @@ The counts of `bench:types` are the same as with all types exported from the roo
 
 ## Exceptions
 
-The entry points of built-in types, such as `kern-orm/types` and `kern-db/types`, and `kern-db/builder` export the types that their values name instead of importing the internal one:
+`kern-orm/types` and the entry points of `kern-db` other than the root, such as `kern-db/types`, `kern-db/builder`, `kern-db/postgres-js`, and `kern-db/testing`, export the types that their values name instead of importing another entry point:
 
 - `kern-orm/internal` loads the declarations of `Database`, which need `AbortSignal`, so a program with the library of ES2022 alone could not import `kern-orm/db/types`.
-- Where `kern-db` resolves, as with npm, TypeScript names a type that `kern-orm/internal` re-exports through `kern-db/builder` or `kern-db/internal`, and the declarations of a package that requires only `kern-orm` fail for a consumer that cannot resolve `kern-db`.
+- Where `kern-db` resolves, as with npm, TypeScript can name a type that `kern-orm` re-exports through an entry point of `kern-db` that the program loads.
+  If `kern-db/postgres-js` loaded the root, the declarations of a package that requires only `kern-orm` would name `Driver` through `kern-db`, and fail for a consumer that cannot resolve it.
 
 For the second reason, `kern-orm` and `kern-orm/db` also export the types of `kern-db/internal`.
 In a program with `moduleResolution: "bundler"`, it still names some types through `kern-db`, as it does with every type exported from the root, so the [user documentation](../../../docs/orm/queries/composing.md#queries-in-a-published-package) tells authors of packages to emit declarations with `nodenext`.

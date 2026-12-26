@@ -59,8 +59,15 @@ describe("types", () => {
       "db-helper.ts",
       "db-builder-helper.ts",
       "db-types-helper.ts",
+      "node-postgres-helper.ts",
+      "postgres-js-helper.ts",
+      "testing-helper.ts",
     ]
-    await Promise.all(files.map(file => consumer.checkDeclarations({ include: [file] })))
+    await Promise.all(
+      files.map(file =>
+        consumer.checkDeclarations({ include: [file], ignoreDependencyErrors: ["postgres"] }),
+      ),
+    )
   }, 60_000)
 
   test("cannot import kern-db, so that the declarations name its types only through kern-orm", async () => {
@@ -79,11 +86,14 @@ describe("types", () => {
         "db-helper",
         "db-builder-helper",
         "db-types-helper",
+        "node-postgres-helper",
+        "postgres-js-helper",
+        "testing-helper",
       ]
       await using consumer = await createConsumer({
         package: packed,
         fixtures,
-        dependencies: ["kern-db"],
+        dependencies: ["kern-db", "postgres", "pg", "@types/pg", "@types/node"],
       })
       await Promise.all(
         files.map(async file => {
@@ -92,7 +102,8 @@ describe("types", () => {
             module: "nodenext",
             target: "esnext",
             strict: true,
-            types: [],
+            // The declarations of postgres.js need the types of Node.js without importing them.
+            types: file === "postgres-js-helper" ? ["node"] : [],
             declaration: true,
             emitDeclarationOnly: true,
             rootDir: ".",

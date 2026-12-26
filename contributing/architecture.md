@@ -129,4 +129,4 @@ A workspace imports another one only by its name, never a module of it by a rela
 - [Knex interoperability](architecture/knex-interop.md): the `packages/knex-interop/` adapter.
 - [Pagination](architecture/pagination.md): the `packages/pagination/` extension.
 - [Reorder](architecture/reorder.md): the `packages/reorder/` extension.
-- [Package compatibility](architecture/compatibility.md): the ranges by which the packages of the repository depend on each other, and `internal.ts` and `tsdown.config.ts` of `kern-db` and `kern-orm`.
+- [Package compatibility](architecture/compatibility.md): the ranges by which the packages of the repository depend on each other, the types that entry points export, and `internal.ts` and `tsdown.config.ts` of the packages.
