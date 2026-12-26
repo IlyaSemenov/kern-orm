@@ -65,7 +65,7 @@ describe("runInOrchidTransaction without a transaction client", () => {
       runInOrchidTransaction(toSource(adapter), database, async () => {}),
     ).rejects.toEqual(
       new Error(
-        "runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db, and was tested with Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4",
+        "runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db, and was tested with Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4.4.0",
       ),
     )
   })

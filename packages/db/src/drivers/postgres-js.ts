@@ -18,7 +18,8 @@ const unknownType = 705
  * A statement on the pool waits for a connection that has started, and postgres.js rejects the waiting statements with the error of a failed start.
  * The list has no code that a statement that postgres.js sent can also get:
  *
- * - `CONNECTION_CLOSED` and `CONNECTION_DESTROYED`, which a statement gets when its connection fails;
+ * - `CONNECTION_CLOSED`, `CONNECTION_DESTROYED`, and `PROTOCOL_ERROR`, which a statement gets when its connection fails;
+ * - `QUERY_TIMEOUT`, whose time includes both waiting for a connection and running;
  * - a SQLSTATE of the server, even of a failed start, such as `3D000` of a missing database: a sent statement gets its own `FATAL` error, and a function can raise one of any code, such as with `plpy.fatal` of PL/Python.
  */
 const unsentCodes: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
@@ -35,6 +36,7 @@ const unsentCodes: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
   "SSL_NOT_SUPPORTED",
   "AUTHENTICATION_INCOMPLETE",
   "AUTH_TYPE_NOT_IMPLEMENTED",
+  "AUTH_METHOD_REFUSED",
   "SASL_MECHANISM_NOT_SUPPORTED",
   "SASL_NONCE_MISMATCH",
   "SASL_SIGNATURE_MISMATCH",

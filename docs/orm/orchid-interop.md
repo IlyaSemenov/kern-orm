@@ -6,7 +6,7 @@ To run code of kern-orm, such as migrations, in the transactions of an Orchid in
 To replace the migrations of Orchid ORM, see [Moving from rake-db](../migrations/adopting#rake-db).
 
 ::: warning Experimental
-The adapter supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4, and not every feature of Orchid ORM.
+The adapter supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4 (4.4.0 or later), and not every feature of Orchid ORM.
 Check the [limitations](#limitations) against your application before you connect it.
 :::
 

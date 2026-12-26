@@ -168,6 +168,14 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
   describe("unsent of errors", () => {
     // The driver contract checks a connection that the server refuses.
 
+    /** Creates a message of the PostgreSQL protocol. */
+    function createMessage(type: string, body: Buffer) {
+      const header = Buffer.alloc(5)
+      header.write(type)
+      header.writeInt32BE(body.length + 4, 1)
+      return Buffer.concat([header, body])
+    }
+
     /** Expects a statement on the pool of `driver` to reject with an unsent `ConnectionError` whose cause has `code`. */
     async function expectUnsent(driver: Driver, code: unknown) {
       const error = await driver
@@ -210,6 +218,23 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
       }
     })
 
+    it("marks a connection whose server asks for no authentication that require_auth accepts", async () => {
+      // A server that starts the session without authentication.
+      const server = createServer(socket => {
+        socket.once("data", () => socket.write(createMessage("R", Buffer.from([0, 0, 0, 0]))))
+      })
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
+      const { port } = server.address() as AddressInfo
+      try {
+        await expectUnsentOnClient(
+          postgres({ host: "127.0.0.1", port, require_auth: "scram-sha-256" }),
+          "AUTH_METHOD_REFUSED",
+        )
+      } finally {
+        server.close()
+      }
+    })
+
     it("marks a statement that waited too long for a connection", async () => {
       const driver = postgresJsDriver(postgres(DATABASE_URL!, { max: 1, queue_timeout: 0.1 }))
       try {
@@ -234,12 +259,6 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
     it.each(["28000", "28P01", "3D000", "53300", "57P03"])(
       "leaves unmarked a sent statement that gets FATAL %s, a code of a failed start",
       async code => {
-        const createMessage = (type: string, body: Buffer) => {
-          const header = Buffer.alloc(5)
-          header.write(type)
-          header.writeInt32BE(body.length + 4, 1)
-          return Buffer.concat([header, body])
-        }
         let received = false
         // A server that starts the session without authentication and fails the first statement.
         const server = createServer(socket => {

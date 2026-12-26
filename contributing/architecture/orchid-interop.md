@@ -1,6 +1,6 @@
 # Orchid interoperability
 
-`packages/orchid-interop/` is the experimental `@kern-orm/orchid-interop` package for Orchid ORM 1.x (1.78.61 or later) and postgres.js 4.
+`packages/orchid-interop/` is the experimental `@kern-orm/orchid-interop` package for Orchid ORM 1.x (1.78.61 or later) and postgres.js 4 (4.4.0 or later).
 It relies on implementation details of Orchid that the versions it was tested with, Orchid ORM 1.78.61 and pqb 0.73.50, define; a later release that changes them requires a release of the adapter ([decision](../decisions/transactions/orchid-adapter.md)).
 It imports Kern only through public `kern-db` entry points and keeps its version-specific transport, codecs, and Orchid state bridge outside the database and ORM packages.
 Its entry point exports only `createOrchidInterop`, `runInOrchidTransaction`, and their types; the driver, the executor, and `createOrchidDb` are internal.

@@ -2,7 +2,7 @@
 
 Run existing Orchid ORM queries and new [kern-orm](https://github.com/IlyaSemenov/kern-orm) queries on one connection pool and in the same transactions, to move an application from Orchid ORM to kern-orm one function at a time.
 
-The adapter is experimental: it supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4, and not every feature of Orchid ORM.
+The adapter is experimental: it supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4 (4.4.0 or later), and not every feature of Orchid ORM.
 
 ## Install
 

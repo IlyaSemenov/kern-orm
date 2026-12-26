@@ -1,10 +1,10 @@
 # postgres.js
 
-`kern-db/postgres-js` requires postgres.js 4 and leaves to it the [release contract](../drivers.md) and waiting for the outstanding work when closing:
+`kern-db/postgres-js` requires postgres.js 4 (4.4.0 or later) and leaves to it the [release contract](../drivers.md) and waiting for the outstanding work when closing:
 
 - It classifies errors by `severity`, which postgres.js gives in English, rather than `severity_local`, and by `constraint_name`.
 - It sets `unsent` of a statement on the pool by the code of its error, since postgres.js opens the connections of its pool by itself: of the codes that postgres.js 4 gives only before it sends a statement, of a failure to open a connection, of a timeout of the queue of the pool, of an ended client, and of a statement that it refuses to build.
-  `CONNECTION_CLOSED` and `CONNECTION_DESTROYED` are not among them, since postgres.js gives them both to a statement that waits for a connection and to one that it sent, nor is a SQLSTATE of the server, also of a failed start, such as `3D000`: a sent statement gets its own `FATAL` error, which a function can raise with any code.
+  `CONNECTION_CLOSED`, `CONNECTION_DESTROYED`, `QUERY_TIMEOUT`, and `PROTOCOL_ERROR` are not among them, since a statement that waits for a connection and one that postgres.js sent can both get them, nor is a SQLSTATE of the server, also of a failed start, such as `3D000`: a sent statement gets its own `FATAL` error, which a function can raise with any code.
 - It leaves the release to postgres.js, which returns a released connection to the pool once its statements complete and only when `ReadyForQuery` reports it idle, and closes one left in a transaction.
   postgres.js has closed a lost connection, and settles every other failed statement, such as one that it refuses to send, at the `ReadyForQuery` that follows it, so the status it reads is current.
 - It leaves a statement on the pool that leaves a transaction open to postgres.js, which rejects it with `UNSAFE_TRANSACTION`, a `ConnectionError`, and rolls the transaction back, with the statements sent on the connection after it.

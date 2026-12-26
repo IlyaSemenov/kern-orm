@@ -13,7 +13,7 @@ export interface OrchidTransactionSource {
 }
 
 /** Versions whose private transaction state `readTransactionClient` was tested with. */
-const testedVersions = "Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4"
+const testedVersions = "Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4.4.0"
 
 /**
  * Runs `callback` with a database that `runInExternalTransaction` of kern-db creates for the call, in the current transaction of the native Orchid ORM instance `orchid` on postgres.js, by the rules of the form that takes a database, such as to apply the migrations of a package in an application without a database of kern-db.

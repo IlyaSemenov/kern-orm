@@ -47,7 +47,7 @@
   "peerDependencies": {
     "kern-db": "^0.25.0",
     "orchid-orm": "^1.78.61",
-    "postgres": "^4.0.0"
+    "postgres": "^4.4.0"
   },
   "engines": {
     "bun": ">=1.4",
