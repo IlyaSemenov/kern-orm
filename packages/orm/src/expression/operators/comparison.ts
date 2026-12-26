@@ -80,6 +80,17 @@ export interface ComparisonSignature extends OperatorSignature {
   ) => Expression<BooleanResult<this["sqlValue"] | SqlOperandValue<V, this["mapping"]>>>
 }
 
+/** Signature of `between`: whether an expression is within two bounds of its type, both included. */
+export interface BetweenSignature extends OperatorSignature {
+  readonly method: <
+    Low extends Operand<this["T"], this["I"], this["mapping"]>,
+    High extends Operand<this["T"], this["I"], this["mapping"]>,
+  >(
+    low: Low,
+    high: High,
+  ) => Expression<BooleanResult<this["sqlValue"] | SqlOperandValue<Low | High, this["mapping"]>>>
+}
+
 /** Compares an expression with a value, another expression, or a query of one value, encoding a plain value with the type of the expression. */
 export function compare<T, I, M, V>(
   self: AnyExpression<T, I, M>,

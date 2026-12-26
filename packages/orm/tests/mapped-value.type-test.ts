@@ -120,19 +120,19 @@ test("assumeNotNull keeps what the conversions decode values other than NULL to"
   expectTypeOf<ResultOf<typeof fields>>().toEqualTypeOf<{ settings: { label: string } | null }>()
 })
 
-test("types a custom signature by the stored values of the expression and its operands", () => {
+test("types between and a custom signature by the stored values of the expression and its operands", () => {
   // The signature of the generic operator of the Custom Types page of the ORM group.
-  interface Between extends OperatorSignature {
-    method: <Low extends OperandOf<this>, High extends OperandOf<this>>(
-      low: Low,
-      high: High,
-    ) => Expression<BooleanResult<SqlValueOf<this, Low | High>>>
+  interface BetweenSymmetric extends OperatorSignature {
+    method: <Bound1 extends OperandOf<this>, Bound2 extends OperandOf<this>>(
+      bound1: Bound1,
+      bound2: Bound2,
+    ) => Expression<BooleanResult<SqlValueOf<this, Bound1 | Bound2>>>
   }
-  const between = defineGenericOperator<Between>(
-    (self, low, high) =>
-      sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
+  const betweenSymmetric = defineGenericOperator<BetweenSymmetric>(
+    (self, bound1, bound2) =>
+      sql(t.boolean)`${self} BETWEEN SYMMETRIC ${param(self, bound1)} AND ${param(self, bound2)}`,
   )
-  const varchar = t.varchar.withOperators({ between })
+  const varchar = t.varchar.withOperators({ betweenSymmetric })
   const forms = from(
     declareTable("form", {
       id: t.integer.primaryKey(),
@@ -147,9 +147,13 @@ test("types a custom signature by the stored values of the expression and its op
     }),
   )
   forms.where(f => {
+    expectTypeOf(f.description.betweenSymmetric("a", "b")).toEqualTypeOf<
+      Expression<boolean | null>
+    >()
+    expectTypeOf(f.slug.betweenSymmetric(null, "b")).toEqualTypeOf<Expression<boolean>>()
     expectTypeOf(f.description.between("a", "b")).toEqualTypeOf<Expression<boolean | null>>()
     expectTypeOf(f.slug.between(null, "b")).toEqualTypeOf<Expression<boolean>>()
-    return f.slug.between(null, "b")
+    return f.slug.betweenSymmetric(null, "b")
   })
 })
 

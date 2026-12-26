@@ -150,6 +150,11 @@ describe("the SQL of a union", () => {
       ])
       expect(parameters).toEqual(["5", "10", "5", "10", "10"])
       expect(getClauses(feed.take())).toEqual(["LIMIT 1", "LIMIT 1", "LIMIT 1"])
+      expect(getClauses(feed.where(row => row.id.between(5, 9)).limit(1))).toEqual([
+        `WHERE "union_2"."id" BETWEEN $1 AND $2 LIMIT $3`,
+        `WHERE "union_3"."id" BETWEEN $4 AND $5 LIMIT $6`,
+        `LIMIT $7`,
+      ])
     })
 
     it("filters by before inside each query, and adds the offset to its limit", () => {
@@ -227,6 +232,7 @@ describe("the SQL of a union", () => {
         feed.orderBy(row => row.id.add(1)),
         feed.orderBy(() => sql(t.integer)`random()`),
         feed.where(row => row.id.eq(sql(t.integer)`random()`)),
+        feed.where(row => row.id.between(1, sql(t.integer)`random()`)),
         feed.where(row => schema.task.where({ id: 1 }).get("id").expr().eq(row.id)),
       ]) {
         const clauses = getClauses(query.limit(1))

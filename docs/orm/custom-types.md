@@ -83,7 +83,7 @@ They filter, sort, and group by the value itself, such as the column, so the exp
 Add the operators that PostgreSQL has for the type with `withOperators`, reusing the operator sets of the built-in types:
 
 - `equalityOperators`: `eq`, `ne`, and `in`, for a type with SQL `=`.
-- `orderingOperators`: those of `equalityOperators`, and `lt`, `lte`, `gt`, and `gte`, for an ordered type.
+- `orderingOperators`: those of `equalityOperators`, and `lt`, `lte`, `gt`, `gte`, and `between`, for an ordered type.
 - `textOperators`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`, for a type of strings.
 - `arithmeticOperators`: `add`, `sub`, `mul`, and `div`, for a type of numbers; their results have the type of the expression.
 - `exactArithmeticOperators`: those of `arithmeticOperators`, and `mod`, for a type of integers or exact numbers.
@@ -144,7 +144,7 @@ A replaced `eq` receives the value as the object gives it, also on a column of [
 
 ## Generic operators
 
-To define one operator for several types, such as `between` for numbers and dates, use `defineGenericOperator`.
+To define one operator for several types, such as `betweenSymmetric` for numbers and dates, which takes the bounds of a range in any order, use `defineGenericOperator`.
 
 Types derived with `transform` keep the operators, which work with the values of one of two types:
 
@@ -163,27 +163,28 @@ import type { BooleanResult, Expression, OperandOf, OperatorSignature, SqlValueO
 import { declareTable, defineGenericOperator, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
-interface Between extends OperatorSignature {
-  method: <Low extends OperandOf<this>, High extends OperandOf<this>>(
-    low: Low,
-    high: High,
-  ) => Expression<BooleanResult<SqlValueOf<this, Low | High>>>
+interface BetweenSymmetric extends OperatorSignature {
+  method: <Bound1 extends OperandOf<this>, Bound2 extends OperandOf<this>>(
+    bound1: Bound1,
+    bound2: Bound2,
+  ) => Expression<BooleanResult<SqlValueOf<this, Bound1 | Bound2>>>
 }
 
-const between = defineGenericOperator<Between>(
-  (self, low, high) => sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
+const betweenSymmetric = defineGenericOperator<BetweenSymmetric>(
+  (self, bound1, bound2) =>
+    sql(t.boolean)`${self} BETWEEN SYMMETRIC ${param(self, bound1)} AND ${param(self, bound2)}`,
 )
 
 const job = declareTable("job", {
-  priority: t.integer.withOperators({ between }),
-  dueOn: t.date.withOperators({ between }),
+  priority: t.integer.withOperators({ betweenSymmetric }),
+  dueOn: t.date.withOperators({ betweenSymmetric }),
 })
 
-await db.job.where(job => job.priority.between(1, 10)).select("dueOn")
-await db.job.where(job => job.dueOn.between("2026-01-01", "2026-01-31")).select("priority")
+await db.job.where(job => job.priority.betweenSymmetric(10, 1)).select("dueOn")
+await db.job.where(job => job.dueOn.betweenSymmetric("2026-01-31", "2026-01-01")).select("priority")
 ```
 
-`ComparisonSignature`, `InSignature`, `PatternSignature`, and `ArithmeticSignature` are the signatures of the built-in operators, such as `lt`, `in`, `like`, and `add`.
+`ComparisonSignature`, `BetweenSignature`, `InSignature`, `PatternSignature`, and `ArithmeticSignature` are the signatures of the built-in operators, such as `lt`, `between`, `in`, `like`, and `add`.
 When exporting a bound operator from a library, such as `column.eq.bind(column)`, its inferred declaration keeps the operand and result types of the column.
 The second type argument of `defineGenericOperator` restricts the types it can be added to, such as `AnyExpression<string | null>` for the types of strings.
 

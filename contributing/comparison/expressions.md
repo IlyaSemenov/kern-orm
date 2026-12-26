@@ -65,6 +65,16 @@ The operators of the value of a query are those of the expression that `expr` gi
 
 - Orchid ORM 1.78.37, differs: the operators are methods of the query, such as `q.sum("points").gt(0)` ([docs](https://github.com/romeerez/orchid-orm/blob/c4d62ea0e82f6d06c3b715fcf790113b2921a7ba/docs/src/guide/aggregate.md)).
 
+## Ranges
+
+`between` of ordered types, such as `field.position.between(1, 10)`, compiles to `BETWEEN`, which includes both bounds.
+
+- Orchid ORM, same: `between` of an object of `where` takes an array of two bounds, such as `{ position: { between: [1, 10] } }` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/where.md?plain=1#L571)).
+- Drizzle ORM, same: `between(column, min, max)`, and `notBetween` for the opposite ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/expressions/conditions.ts#L471-L490)).
+- Kysely, same: `eb.between(expr, start, end)`, and `eb.betweenSymmetric` for bounds in any order ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L867-L920)).
+- Django, same: the lookup `range`, such as `filter(pub_date__range=(start, end))` ([docs](https://github.com/django/django/blob/6.0.10/docs/ref/models/querysets.txt#L3470-L3492)).
+- Prisma ORM, lacks: a filter has `gte` and `lte` together, such as `{ position: { gte: 1, lte: 10 } }` ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/field_filter_types.rs#L424-L435)).
+
 ## Arithmetic of expressions
 
 Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` also `mod`, whose result has the type of the expression they are called on, such as `item.price.mul(item.quantity)`.

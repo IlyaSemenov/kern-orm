@@ -664,6 +664,8 @@ function compileExpression(
       throw new Error("A reference to a selected field must be lowered before compilation")
     case "comparison":
       return `${compileOperand(context, scope, node.left, "value")} ${node.operator} ${compileOperand(context, scope, node.right, "value")}`
+    case "between":
+      return `${compileOperand(context, scope, node.operand, "value")} BETWEEN ${compileOperand(context, scope, node.low, "value")} AND ${compileOperand(context, scope, node.high, "value")}`
     case "binary": {
       const positions = getBinaryPositions(node.operator)
       return `${compileOperand(context, scope, node.left, positions.left)} ${node.operator} ${compileOperand(context, scope, node.right, positions.right)}`

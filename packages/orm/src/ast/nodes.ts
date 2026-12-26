@@ -190,6 +190,14 @@ export interface ComparisonNode {
   readonly right: ExpressionNode
 }
 
+/** `BETWEEN` of two bounds, both included. */
+export interface BetweenNode {
+  readonly kind: "between"
+  readonly operand: ExpressionNode
+  readonly low: ExpressionNode
+  readonly high: ExpressionNode
+}
+
 /** Binary SQL operator of a value, such as `+`, whose precedence decides the parentheses of its operands. */
 export interface BinaryNode {
   readonly kind: "binary"
@@ -300,6 +308,7 @@ export type ExpressionNode =
   | NestedQueryNode
   | SelectedFieldNode
   | ComparisonNode
+  | BetweenNode
   | BinaryNode
   | InNode
   | InQueryNode

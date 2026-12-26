@@ -81,6 +81,14 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
         ? node
         : createNode({ kind: "comparison", operator: node.operator, left, right })
     }
+    case "between": {
+      const operand = lowerExpression(node.operand, context)
+      const low = lowerExpression(node.low, context)
+      const high = lowerExpression(node.high, context)
+      return operand === node.operand && low === node.low && high === node.high
+        ? node
+        : createNode({ kind: "between", operand, low, high })
+    }
     case "binary": {
       const left = lowerExpression(node.left, context)
       const right = lowerExpression(node.right, context)

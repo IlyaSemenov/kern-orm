@@ -187,6 +187,12 @@ function refersToSources(node: ExpressionNode, query: QueryNode): boolean {
     case "comparison":
     case "binary":
       return refersToSources(node.left, query) || refersToSources(node.right, query)
+    case "between":
+      return (
+        refersToSources(node.operand, query) ||
+        refersToSources(node.low, query) ||
+        refersToSources(node.high, query)
+      )
     case "in":
       return (
         refersToSources(node.operand, query) || node.list.some(item => refersToSources(item, query))

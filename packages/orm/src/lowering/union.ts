@@ -126,6 +126,12 @@ function canMoveFilter(node: ExpressionNode, union: TableSourceNode): boolean {
     case "comparison":
     case "binary":
       return canMoveFilter(node.left, union) && canMoveFilter(node.right, union)
+    case "between":
+      return (
+        canMoveFilter(node.operand, union) &&
+        canMoveFilter(node.low, union) &&
+        canMoveFilter(node.high, union)
+      )
     case "in":
       return (
         canMoveFilter(node.operand, union) && node.list.every(item => canMoveFilter(item, union))

@@ -168,6 +168,11 @@ export function visitNodes(
       visitNodes(node.left, visit, queries)
       visitNodes(node.right, visit, queries)
       return
+    case "between":
+      visitNodes(node.operand, visit, queries)
+      visitNodes(node.low, visit, queries)
+      visitNodes(node.high, visit, queries)
+      return
     case "in":
       visitNodes(node.operand, visit, queries)
       for (const item of node.list) {

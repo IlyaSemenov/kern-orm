@@ -18,6 +18,7 @@
   Only a raw expression can bypass the JavaScript value check of a SQL operand.
   Operations that infer nullability treat a raw expression as possibly `NULL` by default.
   Calling its method `assumeNotNull()` returns the same expression and tells TypeScript to trust the caller's assertion that its SQL value is never `NULL`.
+  `between` of `orderingOperators` is a node of its own rather than two comparisons, which would repeat the parameters of the expression it is called on.
 
 ## Expression objects
 

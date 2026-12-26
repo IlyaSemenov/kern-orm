@@ -17,7 +17,7 @@ Operators by type:
 
 - every type: `isNull` and `isNotNull`;
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
-- ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, and `gte`;
+- ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, `gte`, and `between`;
 - `text`, `varchar`, and `char`: `like`, `ilike`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
@@ -45,6 +45,31 @@ Passing `null` to a comparison such as `eq` or `ne` cannot test for `NULL`.
 
 Filtering with `isNotNull()` does not change the type of the column.
 To keep `null` out of the result type, use [`assumeNotNull(column)`](./expressions#values-that-are-never-null) in the callback of `select`, `pluck`, or `get`.
+
+## Ranges
+
+To match the values within two bounds, both included, call `between`:
+
+```ts
+await db.field.where(field => field.position.between(1, 10)).select("id")
+```
+
+A range whose first bound is greater than the second matches nothing.
+
+To match the points in time of a day or a month, call `gte` and `lt` instead, since `between` would also include the start of the next one:
+
+```ts
+import { and } from "kern-orm"
+
+await db.submission
+  .where(submission =>
+    and(
+      submission.createdAt.gte("2026-01-01T00:00:00Z"),
+      submission.createdAt.lt("2026-02-01T00:00:00Z"),
+    ),
+  )
+  .select("id")
+```
 
 ## Parts of text
 

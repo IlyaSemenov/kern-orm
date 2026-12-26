@@ -61,7 +61,7 @@ bench("chain of nullable, transform, and with", () => {
 
 bench("array", () => {
   return t.array(t.text)
-}).types([152, "instantiations"])
+}).types([162, "instantiations"])
 
 bench("enum", () => {
   return t.enum("status", ["draft", "published"])
@@ -90,4 +90,4 @@ bench("custom type with an operator", () => {
     .withOperators({
       isAncestorOf: (self, other: string) => sql(t.boolean)`${self} @> ${param(self, other)}`,
     })
-}).types([164, "instantiations"])
+}).types([168, "instantiations"])

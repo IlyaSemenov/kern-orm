@@ -26,7 +26,7 @@ export type {
   ArithmeticSignature,
   ExactArithmeticOperators,
 } from "./expression/operators/arithmetic"
-export type { ComparisonSignature } from "./expression/operators/comparison"
+export type { BetweenSignature, ComparisonSignature } from "./expression/operators/comparison"
 export type { MergeOperators, NoOperators } from "./expression/operators/definitions"
 export type {
   EqualityOperator,

@@ -1,5 +1,6 @@
 export type { AnyExpression, Expression, UntypedExpression } from "./expression/expression"
 export type {
+  BetweenSignature,
   BooleanResult,
   ComparisonSignature,
   OperandOf,

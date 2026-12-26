@@ -11,14 +11,14 @@ import type { OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
 
 it("generic operators receive the expression with its own type", () => {
-  interface Between extends OperatorSignature {
+  interface BetweenSymmetric extends OperatorSignature {
     readonly method: (low: OperandOf<this>, high: OperandOf<this>) => Expression<boolean>
   }
-  const between = defineGenericOperator<Between>(
+  const betweenSymmetric = defineGenericOperator<BetweenSymmetric>(
     (self, low, high) =>
-      sql(t.boolean)`${self} BETWEEN ${param(self, low)} AND ${param(self, high)}`,
+      sql(t.boolean)`${self} BETWEEN SYMMETRIC ${param(self, low)} AND ${param(self, high)}`,
   )
-  const rank = t.integer.withOperators({ between }).transform({
+  const rank = t.integer.withOperators({ betweenSymmetric }).transform({
     decode: String,
     encode: (value: string) => Number(value),
   })
@@ -29,10 +29,10 @@ it("generic operators receive the expression with its own type", () => {
 
   expect(
     from(event)
-      .where(columns => columns.rank.between("1", columns.limit))
+      .where(columns => columns.rank.betweenSymmetric("1", columns.limit))
       .toSQL(),
   ).toMatchObject({
-    text: 'SELECT FROM "event" AS "event" WHERE "event"."rank" BETWEEN $1 AND "event"."limit"',
+    text: 'SELECT FROM "event" AS "event" WHERE "event"."rank" BETWEEN SYMMETRIC $1 AND "event"."limit"',
     parameters: ["1"],
   })
 })
