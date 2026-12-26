@@ -7,6 +7,8 @@ import type { Connection, SqlStatement } from "../driver"
 import { createStatement } from "../driver"
 
 import type { SessionLocks } from "./advisory-lock"
+import type { AfterCommitCallback } from "./after-commit"
+import { passAfterCommitCallbacks } from "./after-commit"
 import { ConnectionWatch } from "./connection-loss"
 import { TransactionStatement } from "./control"
 import type { LevelSetting } from "./settings"
@@ -62,6 +64,10 @@ export interface TransactionLevel {
    * Its statements and nested levels wait for their turn instead of rejecting while it has a nested level.
    */
   turns: TurnQueue | undefined
+  /** Callbacks of `afterCommit` that the level holds until it ends, in the order in which they run; `undefined` before the first one, and always for a level outside `transaction` and for an external transaction. */
+  afterCommit: AfterCommitCallback[] | undefined
+  /** Passes a callback of `afterCommit` to the owner of an external transaction, which commits it; `undefined` when its connection takes none, and for every other level. */
+  readonly passToOwner: ((callback: AfterCommitCallback) => void) | undefined
 }
 
 /** Options of starting a level; the options of a test transaction and of a test fixture pass as they are, so their fields keep these names. */
@@ -151,6 +157,8 @@ export function createLevel(
     isolation: enclosing ? enclosing.isolation : isolation,
     locks: undefined,
     turns: undefined,
+    afterCommit: undefined,
+    passToOwner: undefined,
   }
 }
 
@@ -159,8 +167,12 @@ export function createLevel(
  *
  * It sends no SQL, since the transaction has started, and counts as a transaction of `transaction`, since the database cannot tell a transaction of the tests of its owner.
  * It does not watch its connection: its owner decides how the transaction ends, so the level passes a `ConnectionError` as it is.
+ * `passToOwner` passes a callback of `afterCommit` to the owner, if the owner takes them.
  */
-export function createExternalLevel(connection: ExternalConnection): TransactionLevel {
+export function createExternalLevel(
+  connection: ExternalConnection,
+  passToOwner: TransactionLevel["passToOwner"],
+): TransactionLevel {
   return {
     connection: {
       execute: statement => connection.execute(statement),
@@ -184,6 +196,8 @@ export function createExternalLevel(connection: ExternalConnection): Transaction
     isolation: undefined,
     locks: undefined,
     turns: undefined,
+    afterCommit: undefined,
+    passToOwner,
   }
 }
 
@@ -439,6 +453,10 @@ async function cleanUpLevel(
     // A session whose transaction fails to end keeps accepting statements unless its connection failed: PostgreSQL has ended a transaction whose COMMIT it rejected, such as for a deferred constraint.
     cleanup = await endTransaction(level, commit)
   }
+  if (!commit || cleanup.rejection) {
+    // Dropped rather than left unused: late code, such as a timer, may keep the level, and with it whatever the callbacks refer to.
+    level.afterCommit = undefined
+  }
   level.state = "closed"
   if (parent?.child === level) {
     parent.child = undefined
@@ -482,6 +500,7 @@ async function endTransaction(level: TransactionLevel, commit: boolean): Promise
  * Ends the savepoint of a nested level, releasing it on commit and rolling back to it otherwise.
  *
  * Before a release, it restores the settings that the level changed; a rollback restores them itself.
+ * After a release, the enclosing level takes the callbacks of `afterCommit`; a rollback drops them.
  */
 async function endSavepoint(level: TransactionLevel, commit: boolean): Promise<Cleanup> {
   const name = getSavepointName(level)
@@ -492,6 +511,10 @@ async function endSavepoint(level: TransactionLevel, commit: boolean): Promise<C
       await level.connection.execute(level.restore)
     }
     await level.connection.execute(new TransactionStatement(`RELEASE SAVEPOINT ${name}`))
+    if (commit) {
+      // The owner of an external transaction may fail to take a callback; the release then fails, so that the transaction does not commit without it.
+      passAfterCommitCallbacks(level)
+    }
     return {}
   } catch (error) {
     return { rejection: { error } }

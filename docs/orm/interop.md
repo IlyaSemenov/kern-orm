@@ -35,6 +35,40 @@ For a transaction of another client, pass an object with `execute` and `executeS
 
 `externalTransaction` rejects inside a transaction or a session of the database, and on a database created with `test: true`.
 
+### Callbacks after the commit
+
+Only the owner of the transaction knows when it commits, so [`$afterCommit`](./transactions#running-code-after-the-commit) throws in `db.$database.externalTransaction` unless the connection has `afterCommit`.
+To run the callbacks, collect them with `afterCommit` and call them once `sql.begin` resolves:
+
+```ts
+import { postgresJsConnection } from "kern-orm/db/postgres-js"
+
+const callbacks: (() => Promise<void>)[] = []
+
+await sql.begin(async tx => {
+  const connection = {
+    ...postgresJsConnection(tx),
+    afterCommit(callback: () => Promise<void>) {
+      callbacks.push(callback)
+    },
+  }
+  await db.$database.externalTransaction(connection, async () => {
+    await db.form.find(formId).update({ published: true })
+    db.$afterCommit(() => notifySubscribers(formId))
+  })
+})
+
+for (const callback of callbacks) {
+  await callback()
+}
+```
+
+Call them only after a commit, which the end of `sql.begin` does not always mean:
+
+- After `tx.rollback()`, `sql.begin` resolves too: drop the callbacks.
+- After `tx.prepare(name)`, it resolves before the commit: keep the callbacks until your `COMMIT PREPARED` succeeds.
+- `begin` and `savepoint` of the client of a transaction, such as `tx`, run a savepoint: drop its callbacks when it rolls back, and otherwise call them only after the outermost transaction commits.
+
 ## Other ORMs
 
 To share a transaction of an ORM or a query builder that runs on postgres.js, pass `postgresJsConnection` the postgres.js client of that transaction, which the library must give you.

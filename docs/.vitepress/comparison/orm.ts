@@ -1931,8 +1931,13 @@ export const ormMatrix = defineMatrix({
           title: "After-commit hooks",
           description:
             "Run a callback after the current transaction commits, such as to send notifications of its changes.",
+          research: research("transactions.md#callbacks-after-the-commit"),
           cells: {
-            kern: { status: "unsupported", plan: backlog("after-commit-hooks.md") },
+            kern: {
+              status: "supported",
+              note: "`$afterCommit`.",
+              href: "/orm/transactions#running-code-after-the-commit",
+            },
             orchid: {
               status: "supported",
               note: "`$afterCommit`.",

@@ -103,6 +103,9 @@ A transaction that waits for a statement started outside of it in the same test 
 A test transaction does not count as a transaction for [`isInTransaction()` and `ensureTransaction`](./transactions#joining-the-current-transaction), so that the tested code behaves as in production.
 To test how the code behaves inside a transaction, wrap the call in `database.transaction` in the test.
 
+Callbacks of [`database.afterCommit`](./transactions#running-code-after-the-commit) run when the outermost transaction of the tested code ends, as in production, although nothing commits, and their statements roll back with the test.
+Await that transaction in the test: a test does not wait for the callbacks of a transaction that it started without awaiting it.
+
 Such a database rejects statements and transactions outside test transactions, the seeds of [fixtures](#fixtures), and [tests that commit](#tests-that-commit).
 Statements of a test that keep running after it times out never run in the transaction of another test.
 

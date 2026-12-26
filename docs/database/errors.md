@@ -139,3 +139,17 @@ export const database = createDatabase({
 
 Such a failure does not change the result or error of the transaction or session.
 Without `onReleaseError`, the failure goes to `console.error`.
+
+## Failures after the commit
+
+To log the errors of the callbacks that [`database.afterCommit`](./transactions#running-code-after-the-commit) runs, pass `onAfterCommitError` to `createDatabase`:
+
+```ts
+export const database = createDatabase({
+  driver: postgresJsDriver(postgres(process.env.DATABASE_URL!)),
+  onAfterCommitError: error => logger.error(error),
+})
+```
+
+Such an error does not reject `database.transaction`, whose changes are committed, and the later callbacks still run.
+Without `onAfterCommitError`, the error goes to `console.error`.

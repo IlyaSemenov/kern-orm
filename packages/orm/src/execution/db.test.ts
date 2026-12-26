@@ -575,6 +575,22 @@ it("joins a transaction of the database with $ensureTransaction and reports it t
   expect(statements.map(({ text }) => text)).toEqual(["BEGIN", "COMMIT"])
 })
 
+it("runs a callback of $afterCommit after the transaction of the database commits", async () => {
+  const { driver, statements } = createRecordingDriver()
+  const db = bindSchema(schema, createDatabase({ driver }))
+
+  await db.$transaction(async () => {
+    db.$afterCommit(() => db.post.select("id"))
+  })
+
+  expect(statements.map(({ connection, text }) => `${connection}: ${text}`)).toEqual([
+    "1: BEGIN",
+    "1: COMMIT",
+    'pool: SELECT "post"."id" AS "id" FROM "post" AS "post"',
+  ])
+  expect(() => db.$afterCommit(() => {})).toThrow("outside a transaction")
+})
+
 it("runs a session of the database with $session and tells a transaction block with $isInTransactionBlock", async () => {
   const { db, statements } = connectRecorded()
 
@@ -860,20 +876,25 @@ describe("function that returns the database", () => {
     expect(defaultStatements.map(({ text }) => text)).toEqual([select])
   })
 
-  it("calls it at the start of a transaction, a session, and a lock, and when $database is read", async () => {
+  it("calls it at the start of a transaction, a session, and a lock, for $afterCommit, and when $database is read", async () => {
     const { db, provide, providedDatabase, defaultStatements, providedStatements } =
       connectProvided()
+    const calls: string[] = []
 
     const inside = await provide(() =>
       db.$transaction(async () => {
         await db.$lock("import")
         await db.$ensureTransaction(async () => {})
+        db.$afterCommit(() => {
+          calls.push("after the commit")
+        })
         return { inTransaction: db.$isInTransaction(), database: db.$database }
       }),
     )
     await provide(() => db.$session(async () => db.$isInTransactionBlock()))
 
     expect(inside).toEqual({ inTransaction: true, database: providedDatabase })
+    expect(calls).toEqual(["after the commit"])
     expect(providedStatements.map(({ text }) => text)).toEqual([
       "BEGIN",
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",

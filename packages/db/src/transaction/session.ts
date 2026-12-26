@@ -106,6 +106,8 @@ function createSessionLevel(connection: Connection): TransactionLevel {
     isolation: undefined,
     locks: undefined,
     turns: undefined,
+    afterCommit: undefined,
+    passToOwner: undefined,
   }
 }
 

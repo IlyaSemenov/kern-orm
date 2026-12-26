@@ -24,6 +24,7 @@ import type {
   TestFixtureOptions,
   TestTransactionOptions,
 } from "../testing/test-helpers"
+import { rejectThenable } from "../utils/synchronous"
 
 import {
   createLockStatement,
@@ -32,6 +33,13 @@ import {
   pollLock,
   SessionLocks,
 } from "./advisory-lock"
+import type { AfterCommitCallback, AfterCommitErrorHandler } from "./after-commit"
+import {
+  addAfterCommitCallback,
+  canRunAfterCommit,
+  runAfterCommitCallback,
+  runAfterCommitCallbacks,
+} from "./after-commit"
 import { TransactionConnectionError } from "./connection-loss"
 import type { LevelOptions, Outcome, Rejection, TransactionLevel } from "./level"
 import {
@@ -70,6 +78,7 @@ export class TransactionCoordinator {
   readonly #storage = new AsyncLocalStorage<TransactionLevel>()
   readonly #fixtures: TestFixtureStack
   readonly #onReleaseError: ReleaseErrorHandler | undefined
+  readonly #onAfterCommitError: AfterCommitErrorHandler | undefined
   /** Handler of the events of statements for the `log` and `onStatement` options, `undefined` without both. */
   readonly #onStatement: StatementHandler | undefined
   /** Closing of the database, set by the first `close`; from then on, operations outside a transaction reject. */
@@ -84,13 +93,20 @@ export class TransactionCoordinator {
 
   constructor(
     driver: Driver,
-    { test = false, onReleaseError, log, onStatement }: Omit<DatabaseOptions, "driver"> = {},
+    {
+      test = false,
+      onReleaseError,
+      onAfterCommitError,
+      log,
+      onStatement,
+    }: Omit<DatabaseOptions, "driver"> = {},
   ) {
     this.#onStatement = log ? createLoggingHandler(onStatement) : onStatement
     this.driver = this.#onStatement ? observeDriver(driver, this.#onStatement, !test) : driver
     this.test = test
     this.#copies = test ? new AsyncLocalStorage() : undefined
     this.#onReleaseError = onReleaseError
+    this.#onAfterCommitError = onAfterCommitError
     this.#fixtures = new TestFixtureStack(this.driver, this.#storage, onReleaseError)
     this.#openTestTransactions = new OpenTestTransactions(
       this.driver,
@@ -104,6 +120,7 @@ export class TransactionCoordinator {
   createCopy(driver: Driver): TransactionCoordinator {
     return new TransactionCoordinator(driver, {
       onReleaseError: this.#onReleaseError,
+      onAfterCommitError: this.#onAfterCommitError,
       onStatement: this.#onStatement,
     })
   }
@@ -198,6 +215,7 @@ export class TransactionCoordinator {
    * It rejects without calling `callback` for a driver, whose statements run on its pool, inside a transaction, also an external one, or a session of the database, which has a connection of its own, and on a coordinator created for tests, since its owner may commit it.
    * It rejects with the error of `callback`, and when a nested transaction was still running or failed to end, after which its owner must roll the transaction back.
    * It does not wrap a `ConnectionError`, since its owner decides how the transaction ends.
+   * It passes each callback of `afterCommit` that reaches its level to `afterCommit` of `connection` at once rather than when it ends, since its owner may commit after it rejected, and may have savepoints of its own.
    */
   async externalTransaction<T>(
     connection: ExternalConnection,
@@ -233,6 +251,7 @@ export class TransactionCoordinator {
     }
     const level = createExternalLevel(
       this.#onStatement ? observeExternalConnection(connection, this.#onStatement) : connection,
+      connection.afterCommit && (callback => this.#passToOwner(connection, callback)),
     )
     return runStarted(this.#storage, level, callback, false)
   }
@@ -254,6 +273,49 @@ export class TransactionCoordinator {
       throw unavailable
     }
     return callback()
+  }
+
+  /**
+   * Makes `callback` run once the transaction of the current async context has committed, unless the current level or one around it rolls back.
+   *
+   * It throws where `isInTransaction` is `false`, when the current level accepts no statements, and in an external transaction whose connection has no `afterCommit`, before the work commits without the callback.
+   */
+  afterCommit(callback: AfterCommitCallback): void {
+    const level = this.#storage.getStore()
+    if (!level?.inTransaction) {
+      throw new Error(
+        "Cannot run a callback after the commit outside a transaction; a test transaction alone does not count",
+      )
+    }
+    const unavailable = createUnavailableError(level, "add a callback of afterCommit")
+    if (unavailable) {
+      throw unavailable
+    }
+    if (!canRunAfterCommit(level)) {
+      throw new Error(
+        "Cannot run a callback after the commit of an external transaction whose connection has no afterCommit: only the owner of the transaction knows when it commits",
+      )
+    }
+    addAfterCommitCallback(level, callback)
+  }
+
+  /** Gives the owner of an external transaction on `connection` a function that runs `callback` of `afterCommit` outside the transaction and never rejects. */
+  #passToOwner(connection: ExternalConnection, callback: AfterCommitCallback): void {
+    const result: unknown = connection.afterCommit!(() =>
+      // The owner may call it in the context where the callback was added, whose level has ended.
+      // `snapshot` keeps the storage from leaving a key in the context of the owner on Node.js, as in `runInExternalTransaction`.
+      AsyncLocalStorage.snapshot()(() =>
+        // Without a level, which `getStore` gives outside every level too.
+        this.#storage.run(undefined!, () =>
+          runAfterCommitCallback(callback, this.#onAfterCommitError),
+        ),
+      ),
+    )
+    // An async method may fail after the transaction committed without the callback.
+    rejectThenable(
+      result,
+      "afterCommit of the connection of an external transaction must take the callback synchronously",
+    )
   }
 
   /**
@@ -586,7 +648,12 @@ export class TransactionCoordinator {
     }
     const outcome = await this.#runTransaction(level, callback, commits, options)
     await releaseConnection(connection, this.#onReleaseError)
-    return settleTransaction(level, outcome)
+    const result = settleTransaction(level, outcome)
+    // After the release, so that a callback that needs a connection does not wait for this one forever.
+    if (level.afterCommit) {
+      await runAfterCommitCallbacks(level, this.#onAfterCommitError)
+    }
+    return result
   }
 
   /**
@@ -606,7 +673,14 @@ export class TransactionCoordinator {
     // Reserving the level before BEGIN is sent keeps statements of the session from running inside its transaction.
     const level = createLevel(session.connection, session, true, options.isolation)
     session.child = level
-    return settleTransaction(level, await this.#runTransaction(level, callback, true, options))
+    const result = settleTransaction(
+      level,
+      await this.#runTransaction(level, callback, true, options),
+    )
+    if (level.afterCommit) {
+      await runAfterCommitCallbacks(level, this.#onAfterCommitError)
+    }
+    return result
   }
 
   /**
@@ -667,8 +741,9 @@ export class TransactionCoordinator {
     commits: boolean,
     options?: LevelOptions,
   ): Promise<T> {
+    let level: TransactionLevel | undefined
     const start = async () => {
-      const level = await startNestedLevel(parent, commits, options)
+      level = await startNestedLevel(parent, commits, options)
       // A nested test transaction outside a transaction of the code under test emulates the pool as its parent does.
       if (!level.inTransaction) {
         level.turns = new TurnQueue()
@@ -676,7 +751,12 @@ export class TransactionCoordinator {
       return runStarted(this.#storage, level, callback, commits, options?.signal)
     }
     if (parent.turns) {
-      return runInTurn(parent, "start a nested transaction", start, options?.signal)
+      const result = await runInTurn(parent, "start a nested transaction", start, options?.signal)
+      // An outermost transaction of the code under test, whose callbacks run as after a commit; after its turn, for which their statements would wait forever.
+      if (level?.afterCommit) {
+        await runAfterCommitCallbacks(level, this.#onAfterCommitError)
+      }
+      return result
     }
     const unavailable = createUnavailableError(parent, "start a nested transaction")
     if (unavailable) {

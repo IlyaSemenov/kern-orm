@@ -64,11 +64,41 @@ To roll back only the changes of the callback, use a [nested transaction](#neste
 
 To check whether the code runs in a transaction, call `$isInTransaction()`.
 For example, call another service, such as a payment provider, only outside a transaction: a transaction that rolls back after the call cannot undo it.
-
-A job enqueued through another connection or service does not join the transaction either, so it can start before the transaction commits, or after it rolls back, and miss the data.
-To enqueue a job in the transaction, so that it starts only once the transaction commits, keep the jobs in the same database, such as with [kern-jobs](https://ilyasemenov.github.io/kern-jobs/database-clients#kern-orm-and-kern-db), whose enqueues join `$transaction`.
+To make the call once the transaction commits, use [`$afterCommit`](#running-code-after-the-commit).
 
 A [test transaction](./testing) does not itself count as a transaction for `$isInTransaction` or `$ensureTransaction`, so that the tested code runs as in production: outside a `$transaction` of the test, `$isInTransaction()` returns `false`, and `$ensureTransaction` starts a nested transaction.
+
+## Running code after the commit
+
+To run code once the transaction commits, such as to send a notification or to clear a cache, pass a callback to `db.$afterCommit`:
+
+```ts
+export function publishForm(formId: string) {
+  return db.$ensureTransaction(async () => {
+    await db.form.find(formId).update({ published: true })
+    db.$afterCommit(() => notifySubscribers(formId))
+  })
+}
+```
+
+When the caller of `publishForm` already runs a transaction, the callback waits for the commit of that transaction and does not run if it rolls back.
+A [nested transaction](#nested-transactions) that rolls back also drops the callbacks added in it.
+Outside a transaction, `db.$afterCommit` throws, so add the callback inside `$transaction` or `$ensureTransaction`.
+
+The callbacks run one after another in the order in which they were added, outside the transaction: their queries do not roll back with it and do not use its [search path](#search-path) and lock timeout.
+The outermost `$transaction` resolves after the callbacks, which run in its `AsyncLocalStorage` context: a value that the application sets only inside the transaction, such as the current tenant, is not set in them.
+To let it resolve without waiting for slow work, start the work without returning its promise, and handle its errors in the callback:
+
+```ts
+db.$afterCommit(() => {
+  notifySubscribers(formId).catch(error => logger.error(error))
+})
+```
+
+An error of a callback does not reject `$transaction`, since the changes are committed; to log such errors, pass [`onAfterCommitError`](./errors#failures-after-the-commit).
+
+A callback is lost when the process ends before it runs, and it does not run when the connection fails during `COMMIT`, although the changes may have been committed.
+For work that must not be lost, enqueue a job in the transaction: keep the jobs in the same database, such as with [kern-jobs](https://ilyasemenov.github.io/kern-jobs/database-clients#kern-orm-and-kern-db), whose enqueues join `$transaction`, so that a job starts only once the transaction commits.
 
 ## Isolation level
 

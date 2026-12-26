@@ -204,6 +204,23 @@ describe("$transaction, $ensureTransaction, and $session", () => {
   })
 })
 
+describe("$afterCommit", () => {
+  test("takes a callback that returns nothing, a promise, or a bound query", () => {
+    db.$afterCommit(() => {})
+    db.$afterCommit(async () => {
+      await db.post.select("id")
+    })
+    db.$afterCommit(() => db.post.find("x").delete())
+  })
+
+  test("rejects a callback that returns an unbound query or a conflict target, which execute nothing", () => {
+    // @ts-expect-error An unbound query is not thenable.
+    db.$afterCommit(() => schema.post.select("id"))
+    // @ts-expect-error A conflict target executes nothing before its action.
+    db.$afterCommit(() => db.post.insert({ id: "x", title: "x" }).onConflict("id"))
+  })
+})
+
 describe("relations", () => {
   const comment = declareTable("comment", {
     id: t.uuid,

@@ -59,3 +59,33 @@ describe("transactions and sessions", () => {
     void session.run(() => undefined)
   })
 })
+
+describe("afterCommit", () => {
+  test("takes a callback that returns nothing, a promise, or a query", () => {
+    database.afterCommit(() => {})
+    database.afterCommit(async () => 1)
+    database.afterCommit(() => database.query`SELECT 1`)
+  })
+
+  test("rejects a callback that returns a value", () => {
+    // @ts-expect-error The result of the callback must be nothing or fit PromiseLike.
+    database.afterCommit(() => 1)
+  })
+
+  test("requires the connection of an external transaction to take its callbacks synchronously", () => {
+    const callbacks: (() => Promise<void>)[] = []
+    void ({
+      ...connection,
+      afterCommit(callback) {
+        callbacks.push(callback)
+      },
+    } satisfies ExternalConnection)
+    void ({
+      ...connection,
+      // @ts-expect-error The database would not see the failure of an async method.
+      async afterCommit(callback: () => Promise<void>) {
+        callbacks.push(callback)
+      },
+    } satisfies ExternalConnection)
+  })
+})

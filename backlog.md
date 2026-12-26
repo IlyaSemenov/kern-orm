@@ -44,7 +44,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [First rows in another order](backlog/first-rows-in-another-order.md): `distinctOn` in an order that does not start with its keys.
 - [First rows after the values of sort keys](backlog/first-rows-after-the-values-of-sort-keys.md): `after` and `before` of a query of `distinctOn`.
 - [Other options of aggregate functions](backlog/other-options-of-aggregate-functions.md): `distinct`, `WITHIN GROUP`, and `OVER`.
-- [After-commit hooks](backlog/after-commit-hooks.md): callbacks that run after the outermost commit.
 - [Serializing statement recovery](backlog/serializing-statement-recovery.md): independent helpers can use `recover` in `Promise.all` within one transaction.
 - [Columns of a violated unique constraint](backlog/columns-of-a-violated-unique-constraint.md): the keys of its columns on `QueryError`.
 - [Integer keys of advisory locks](backlog/integer-keys-of-advisory-locks.md): beside the string keys of `$lock` and `$tryLock`.

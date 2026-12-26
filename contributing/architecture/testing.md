@@ -64,6 +64,7 @@ The test of each package checks what its build, manifest, and entry points can b
   - A statement or a script outside a transaction runs as a nested level of its own, whose savepoint is released when it succeeds and rolled back when it fails, so that a failed statement undoes only itself, as outside a transaction in production; PostgreSQL rejects in it a statement that changes the transaction itself, such as `SET TRANSACTION ISOLATION LEVEL`.
   - It is sent right behind its `SAVEPOINT` when its turn is free, so that a statement that the code has called runs before a rollback of the level, as on a connection of its own.
   - A nested level, such as of `transaction` or of a nested test transaction, holds the turn from before its `SAVEPOINT` until its cleanup completes; a nested test transaction aborted while it waits for its turn rejects at once and sends nothing.
+  - The [callbacks after the commit](transactions.md#callbacks-after-the-commit) of a transaction of code under test run after its turn, so the level does not wait for those of a transaction that its callback did not await, as for other later code.
   - When its callback resolves, the level ends after the statements and nested levels that the callback started; an abort of its signal while it waits ends it at once.
     When its callback rejects, the level ends at once, since the code that awaits it may be what those nested levels wait for.
   - A client may refuse a `SAVEPOINT` without sending it and still send the statement behind it, which then runs in the level itself, so a failed `SAVEPOINT` of a statement leaves the level able only to roll back.
@@ -87,7 +88,7 @@ The test of each package checks what its build, manifest, and entry points can b
 
 - A test of `wrapTestWithCommits` runs in a PostgreSQL database of its own, a copy of a template that `prepare` of the application fills ([decision](../decisions/testing/temporary-databases.md)).
 - A `Database` created with `test: true` passes its operations to the coordinator of the copy of the current async context, so that code under test which imports the database, or a `Db` bound to it, runs in the copy without being told; a `Database` created without `test: true` has no copies and skips the lookup on every statement.
-  The coordinator of a copy is one without `test`, over the driver that `connect` of the application creates, with the handlers of statements and of failed releases of the database.
+  The coordinator of a copy is one without `test`, over the driver that `connect` of the application creates, with the handlers of statements, of failed releases, and of errors of callbacks after the commit of the database.
   `prepare` runs the same way in the template, so that it applies migrations through the same `Db`.
 - `testTransaction`, `openTestTransaction`, `run` of an open test transaction, and the fixtures reject in a copy, since their levels are of the database itself and would not hold the statements of the test.
   So does `externalTransaction`, whose connection is not of the copy.

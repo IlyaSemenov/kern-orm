@@ -175,6 +175,16 @@ interface DbMethods<T extends Tables, R extends SchemaRelations, BoundSchema ext
    * A test transaction is not a transaction to join: there, it starts a nested transaction where it starts a transaction in production.
    */
   $ensureTransaction<Result>(callback: () => PromiseLike<Result>): Promise<Result>
+  /**
+   * Runs `callback` once the current transaction of the database has committed, such as to send a notification of its changes; a transaction or a nested transaction around the call that rolls back drops it.
+   *
+   * It throws where `$isInTransaction()` is `false`; to add a callback in code that also runs outside a transaction, use `$ensureTransaction`.
+   * The callbacks run one after another in the order of the calls, outside the transaction and in the async context of the call of the outermost `$transaction`, which resolves after them; a callback that should not delay it does not return its promise.
+   * An error of a callback goes to `onAfterCommitError` of the database and does not reject `$transaction`, whose changes are committed.
+   * The callbacks do not run when `$transaction` rejects, also when its connection failed during `COMMIT` and the changes may have been committed, or when the process ends before them.
+   * In a test transaction, they run after the outermost transaction of the code under test, as in production, and their queries roll back with the test.
+   */
+  $afterCommit(callback: () => void | PromiseLike<unknown>): void
   /** Tells whether the code runs in a transaction of the database, not counting test transactions, so that code under test sees what it sees in production. */
   $isInTransaction(): boolean
   /**
@@ -379,6 +389,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
       const database = resolveDatabase()
       return database.ensureTransaction(track(database, callback))
     },
+    $afterCommit: callback => resolveDatabase().afterCommit(callback),
     $isInTransaction: () => resolveDatabase().isInTransaction(),
     $isInTransactionBlock: () => resolveDatabase().isInTransactionBlock(),
     async $session(callback, options) {

@@ -15,10 +15,16 @@ Check timed-out tests and late callbacks against the migrated application harnes
 
 ## After-commit hooks
 
-Implement [after-commit hooks](after-commit-hooks.md) in Kern before bridging Orchid hooks.
-A hook registered through Orchid inside a Kern transaction must wait for the outermost commit; rolling back its savepoint must discard it.
-The public `Database` has no hook-registration operation or transaction lifecycle observer.
-The adapter rejects standalone and table-declared commit hooks until that bridge exists.
+Run the hooks that Orchid registers inside a Kern transaction, `$afterCommit` and those of tables and queries, through [`afterCommit` of the database](../contributing/architecture/transactions.md#callbacks-after-the-commit), which runs them after the outermost commit and drops them with their savepoint.
+The adapter rejects them until then ([#4](https://github.com/IlyaSemenov/kern-orm/issues/4)).
+
+- Outside a transaction, `afterCommit` throws, while Orchid runs `$afterCommit` on the next microtask, and the hooks of a query after its statement.
+- Decide whether `catchAfterCommitError` is supported: it gets the result of the transaction and the results of all hooks, while `afterCommit` runs each callback on its own.
+
+## Callbacks in transactions of Orchid
+
+`runInOrchidTransaction` gives its connection no `afterCommit`, so `afterCommit` of the database throws in it.
+`$afterCommit` of the Orchid instance would register the callbacks in its current transaction or savepoint, but Orchid 1.78.61 on postgres.js also runs its hooks after an outermost transaction that postgres.js rolled back while Orchid resolved it, such as after a caught error of a statement.
 
 ## Local failures
 

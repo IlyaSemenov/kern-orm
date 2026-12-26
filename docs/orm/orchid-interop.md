@@ -115,6 +115,7 @@ The instances of `createOrchidInterop` have these limitations:
 
 - After-commit hooks of Orchid are not supported: `$afterCommit`, and `afterCreateCommit`, `afterUpdateCommit`, `afterDeleteCommit`, and `afterSaveCommit` of tables and queries.
   `createOrchidInterop` rejects a table that declares one.
+  To run code after the commit, call [`db.$afterCommit`](./transactions#running-code-after-the-commit), also in a transaction that Orchid started.
 - The isolation level `READ UNCOMMITTED`, the transaction options `readOnly` and `deferrable`, and the `role` and `setConfig` options of Orchid are not supported.
   The postgres.js options in `connection` set the initial value of a setting on every connection of the pool, such as `connection: { connection: { statement_timeout: 5000 } }`, and `user` sets the role that the pool logs in with.
   The adapter has no equivalent of the `role` and `setConfig` options of Orchid for one transaction or one callback of `$withOptions`, such as for the role of the current tenant.
@@ -169,6 +170,7 @@ When you call `runInOrchidTransaction` in the callback of a transaction of Orchi
 
 Limitations:
 
+- [`db.$afterCommit`](./transactions#running-code-after-the-commit) throws in the callback.
 - A query of kern-orm that PostgreSQL rejects in the transaction or savepoint of Orchid that `runInOrchidTransaction` joined cannot be recovered from: postgres.js rolls that transaction or savepoint back when it ends, so `runInOrchidTransaction` rejects, also when the callback caught the error or a `db.$transaction` rolled the query back.
 - In a nested transaction of Orchid started in the callback, await every query of kern-orm before its callback returns.
   When an awaited query fails, only that nested transaction rolls back, and it rejects; a query that fails after its callback returned breaks the enclosing transaction while `runInOrchidTransaction` resolves.

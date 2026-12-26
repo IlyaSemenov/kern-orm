@@ -16,6 +16,15 @@ Queries of a `Db` or a `Database` run in the transaction of the current async co
 
 - Orchid ORM, same: `$ensureTransaction` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#ensuretransaction)).
 
+## Callbacks after the commit
+
+`$afterCommit` and `afterCommit` run a callback after the outermost commit, one after another, before `$transaction` resolves; they throw outside a transaction, and an error of a callback goes to `onAfterCommitError` of the database.
+
+- Orchid ORM 1.78.61 (pqb 0.73.50), differs: `$afterCommit` outside a transaction runs its hook on the next microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/query/basic-features/transaction/transaction.ts)).
+  `$transaction` resolves without waiting for the hooks, which it starts all at once in a microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/adapter.ts)).
+  When some of them fail, an `AfterCommitError` with the result of the transaction and the results of all hooks goes to `catchAfterCommitError` of the queries whose hooks ran, or rejects without a handler as an `unhandledRejection`.
+  In a test transaction, the hooks run when the outermost transaction of the code under test ends ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#after-commit-hooks-in-tests)), and its rollback waits for them ([orchid-orm#822](https://github.com/romeerez/orchid-orm/pull/822)).
+
 ## A query that a callback returns without awaiting it
 
 A query that the callback of a transaction returns without awaiting it, which sends its statement when its `then` is called, runs in the transaction: the level resolves the result of its callback in its context.

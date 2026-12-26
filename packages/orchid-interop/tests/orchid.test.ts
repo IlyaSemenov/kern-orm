@@ -610,6 +610,30 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     ).toEqual([rollback, rollback])
   })
 
+  test("a transaction of Orchid runs the callbacks of afterCommit of the database after its commit, without those of a nested one that rolls back", () =>
+    withTable(async () => {
+      const { database, orchid } = interop
+      const calls: string[] = []
+      const add = (name: string) =>
+        database.afterCommit(async () => {
+          calls.push(`${name}: ${await orchid.item.count()}`)
+        })
+      const failure = new Error("failure")
+
+      await orchid.$transaction(async () => {
+        await orchid.item.insert({ id: 1, name: "committed" })
+        add("transaction")
+        const nested = orchid.$transaction(async () => {
+          add("nested")
+          throw failure
+        })
+        await expect(nested).rejects.toBe(failure)
+        expect(calls).toEqual([])
+      })
+
+      expect(calls).toEqual(["transaction: 1"])
+    }))
+
   test("rejects unsupported hooks and transaction options before writing", () =>
     withTable(async () => {
       const { orchid } = interop

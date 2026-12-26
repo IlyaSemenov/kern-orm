@@ -3,7 +3,11 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import v8 from "node:v8"
 
 import { getRejection } from "@kern-orm/test-harness/errors"
-import { describePooledPostgres, describePostgres } from "@kern-orm/test-harness/postgres"
+import {
+  connectToDatabase,
+  describePooledPostgres,
+  describePostgres,
+} from "@kern-orm/test-harness/postgres"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import postgres from "postgres"
 
@@ -14,6 +18,7 @@ import { createStatement } from "./driver"
 import { ConnectionError } from "./driver-error"
 import { postgresJsDriver } from "./drivers/postgres-js"
 import { identifier, joinSql, param, sql } from "./sql/fragment"
+import { queryOn } from "./sql/query"
 import { createTestHelpers, openTestTransaction } from "./testing/test-helpers"
 import { TransactionConnectionError } from "./transaction/connection-loss"
 import * as t from "./types"
@@ -626,6 +631,53 @@ describePooledPostgres(
         )
         expect(rejection).toMatchObject({ code: "55P03" })
       })
+    })
+  },
+)
+
+describePostgres(
+  "callbacks after the commit in PostgreSQL",
+  ({ database, getCommitTestDriver, wrapTestWithCommits }) => {
+    const itCommits = wrapTestWithCommits(it, {
+      connect: connectToDatabase,
+      prepare: () => database.script`CREATE TABLE form (id integer PRIMARY KEY)`,
+    })
+
+    itCommits("see the changes of the transaction on another connection", async () => {
+      // Acquired before the transaction, which therefore runs on another connection.
+      const observer = await getCommitTestDriver().acquire()
+      const readForms = () => queryOn(observer)`SELECT id FROM form`.pluck(t.integer)
+      const seen: Record<string, number[]> = {}
+      try {
+        await database.transaction(async () => {
+          await database.query`INSERT INTO form VALUES (1)`
+          seen.inTransaction = await readForms()
+          database.afterCommit(async () => {
+            seen.afterCommit = await readForms()
+          })
+        })
+      } finally {
+        await observer.release()
+      }
+
+      expect(seen).toEqual({ inTransaction: [], afterCommit: [1] })
+    })
+
+    itCommits("do not run when PostgreSQL rejects the commit", async () => {
+      await database.script`
+        ALTER TABLE form DROP CONSTRAINT form_pkey;
+        ALTER TABLE form ADD CONSTRAINT form_unique UNIQUE (id) DEFERRABLE INITIALLY DEFERRED
+      `
+      let called = false
+      const transaction = database.transaction(async () => {
+        await database.query`INSERT INTO form VALUES (1), (1)`
+        database.afterCommit(() => {
+          called = true
+        })
+      })
+
+      await expect(transaction).rejects.toMatchObject({ code: "23505" })
+      expect(called).toBe(false)
     })
   },
 )

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test"
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test"
 import type { AddressInfo } from "node:net"
 import { createServer } from "node:net"
 
@@ -350,6 +350,31 @@ describe.skipIf(!DATABASE_URL)("postgresJsDriver", () => {
   })
 })
 
+describe.skipIf(!DATABASE_URL)("callbacks after the commit", () => {
+  it("run queries and transactions on a pool of one connection", async () => {
+    const database = createDatabase({
+      driver: postgresJsDriver(postgres(DATABASE_URL!, { max: 1 })),
+    })
+    const seen: number[] = []
+    try {
+      await database.transaction(async () => {
+        database.afterCommit(async () => {
+          seen.push(await database.query`SELECT 1`.get(t.integer))
+        })
+        database.afterCommit(() =>
+          database.transaction(async () => {
+            seen.push(await database.query`SELECT 2`.get(t.integer))
+          }),
+        )
+      })
+    } finally {
+      await database.close()
+    }
+
+    expect(seen).toEqual([1, 2])
+  })
+})
+
 describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
   /** Client whose transactions the tests own, as an application that keeps its transactions in postgres.js. */
   let sql: Sql
@@ -417,6 +442,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
     const name = `kern_external_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
     const table = identifier("public", name)
     beforeAll(() => database.script`CREATE TABLE ${table} (id integer)`)
+    afterEach(() => database.script`TRUNCATE ${table}`)
     afterAll(() => database.script`DROP TABLE IF EXISTS ${table}`)
 
     const readCommitted = () => database.query`SELECT id FROM ${table} ORDER BY id`.pluck(t.integer)
@@ -436,6 +462,38 @@ describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
       })
 
       expect(await readCommitted()).toEqual([1])
+    })
+
+    it("runs the callbacks of afterCommit that the application keeps until sql.begin resolves", async () => {
+      const events: string[] = []
+      const callbacks: (() => Promise<void>)[] = []
+
+      await sql.begin(async tx => {
+        const connection = {
+          ...postgresJsConnection(tx),
+          afterCommit(callback: () => Promise<void>) {
+            callbacks.push(callback)
+          },
+        }
+        await database.externalTransaction(connection, async () => {
+          await database.query`INSERT INTO ${table} VALUES (0)`
+          database.afterCommit(async () => {
+            const committed = await readCommitted()
+            events.push(committed.includes(0) ? "committed" : "not committed")
+          })
+          await database.transaction(async () => {
+            database.afterCommit(() => {
+              events.push("nested")
+            })
+          })
+        })
+        events.push("end of the transaction")
+      })
+      for (const callback of callbacks) {
+        await callback()
+      }
+
+      expect(events).toEqual(["end of the transaction", "committed", "nested"])
     })
 
     // postgres.js remembers a failed statement of the client of a transaction, whatever savepoint rolled it back.

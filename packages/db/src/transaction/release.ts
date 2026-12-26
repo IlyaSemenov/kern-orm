@@ -1,7 +1,7 @@
 // Returning reserved connections to the driver at the end of a transaction, so that a failed release never changes the result or error of the transaction.
 
 import type { Connection } from "../driver"
-import { callHandler, logError } from "../utils/handler"
+import { reportError } from "../utils/handler"
 
 /** Receives a failure to return a connection to the driver, see `onReleaseError` of `createDatabase`. */
 export type ReleaseErrorHandler = (error: unknown) => void
@@ -30,16 +30,5 @@ export function reportReleaseError(
   error: unknown,
   onReleaseError: ReleaseErrorHandler | undefined,
 ): void {
-  const logReleaseError = () => logError("releasing a connection failed", error)
-  if (!onReleaseError) {
-    logReleaseError()
-    return
-  }
-  callHandler(
-    () => onReleaseError(error),
-    handlerError => {
-      logError("onReleaseError failed", handlerError)
-      logReleaseError()
-    },
-  )
+  reportError(error, "releasing a connection failed", onReleaseError, "onReleaseError")
 }

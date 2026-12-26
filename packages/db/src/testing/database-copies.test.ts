@@ -28,6 +28,7 @@ interface RecordedDatabaseOptions {
   respond?: (line: string) => void | Promise<void>
   /** Called when the driver of a database, `template` or `copy 1`, closes; it can wait or throw to fail the closing. */
   closeDriver?: (target: string) => void | Promise<void>
+  onAfterCommitError?: (error: unknown) => void
 }
 
 /** Creates a database for tests over a recording driver, whose log also has the statements of the databases of the tests, each named by its order: `template` or `copy 1`. */
@@ -35,6 +36,7 @@ function createRecordedDatabase({
   prepare = async () => {},
   respond = () => {},
   closeDriver = () => {},
+  onAfterCommitError,
 }: RecordedDatabaseOptions = {}) {
   const log: string[] = []
   const names = new Map<string, string>()
@@ -68,7 +70,11 @@ function createRecordedDatabase({
       },
     }
   }
-  const database = createDatabase({ driver: createDriver("server"), test: true })
+  const database = createDatabase({
+    driver: createDriver("server"),
+    test: true,
+    onAfterCommitError,
+  })
   const afterHooks: (() => Promise<void>)[] = []
   const helpers = createTestHelpers(database, {
     before: () => {},
@@ -117,6 +123,27 @@ describe("tests that commit", () => {
       'server: DROP DATABASE IF EXISTS "copy 2" WITH (FORCE)',
       dropTemplate,
     ])
+  })
+
+  it("runs the callbacks of afterCommit after the commit in the copy, and passes their errors to onAfterCommitError of the database", async () => {
+    const errors: unknown[] = []
+    const failure = new Error("failure")
+    const { database, log, run, test } = createRecordedDatabase({
+      onAfterCommitError: error => errors.push(error),
+    })
+
+    await test("1", () =>
+      database.transaction(async () => {
+        database.afterCommit(() => run("after"))
+        database.afterCommit(() => Promise.reject(failure))
+      }))()
+
+    expect(log.filter(line => line.startsWith("copy 1"))).toEqual([
+      "copy 1: BEGIN",
+      "copy 1: COMMIT",
+      "copy 1: after",
+    ])
+    expect(errors).toEqual([failure])
   })
 
   it("creates no template when no test runs", async () => {

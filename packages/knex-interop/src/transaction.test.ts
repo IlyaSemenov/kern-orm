@@ -166,6 +166,32 @@ describeVersions("transactions", ({ createKnex, objection }) => {
       expect(getTexts()).toEqual(["BEGIN", "SELECT 1", "COMMIT"])
     })
 
+    test("runs the callbacks of afterCommit of the database after the outermost COMMIT, without those of a nested transaction that rolls back", async () => {
+      const { database, getTexts } = createRecorder()
+      const calls: [name: string, texts: string[]][] = []
+      const add = (name: string) =>
+        database.afterCommit(() => {
+          calls.push([name, getTexts()])
+        })
+
+      await createKnex(database).transaction(async trx => {
+        add("transaction")
+        await trx.transaction(async nested => {
+          add("nested")
+          await nested.raw("SELECT 1")
+        })
+        const failure = new Error("failure")
+        const failed = trx.transaction(async () => {
+          add("rolled back")
+          throw failure
+        })
+        expect(await getRejection(Promise.resolve(failed))).toBe(failure)
+      })
+
+      expect(calls.map(([name]) => name)).toEqual(["transaction", "nested"])
+      expect(calls[0]![1].at(-1)).toBe("COMMIT")
+    })
+
     test("commit and executionPromise settle after COMMIT", async () => {
       const sent = Promise.withResolvers<void>()
       const completed = Promise.withResolvers<void>()

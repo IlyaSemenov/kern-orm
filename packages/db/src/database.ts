@@ -62,6 +62,17 @@ export interface Database extends AsyncDisposable {
    * A test transaction is not a transaction to join: there, it starts a nested transaction where it starts a transaction in production.
    */
   ensureTransaction<T>(callback: () => PromiseLike<T>): Promise<T>
+  /**
+   * Runs `callback` once the current transaction has committed, such as to send a notification of its changes; a transaction or a nested transaction around the call that rolls back drops it.
+   *
+   * It throws where `isInTransaction()` is `false`; to add a callback in code that also runs outside a transaction, use `ensureTransaction`.
+   * The callbacks run one after another in the order of the calls, outside the transaction and in the async context of the call of the outermost `transaction`, which resolves after them; a callback that should not delay it does not return its promise.
+   * An error of a callback goes to `onAfterCommitError` of the database and does not reject `transaction`, whose changes are committed.
+   * The callbacks do not run when `transaction` rejects, also when its connection failed during `COMMIT` and the changes may have been committed, or when the process ends before them.
+   * In a test transaction, they run after the outermost transaction of the code under test, as in production, and their statements roll back with the test.
+   * In an external transaction, they run when its owner runs them, and it throws when the connection of the transaction has no `afterCommit`.
+   */
+  afterCommit(callback: () => void | PromiseLike<unknown>): void
   /** Tells whether the code runs in a transaction, also an external one, not counting test transactions, so that code under test sees what it sees in production. */
   isInTransaction(): boolean
   /**
@@ -118,7 +129,17 @@ export interface Database extends AsyncDisposable {
  *
  * It sends parameters as text without a declared type and returns values as text, runs its statements and scripts one at a time in the order of calls, and rejects with `QueryError` and `ConnectionError`, as a connection of a driver does.
  */
-export type ExternalConnection = Pick<Connection, "execute" | "executeScript">
+export interface ExternalConnection extends Pick<Connection, "execute" | "executeScript"> {
+  /**
+   * Takes a function that runs a callback of `afterCommit` of the database, for the owner to call once its transaction has committed; without this method, `afterCommit` throws in the external transaction.
+   *
+   * The owner must call each function once, and never when the work of the callback rolled back, also to a savepoint of the owner that was running when it took the function.
+   * It must call them outside the transaction one after another in the order in which it took them, awaiting each, once the connection of the transaction is free: a callback may need a connection of the same pool.
+   * A function runs its callback in the async context of its call, and never rejects.
+   * When the method throws, `afterCommit` throws, or the nested transaction that passes the callback on fails, after which the external transaction can only roll back.
+   */
+  afterCommit?(callback: () => Promise<void>): void | undefined
+}
 
 /** Isolation level of a transaction in PostgreSQL. */
 export type IsolationLevel = "read committed" | "repeatable read" | "serializable"
@@ -212,6 +233,12 @@ export interface DatabaseOptions {
    */
   onReleaseError?: (error: unknown) => void
   /**
+   * Receives an error of a callback of `afterCommit`, such as to log it; the error does not reject the transaction, which is committed, and the later callbacks run.
+   *
+   * Without it, the error goes to `console.error`.
+   */
+  onAfterCommitError?: (error: unknown) => void
+  /**
    * Writes each statement to the console once it completed or failed, with its duration and parameters, and with the error if it failed, such as to see the queries while debugging: `log: true`.
    *
    * The parameters may hold personal data and secrets, so use it in development only; to choose what to log and where, use `onStatement`.
@@ -290,6 +317,7 @@ export function createDatabase({ driver, ...options }: DatabaseOptions): Databas
     externalTransaction: (connection, callback) =>
       coordinator.externalTransaction(connection, callback),
     ensureTransaction: callback => getCurrent().ensureTransaction(callback),
+    afterCommit: callback => getCurrent().afterCommit(callback),
     isInTransaction: () => getCurrent().isInTransaction(),
     isInTransactionBlock: () => getCurrent().isInTransactionBlock(),
     session: (callback, options) => getCurrent().session(callback, options),

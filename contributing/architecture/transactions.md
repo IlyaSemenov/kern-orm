@@ -57,6 +57,29 @@
   A test transaction and the seed of a test fixture are not such levels, so code under test starts a transaction of its own where it does in production, which runs as a savepoint of the test level.
 - Joining a level that accepts no statements, such as of late code of a finished transaction or beside a running nested level, rejects without calling the callback, as starting a nested level does; whether the level accepts statements does not affect `isInTransaction`.
 
+## Callbacks after the commit
+
+- `afterCommit` of a `Database` and `$afterCommit` of a `Db` make a callback run once the outermost transaction has committed ([decision](../decisions/transactions/after-commit-callbacks.md)); `transaction/after-commit.ts` holds and runs them.
+- The level in which it is added holds a callback until the level ends: a level that rolls back drops its callbacks, and a released savepoint passes them to its enclosing level after its `RELEASE`, so that they run in the order in which they were added.
+  A level gives up its reference to the callbacks when it passes them on, drops them, or starts to run them, since late code, such as a timer, may keep the level and with it what they refer to.
+  A callback that `ensureTransaction` joined to a level adds to that level, also when it rejects, as its changes stay in it.
+- `afterCommit` throws where `isInTransaction` is `false`, and where [joining](#joining) the level would reject.
+- The callbacks run only when `transaction` resolves: not after a rollback, a `COMMIT` that PostgreSQL answers with `ROLLBACK`, or a `COMMIT` whose connection failed.
+  Each runs in the async context of the call of `transaction`, also after a callback or a handler of errors that entered another context with `enterWith`: their statements run on the pool, or in a [session](#sessions) on its connection, which stays open.
+  A transaction on a connection of its own releases it before them, so that a callback that needs a connection does not wait for that one forever.
+- They run one after another, and `transaction` resolves once the last one settled.
+  Their errors go to `onAfterCommitError` of the database, or to `console.error` without one or when the handler throws or rejects, and never reject `transaction`: a committed transaction that rejected would be retried.
+- Closing the database does not wait for them: after a transaction on a connection of its own, their statements then reject as those of a closed database.
+  In a session, they run on its connection while it is open, also when the closing of the database waits for that session, and reject once it ended, such as while the `COMMIT` of its transaction ran.
+- In a [level of the test helpers](testing.md#test-transactions), they run after the outermost level of `transaction` in it is released, once that level has passed on its turn on the connection, for which their statements would wait forever otherwise.
+- In an [external transaction](#external-transactions), its owner runs them, through the optional `afterCommit` of the `ExternalConnection`; without it, adding a callback throws, also in a nested level.
+  - The level passes a callback on when it is added or its savepoint is released, rather than when `externalTransaction` settles.
+    When `afterCommit` of the connection throws at a release, the release fails, so the external transaction can only roll back.
+    When it throws as the callback is added, `afterCommit` throws and the level goes on, since the code that adds the callback learns of the failure and can reject.
+  - The function that the owner gets runs the callback in the async context of its call without the level, since the owner may call it in the context where the callback was added, and never rejects.
+  - `afterCommit` of the connection must take the function synchronously: the type of its result, `void | undefined`, rejects an async method, whose failure the level would not see, and a method that still returns a thenable fails as one that throws.
+  - `postgresJsConnection` has no `afterCommit`, since the client of a transaction of postgres.js does not tell when `sql.begin` commits, and neither has the connection of `runInOrchidTransaction` ([backlog](../../backlog/orchid-transaction-interop.md#callbacks-in-transactions-of-orchid)).
+
 ## External transactions
 
 - `externalTransaction` of a `Database` runs its callback in an external transaction: a level over a transaction that code outside the database started on a connection and ends itself, such as a transaction of another library that the application keeps, so that the statements of the callback commit or roll back with it ([decision](../decisions/transactions/external-transactions.md)).

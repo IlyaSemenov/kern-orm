@@ -1,5 +1,5 @@
-// The rule that a callback which decoding calls, such as `decodeNull` of a type or a conversion of a query builder, returns its result synchronously.
-// Decoding is synchronous, so nothing would wait for a Promise in a value of a row.
+// The rule that a callback whose caller does not wait for a Promise returns its result synchronously.
+// Such are the callbacks that decoding calls, such as `decodeNull` of a type or a conversion of a query builder, and `afterCommit` of the connection of an external transaction.
 
 import { types } from "node:util"
 
@@ -21,7 +21,7 @@ export type SynchronousResult<R> = [Extract<R, { then(...args: never[]): unknown
     : NotSynchronous
 
 /**
- * Throws `TypeError` of `message` when `result`, of a callback that decoding calls, is a thenable, such as a Promise or a query, which a callback may still return through `any`.
+ * Throws `TypeError` of `message` when `result`, of a callback that must return it synchronously, is a thenable, such as a Promise or a query, which a callback may still return through `any`.
  *
  * It does not call `then` of the thenable, which would execute a query.
  */
@@ -36,7 +36,7 @@ export function rejectThenable(result: unknown, message: string): void {
       throw error
     }
   }
-  // Decoding fails here, so a rejection of the Promise would reach no code, and end the process as an unhandled rejection.
+  // The caller fails here, so a rejection of the Promise would reach no code, and end the process as an unhandled rejection.
   // Only a Promise, of any realm: calling `then` of another value, such as a query, could execute it.
   // The built-in `then`, since a subclass of Promise may override `then` and `catch`.
   if (types.isPromise(result)) {
@@ -45,5 +45,5 @@ export function rejectThenable(result: unknown, message: string): void {
   throw new TypeError(message)
 }
 
-/** Handles the rejection of a Promise that a callback returned, whose decoding has failed already. */
+/** Handles the rejection of a Promise that a callback returned, whose caller has failed already. */
 function ignoreRejection(): void {}
