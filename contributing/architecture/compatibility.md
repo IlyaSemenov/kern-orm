@@ -28,6 +28,7 @@ TypeScript names a type in an emitted declaration only through a module that the
 - The parts of the state of a query are not a contract, except `result`, the record or value of a row.
   A function that takes the queries of others, such as of an extension, must name their state by `QueryStateOf`, `ListQueryState`, `RecordListQueryState`, or `FoundKey`, and a query of `transform` in a return type that it writes by `TransformedQueryOf`, so that a minor version can change the other parts.
 - The members of the descriptors of tables and columns that an extension reads at runtime, which its Compatibility section lists, are a contract.
+  `columns` of a table or view holds only columns of the database, which extensions read and declarations reuse as such, so anything else that queries read by a key, such as a [computed column](../../backlog/computed-columns.md), needs a member of its own.
 - `kern-db/builder` also exports the types that a query builder declares its own types with, such as the rows modes and the members of a derivable type; the ORM takes them from there.
 - `kern-db/internal` and `kern-orm/internal` (`src/internal.ts`) export the types that declarations name and that are not a contract, such as the initial state of a query ([decision](../decisions/packages/internal-entry-points.md)).
   - A type that an internal entry point exports itself, rather than from the root, is not a public contract and may change in any minor version, unless `kern-db/builder` exports it too, where it is part of the contract for query builders.

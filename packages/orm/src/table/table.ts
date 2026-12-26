@@ -75,6 +75,7 @@ export interface RowSource<
   // A type parameter, so that types tell apart two tables of one name and the same columns in two PostgreSQL schemas, as a relation finds the key of its target by its type.
   /** PostgreSQL schema that the `schemaName` option of the declaration gives, or `undefined` for a table or view in that of the `Db`; `string | undefined` where the type of the table does not tell it. */
   readonly schemaName: SchemaName
+  /** Columns by their keys: only those that the table or view has in the database, or the fields that the query of a source selects. */
   readonly columns: Columns
   readonly keys: Keys
   /** Whether the table holds at most one row, as the `singleton` option of `declareTable` declares; `boolean` where the type of the table does not tell it. */
