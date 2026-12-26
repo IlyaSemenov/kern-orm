@@ -4,3 +4,4 @@ An expression that holds a query is not one expression for PostgreSQL at two pla
 
 - A key and a sort key of a field that a later selection replaces, which hold a query, are lowered apart, so the key does not find the projection of the sort key; lowering one expression node to one node per query would give them one projection.
 - A position refers to the selected projection, which `findValueProjection` finds by the same expression node or the same column.
+- One expression node does not mean one evaluation: two fields of a volatile expression, such as of `random()`, are independent values, so a key must not take the projection of another field, as in [aggregates over fields of one expression](aggregates-over-fields-of-one-expression.md).

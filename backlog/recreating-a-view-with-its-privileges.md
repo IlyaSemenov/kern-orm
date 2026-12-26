@@ -8,4 +8,5 @@ A view has more kinds of privileges than a function, such as `SELECT`, `INSERT`,
 Open questions:
 
 - How to restore the privileges on the columns of the view when the new definition renames or removes a column.
-- Whether `rollback: "recreate"` of `replaceView` should also keep the grants on the view and on its columns.
+- Whether `replaceView` gets another mode of `rollback` that also keeps the grants on the view and on its columns.
+  `"recreate"` is documented to lose them, and keeping them would change the access that an existing migration leaves.

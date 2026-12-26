@@ -6,3 +6,4 @@
   Decide how each test gets that schema, such as by applying the migrations before it to a temporary schema of its own.
 - Decide whether every migration test of a migration with such changes runs both forms, or a test chooses one.
 - With `assertUpError`, the test could apply the migration again after its assertion removes the cause, which would check that the change is safe to run again after it fails.
+- `outsideTransaction: true` runs migration tests in a transaction, so committing them, which runs the code of the tests and the migrations again, is a separate choice.

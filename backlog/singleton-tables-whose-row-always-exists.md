@@ -9,3 +9,4 @@ A singleton table holds at most one row, so its queries start in rows `optional`
   - How migrations create the row, such as by an option of `createTable` that inserts it, since the row must exist in each schema of the table, such as of each tenant.
   - The cost of a third state of `TableQueryState`, which every schema pays, also without singleton tables ([decision](../contributing/decisions/schemas/singleton-tables.md)); measure it with `bench:types`.
 - Preliminary decision: add the option only once the query of `required` proves insufficient in an application.
+- The property `singleton` of a table stays `boolean`, since code may compare it, so the table tells the new mode by another property.

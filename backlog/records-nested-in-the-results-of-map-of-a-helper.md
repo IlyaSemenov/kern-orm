@@ -20,6 +20,7 @@ const forms = from(form).select("id").use(withForm)
 ```
 
 - The type of the nested record lacks the fields that only the query selects before the helper, such as `id`, which the record has.
+  Adding them as required fields breaks a value written in code, such as `const row: ResultOf<typeof forms> = { form: { name: "A" }, extra: 1 }`.
   Decide whether it gets them, as a record that the callback spreads does: it also needs the keys of the fields that an earlier `map` gives, which the state does not keep after a result that replaces the record.
 
 - Types leave the marker of the input fields in some records, which a record written in code then does not fit:

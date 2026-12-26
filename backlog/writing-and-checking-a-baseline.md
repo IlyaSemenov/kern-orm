@@ -22,7 +22,8 @@ Other projects:
 
 ## Checking
 
-- Preliminary decision: `verifyMigrations` of a history that keeps the modules of all keys of `replaces` compares the baseline with them, with no call of its own and no database of its own.
+- Preliminary decision: `verifyMigrations` of a history that keeps the modules of all keys of `replaces` compares the baseline with them by an option, with no database of its own.
+  Without the option, it does not run the replaced modules, as [documented](../docs/migrations/squashing.md#write-the-baseline), since a project may keep modules that no longer run.
   - Decide how it tells a `replaces` that starts at the first migration of the history, whose modules build from an empty schema, from a shortened one, such as by an option that asks for the comparison.
   - It describes the structure that the replaced migrations leave and the structure that the baseline builds, and requires them to be the same.
   - Both run in the temporary schema, the baseline after a nested level of the replaced migrations rolls back, since two descriptions compare only under one search path.

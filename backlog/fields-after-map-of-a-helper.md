@@ -18,3 +18,4 @@ db.form.use(byTitle).after({ title: "survey", id: formId }) // a type error, alt
 - If the query had selected `title` with another type before the helper, the types check the value against that type, so they accept a wrong value and reject the right one.
 - `MappedFields` in `query/selection.ts` replaces the types of the fields with the keys that `map` gives, and `ReadEffect` in `query/helper.ts` drops them for a mapped result.
 - Calling `map` outside the helper works.
+- Check only the values of the sort keys: `after` takes a record with other fields, such as one whose `title` has another type than the field that the helper selects, when the query sorts by `id` alone.

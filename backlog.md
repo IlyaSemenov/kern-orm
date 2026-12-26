@@ -37,7 +37,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Concatenation of text](backlog/concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.
 - [Inserting the records of a query](backlog/inserting-the-records-of-a-query.md): `INSERT ... SELECT`.
 - [Queries repeated in a statement](backlog/queries-repeated-in-a-statement.md): a key of groups that holds a query, in `HAVING` and `ORDER BY`.
-- [Parameters of keys without `param`](backlog/parameters-of-keys-without-param.md): binding every parameter once in a query of groups.
+- [Parameters of keys without `param`](backlog/parameters-of-keys-without-param.md): whether the error of a key that needs `param` can tell so.
 - [Aggregates over fields of one expression](backlog/aggregates-over-fields-of-one-expression.md): an aggregate and `exists` tell apart two fields of `random()` that the query groups or sorts by.
 - [Queries in aggregates of first rows](backlog/queries-in-aggregates-of-first-rows.md): evaluating the argument only over the first rows of `distinctOn`.
 - [First rows in another order](backlog/first-rows-in-another-order.md): `distinctOn` in an order that does not start with its keys.
@@ -77,7 +77,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Cost of deriving query nodes](backlog/cost-of-deriving-query-nodes.md): profiling the copy and the freeze of a node by each method of a query.
 - [Helper effects of their calls](backlog/helper-effects-of-their-calls.md): effects that record calls, so that types check what the runtime checks.
 - [Relations of conditions in types](backlog/relations-of-conditions-in-types.md): whether types check the relations that a condition reads.
-- [Aggregates by the type of their argument](backlog/aggregates-by-the-type-of-their-argument.md): types reject an argument that PostgreSQL cannot aggregate.
+- [Aggregates by the type of their argument](backlog/aggregates-by-the-type-of-their-argument.md): an opt-in check of types that rejects an argument that PostgreSQL cannot aggregate.
 - [Typed implementations of generic operators](backlog/typed-implementations-of-generic-operators.md): implementations that return their expression without `as never`.
 - [`$select` as a field of a selection](backlog/select-as-a-field-of-a-selection.md): a nested query of `$select`.
 - [Scalar fragments of kern-orm in pages after an offset](backlog/scalar-fragments-of-kern-orm-in-pages-after-an-offset.md): marking the other fragments known to be scalar.
