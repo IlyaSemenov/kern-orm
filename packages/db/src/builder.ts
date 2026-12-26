@@ -32,7 +32,6 @@ export type {
 export { createSqlColumns } from "./sql/columns"
 export { addComment, createComment } from "./sql/comment"
 export type { GuaranteedColumnKeys, IsIndexKey, PickSelectedColumns } from "./selected-columns"
-// The types that the columns of a builder name, so that a module that imports only this entry point emits its declarations.
 export type { AnyType, TypeOutput } from "./type/type"
 export { decodeNull } from "./type/type"
 export { rejectThenable } from "./utils/synchronous"
@@ -63,3 +62,14 @@ export type {
 export type { OneRow, OneValueRows, ResultByRows, ResultRows, ValueRows } from "./result"
 export type { UntypedValue } from "./sql/parameter"
 export type { AnySqlQuery, InitialSqlQueryState } from "./sql/query"
+// The other types that a module that imports only this entry point needs to emit its declarations, also those of the root; see contributing/decisions/packages/internal-entry-points.md.
+export type {
+  DriverColumn,
+  DriverResult,
+  SqlStatement,
+  StatementExecutor,
+  TextValue,
+} from "./driver"
+export type { ResultDecodeError } from "./result"
+export type { DecodedFields, FieldTypes, SqlQueryState } from "./sql/query"
+export type { DerivableType, NullTransform, TypeTransform } from "./type/type"

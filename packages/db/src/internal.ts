@@ -9,7 +9,9 @@ export type {
   AnySqlColumns,
   AnySqlQuery,
   BaseDerivableType,
+  DecodedFields,
   DerivableTypeWithParameters,
+  FieldTypes,
   GuaranteedColumnKeys,
   HasColumnsKey,
   InitialSqlQueryState,
@@ -29,9 +31,10 @@ export type {
   SqlColumn,
   SqlColumnsOptions,
   SqlColumnsRecord,
+  SqlQueryState,
   typeValues,
   UntypedValue,
   ValueRows,
 } from "./builder"
 export type { NotSynchronous } from "./utils/synchronous"
-export type { DecodedFields, FieldTypes, SqlQueryResult, SqlQueryState } from "./sql/query"
+export type { SqlQueryResult } from "./sql/query"

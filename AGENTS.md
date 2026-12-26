@@ -16,7 +16,7 @@ Before starting a task, find the documents that cover it in the [project documen
 - Keep production code in `packages/*/src/`, and place tests as [contributing/conventions/testing.md](contributing/conventions/testing.md) describes.
 - Keep each package entry point, `src/index.ts` for `.` and `src/<subpath>.ts` for each subpath export, such as `src/db.ts` for `./db` and `src/db/types.ts` for `./db/types`, limited to explicit public exports.
 - Export from the public entry points of `kern-db` and `kern-orm` only the types that users or extensions write themselves, such as options, and the other types that the inferred types of values reference from `src/internal.ts`, as [public and internal types](contributing/architecture/compatibility.md#public-and-internal-types) describe; when in doubt, start with `src/internal.ts`.
-  Two [exceptions](contributing/decisions/packages/internal-entry-points.md#exceptions) keep the declarations of consumers valid: `src/types.ts` exports every type that its values name, and `kern-orm` and `kern-orm/db` export the types of `kern-db/internal`.
+  Two [exceptions](contributing/decisions/packages/internal-entry-points.md#exceptions) keep the declarations of consumers valid: `src/types.ts` and the `src/builder.ts` of `kern-db` export every type that their values name, and `kern-orm` and `kern-orm/db` export the types of `kern-db/internal`.
   Add to the package test a fixture that imports only a new entry point of values, whose declarations it emits in a program of its own.
 - Treat `package.json` exports and supported runtimes as public contracts.
 - Name a directory of one concept in the singular, such as `expression/`, and a directory of like items in the plural, such as `builtins/`.

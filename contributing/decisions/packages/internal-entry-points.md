@@ -21,7 +21,7 @@ The counts of `bench:types` are the same as with all types exported from the roo
 
 ## Exceptions
 
-The entry points of built-in types, such as `kern-orm/types` and `kern-db/types`, export the types that their values name instead of importing the internal one:
+The entry points of built-in types, such as `kern-orm/types` and `kern-db/types`, and `kern-db/builder` export the types that their values name instead of importing the internal one:
 
 - `kern-orm/internal` loads the declarations of `Database`, which need `AbortSignal`, so a program with the library of ES2022 alone could not import `kern-orm/db/types`.
 - Where `kern-db` resolves, as with npm, TypeScript names a type that `kern-orm/internal` re-exports through `kern-db/builder` or `kern-db/internal`, and the declarations of a package that requires only `kern-orm` fail for a consumer that cannot resolve `kern-db`.

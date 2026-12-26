@@ -53,7 +53,13 @@ describe("types", () => {
 
   test("names the inferred types of a module through the entry points that it imports", async () => {
     // A module of another entry point in the program would name the types that an entry point fails to export or to load from the internal one.
-    const files = ["root-helper.ts", "types-helper.ts", "db-helper.ts", "db-types-helper.ts"]
+    const files = [
+      "root-helper.ts",
+      "types-helper.ts",
+      "db-helper.ts",
+      "db-builder-helper.ts",
+      "db-types-helper.ts",
+    ]
     await Promise.all(files.map(file => consumer.checkDeclarations({ include: [file] })))
   }, 60_000)
 
@@ -66,7 +72,14 @@ describe("types", () => {
   test.each(["typescript", "typescript-6"])(
     "names the types of kern-db through kern-orm in the declarations emitted with %s where kern-db resolves",
     async compiler => {
-      const files = ["helper", "root-helper", "types-helper", "db-helper", "db-types-helper"]
+      const files = [
+        "helper",
+        "root-helper",
+        "types-helper",
+        "db-helper",
+        "db-builder-helper",
+        "db-types-helper",
+      ]
       await using consumer = await createConsumer({
         package: packed,
         fixtures,
