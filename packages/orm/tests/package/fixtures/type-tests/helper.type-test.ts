@@ -13,6 +13,7 @@ import type { EmptyRecord, NoOperators, TableKeys } from "kern-orm/internal"
 import * as t from "kern-orm/types"
 
 import {
+  aggregatePositions,
   aggregateValue,
   convertedFormCount,
   defineSnakeCaseTable,
@@ -125,6 +126,15 @@ describe("emitted query declarations", () => {
     const query = selectNameWithHelper(schema.form.select("id"), "form-id")
 
     expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ id: string; name: string }>()
+  })
+
+  test("preserves the values of aggregates of an expression through a generic function", () => {
+    const { largest, total, converted } = aggregatePositions(schema.$tables.field)
+
+    expectTypeOf<ResultOf<typeof largest>>().toEqualTypeOf<number | null>()
+    expectTypeOf<ResultOf<typeof total>>().toEqualTypeOf<number | null>()
+    expectTypeOf<ResultOf<typeof converted>>().toEqualTypeOf<{ position: number | null }>()
+    total.expr().gt(1)
   })
 
   test("preserves the result of a query transformed by a function of list queries", () => {

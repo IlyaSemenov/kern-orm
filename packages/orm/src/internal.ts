@@ -18,7 +18,12 @@ export type {
   SqlValueSource,
   TypedExpression,
 } from "./expression/expression"
-export type { Operand, OperandValue, SqlOperandValue } from "./expression/operators/comparison"
+export type {
+  Operand,
+  OperandMapping,
+  OperandValue,
+  SqlOperandValue,
+} from "./expression/operators/comparison"
 export type {
   BoundOperators,
   MergeOperators,
@@ -99,10 +104,12 @@ export type {
   CoalescedState,
   ColumnAggregateState,
   ComputedColumnAggregateState,
+  ComputedOperandAggregateState,
   FilteredStateRows,
   FoundQueryState,
   FoundState,
   GroupedState,
+  OperandValueAggregateState,
   SelectedOperandType,
 } from "./query/select-method-state"
 export type {

@@ -314,6 +314,16 @@ export function startQuery<T extends AnyDeclaredSource>(table: T) {
   return from(table)
 }
 
+/** Aggregates of an expression over a table of the type of `field`, which a generic function takes; see the file header. */
+export function aggregatePositions<T extends typeof field>(table: T) {
+  const query = from(table)
+  return {
+    largest: query.max(row => row.position),
+    total: query.sum(row => row.position),
+    converted: query.max(row => row.position).map(position => ({ position })),
+  }
+}
+
 /** Rows of a query, whose columns have the types and operators of its fields, also of a relation and of a left join; see the file header. */
 export const fieldTotals = from(
   schema.form

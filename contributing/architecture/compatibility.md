@@ -27,6 +27,7 @@ Each companion package lists what it relies on, such as [drivers](drivers.md#com
 ## Public and internal types
 
 TypeScript names a type in an emitted declaration only through a module that the program loads and that the consumer resolves, so every type that the inferred types of values reference must have an entry point that exports it.
+In the declaration of a generic function, TypeScript spells out a conditional type that no entry point exports, and fails with TS4058 when its body names a private symbol, so such types that depend on a table or an operand, such as `OperandMapping`, need an export too.
 
 - The public entry points of `kern-db` and `kern-orm` export the types that users write, such as options, a `Db`, and the contracts of drivers and operators, and those that the extensions write, such as `ListQueryState`.
 - The parts of the state of a query are not a contract, except `result`, the record or value of a row.
