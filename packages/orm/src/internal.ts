@@ -30,12 +30,14 @@ export type {
   NoOperators,
   NotASharedOperator,
   OperatorDefinitions,
+  SharedOperator,
   UnsharedOperator,
 } from "./expression/operators/definitions"
 export type {
   ApplySignature,
   GenericOperator,
   GenericOperatorImplementation,
+  GenericOperatorSignature,
 } from "./expression/operators/generic"
 export type { EqualityOperator, HasEquality } from "./expression/operators/equality"
 export type {

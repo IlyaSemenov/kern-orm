@@ -5,6 +5,7 @@
 import type {
   AnyDeclaredSource,
   DbOf,
+  Expression,
   ListQueryState,
   QueryBinding,
   QueryStateOf,
@@ -322,6 +323,13 @@ export function aggregatePositions<T extends typeof field>(table: T) {
     total: query.sum(row => row.position),
     converted: query.max(row => row.position).map(position => ({ position })),
   }
+}
+
+/** Method of an operator of a type that a generic function takes; see the file header. */
+export function getCheck<F extends (self: Expression<number>) => Expression<boolean>>(
+  value: Expression<number, { check: F }>,
+) {
+  return value.check
 }
 
 /** Rows of a query, whose columns have the types and operators of its fields, also of a relation and of a left join; see the file header. */

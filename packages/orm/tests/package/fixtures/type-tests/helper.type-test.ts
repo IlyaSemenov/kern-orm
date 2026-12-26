@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import type { ResultOf, Type } from "kern-orm"
+import type { Expression, ResultOf, Type } from "kern-orm"
 import {
   bindSchema,
   createDatabase,
@@ -29,6 +29,7 @@ import {
   formAndSurveyIds,
   formHighlights,
   formsWithTotals,
+  getCheck,
   getLicenseToken,
   groupedTotals,
   groupNames,
@@ -135,6 +136,12 @@ describe("emitted query declarations", () => {
     expectTypeOf<ResultOf<typeof total>>().toEqualTypeOf<number | null>()
     expectTypeOf<ResultOf<typeof converted>>().toEqualTypeOf<{ position: number | null }>()
     total.expr().gt(1)
+  })
+
+  test("preserves an operator through a generic function", () => {
+    const isPositive = (self: Expression<number>) => self.eq(1)
+    void ((value: Expression<number, { check: typeof isPositive }>) =>
+      expectTypeOf(getCheck(value)).toEqualTypeOf<() => ReturnType<typeof isPositive>>())
   })
 
   test("preserves the result of a query transformed by a function of list queries", () => {

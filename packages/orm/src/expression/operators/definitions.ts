@@ -25,7 +25,7 @@ export interface UnsharedOperator {
 
 // By the absence of the mark rather than by the result `never`, which TypeScript cannot check for an operator whose result is a type parameter.
 /** Any definition of an operator other than `UnsharedOperator`. */
-interface SharedOperator<A extends unknown[], R> {
+export interface SharedOperator<A extends unknown[], R> {
   // oxlint-disable-next-line typescript/no-explicit-any -- matches any operator definition
   (self: any, ...args: A): R
   readonly [unsharedOperator]?: never
