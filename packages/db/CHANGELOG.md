@@ -1,5 +1,11 @@
 # kern-db
 
+## 1.0.0
+
+### Major Changes
+
+- 20f920a: The public API is stable as of 1.0: breaking changes require a new major version.
+
 ## 0.27.0
 
 ### Minor Changes

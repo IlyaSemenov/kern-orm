@@ -1,5 +1,15 @@
 # @kern-orm/reorder
 
+## 0.5.0
+
+### Minor Changes
+
+- 20f920a: Require `kern-orm` ^1.0.0.
+
+### Patch Changes
+
+- Updated dependencies: kern-orm@1.0.0
+
 ## 0.4.1
 
 ### Patch Changes

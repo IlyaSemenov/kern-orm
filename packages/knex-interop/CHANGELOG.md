@@ -1,5 +1,15 @@
 # @kern-orm/knex-interop
 
+## 0.2.0
+
+### Minor Changes
+
+- 20f920a: Require `kern-db` ^1.0.0.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@1.0.0
+
 ## 0.1.2
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @kern-orm/pagination
 
+## 0.3.0
+
+### Minor Changes
+
+- 20f920a: Require `kern-orm` ^1.0.0.
+
+### Patch Changes
+
+- Updated dependencies: kern-orm@1.0.0
+
 ## 0.2.1
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @kern-orm/orchid-interop
 
+## 0.5.0
+
+### Minor Changes
+
+- 20f920a: Require `kern-db` ^1.0.0.
+- 6486bfe: Add `connectToDatabase` to the result of `createOrchidInterop()`, to pass as `connect` to `wrapTestWithCommits`, which fixes two problems of Orchid queries in tests that commit: queries with parameters rejected, and arrays of enums came as text.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@1.0.0
+
 ## 0.4.1
 
 ### Patch Changes

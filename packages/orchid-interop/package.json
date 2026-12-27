@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/orchid-interop",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Run Orchid ORM and kern-orm queries in the same transactions while moving an application to kern-orm",
   "keywords": [
     "kern-db",
@@ -45,7 +45,7 @@
     "postgres": "catalog:"
   },
   "peerDependencies": {
-    "kern-db": "^0.27.0",
+    "kern-db": "^1.0.0",
     "orchid-orm": "^1.78.61",
     "postgres": "^4.4.0"
   },

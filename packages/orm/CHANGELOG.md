@@ -1,5 +1,15 @@
 # kern-orm
 
+## 1.0.0
+
+### Major Changes
+
+- 20f920a: The public API is stable as of 1.0: breaking changes require a new major version.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@1.0.0
+
 ## 0.53.0
 
 ### Minor Changes
