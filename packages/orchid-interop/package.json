@@ -41,12 +41,12 @@
     "kern-db": "workspace:*",
     "kern-migrations": "workspace:*",
     "kern-orm": "workspace:*",
-    "orchid-orm": "1.78.61",
+    "orchid-orm": "1.79.3",
     "postgres": "catalog:"
   },
   "peerDependencies": {
     "kern-db": "^1.0.0",
-    "orchid-orm": "^1.78.61",
+    "orchid-orm": "^1.79.3",
     "postgres": "^4.4.0"
   },
   "engines": {

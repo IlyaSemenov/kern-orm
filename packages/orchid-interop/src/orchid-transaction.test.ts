@@ -65,7 +65,7 @@ describe("runInOrchidTransaction without a transaction client", () => {
       runInOrchidTransaction(toSource(adapter), database, async () => {}),
     ).rejects.toEqual(
       new Error(
-        "runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db, and was tested with Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4.4.0",
+        "runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db. Tested with Orchid ORM 1.79.3 (pqb 0.73.63) on postgres.js 4.4.0.",
       ),
     )
   })
@@ -171,6 +171,22 @@ describe.skipIf(!DATABASE_URL)("runInOrchidTransaction with a commit of Orchid",
       cause: { code: "22012" },
     })
     expect(await readCommitted(4, 6)).toEqual([])
+  })
+
+  test("lets Orchid reject and commit nothing when the caller catches the rejection for a failed statement", async () => {
+    let rejection: unknown
+    const transaction = orchid.$transaction(async () => {
+      await orchid.$getAdapter().query(`INSERT INTO public.${name} VALUES (13)`)
+      await runInOrchidTransaction(orchid, database, async () => {
+        await database.query`SELECT 1 / 0`.catch(() => {})
+      }).catch((error: unknown) => {
+        rejection = error
+      })
+    })
+
+    await expect(transaction).rejects.toMatchObject({ code: "22012" })
+    expect(rejection).toMatchObject({ message: statementFailure })
+    expect(await readCommitted(13, 13)).toEqual([])
   })
 
   test("rejects after a statement that the callback did not await failed", async () => {

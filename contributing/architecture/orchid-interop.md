@@ -1,7 +1,8 @@
 # Orchid interoperability
 
-`packages/orchid-interop/` is the experimental `@kern-orm/orchid-interop` package for Orchid ORM 1.x (1.78.61 or later) and postgres.js 4 (4.4.0 or later).
-It relies on implementation details of Orchid that the versions it was tested with, Orchid ORM 1.78.61 and pqb 0.73.50, define; a later release that changes them requires a release of the adapter ([decision](../decisions/transactions/orchid-adapter.md)).
+`packages/orchid-interop/` is the experimental `@kern-orm/orchid-interop` package for Orchid ORM 1.x (1.79.3 or later) and postgres.js 4 (4.4.0 or later).
+It relies on implementation details of Orchid, so a release of Orchid that changes them requires a release of the adapter ([decision](../decisions/transactions/orchid-adapter.md)).
+It was tested with Orchid ORM 1.79.3 (pqb 0.73.63).
 It imports Kern only through public `kern-db` entry points and keeps its version-specific transport, codecs, and Orchid state bridge outside the database and ORM packages.
 Its entry point exports only `createOrchidInterop`, `runInOrchidTransaction`, and their types; the driver, the executor, and `createOrchidDb` are internal.
 It imports Orchid only through the entry points of `orchid-orm`, and derives the types of Orchid's transaction state, which `orchid-orm` does not export, from its `Adapter` in `orchid-types.ts`, so that pqb comes in the version that the installed Orchid ORM requires.
@@ -84,12 +85,12 @@ Called without a database, it runs the callback by `runInExternalTransaction` of
   Outside a transaction, where `isInTransaction` of the adapter is `false`, it throws `TypeError`; `$isInTransaction` of the instance is `false` in a test transaction, so it is not used.
   Each instance keeps its transaction in an async storage of its own, also over a shared adapter, so the instance must be the one that started the transaction or the test transaction.
 - Orchid replaces `client` while one of its savepoints runs and restores it after, and postgres.js remembers a failed statement on the client that sent it, also the client of an enclosing scope while a savepoint runs, so it reads the client for every statement, and creates the connection of `postgresJsConnection` again only when the client changes, so that a failure in a savepoint of Orchid fails only that savepoint.
-- postgres.js rolls back and rejects a scope of `sql.begin` or `sql.savepoint` whose callback resolves after a statement failed on its client, as [drivers](drivers/postgres-js.md) describe, while `begin` of Orchid's postgres.js adapter returns the result of its callback when `sql.begin` rejects after the callback resolved, so `$transaction` resolves and the changes are lost ([comparison](../comparison/transactions.md#a-transaction-that-postgresql-does-not-commit)).
-  So it records the first error of a statement that ran on the client of the scope that was current when it was called, and rejects with an `Error` whose `cause` is that error after its callback and `externalTransaction` resolved and the statements sent on the connection settled, since the level stops accepting statements when its callback settles but does not wait for those already sent; a rejection of either keeps its own error.
+- postgres.js rolls back and rejects a scope of `sql.begin` or `sql.savepoint` whose callback resolves after a statement failed on its client, as [drivers](drivers/postgres-js.md) describe, and `$transaction` of Orchid rejects with it.
+  So that the code after the call does not continue in a scope that can only roll back, `runInOrchidTransaction` records the first error of a statement that ran on the client of the scope that was current when it was called, and rejects with an `Error` whose `cause` is that error.
+  Before it checks for a recorded error, it waits for the statements already sent on the connection, since the level stops accepting statements when its callback settles but does not wait for those.
+  When the callback or `externalTransaction` rejects, it rejects with that error instead.
   A failure on the client of a savepoint of Orchid that started in the callback is not recorded: postgres.js rejects that savepoint, and Orchid rejects its nested `$transaction` by itself.
   When the callback of that `$transaction` resolves before such a statement fails, postgres.js has already ended the scope of the savepoint without a failure on its client, and the statement fails the enclosing scope with no record; recording it would also fail a savepoint that rolled back a failure it awaited, so the callback of a nested `$transaction` of Orchid must await the statements of Kern that it starts.
-  The rejection reaches Orchid only through the callback of its transaction: a caller that catches it inside that callback still loses the changes.
-  A `COMMIT` that PostgreSQL rejects, such as for a deferred constraint, happens after the call, and `$transaction` resolves then too.
 - A statement of Orchid with values does not run on the connection, which sends only the text parameters of Kern, as [execution](#execution-and-codecs) describes; Orchid's public `adapter.query()` is not used as the connection ([decision](../decisions/transactions/external-transactions.md#the-query-executor-of-the-owner-as-the-connection)).
 
 ## Tests

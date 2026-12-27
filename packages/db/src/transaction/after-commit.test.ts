@@ -234,6 +234,7 @@ describe("nested and joined transactions", () => {
     ])
   })
 
+  // Orchid ORM 1.79.1 ran the hooks of a nested $transaction that rolled back once the outermost one committed: https://github.com/romeerez/orchid-orm/blob/pqb%400.73.61/packages/pqb/src/adapters/adapter.ts#L894-L895
   it("drops the callbacks of a nested transaction that rolls back, with those of the nested transactions released in it", async () => {
     const { coordinator, events, record } = createObserved()
     const failure = new Error("failure")

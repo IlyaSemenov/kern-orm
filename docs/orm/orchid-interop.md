@@ -6,7 +6,7 @@ To run code of kern-orm, such as migrations, in the transactions of an Orchid in
 To replace the migrations of Orchid ORM, see [Moving from rake-db](../migrations/adopting#rake-db).
 
 ::: warning Experimental
-The adapter supports Orchid ORM 1.x (1.78.61 or later) and postgres.js 4 (4.4.0 or later), and not every feature of Orchid ORM.
+The adapter supports Orchid ORM 1.x (1.79.3 or later) and postgres.js 4 (4.4.0 or later), and not every feature of Orchid ORM.
 Check the [limitations](#limitations) against your application before you connect it.
 :::
 
@@ -192,5 +192,5 @@ Limitations:
 - [`db.$afterCommit`](./transactions#running-code-after-the-commit) throws in the callback.
 - A query of kern-orm that PostgreSQL rejects in the transaction or savepoint of Orchid that `runInOrchidTransaction` joined cannot be recovered from: postgres.js rolls that transaction or savepoint back when it ends, so `runInOrchidTransaction` rejects, also when the callback caught the error or a `db.$transaction` rolled the query back.
 - In a nested transaction of Orchid started in the callback, await every query of kern-orm before its callback returns.
-  When an awaited query fails, only that nested transaction rolls back, and it rejects; a query that fails after its callback returned breaks the enclosing transaction while `runInOrchidTransaction` resolves.
-- An outermost transaction of Orchid whose callback resolves reports success also when nothing was committed: after postgres.js rolled it back, such as when its callback caught a rejection of `runInOrchidTransaction`, and when PostgreSQL rejects its `COMMIT`, such as for a deferred constraint.
+  When an awaited query fails, the nested transaction rolls back and rejects, and the enclosing transaction can continue if you catch that rejection.
+  A query that fails after the callback returned breaks the enclosing transaction: `runInOrchidTransaction` can still resolve, but the enclosing transaction rolls back at its end and rejects.

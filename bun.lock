@@ -37,7 +37,7 @@
         "kern-db": "workspace:*",
         "kern-orm": "workspace:*",
         "mitata": "^1.0.34",
-        "orchid-orm": "1.78.61",
+        "orchid-orm": "1.79.3",
         "pg": "catalog:",
         "postgres": "catalog:",
         "typescript-6": "catalog:",
@@ -92,7 +92,7 @@
         "knex-3": "npm:knex@3.3.0",
         "objection": "3.0.1",
         "objection-4": "npm:objection@4.4.6",
-        "orchid-orm": "1.78.61",
+        "orchid-orm": "1.79.3",
         "pg": "catalog:",
         "postgres": "catalog:",
       },
@@ -126,12 +126,12 @@
         "kern-db": "workspace:*",
         "kern-migrations": "workspace:*",
         "kern-orm": "workspace:*",
-        "orchid-orm": "1.78.61",
+        "orchid-orm": "1.79.3",
         "postgres": "catalog:",
       },
       "peerDependencies": {
         "kern-db": "^1.0.0",
-        "orchid-orm": "^1.78.61",
+        "orchid-orm": "^1.79.3",
         "postgres": "^4.4.0",
       },
     },
@@ -1079,7 +1079,7 @@
 
     "optionator": ["optionator@0.9.4", "", { "dependencies": { "deep-is": "^0.1.3", "fast-levenshtein": "^2.0.6", "levn": "^0.4.1", "prelude-ls": "^1.2.1", "type-check": "^0.4.0", "word-wrap": "^1.2.5" } }, "sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g=="],
 
-    "orchid-orm": ["orchid-orm@1.78.61", "", { "dependencies": { "inflection": "*", "pqb": "0.73.50", "prompts": "2.4.2", "rake-db": "2.37.62" } }, "sha512-JtvM2OnZRbuXQrZL7WuX6MwJqQ9Wd2PSOkWxeZUQTkd3rGkQw2xzPw6B/HD6g1xSNW8yd09MZrFLBlYZkk5Sdg=="],
+    "orchid-orm": ["orchid-orm@1.79.3", "", { "dependencies": { "inflection": "*", "pqb": "0.73.63", "prompts": "2.4.2", "rake-db": "2.37.75" } }, "sha512-OHYxyGhOJkuC75eDJ9+1AVqQ5e7YvOLnU/73MsUPUxdLSu1HDIDaUqm9vjRuswPqAnX8iIIWOaV/zPaL1t+eQw=="],
 
     "oxfmt": ["oxfmt@0.84.0", "", { "dependencies": { "tinypool": "2.2.0" }, "optionalDependencies": { "@oxfmt/binding-android-arm-eabi": "0.84.0", "@oxfmt/binding-android-arm64": "0.84.0", "@oxfmt/binding-darwin-arm64": "0.84.0", "@oxfmt/binding-darwin-x64": "0.84.0", "@oxfmt/binding-freebsd-x64": "0.84.0", "@oxfmt/binding-linux-arm-gnueabihf": "0.84.0", "@oxfmt/binding-linux-arm-musleabihf": "0.84.0", "@oxfmt/binding-linux-arm64-gnu": "0.84.0", "@oxfmt/binding-linux-arm64-musl": "0.84.0", "@oxfmt/binding-linux-ppc64-gnu": "0.84.0", "@oxfmt/binding-linux-riscv64-gnu": "0.84.0", "@oxfmt/binding-linux-riscv64-musl": "0.84.0", "@oxfmt/binding-linux-s390x-gnu": "0.84.0", "@oxfmt/binding-linux-x64-gnu": "0.84.0", "@oxfmt/binding-linux-x64-musl": "0.84.0", "@oxfmt/binding-openharmony-arm64": "0.84.0", "@oxfmt/binding-win32-arm64-msvc": "0.84.0", "@oxfmt/binding-win32-ia32-msvc": "0.84.0", "@oxfmt/binding-win32-x64-msvc": "0.84.0" }, "peerDependencies": { "@astrojs/compiler-rs": "^0.5.0 || ^0.6.0", "svelte": "^5.0.0", "vite-plus": "*" }, "optionalPeers": ["@astrojs/compiler-rs", "svelte", "vite-plus"], "bin": { "oxfmt": "bin/oxfmt" } }, "sha512-KqySqB7PaApbMHyfqV2b1k44MkNYgRB6SxHdA/kTFvZoe5a+5rMEy9ctAi6F9xPeNfMd8ZYqNwBj8LloSn1eww=="],
 
@@ -1131,7 +1131,7 @@
 
     "postgres-interval": ["postgres-interval@1.2.0", "", { "dependencies": { "xtend": "^4.0.0" } }, "sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ=="],
 
-    "pqb": ["pqb@0.73.50", "", { "dependencies": { "@types/pg": ">=8", "tagged-tag": "1.0.0" }, "peerDependencies": { "pg": ">=8", "postgres": "^3 || ^4" }, "optionalPeers": ["pg", "postgres"] }, "sha512-0hjnLS4eox0TG+DFlaZFFtpXjSOCTg2fJtJGvJHbXA3SrdwydfwPcJfxMIhoQ7iO8OspFkRDji8lqf5/9rntkQ=="],
+    "pqb": ["pqb@0.73.63", "", { "dependencies": { "@types/pg": ">=8", "tagged-tag": "1.0.0" }, "peerDependencies": { "pg": ">=8", "postgres": "^3 || ^4" }, "optionalPeers": ["pg", "postgres"] }, "sha512-a2pLymnuJ/NoJXv3z28MvxTm7TqYkuJ3LrIRHugVAXJEwec4PQOwKEocxEPJI614j9EhPyYs4TpgfUulW+gigg=="],
 
     "preact": ["preact@10.29.8", "", { "peerDependencies": { "preact-render-to-string": ">=5" }, "optionalPeers": ["preact-render-to-string"] }, "sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q=="],
 
@@ -1153,7 +1153,7 @@
 
     "quansync": ["quansync@1.0.0", "", {}, "sha512-5xZacEEufv3HSTPQuchrvV6soaiACMFnq1H8wkVioctoH3TRha9Sz66lOxRwPK/qZj7HPiSveih9yAyh98gvqA=="],
 
-    "rake-db": ["rake-db@2.37.62", "", { "dependencies": { "pqb": "0.73.50", "prompts": "2.4.2" } }, "sha512-3wxlBTebfVQ8wDXl4HFfCCfesRyrv/Ys6bAggxd4hQV4aW3IXGEOl+Qqu4xnH1m6Yaen7G2E9Ot4evs+0k6QvQ=="],
+    "rake-db": ["rake-db@2.37.75", "", { "dependencies": { "pqb": "0.73.63", "prompts": "2.4.2" } }, "sha512-qomdHu7YEteRB+UYvrsoXURfgSbm7DLvWspU/d9sjORwhHgzVMtefykNIQg7Ml+beL88BsrKwRDpbdzTbF1VaQ=="],
 
     "readable-stream": ["readable-stream@3.6.2", "", { "dependencies": { "inherits": "^2.0.3", "string_decoder": "^1.1.1", "util-deprecate": "^1.0.1" } }, "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA=="],
 

@@ -20,11 +20,10 @@ Queries of a `Db` or a `Database` run in the transaction of the current async co
 
 `$afterCommit` and `afterCommit` run a callback after the outermost commit, one after another, before `$transaction` resolves; they throw outside a transaction, and an error of a callback goes to `onAfterCommitError` of the database.
 
-- Orchid ORM 1.78.61 (pqb 0.73.50), differs: `$afterCommit` outside a transaction runs its hook on the next microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/query/basic-features/transaction/transaction.ts)).
-  `$transaction` resolves without waiting for the hooks, which it starts all at once in a microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/adapter.ts)).
-  On postgres.js, the hooks also run after an outermost transaction that `$transaction` resolved although [nothing committed](#a-transaction-that-postgresql-does-not-commit), such as when PostgreSQL rejected its `COMMIT` for a deferred constraint.
-  On Bun SQL, they also run after a transaction that PostgreSQL rolled back at `COMMIT` for a failed statement whose error the callback caught.
-  When some of them fail, an `AfterCommitError` with the result of the transaction and the results of all hooks goes to `catchAfterCommitError` of the queries whose hooks ran, or rejects without a handler as an `unhandledRejection`.
+- Orchid ORM 1.79.2 (pqb 0.73.62), differs: `$afterCommit` outside a transaction runs its hook on the next microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.62/packages/pqb/src/query/basic-features/transaction/transaction.ts)).
+  `$transaction` resolves without waiting for the hooks, which it starts all at once in a microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.62/packages/pqb/src/adapters/adapter.ts)).
+  The hooks of a nested `$transaction` that rolled back do not run, as in kern-orm.
+  When a hook fails, an `AfterCommitError` with the result of the transaction and the results of all hooks goes to `catchAfterCommitError` of the queries whose hooks ran, or rejects without a handler as an `unhandledRejection`.
   In a test transaction, the hooks run when the outermost transaction of the code under test ends ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#after-commit-hooks-in-tests)), and its rollback waits for them ([orchid-orm#822](https://github.com/romeerez/orchid-orm/pull/822)).
 
 ## A query that a callback returns without awaiting it
@@ -95,10 +94,9 @@ A nested transaction whose callback throws, also synchronously, rolls back to it
 
 `transaction` of kern-db rejects when PostgreSQL does not commit the transaction, such as when it rejects `COMMIT` for a deferred constraint, and commits the changes that its nested transactions did not roll back after a failed statement that a nested transaction rolled back.
 
-- Orchid ORM 1.78.61 / pqb 0.73.50 on postgres.js 4, fails: `begin` of its adapter of postgres.js returns the result of the callback when `sql.begin` rejects after the callback resolved ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/postgres-js.ts#L201-L222)), so `$transaction` resolves and nothing commits when `COMMIT` fails, such as for a deferred unique constraint, and when a statement failed on the client of the transaction, also one that the callback caught or that a savepoint of SQL text rolled back, which postgres.js rolls back and rejects for.
-  A statement that fails in a nested `$transaction` before its callback resolves rejects that nested transaction, since its savepoint of `sql.savepoint` rejects, and leaves the enclosing transaction committable; one that fails after the callback resolved, such as one that the callback did not await, aborts the enclosing transaction, which `$transaction` then resolves without committing.
-- Orchid ORM 1.78.61 / pqb 0.73.50 on Bun SQL 1.5.0, fails: `begin` of its adapter of Bun SQL sends `COMMIT` and does not read its command tag ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/bun.ts#L231-L255)), so `$transaction` whose callback caught the error of a statement resolves while PostgreSQL answers `COMMIT` with `ROLLBACK` and nothing commits.
-  It rejects when PostgreSQL rejects `COMMIT`, such as for a deferred unique constraint.
+- Orchid ORM 1.79.1 (pqb 0.73.61) on postgres.js 4, differs: `$transaction` rejects when PostgreSQL rejects `COMMIT` ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.61/packages/pqb/src/adapters/postgres-js.ts#L216-L264)), and also after a statement failed on the client of the transaction and a savepoint of SQL text rolled it back, since postgres.js rolls back then.
+  A statement that fails in a nested `$transaction` before its callback resolves rejects that nested transaction and leaves the enclosing one committable; one that fails after the callback resolved, such as one that the callback did not await, aborts the enclosing transaction, which rejects with `TransactionRolledBackError`.
+- Orchid ORM 1.79.1 (pqb 0.73.61) on Bun SQL 1.5.0, same: `$transaction` rejects when PostgreSQL rejects `COMMIT`, and with `TransactionRolledBackError` when PostgreSQL answers it with `ROLLBACK` ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.61/packages/pqb/src/adapters/bun.ts#L232-L256)).
 - knex, fails: it resolves the transaction once `COMMIT` succeeds and does not read its command tag ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L165-L190)), so a transaction whose callback caught the error of a statement resolves while PostgreSQL answers `COMMIT` with `ROLLBACK` and nothing commits.
 
 ## Round trips for a recoverable query

@@ -89,7 +89,7 @@ function installQuery(base: Query, database: Database): void {
   const transaction = base.transaction
   Object.defineProperty(base, "transaction", {
     value(this: Query, ...args: Parameters<Query["transaction"]>) {
-      // pqb 0.73.50 records pending test levels before calling transaction; reject before its callback installs a fallback or holds a transaction open.
+      // pqb records pending test levels before calling transaction; reject before its callback installs a fallback or holds a transaction open.
       for (const symbol of Object.getOwnPropertySymbols(this.internal)) {
         if (
           symbol.description === "trxForTest" &&

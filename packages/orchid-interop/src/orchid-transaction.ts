@@ -13,7 +13,7 @@ export interface OrchidTransactionSource {
 }
 
 /** Versions whose private transaction state `readTransactionClient` was tested with. */
-const testedVersions = "Orchid ORM 1.78.61 (pqb 0.73.50) on postgres.js 4.4.0"
+const testedVersions = "Orchid ORM 1.79.3 (pqb 0.73.63) on postgres.js 4.4.0"
 
 /**
  * Runs `callback` with a database that `runInExternalTransaction` of kern-db creates for the call, in the current transaction of the native Orchid ORM instance `orchid` on postgres.js, by the rules of the form that takes a database, such as to apply the migrations of a package in an application without a database of kern-db.
@@ -29,10 +29,10 @@ export function runInOrchidTransaction<T>(
  *
  * It joins the innermost transaction, savepoint, or test transaction of `orchid` that is running, such as of `$transaction` of an instance of `orchidORM`, `transaction` of an instance of `createDb`, or `testTransaction` of `orchid-orm`; `orchid` must be the instance that started it, such as the one passed to `testTransaction.start`.
  * The statements of `database` run on the postgres.js client of the current scope of Orchid, read for each statement, and those of Orchid in the callback keep running through Orchid.
- * After a statement of `database` failed on the client of the scope that runs the call, that scope can only roll back, also when the callback caught the error or a nested transaction of `database` rolled the statement back: postgres.js then rolls it back when it ends.
- * When the callback of an outermost `$transaction` of Orchid resolves, Orchid resolves that transaction without an error although postgres.js rolled it back.
- * So it rejects after a callback that resolved although such a statement failed, once the statements that the callback sent have settled; a callback that rejects keeps its error.
- * A failed statement in a nested `$transaction` of Orchid that started in the callback rolls back only that nested transaction, which rejects, provided that its callback awaited the statement: a statement that fails after that callback resolved fails the enclosing scope without a rejection.
+ * After a statement of `database` failed on the client of the scope that runs the call, that scope can only roll back, also when the callback caught the error or a nested transaction of `database` rolled the statement back: postgres.js then rolls it back when it ends, and `$transaction` of Orchid rejects.
+ * So that the code after the call does not continue in such a scope, `runInOrchidTransaction` rejects after a callback that resolved although such a statement failed, once the statements that the callback sent have settled; a callback that rejects keeps its error.
+ * A failed statement that the callback of a nested `$transaction` of Orchid awaited, when that transaction started in `callback`, rolls back and rejects the nested transaction, and the enclosing scope can continue when `callback` catches that rejection.
+ * A statement that fails after the callback of the nested `$transaction` resolved fails the enclosing scope, which then rolls back at its end, although `runInOrchidTransaction` may resolve.
  * It rejects outside a transaction of Orchid with `TypeError`, and for an instance of `createOrchidInterop`, another driver of Orchid, or a version of Orchid whose private transaction state it does not recognize, with an `Error` that names the tested versions.
  */
 export function runInOrchidTransaction<T>(
@@ -112,7 +112,7 @@ function readTransactionClient(orchid: OrchidTransactionSource): TransactionSql 
     typeof (client as Partial<TransactionSql>).savepoint !== "function"
   ) {
     throw new Error(
-      `runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db, and was tested with ${testedVersions}`,
+      `runInOrchidTransaction() did not recognize the postgres.js client in the transaction of Orchid ORM: it requires a native instance of Orchid ORM on postgres.js, not an instance of createOrchidInterop, whose transactions belong to kern-db. Tested with ${testedVersions}.`,
     )
   }
   return client as unknown as TransactionSql

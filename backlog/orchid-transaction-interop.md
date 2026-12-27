@@ -46,7 +46,12 @@ The work does not depend on the client, so it also serves [Orchid on Bun SQL](or
 ## Callbacks in transactions of Orchid
 
 `runInOrchidTransaction` gives its connection no `afterCommit`, so `afterCommit` of the database throws in it.
-`$afterCommit` of the Orchid instance would register the callbacks in its current transaction or savepoint, but Orchid also runs its hooks after [a transaction that did not commit](../contributing/comparison/transactions.md#callbacks-after-the-commit), so do not pass the callbacks to it while it does.
+`$afterCommit` of the Orchid instance does not meet the contract of `afterCommit` of `ExternalConnection`:
+
+- Orchid also [runs the hooks of a nested `$transaction` that rolled back](../contributing/comparison/transactions.md#callbacks-after-the-commit) once the outermost one commits, so drop the callbacks of such a savepoint, or wait until Orchid drops them.
+- Orchid starts all hooks at once, so pass it one hook that runs the callbacks one after another.
+- Decide what `afterCommit` does in a test transaction outside a `$transaction`.
+- Test a callback of a nested `$transaction` that rolls back while the outermost one commits.
 
 ## Nested transactions in transactions of Orchid
 

@@ -1995,8 +1995,9 @@ export const ormMatrix = defineMatrix({
             },
             orchid: {
               status: "supported",
-              note: "`$afterCommit`; Orchid ORM 1.78.61 on postgres.js also runs its callbacks after PostgreSQL rejects the `COMMIT`, such as for a deferred constraint, and on Bun SQL after PostgreSQL rolls back at `COMMIT` for a failed statement whose error was caught.",
-              href: `${orchid}/docs/src/guide/transactions.md#aftercommit`,
+              version: "1.79.2",
+              note: "`$afterCommit`.",
+              href: "https://github.com/romeerez/orchid-orm/blob/orchid-orm%401.79.2/docs/src/guide/transactions.md#aftercommit",
             },
           },
         },
