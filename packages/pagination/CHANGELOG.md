@@ -1,5 +1,18 @@
 # @kern-orm/pagination
 
+## 0.2.0
+
+### Minor Changes
+
+- 164c37e: `paginateByCursor` accepts queries ordered by selected columns of joined tables.
+
+### Patch Changes
+
+- f9ec07a: Support the version of `kern-orm` that renames `SelectQueryKind` to `QueryBinding`.
+- b2f4278: Support the version of `kern-orm` that moves internal types out of its root.
+- 90cd7d7: Support the version of `kern-orm` that renames `createKeysetAnchor` to `toSortKeyValues`.
+- Updated dependencies: kern-orm@0.52.0
+
 ## 0.1.6
 
 ### Patch Changes

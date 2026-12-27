@@ -1,6 +1,6 @@
 {
   "name": "kern-migrations",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "description": "Migrations of PostgreSQL schemas for kern-db and kern-orm",
   "keywords": [
     "kern-db",
@@ -49,7 +49,7 @@
     "postgres": "catalog:"
   },
   "peerDependencies": {
-    "kern-db": "^0.25.0"
+    "kern-db": "^0.26.0"
   },
   "engines": {
     "bun": ">=1.4",

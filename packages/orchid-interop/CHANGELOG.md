@@ -1,5 +1,16 @@
 # @kern-orm/orchid-interop
 
+## 0.4.0
+
+### Minor Changes
+
+- e5948a5: Require postgres.js 4.4.0 or later.
+
+### Patch Changes
+
+- 178efe1: Fix a memory leak on Node.js when `runInOrchidTransaction()` is called repeatedly without a database.
+- Updated dependencies: kern-db@0.26.0
+
 ## 0.3.1
 
 ### Patch Changes

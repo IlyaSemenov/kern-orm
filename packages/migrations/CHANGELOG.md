@@ -1,5 +1,22 @@
 # kern-migrations
 
+## 0.21.0
+
+### Minor Changes
+
+- b150afa: Hide the members `strings` and `values` of a `SqlFragment`.
+- 16a9a56: Add the `with` option to `createIndex` and `dropIndex` to specify index storage parameters, such as `with: "fastupdate = off"` for a GIN index.
+- 4ad5fec: Reject names of schemas longer than 63 bytes in UTF-8 in the `searchPath` option of `defineMigrations` when the migrations run.
+- bcf7ddc: `rollback` and `redo` reject a migration that has a step without `down` instead of skipping the step, and `verifyMigrations` applies it without rolling it back; pass `down: null` for a step that has nothing to undo.
+- f74fd9a: Add the `outsideTransaction` option to `verifyMigrations`, which also verifies the changes that steps make outside a transaction, such as `createIndex` with `concurrently`.
+
+### Patch Changes
+
+- 256a581: Fix TypeScript errors when emitting the declarations of a module that imports only `kern-migrations/testing` or `kern-migrations/cli`.
+- c90321f: Fix `instanceof` being false for errors of another copy of the package in the application, such as `NotFoundError` or `MigrationError`.
+- f74fd9a: Fix `verifyMigrations` rejecting a correct rollback of a migration that changes a setting such as `TimeZone`.
+- Updated dependencies: kern-db@0.26.0
+
 ## 0.20.2
 
 ### Patch Changes

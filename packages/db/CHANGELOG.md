@@ -1,5 +1,33 @@
 # kern-db
 
+## 0.26.0
+
+### Minor Changes
+
+- 8ead00f: Add `db.$afterCommit()` and `database.afterCommit()`, which run a callback after the current transaction commits.
+- b150afa: Hide the members `fields` and `presence` of a `SqlColumns`, and remove the type `SqlColumnsField`.
+- 372aa23: Remove the type-only properties `SqlQuery.types` and `SqlColumns.hasKey` from the public API.
+- 4ed00ce: Fix TypeScript errors when emitting the declarations of a module that imports only `kern-db/builder` or `kern-orm/db/builder`.
+- 21e133d: With `postgresJsConnection`, `sql.begin` now commits the remaining changes when you catch the rejection of a nested transaction that rolled back a failed statement; the connection of another client can allow the same by the new optional `openSavepoint` of `ExternalConnection`.
+- 0edab30: Add `followsSchema(type)` to `kern-db/builder`, which tells a query builder whether to qualify the name of a type with the PostgreSQL schema of a statement.
+- b150afa: Hide the members `strings` and `values` of a `SqlFragment`.
+- 4ad5fec: Add `checkIdentifierLength` to `kern-db/builder`, which rejects a name longer than 63 bytes in UTF-8.
+- b2f4278: Move the TypeScript types that only emitted declarations name, such as `SqlQueryState`, from the root to `kern-db/internal`, whose types may change in any minor version, and those for query builders, such as `ResultRows`, to `kern-db/builder`.
+- f795e8d: Add the `composite` option of `defineType` for composite types, and `isComposite(type)` to `kern-db/builder`, which tells a query builder to cast a parameter that it compares with a value of such a type.
+- b150afa: Recognize a SQL fragment with `isSqlFragment(value)` of `kern-db/builder` instead of `value instanceof SqlFragment`; `SqlFragment` is exported only as a type.
+- 4ad5fec: Reject names of schemas longer than 63 bytes in UTF-8 in the `searchPath` option of transactions and sessions.
+- e5948a5: Require postgres.js 4.4.0 or later.
+- 36bc584: Make the `SqlQuery` constructor private. Use `startSqlQuery` to create a query.
+- 9193630: Remove `createStatement`: write a statement as `{ text, parameters }`.
+  Import `isType` from `kern-db/builder`.
+
+### Patch Changes
+
+- 256a581: Fix TypeScript errors when emitting the declarations of a module that imports only the entry point of a driver or of tests, such as `kern-db/postgres-js` or `kern-orm/testing`.
+- c90321f: Fix `instanceof` being false for errors of another copy of the package in the application, such as `NotFoundError` or `MigrationError`.
+- 178efe1: Fix a memory leak on Node.js when `runInExternalTransaction()` is called repeatedly.
+- e5948a5: Set `unsent` of `ConnectionError` when postgres.js refuses the authentication method of the server by `require_auth`.
+
 ## 0.25.0
 
 ### Minor Changes

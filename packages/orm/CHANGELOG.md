@@ -1,5 +1,72 @@
 # kern-orm
 
+## 0.52.0
+
+### Minor Changes
+
+- 8ead00f: Add `db.$afterCommit()` and `database.afterCommit()`, which run a callback after the current transaction commits.
+- 164c37e: `after` and `before` take the values of selected fields, such as columns of joined tables.
+- 481cc7e: Fix overly narrow result types of `sum`, `avg`, and `stringAgg` for columns narrowed with `of`.
+- 7521707: Add the operator `between` of ordered types, such as `field.position.between(1, 10)`.
+- e7a8155: Types tell apart helpers with different effects, so some assignments and choices between them no longer compile, such as `db.form.use(single ? firstForm : allForms)`; choose in a callback instead, as in `use(form => (single ? form.use(firstForm) : form.use(allForms)))`.
+- b150afa: Hide the members `fields` and `presence` of a `SqlColumns`, and remove the type `SqlColumnsField`.
+- 5fc4691: Add `cte()` to define the rows of a query once in `WITH` and read them in several places of a statement, with `materialized` as an option.
+- f795e8d: Add the `composite` option of `defineType`, with which queries compare a column of a composite type with plain values, such as in `where`, `eq`, and `after`.
+- 1807336: Declare a condition on a relation with the `where` option of `one`, `many`, and `through`, such as `one(message, { from: "id", to: "formId", where: { kind: "thanks" } })`.
+- 4ed00ce: Fix TypeScript errors when emitting the declarations of a module that imports only `kern-db/builder` or `kern-orm/db/builder`.
+- 2bfdd5e: Queries, updates, and deletes whose filter reduces to `FALSE`, such as `in([])`, skip the database as with `none()`, so they do not fire statement-level triggers.
+- 0edab30: Look for an enum named without a schema, such as `t.enum("form_status", values)`, in the PostgreSQL schema of the `Db`, so that `param`, `caseWhen`, and pagination cursors work outside `search_path`; name the schema of an enum kept in another one, such as `"public.form_status"`.
+- 21e133d: With `postgresJsConnection`, `sql.begin` now commits the remaining changes when you catch the rejection of a nested transaction that rolled back a failed statement; the connection of another client can allow the same by the new optional `openSavepoint` of `ExternalConnection`.
+- b6b8879: Rename `findTableMismatches` of `kern-orm/testing` to `findSchemaMismatches`, its result type `TableMismatch` to `SchemaMismatch`, and the field `table` of a mismatch to `key`.
+- b150afa: Hide the members `strings` and `values` of a `SqlFragment`.
+- 4ad5fec: Add `checkIdentifierLength` to `kern-orm/db/builder`, which rejects a name longer than 63 bytes in UTF-8.
+- 31f8fad: Take an empty array in `insertMany`, which resolves to `0`, or to `[]` with selected fields, without querying the database.
+- b2f4278: Move the TypeScript types that only emitted declarations name, such as `InitialQueryState`, from the root to `kern-orm/internal`, whose types may change in any minor version.
+- b150afa: Recognize a SQL fragment with `isSqlFragment(value)` of `kern-db/builder` instead of `value instanceof SqlFragment`; `SqlFragment` is exported only as a type.
+- 812aa56: Add `join()` and `leftJoin()` to queries, which let you select, filter, sort, and group by the columns of other tables through `$joined`.
+- 8a37ed8: Add operators typed by the shape of JSON values: `get`, `getText`, and `isJsonNull` of `json` and `jsonb`, and `contains` of `jsonb`.
+- 69309b2: `join` and `leftJoin` take a callback whose query can read the current row, as `LATERAL`, such as to join the latest submissions of each form.
+- b2f4278: Add the types `ListQueryState`, `RecordListQueryState`, and `TransformedQueryOf` for functions that take any query of a list, such as pagination.
+- 4ad5fec: Reject names of tables, views, columns, sequences, and PostgreSQL schemas longer than 63 bytes in UTF-8.
+- 4ad5fec: Reject names of schemas longer than 63 bytes in UTF-8 in the `searchPath` option of transactions and sessions.
+- 9fac39a: Query and mutation `map` callbacks receive the row index and the array of rows, just like `Array.map` callbacks.
+- e5948a5: Require postgres.js 4.4.0 or later.
+- 4f83002: Fix `null` in object conditions and `matches` also matching a composite value whose fields are all `NULL`; `isNull()` still matches such a value.
+- 372aa23: Remove the type-only properties `types` of queries and column types, `transformed` of queries returned by `transform`, and `hasKey` of `columnsOf` results.
+  Use `ResultOf<typeof query>` for the type of a row or value.
+- d4866d9: Add `from(query)`, which lets you filter, sort, group, and aggregate the rows of a query, and join them with `join()` and `leftJoin()`.
+- f9ec07a: Rename the type `SelectQueryKind` to `QueryBinding`.
+- a6723b3: Add the `schemaName` option of `declareTable`, `declareView`, and `declareSequence`, so that one query can use tables of several PostgreSQL schemas.
+- f6bf494: Add soft delete: with the `softDelete` option of `declareTable`, `delete` marks the records as deleted, and queries leave them out.
+  Use `onlyDeleted` to choose only the deleted records, or `includeDeleted` to add them to the others; `delete({ hard: true })` deletes the rows of the chosen records from the database.
+- 605e75d: `orderBy` takes the keys of selected fields.
+- 90cd7d7: Rename `withSortKeyValues` to `withSortKeyText`, `RowWithSortKeyValues` to `RowWithSortKeyText`, its field `sortKeyValues` to `sortKeyText`, and `createKeysetAnchor` to `toSortKeyValues`.
+- 36bc584: Make the `SqlQuery` constructor private. Use `startSqlQuery` to create a query.
+- 3626eee: Add the operators `contains`, `startsWith`, and `endsWith` of text, which escape the wildcards of `LIKE`, and `icontains`, `istartsWith`, and `iendsWith`, which also ignore case.
+- df8b484: Combine records with different fields and nested records in one `unionAll()`, such as a feed of messages and events that `fixed()` tells apart.
+- 2d9c59a: Add `unionAll()` to filter, sort, and paginate the combined rows of several queries.
+- 1c2b8b5: Reject unknown keys, such as a misspelled `required`, both in types and at runtime, in `one`, `many` and its `through`, `declareTable`, `declareView`, and `declareSequence`.
+- 9193630: Remove `createStatement` and `compare`: write a statement as `{ text, parameters }`, and a comparison in a custom operator with `sql` and `param(self, value)`.
+  Import `toDriverError` and `DriverErrorFields` from `kern-orm/db`, and `isType` from `kern-orm/db/builder`.
+- a77e172: On PostgreSQL 19, `upsert({})` keeps an existing record unchanged or inserts a missing one with its defaults.
+
+### Patch Changes
+
+- 343a18f: Fix `after` and `before` skipping records when the query sorts by a nullable column of a composite type without `isNull()` or `isNotNull()` before it.
+- 77e1783: Fix aggregates and `exists` failing or reading wrong groups or pages when a query groups or sorts by selected expressions, such as a count of related records or `random()` under several keys.
+- 256a581: Fix TypeScript errors when emitting the declarations of a module that imports only the entry point of a driver or of tests, such as `kern-db/postgres-js` or `kern-orm/testing`.
+- 8ffa0d0: Fix error TS4058 in a module that exports a generic function returning an aggregate of a callback, such as `from(table).max(row => row.position)`.
+- 7c7239d: Fix error TS4058 in a module that exports a generic function returning a method of an operator of its type parameter.
+- c90321f: Fix `instanceof` being false for errors of another copy of the package in the application, such as `NotFoundError` or `MigrationError`.
+- 5a23857: Fix `orderBy`, `groupBy`, and `distinctOn` taking the wrong field when a query selects the same expression, such as `random()`, under several keys.
+- 98894ea: Fix `one` rejecting a conditional choice between `required: true` and `required: false`, and inferring `required` as `false` when one branch sets it to `true` and the other omits it.
+- 96c9aa1: Fix `none()` dropping an aggregate row when `unsafeSql` contains the aggregate or a nested SQL fragment aggregates an outer column, such as `count(name)`.
+- 6030935: Shorten the emitted declarations of tables and types, which name the operators of built-in types instead of listing them.
+- e5948a5: Set `unsent` of `ConnectionError` when postgres.js refuses the authentication method of the server by `require_auth`.
+- 8707b2b: Fix `sum` rejecting a fractional result when adding averages of `smallint` or `integer` values, as in `db.field.groupBy("formId").sum(field => avg(field.position))`.
+- e8752cf: Fix types accepting a value that fits only one of the tables, columns, or expressions chosen by a condition, such as `matches({ value: flag ? form.name : form.published }, { value: "false" })`.
+- Updated dependencies: kern-db@0.26.0
+
 ## 0.51.0
 
 ### Minor Changes

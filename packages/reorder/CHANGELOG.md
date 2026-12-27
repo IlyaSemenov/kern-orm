@@ -1,5 +1,18 @@
 # @kern-orm/reorder
 
+## 0.4.0
+
+### Minor Changes
+
+- b2f4278: Remove the type `ReorderQueryState`; use `RecordListQueryState` of `kern-orm`.
+
+### Patch Changes
+
+- c90321f: Fix `instanceof` being false for errors of another copy of the package in the application, such as `NotFoundError` or `MigrationError`.
+- e8752cf: Fix types accepting `id`, `before`, `after`, and `group` that fit only one of the tables chosen by a condition.
+- f6bf494: Support tables with soft delete, including lists of deleted records.
+- Updated dependencies: kern-orm@0.52.0
+
 ## 0.3.5
 
 ### Patch Changes
