@@ -9,10 +9,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
-### API to settle
-
-- [Room for features of 1.x](backlog/room-for-features-of-1-x.md): prototypes that tell whether the larger planned features, such as default scopes, fit the API of 1.0 as additions.
-
 ### Release
 
 - [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.

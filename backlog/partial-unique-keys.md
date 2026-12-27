@@ -19,6 +19,11 @@ Until then, `findSchemaMismatches` rejects such an index as the index of a key, 
 - `ON CONFLICT (email) WHERE deleted_at IS NULL DO UPDATE SET ... WHERE target.deleted_at IS NULL` needs both predicates: the first chooses the index, for which PostgreSQL also takes a unique index of `(email)` without a predicate, and the second keeps the records that do not meet the condition unchanged.
   Test a table that has both indexes.
 
+- Such keys can come in a minor version of 1.x.
+  In a prototype, the option `unique` took objects of `columns` and `where` beside lists of columns, `TableKeys` got a last type parameter for them whose default `unknown` means none, and `one`, `findBy`, and `onConflict` accepted them in types; code that reads `keys.unique` did not see them.
+  - `findBy` and `onConflict` check their columns by one type, `KeyCheck`, but only `findBy` may take a partial key by its columns alone.
+  - `onConflict` took the key as an object, `onConflict({ columns: ["email"], where: { deletedAt: null } })`, by an overload before that of the columns.
+
 ## Open questions
 
 - How a table declares such a key, such as `unique: [{ columns: ["formId"], where: { revokedAt: null } }]`, and whether the condition of soft delete is implied or written.

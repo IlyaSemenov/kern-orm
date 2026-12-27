@@ -29,6 +29,10 @@ Until then:
 - A scope applies to every occurrence of the table: queries of `from(table)`, nested queries, relations, tables of `through`, `exists`, aggregates, joins, updates, deletes, and the existing record of a conflict.
   A left join keeps the rows without a match in the scope, as with soft delete.
 - A relation to a table with a scope may give no record, so it gives `null` even when it is required.
+- Scopes can come in a minor version of 1.x.
+  In a prototype, a table has them in an optional member `scopes`, typed by a last type parameter of `Table` whose default `unknown` means no scopes, so that a table with scopes still fits a type written without the parameter, such as `AnyTable`.
+  `GuaranteesRow` read it to make a required relation give `null`, and the filters of a query held the condition of each scope by its name beside `scope`, which `includeDeleted` removes.
+  - A type written out by hand for one table, such as `Table<"session", Columns, Keys, false, undefined, undefined>`, takes the table and hides its scopes, so a required relation to it would not give `null` in types.
 - A scope does not apply to SQL text, which the documentation must state, since a scope of tenants looks like a guarantee of isolation.
 
 ## Open questions
@@ -36,4 +40,4 @@ Until then:
 - Whether a table or a schema declares the scopes, whether they may use relations, and how a query leaves one out, such as a job for all tenants.
 - What an insert does with a scope of a constant or a value of the context: whether it fills the column, and whether it rejects another value, also in an update that would move a record out of the scope.
 - What a conflict with a record outside the scope does; an existing deleted record rejects with `NotFoundError`.
-- How much the callbacks of conditions in the options of `declareTable` slow down the type check of table declarations.
+- How much the callbacks of conditions in the options of `declareTable` slow down the type check of table declarations: with them and [partial unique keys](partial-unique-keys.md) in the prototype, a table with keys took 8% more instantiations.
