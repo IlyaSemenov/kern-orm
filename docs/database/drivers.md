@@ -13,7 +13,7 @@ For another client, [write a driver](./custom-drivers).
 
 ## postgres.js
 
-If your application uses [postgres.js](https://github.com/porsager/postgres), install it with kern-db:
+If your application uses [postgres.js](https://github.com/porsager/postgres), install version 4 (4.4.0 or newer) with kern-db:
 
 ::: code-group
 
@@ -50,7 +50,7 @@ In an application of kern-orm, name the columns of your tables in snake case wit
 
 ## node-postgres
 
-If your application uses [node-postgres](https://node-postgres.com/), install it with kern-db, and `@types/pg` for its types:
+If your application uses [node-postgres](https://node-postgres.com/), install version 8 (8.23.1 or newer) with kern-db, and `@types/pg` for its types:
 
 ::: code-group
 

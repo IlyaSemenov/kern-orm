@@ -11,6 +11,8 @@ For packages before 1.0, use a minor release to raise a minimum version.
 
 ## Client libraries
 
+- State the minimum version of each client in its section of [docs/database/drivers.md](../../docs/database/drivers.md).
+  Also state the minimum version of postgres.js in the install section of the ORM and Database Getting Started pages.
 - When a release may raise the minimum version of a peer dependency, such as `postgres` or `pg`, raise it if a newer version enables simpler or safer code, instead of working around older ones.
 
 ## Runtimes

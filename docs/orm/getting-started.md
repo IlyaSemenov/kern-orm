@@ -25,6 +25,9 @@ To create and change tables with migrations, also install `kern-migrations`; see
 kern-orm runs on Node.js 24 or newer and Bun 1.4 or newer.
 Use TypeScript 6.0 or newer, and keep `strict`, or at least `strictNullChecks`, enabled.
 
+kern-orm supports postgres.js 4 (4.4.0 or newer).
+If your application has an older version, update it too: your package manager may not warn about it.
+
 kern-orm is tested on PostgreSQL 19.
 
 ## Declare tables

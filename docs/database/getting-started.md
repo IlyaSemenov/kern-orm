@@ -28,6 +28,8 @@ To create and change tables with migrations, also install `kern-migrations`; see
 kern-db runs on Node.js 24 or newer and Bun 1.4 or newer.
 Use TypeScript 6.0 or newer, and keep `strict`, or at least `strictNullChecks`, enabled.
 
+kern-db supports postgres.js 4 (4.4.0 or newer).
+
 kern-db is tested on PostgreSQL 19.
 
 ## Connect

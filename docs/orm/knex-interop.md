@@ -11,7 +11,7 @@ Check the [limitations](#limitations) against your application before you connec
 
 ## Install
 
-Install the adapter and `pg` beside `kern-orm` and your versions of Knex and Objection:
+Install the adapter and a [supported version of `pg`](../database/drivers#node-postgres) beside `kern-orm` and your versions of Knex and Objection:
 
 ```sh
 npm install @kern-orm/knex-interop kern-orm pg
