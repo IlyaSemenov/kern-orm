@@ -98,11 +98,12 @@ type PublishedForm = ResultOf<typeof publishedForms>
 
 You can also use `ResultOf` for [SQL queries](./sql-statements#rows) built with `db.$query`.
 
+When your application gets its database from dependency injection, bind `db` to a function that returns the [database of the current context](../schemas#database-of-the-current-context).
+Each query built from `db` then runs on the database of the context where it is awaited.
+
 For a reusable condition or value, use [`defineExpression`](./expressions#reusable-expressions).
 
 ## Queries without a Db
-
-When your application gets its database from dependency injection, bind `db` to a function that returns the database, as [Database of the current context](../schemas#database-of-the-current-context) describes, and build reusable queries from `db` as above: each runs on the database of the context where it is awaited.
 
 To define a query in code that has no `Db`, such as code [shared by several Dbs](../multiple-schemas#shared-code), start it from the schema, such as `schema.form`, and execute it with `$execute` of the `Db` that runs it:
 
@@ -113,11 +114,16 @@ const forms = await db.$execute(publishedForms)
 ```
 
 Queries that [change records](./mutations) work the same way, such as `db.$execute(schema.form.find(formId).delete())`.
-Any `Db` whose schema contains the tables and [sequences](../sequences) of such a query and the relations it selects can execute it, such as the [tenant and SaaS](../multiple-schemas) databases.
-Use the tables of the schema for [other nested queries](./relations#other-queries) too, such as `schema.field`, and for [joined tables](./joins), such as `{ form: schema.form }`.
-Build [several queries at once](./selecting#several-queries-at-once) with `schema.$select`.
 
-Such a query is not bound to a database, so it can also be returned from async functions without executing.
+Any `Db` can execute such a query, such as the [tenant and SaaS](../multiple-schemas) ones, if its schema contains the tables and [sequences](../sequences) of the query and the relations that it selects.
+
+Start these from the schema too:
+
+- [other nested queries](./relations#other-queries), such as `schema.field`;
+- [joined tables](./joins), such as `{ form: schema.form }`;
+- [several queries at once](./selecting#several-queries-at-once), with `schema.$select`.
+
+Such a query is not bound to a database, so an async function can return it without executing it.
 
 ## Functions that take list queries
 
