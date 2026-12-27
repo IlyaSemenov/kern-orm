@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { QueryError } from "./driver-error"
-import { isQueryError, isUniqueViolation } from "./error-condition"
+import { isForeignKeyViolation, isQueryError, isUniqueViolation } from "./error-condition"
 
 declare const error: unknown
 declare const queryError: QueryError
@@ -73,5 +73,32 @@ describe("isUniqueViolation", () => {
   test("takes only a constraint that is a string", () => {
     // @ts-expect-error a constraint that may be undefined
     isUniqueViolation(error, optionalConstraint)
+  })
+})
+
+describe("isForeignKeyViolation", () => {
+  test("narrows the error code to either SQLSTATE and the constraint to the given name", () => {
+    if (isForeignKeyViolation(error)) {
+      expectTypeOf(error).toExtend<QueryError>()
+      expectTypeOf(error.code).toEqualTypeOf<"23503" | "23001">()
+      expectTypeOf(error.constraint).toEqualTypeOf<string | undefined>()
+    }
+    if (isForeignKeyViolation(error, "form_field_form_id_fkey")) {
+      expectTypeOf(error.code).toEqualTypeOf<"23503" | "23001">()
+      expectTypeOf(error.constraint).toEqualTypeOf<"form_field_form_id_fkey">()
+    }
+  })
+
+  test("keeps a foreign key violation where the check of another constraint fails", () => {
+    if (isForeignKeyViolation(error)) {
+      if (!isForeignKeyViolation(error, "form_field_form_id_fkey")) {
+        expectTypeOf(error.code).toEqualTypeOf<"23503" | "23001">()
+      }
+    }
+  })
+
+  test("takes only a constraint that is a string", () => {
+    // @ts-expect-error a constraint that may be undefined
+    isForeignKeyViolation(error, optionalConstraint)
   })
 })

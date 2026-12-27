@@ -1,7 +1,13 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import { createDatabase, isQueryError, isUniqueViolation, type QueryError } from "kern-db"
+import {
+  createDatabase,
+  isForeignKeyViolation,
+  isQueryError,
+  isUniqueViolation,
+  type QueryError,
+} from "kern-db"
 
 import { bindSchema } from "../execution/db"
 import { defineSchema } from "../schema/schema"
@@ -77,6 +83,12 @@ describe("recover of a bound query", () => {
     expectTypeOf(
       query.recover(isUniqueViolation, error => {
         expectTypeOf(error.code).toEqualTypeOf<"23505">()
+        return null
+      }),
+    ).toEqualTypeOf<Promise<string | null>>()
+    expectTypeOf(
+      query.recover(isForeignKeyViolation, error => {
+        expectTypeOf(error.code).toEqualTypeOf<"23503" | "23001">()
         return null
       }),
     ).toEqualTypeOf<Promise<string | null>>()

@@ -77,8 +77,13 @@ export type {
 } from "kern-db"
 export { isOutcomeUnknown, TransactionConnectionError } from "kern-db"
 export { ConnectionError, ListenNotSupportedError, QueryError } from "kern-db"
-export { isQueryError, isUniqueViolation } from "kern-db"
-export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "kern-db"
+export { isForeignKeyViolation, isQueryError, isUniqueViolation } from "kern-db"
+export type {
+  ForeignKeyViolation,
+  QueryErrorCode,
+  QueryErrorCondition,
+  UniqueViolation,
+} from "kern-db"
 export type { ScalarOperand } from "./query/operand"
 export type { AnySelectQuery, BoundSelectQuery, ResultOf, SelectQuery } from "./query/select"
 export { from } from "./query/select"

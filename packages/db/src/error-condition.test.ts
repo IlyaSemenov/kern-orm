@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test"
 
+import { describePostgres } from "@kern-orm/test-harness/postgres"
+
 import { ConnectionError, QueryError } from "./driver-error"
-import { isQueryError, isUniqueViolation } from "./error-condition"
+import { isForeignKeyViolation, isQueryError, isUniqueViolation } from "./error-condition"
 
 /** `QueryError` of the SQLSTATE `code`, and of the violated `constraint` if given. */
 function createQueryError(code: string, constraint?: string): QueryError {
@@ -78,4 +80,62 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation(clientError)).toBe(false)
     expect(isUniqueViolation(clientError, "form_name_key")).toBe(false)
   })
+})
+
+describe("isForeignKeyViolation", () => {
+  it("matches any foreign key violation, including RESTRICT, when the constraint name is omitted", () => {
+    for (const code of ["23503", "23001"]) {
+      expect(isForeignKeyViolation(createQueryError(code, "form_field_form_id_fkey"))).toBe(true)
+      expect(isForeignKeyViolation(createQueryError(code))).toBe(true)
+    }
+    expect(isForeignKeyViolation(createQueryError("23505", "form_name_key"))).toBe(false)
+  })
+
+  it("matches only the named foreign key", () => {
+    const constraint = "form_field_form_id_fkey"
+    for (const code of ["23503", "23001"]) {
+      expect(isForeignKeyViolation(createQueryError(code, constraint), constraint)).toBe(true)
+      expect(isForeignKeyViolation(createQueryError(code, "form_owner_fkey"), constraint)).toBe(
+        false,
+      )
+      expect(isForeignKeyViolation(createQueryError(code), constraint)).toBe(false)
+    }
+    expect(isForeignKeyViolation(createQueryError("23505", constraint), constraint)).toBe(false)
+  })
+
+  it("recognizes a QueryError of another copy of kern-db, and no other error with a code", () => {
+    const fields = { code: "23503", constraint: "form_field_form_id_fkey" }
+    const otherCopyError = Object.assign(new Error("rejected"), {
+      [Symbol.for("kern-db.QueryError")]: true,
+      ...fields,
+    })
+    const clientError = Object.assign(new Error("rejected"), fields)
+
+    expect(isForeignKeyViolation(otherCopyError, "form_field_form_id_fkey")).toBe(true)
+    expect(isForeignKeyViolation(clientError)).toBe(false)
+  })
+})
+
+describePostgres("isForeignKeyViolation in PostgreSQL", ({ database, testTransaction }) => {
+  it("recognizes foreign key violations on insert and on delete with NO ACTION or RESTRICT", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE parent (id integer PRIMARY KEY);
+        CREATE TABLE checked (parent_id integer CONSTRAINT checked_fkey REFERENCES parent);
+        CREATE TABLE restricted (parent_id integer CONSTRAINT restricted_fkey REFERENCES parent ON DELETE RESTRICT);
+        INSERT INTO parent VALUES (1), (2);
+        INSERT INTO checked VALUES (1);
+        INSERT INTO restricted VALUES (2);
+      `)
+      /** Returns the error of `statement`, run in a nested transaction, so that the enclosing one continues. */
+      const getError = (statement: string) =>
+        database.transaction(() => database.script(statement)).catch((error: unknown) => error)
+
+      const insertError = await getError("INSERT INTO checked VALUES (3)")
+      expect(isForeignKeyViolation(insertError, "checked_fkey")).toBe(true)
+      const deleteError = await getError("DELETE FROM parent WHERE id = 1")
+      expect(isForeignKeyViolation(deleteError, "checked_fkey")).toBe(true)
+      const restrictError = await getError("DELETE FROM parent WHERE id = 2")
+      expect(isForeignKeyViolation(restrictError, "restricted_fkey")).toBe(true)
+    }))
 })

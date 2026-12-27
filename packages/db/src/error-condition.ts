@@ -1,4 +1,4 @@
-// Predicates that tell a `QueryError` by the name of its PostgreSQL condition rather than by its SQLSTATE, including a shortcut for unique violations.
+// Predicates that tell a `QueryError` by the name of its PostgreSQL condition rather than by its SQLSTATE, including shortcuts for violations of unique constraints and foreign keys.
 
 import { QueryError } from "./driver-error"
 import { conditionsByCode } from "./error-condition-codes"
@@ -63,6 +63,39 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
   return (
     error instanceof QueryError &&
     error.code === "23505" &&
+    (constraint === undefined || error.constraint === constraint)
+  )
+}
+
+/** `QueryError` of a violated foreign key. */
+export type ForeignKeyViolation = QueryError & {
+  readonly code: QueryErrorCode<"foreign_key_violation" | "restrict_violation">
+}
+
+/**
+ * Checks whether `error` is a `QueryError` for a violation of the foreign key named `constraint`, such as `form_field_form_id_fkey`.
+ *
+ * It matches both an insert that references a missing record and a delete blocked by `ON DELETE RESTRICT` or `NO ACTION`.
+ * It also recognizes a `QueryError` of another copy of kern-db.
+ */
+export function isForeignKeyViolation<N extends string>(
+  error: unknown,
+  constraint: N,
+): error is ForeignKeyViolation & { readonly constraint: N }
+// The unary overload is last for the same reason as that of `isUniqueViolation`.
+/**
+ * Checks whether `error` is a `QueryError` for any foreign key violation.
+ *
+ * It matches the conditions `foreign_key_violation` and `restrict_violation`.
+ * It also recognizes a `QueryError` of another copy of kern-db.
+ */
+export function isForeignKeyViolation(error: unknown): error is ForeignKeyViolation
+export function isForeignKeyViolation(error: unknown, constraint?: string): boolean {
+  // PostgreSQL 18 and newer give `RESTRICT` a code of its own, `23001`, and earlier ones give it `23503`; see contributing/decisions/drivers/error-conditions.md.
+  // The codes are compared here for the same reason as in `isUniqueViolation`.
+  return (
+    error instanceof QueryError &&
+    (error.code === "23503" || error.code === "23001") &&
     (constraint === undefined || error.constraint === constraint)
   )
 }

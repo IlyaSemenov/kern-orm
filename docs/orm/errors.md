@@ -1,18 +1,15 @@
 # Errors
 
-To handle a statement that PostgreSQL rejects, such as an insert of a field into a form that does not exist, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint, if any:
+To handle a statement that PostgreSQL rejects, such as an insert of a field with a negative position, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint, if any:
 
 ```ts
 import { isQueryError } from "kern-orm"
 
 try {
-  await db.field.insert({ formId, position: 1, label: "Name" })
+  await db.field.insert({ formId, position, label: "Name" })
 } catch (error) {
-  if (
-    isQueryError(error, "foreign_key_violation") &&
-    error.constraint === "form_field_form_id_fkey"
-  ) {
-    throw new Error("The form does not exist")
+  if (isQueryError(error, "check_violation") && error.constraint === "form_field_position_check") {
+    throw new Error("The position must not be negative")
   }
   throw error
 }
@@ -112,6 +109,40 @@ try {
 ```
 
 To insert a record only when it does not exist yet, or to update the existing one, use [`onConflict`](./queries/mutations#records-that-already-exist) instead.
+
+## Foreign key violations
+
+To handle a query that violates a foreign key, such as an insert of a field into a form that does not exist, check its error with `isForeignKeyViolation`, which takes the name of the constraint:
+
+```ts
+import { isForeignKeyViolation } from "kern-orm"
+
+await db.field.insert({ formId, position: 1, label: "Name" }).recover(
+  error => isForeignKeyViolation(error, "form_field_form_id_fkey"),
+  () => {
+    throw new Error("The form does not exist")
+  },
+)
+```
+
+Use the same check when deleting a form that still has submissions:
+
+```ts
+await db.form
+  .find(formId)
+  .delete()
+  .recover(
+    error => isForeignKeyViolation(error, "submission_form_id_fkey"),
+    () => {
+      throw new Error("The form has submissions")
+    },
+  )
+```
+
+To handle a violation of any foreign key, pass `isForeignKeyViolation` itself to `recover`.
+
+Prefer `isForeignKeyViolation` to `isQueryError(error, "foreign_key_violation")`.
+PostgreSQL 18 and later report `restrict_violation` when `ON DELETE RESTRICT` prevents a delete, and `isForeignKeyViolation` matches both conditions.
 
 ## Lost connections
 

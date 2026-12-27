@@ -43,8 +43,13 @@ export type {
 } from "./statement/events"
 export type { DriverErrorFields } from "./driver-error"
 export { ConnectionError, ListenNotSupportedError, QueryError, toDriverError } from "./driver-error"
-export type { QueryErrorCode, QueryErrorCondition, UniqueViolation } from "./error-condition"
-export { isQueryError, isUniqueViolation } from "./error-condition"
+export type {
+  ForeignKeyViolation,
+  QueryErrorCode,
+  QueryErrorCondition,
+  UniqueViolation,
+} from "./error-condition"
+export { isForeignKeyViolation, isQueryError, isUniqueViolation } from "./error-condition"
 export { isOutcomeUnknown, TransactionConnectionError } from "./transaction/connection-loss"
 export { NotFoundError, ResultDecodeError } from "./result"
 export type { RecordOf, SqlColumns } from "./sql/columns"

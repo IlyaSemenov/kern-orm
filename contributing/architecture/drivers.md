@@ -67,6 +67,8 @@
   The failed check of a name that is not a single literal, of type `string` or a union of literals, narrows to `never` an error whose `constraint` an enclosing check narrowed to a type within that of the name.
   For example, after a check of `"a"`, a check of a name of type `"a" | "b"` fails when the name is `"b"`, but its false branch is `never`.
 
+`isForeignKeyViolation` has the same overloads and narrowing as `isUniqueViolation`, but matches both `foreign_key_violation` and `restrict_violation`: PostgreSQL 18 and newer reject a change that `RESTRICT` of a foreign key forbids with `23001`, and earlier ones with `23503`.
+
 ## Events of statements
 
 `statement/events.ts` passes an event of each statement and script to `onStatement` of `createDatabase`, by wrapping the driver and its reserved connections, and the connection of an [external transaction](transactions.md#external-transactions), below everything that sends a statement ([decision](../decisions/drivers/statement-events.md)):

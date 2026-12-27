@@ -1,20 +1,17 @@
 # Errors
 
-To handle a statement that PostgreSQL rejects, such as an insert of a field into a form that does not exist, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint, if any:
+To handle a statement that PostgreSQL rejects, such as an insert of a field with a negative position, check its [condition](https://www.postgresql.org/docs/current/errcodes-appendix.html) with `isQueryError` and compare the name of the violated constraint, if any:
 
 ```ts
 import { isQueryError } from "kern-db"
 
 try {
   await database.query`
-    INSERT INTO form_field (form_id, position, label) VALUES (${formId}, 1, ${"Name"})
+    INSERT INTO form_field (form_id, position, label) VALUES (${formId}, ${position}, ${"Name"})
   `
 } catch (error) {
-  if (
-    isQueryError(error, "foreign_key_violation") &&
-    error.constraint === "form_field_form_id_fkey"
-  ) {
-    throw new Error("The form does not exist")
+  if (isQueryError(error, "check_violation") && error.constraint === "form_field_position_check") {
+    throw new Error("The position must not be negative")
   }
   throw error
 }
@@ -48,6 +45,43 @@ try {
 Pass the name of a unique index that is not a constraint the same way; without a name, `isUniqueViolation` matches a violation of any unique constraint or index.
 
 To insert a record only when it does not exist yet, or to update the existing one, use `ON CONFLICT` in the statement instead.
+
+## Foreign key violations
+
+To handle a statement that violates a foreign key, such as an insert of a field into a form that does not exist, check its error with `isForeignKeyViolation`, which takes the name of the constraint:
+
+```ts
+import { isForeignKeyViolation } from "kern-db"
+
+try {
+  await database.query`
+    INSERT INTO form_field (form_id, position, label) VALUES (${formId}, 1, ${"Name"})
+  `
+} catch (error) {
+  if (isForeignKeyViolation(error, "form_field_form_id_fkey")) {
+    throw new Error("The form does not exist")
+  }
+  throw error
+}
+```
+
+Use the same check when deleting a form that still has submissions:
+
+```ts
+try {
+  await database.query`DELETE FROM form WHERE id = ${formId}`
+} catch (error) {
+  if (isForeignKeyViolation(error, "submission_form_id_fkey")) {
+    throw new Error("The form has submissions")
+  }
+  throw error
+}
+```
+
+Without a name, `isForeignKeyViolation` matches a violation of any foreign key.
+
+Prefer `isForeignKeyViolation` to `isQueryError(error, "foreign_key_violation")`.
+PostgreSQL 18 and later report `restrict_violation` when `ON DELETE RESTRICT` prevents a delete, and `isForeignKeyViolation` matches both conditions.
 
 ## Lost connections
 
