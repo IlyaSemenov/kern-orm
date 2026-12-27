@@ -1041,7 +1041,7 @@ export const ormMatrix = defineMatrix({
             "Define clauses once, such as the fields that several places select, and apply them to the queries of a table.",
           research: research("queries.md#reusable-clauses"),
           cells: {
-            kern: { status: "supported", href: "/orm/queries/composing#helpers" },
+            kern: { status: "supported", href: "/orm/queries/helpers" },
             orchid: {
               status: "supported",
               note: "`makeHelper` and `useHelper`.",

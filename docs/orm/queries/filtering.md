@@ -157,7 +157,7 @@ await db.form
   .select("id")
 ```
 
-`exists` also checks the rows of any other query, such as one that a [helper](./composing#helpers) prepares, or one of a table that the schema does not relate:
+`exists` also checks the rows of any other query, such as one that a [helper](./helpers) prepares, or one of a table that the schema does not relate:
 
 ```ts
 await db.form

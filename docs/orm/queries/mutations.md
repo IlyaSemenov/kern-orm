@@ -184,7 +184,7 @@ const deleted = await db.form
 // deleted: boolean
 ```
 
-To return the same fields from a query and a mutation, define them in a [helper](./composing#helpers).
+To return the same fields from a query and a mutation, define them in a [helper](./helpers#inserts-updates-and-deletes).
 
 `insertMany` may return the records in a different order from the one you pass them in, since PostgreSQL does not guarantee the order.
 To tell which returned record is which, select a column whose values you pass, such as `position`:

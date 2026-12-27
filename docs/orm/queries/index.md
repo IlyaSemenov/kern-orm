@@ -21,7 +21,8 @@ A method never changes the query it is called on, so a query can be extended in 
 - [Queries as Sources](./queries-as-sources): filter, sort, group, or join the rows that a query gives.
 - [Unions of Queries](./unions): combine the rows of several queries in one list.
 - [Common Table Expressions](./common-table-expressions): read the rows of a query in several places of one statement.
-- [Composing and Reusing Queries](./composing): add clauses and fields conditionally, share clauses across queries of a table, or reuse a query, also with a `Db` known only at runtime.
+- [Composing and Reusing Queries](./composing): add clauses and fields conditionally, or reuse a query, even when its `Db` is known only at runtime.
+- [Helpers](./helpers): share clauses, such as the fields to select, across queries of a table.
 
 Build values and write SQL:
 

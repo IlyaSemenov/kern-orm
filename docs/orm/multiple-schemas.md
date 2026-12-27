@@ -128,7 +128,7 @@ Start queries specific to one side from its `Db`:
 const answers = await tenantDb.answer.where({ fieldId }).select("id", "value")
 ```
 
-To extend a shared selection with tenant-only relations, define it as a [helper](./queries/composing#helpers) of `formsSchema` and apply it to a query of `tenantDb`:
+To extend a shared selection with tenant-only relations, define it as a [helper](./queries/helpers) of `formsSchema` and apply it to a query of `tenantDb`:
 
 ```ts
 import { defineHelper } from "kern-orm"

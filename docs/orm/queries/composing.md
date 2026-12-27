@@ -63,7 +63,7 @@ const fields = await db.field
 
 ## Helpers
 
-To reuse clauses in queries of a table, such as the fields that several places select, define them once with `defineHelper` and apply them with `use`:
+To reuse clauses across queries of the same table, such as the fields that they select, define a helper with `defineHelper` and apply it with `use`:
 
 ```ts
 import { defineHelper } from "kern-orm"
@@ -74,112 +74,7 @@ const forms = await db.form.where({ published: true }).use(selectFormSummary)
 // forms: { id: string; name: string }[]
 ```
 
-`use` passes the arguments that follow the helper to the further parameters of its callback:
-
-```ts
-const searchForms = defineHelper(db.form, (query, search: string) =>
-  query.where(form => form.name.icontains(search)),
-)
-
-const forms = await db.form.select("id", "name").use(searchForms, "survey")
-```
-
-A helper is also a function of a query: `searchForms(db.form, "survey")` is the same as `db.form.use(searchForms, "survey")`.
-
-A helper can also select [related records](./relations):
-
-```ts
-const selectFormWithFields = defineHelper(db.form, form =>
-  form.select(columns => ({
-    fields: columns.fields.select("id", "label"),
-  })),
-)
-
-const forms = await db.form.select("id").use(selectFormWithFields)
-```
-
-A helper can return one row with `take`, optionally followed by `optional`, `nullable`, or `required`.
-It can also select values with [`pluck`](./selecting#values) or [`get`](./selecting#one-value), [sort and paginate](./sorting) the rows, [remove their duplicates](./selecting#distinct-rows), [keep the first row of each group](./selecting#first-row-of-each-group), [group them](./aggregates#grouping), and [lock them](../locks#locking-rows).
-Apply a helper that calls `limit`, `offset`, `distinct`, or `distinctOn` before `take`, `get`, aggregates, such as `count`, and `exists`.
-Apply a helper that calls `groupBy` before aggregates, `exists`, and `map`; a query with `groupBy` cannot lock rows.
-Call `clearSelect`, aggregate methods such as `count`, `exists`, and `transform` outside the helper.
-
-A helper can also [join a table](./joins), whose columns the callbacks of later methods receive under `$joined`:
-
-```ts
-const joinForm = defineHelper(db.submission, submission =>
-  submission.join({ form: db.form }, columns => columns.$joined.form.id.eq(columns.formId)),
-)
-
-const submissions = await db.submission
-  .use(joinForm)
-  .orderBy(submission => [submission.$joined.form.name, submission.id])
-  .select("id", submission => ({
-    formName: submission.$joined.form.name,
-  }))
-// submissions: { id: string; formName: string }[]
-```
-
-Apply such a helper before `take`, `find`, and the other methods that give one row, and only where the query does not join another table under the same name, since a query takes each name once.
-When a helper joins the table only under a condition, TypeScript does not show it under `$joined` after the helper, so use its columns inside the helper.
-
-To choose between helpers that give different fields or rows, make the choice in a callback of `use`:
-
-```ts
-const forms = await db.form.use(form =>
-  withFields ? form.use(selectFormWithFields) : form.use(selectFormSummary),
-)
-```
-
-The result is that of either helper, whereas TypeScript rejects most such choices in the argument, as in `use(withFields ? selectFormWithFields : selectFormSummary)`.
-
-If your helper needs the entire ordered list, call `query.use(requireOrderedRows)` before applying a limit or offset.
-It returns the query unchanged and throws for an unordered query, a single row, a limit, an offset, a row lock or a possible aggregate without `groupBy`.
-
-To add a field computed in code to the fields that a query selects, spread the record in the callback of [`map`](./selecting#results-converted-in-code):
-
-```ts
-const selectFormWithSlug = defineHelper(db.form, form =>
-  form.select("id", "name").map(row => ({ ...row, slug: slugify(row.name) })),
-)
-
-const forms = await db.form.select("published").use(selectFormWithSlug).orderBy("name")
-// forms: { published: boolean; id: string; name: string; slug: string }[]
-```
-
-After such a helper, keep choosing the rows, such as with `where` and `orderBy`, or count them with `count`.
-
-Apply only one helper that calls `map` to a query, after the helpers that select fields.
-Those helpers can still call `map` on the queries of [related records](./relations) that they select, such as `form.fields.select("label").map(toView)`.
-
-In the callback, change or remove only the fields that the helper selects or adds, and spread the rest: the type of the result keeps the other fields of the query as the query selects them.
-If a later `map` of the helper reads an added field, give the field in every record, such as `slug: row.name ? slugify(row.name) : undefined`: a record without it keeps the `slug` that the query selects, which may have another type.
-To convert every field, such as with a serializer, or to remove a field that the helper does not select, call `map` on the query instead.
-A function passed as the callback keeps the other fields in the type of the result only when it is generic over the record, such as `<Row extends { name: string }>(row: Row) => ({ ...row, slug: slugify(row.name) })`.
-
-To return the same result from an insert, an update, or a delete, apply the helper to it with `use`:
-
-```ts
-const form = await db.form.insert({ name: "Survey", published: false }).use(selectFormWithSlug)
-// form: { id: string; name: string; slug: string }
-```
-
-A helper for a mutation can call only `select` and `map`: a mutation has no `where`, `orderBy`, or `take`.
-
-To name the type of the records that a helper selects, such as of the records that a function returns, pass the helper to `ResultOf`:
-
-```ts
-import type { ResultOf } from "kern-orm"
-
-type FormSummary = ResultOf<typeof selectFormSummary>
-// FormSummary: { id: string; name: string }
-```
-
-It gives one record with only the fields the helper selects, one value for `pluck` or `get`, or the result of the `map` callback.
-
-A helper that selects related records also applies to queries of other Dbs whose schemas have these relations, such as the tenant and SaaS Dbs of [shared code](../multiple-schemas#shared-code).
-When the code that defines a helper has no `Db`, define it with a table of the schema, such as `schema.form`.
-Pass the table returned by `declareTable`, such as `form`, when the helper does not need the relations of the table.
+[Helpers](./helpers) can also take parameters, select related records, compute fields in code, join tables, and select what inserts, updates, and deletes return.
 
 ## Reusable queries
 

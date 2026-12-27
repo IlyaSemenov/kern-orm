@@ -403,7 +403,7 @@ const forms = await db.form.select(form => ({
 // forms: { name: string; labels: string; nextPosition: number }[]
 ```
 
-To apply `select` and `map` to several queries and mutations alike, define them in a [helper](./composing#helpers).
+To apply `select` and `map` to several queries and mutations alike, define them in a [helper](./helpers#fields-computed-in-code).
 To convert what a mutation returns, see [Inserting, Updating, and Deleting](./mutations#results).
 
 A callback that throws rejects the query with `ResultDecodeError`, whose `cause` is the error and whose `path` tells the field and the row, when there are any.

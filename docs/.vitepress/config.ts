@@ -78,7 +78,11 @@ export default defineConfig({
             { text: "Queries as Sources", link: "/orm/queries/queries-as-sources" },
             { text: "Unions of Queries", link: "/orm/queries/unions" },
             { text: "Common Table Expressions", link: "/orm/queries/common-table-expressions" },
-            { text: "Composing and Reusing Queries", link: "/orm/queries/composing" },
+            {
+              text: "Composing and Reusing Queries",
+              link: "/orm/queries/composing",
+              items: [{ text: "Helpers", link: "/orm/queries/helpers" }],
+            },
           ],
         },
         {
