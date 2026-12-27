@@ -150,3 +150,4 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [`$externalTransaction` of a `Db`](backlog/external-transactions-of-a-db.md): an external transaction of a `Db` that checks the database of a function in its callback.
 - [Sessions inside a session](backlog/sessions-inside-a-session.md): a session that joins the enclosing one, with settings of its own that it restores.
 - [`$openSession` of a `Db`](backlog/open-sessions-of-a-db.md): an open session of a `Db` that checks the database of a function in the callbacks of `run`.
+- [Conditional keys of a relation `one`](backlog/conditional-keys-of-a-relation-one.md): accepting every choice between keys that are each accepted alone.

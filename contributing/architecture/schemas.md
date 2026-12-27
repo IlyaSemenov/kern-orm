@@ -101,6 +101,7 @@
   It also rejects a relation name that is a column key of its table or starts with `$`, in types and at runtime, since the references of `select` have both the columns and the relations of the table.
   `one` and `many` reject a key that they do not take, also in `through`, since an ignored condition would give records that the relation should leave out, and an ignored misspelling of `required` would give `null` where a query should reject.
   `one` infers the type of its keys, which accepts any member, so `MemberCheck` rejects the others in the type that it infers.
+  For keys typed as a union, it infers one of them, so types can accept a key that only another one has and that a relation does not take, which `one` rejects at runtime.
   The schema keys of the source and the target table of a definition are the same in every schema that has it, since composition includes every table of a part under its key.
   - The columns `to` of a relation `one`, together with the columns that its `where` compares with a value other than `NULL`, include a key of the target, primary or unique, so that they match at most one record; columns beyond a key are allowed.
     `one` rejects other columns `to` in types where the type of the target tells its keys, and `$relations` at runtime.
@@ -120,6 +121,8 @@
     Without its record, a query of a relation `one` that is not required, has a filter, or is to a table with [soft delete](queries/results.md) gives `null`, or `undefined` for a value of `get`; a query of any other relation `one` rejects.
   - `$relations` rejects a required relation with a column `from` that is nullable by `isNullable` of its type, since a record with a `NULL` key has no related record; types do not check it, since `one` does not always know its source table, such as outside `$relations`.
   - In types, `required` of type `boolean` gives query results with `null`, as when the relation is not required, and `required` typed as an optional property, which may be missing at runtime, gives the union of its value and `false`.
+    Keys typed as a union, such as by a conditional choice, give the union of what `required` of each gives.
+    Types reject some unions whose members differ in having `where` or in the optionality of `required`, depending on the member that `one` infers ([backlog](../../backlog/conditional-keys-of-a-relation-one.md)).
 - **Db** (`execution/db.ts`): a schema bound to a database and a PostgreSQL schema; it compiles and executes queries over the tables and sequences of its schema.
   `bindSchema` creates it from a `Database` of the database layer, which knows no schemas, so that code without schemas, such as the migrator, takes the same database.
   The PostgreSQL schema is resolved when a `Db` compiles a query, and a compiled statement never changes afterwards.

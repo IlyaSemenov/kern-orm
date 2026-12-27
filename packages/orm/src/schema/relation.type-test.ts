@@ -71,6 +71,74 @@ describe("DeclaredRelations", () => {
     expectTypeOf(relations.author.required).toEqualTypeOf<boolean>()
   })
 
+  test("gives required of a union of keys from every member of it", () => {
+    const keys = { from: "authorId", to: "id" } as const
+    const optionalKeys: typeof keys & { required?: true } = keys
+    const relations = tables.$relations({
+      post: {
+        author: one(user, flag ? { ...keys, required: true } : { ...keys, required: false }),
+        reviewer: one(user, flag ? { ...keys, required: true } : keys),
+        editor: one(user, flag ? { ...keys, required: true } : optionalKeys),
+        owner: one(user, flag ? keys : { from: "authorEmail", to: "email" }),
+      },
+    })[schemaRelations].post
+
+    expectTypeOf(relations.author.required).toEqualTypeOf<boolean>()
+    expectTypeOf(relations.reviewer.required).toEqualTypeOf<boolean>()
+    expectTypeOf(relations.editor.required).toEqualTypeOf<boolean>()
+    expectTypeOf(relations.owner.required).toEqualTypeOf<false>()
+  })
+
+  test("gives an undefined required as false", () => {
+    const keys = { from: "authorId", to: "id" } as const
+    const relations = tables.$relations({
+      post: {
+        author: one(user, { ...keys, required: undefined }),
+        reviewer: one(user, { ...keys, required: flag ? true : undefined }),
+        editor: one(user, flag ? { ...keys, required: true } : { ...keys, required: undefined }),
+        owner: one(user, flag ? { ...keys, required: undefined } : { ...keys, required: true }),
+      },
+    })[schemaRelations].post
+
+    expectTypeOf(relations.author.required).toEqualTypeOf<false>()
+    expectTypeOf(relations.reviewer.required).toEqualTypeOf<boolean>()
+    expectTypeOf(relations.editor.required).toEqualTypeOf<boolean>()
+    expectTypeOf(relations.owner.required).toEqualTypeOf<boolean>()
+  })
+
+  test("gives required of keys of a generic function", () => {
+    const keys = { from: "authorId", to: "id" } as const
+    function requiredUser<K extends typeof keys>(keys: K) {
+      return one(user, { ...keys, required: true })
+    }
+    function userOf<K extends typeof keys & { required: true }>(keys: K) {
+      return one(user, keys)
+    }
+    function maybeRequiredUser<R extends boolean>(required: R) {
+      return one(user, { ...keys, required })
+    }
+    const relations = tables.$relations({
+      post: {
+        author: requiredUser(keys),
+        owner: userOf({ ...keys, required: true }),
+        reviewer: maybeRequiredUser(false),
+      },
+    })[schemaRelations].post
+
+    expectTypeOf(relations.author.required).toEqualTypeOf<true>()
+    expectTypeOf(relations.owner.required).toEqualTypeOf<true>()
+    expectTypeOf(relations.reviewer.required).toEqualTypeOf<false>()
+  })
+
+  test("checks required against an explicit type of the keys", () => {
+    const keys = { from: "authorId", to: "id", required: true } as const
+    const requiredOne = one<typeof post, typeof user, "authorId", "id", typeof keys>
+
+    expectTypeOf(requiredOne(user, keys).required).toEqualTypeOf<true>()
+    // @ts-expect-error The flag may be false.
+    requiredOne(user, { ...keys, required: flag })
+  })
+
   test("gives required of a union of declarations as the union of theirs", () => {
     const relations = tables.$relations({
       post: {
@@ -320,6 +388,14 @@ describe("one", () => {
     one(user, optionalKeys)
   })
 
+  test("reports a wrong column at its own key", () => {
+    one(user, {
+      from: "authorId",
+      // @ts-expect-error A user has no such column.
+      to: "authorId",
+    })
+  })
+
   test("accepts columns to beyond a key, of a target whose type does not tell its keys, or of a union of tables of which one has the key", () => {
     const widened: Table<"user", typeof user.columns> = user
     const log = declareTable("log", {
@@ -370,6 +446,7 @@ describe("one", () => {
       expectTypeOf(relations.closingRule.required).toEqualTypeOf<false>()
       one(rule, { from: "id", to: "formId", where: { kind }, required: false })
       one(rule, { from: "id", to: "formId", where: { archivedAt: "2026-01-01T00:00:00Z" } })
+      one(rule, { from: "id", to: "id", where: flag ? { kind } : {} })
     })
 
     test("completes a key with null that the type of its column writes as another value, and with a value that it may write as NULL", () => {
@@ -410,6 +487,11 @@ describe("one", () => {
       one(rule, { ...keys, where: { name: "closing" } })
       // @ts-expect-error A rule has no name.
       one(rule, { ...keys, where: { kind: "closing", name: "closing" } })
+      // @ts-expect-error A rule has no name.
+      one(rule, { ...keys, where: flag ? { kind: "closing" } : { name: "closing" } })
+      // @ts-expect-error A rule has no name.
+      one(rule, { ...keys, where: { name: undefined } })
+      one(rule, { ...keys, where: flag ? { kind: "closing" } : { archivedAt: null } })
       // @ts-expect-error The kind is not one of the enum.
       one(rule, { ...keys, where: { kind: "middle" } })
       // @ts-expect-error A condition takes constants.
@@ -418,7 +500,10 @@ describe("one", () => {
       one(rule, { ...keys, where: { settings: {} } })
     })
 
-    test("rejects a required relation", () => {
+    test("rejects a required relation, also in any member of a union of keys", () => {
+      const keys = { from: "id", to: "id" } as const
+      const where = { kind: "closing" } as const
+      const chosen = flag ? { ...keys, required: false } : { ...keys, where, required: true }
       const required: { from: "id"; to: "id"; where: { kind: "closing" }; required?: true } = {
         from: "id",
         to: "id",
@@ -429,6 +514,20 @@ describe("one", () => {
       one(rule, { from: "id", to: "id", where: { kind: "closing" }, required: true })
       // @ts-expect-error The relation may be required.
       one(rule, required)
+      // @ts-expect-error The relation may be required.
+      one(rule, flag ? { ...keys, where, required: true } : { ...keys, where, required: false })
+      // @ts-expect-error The relation may be required.
+      one(rule, flag ? { ...keys, where, required: false } : { ...keys, where, required: true })
+      // @ts-expect-error The relation may be required.
+      one(rule, flag ? { ...keys, where, required: true } : { ...keys, required: false })
+      // @ts-expect-error The relation may be required.
+      one(rule, flag ? { ...keys, required: false } : { ...keys, where, required: true })
+      // @ts-expect-error The relation may be required.
+      one(rule, chosen)
+      // @ts-expect-error The relation may be required.
+      one(rule, flag ? { ...keys, where, required: true } : keys)
+      one(rule, { ...keys, where, required: undefined })
+      one(rule, flag ? { ...keys, required: true } : { ...keys, where, required: false })
     })
   })
 })

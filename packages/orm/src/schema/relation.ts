@@ -210,8 +210,22 @@ export interface OneRelationKeys<Target extends AnyRowSource, From, To> {
 
 // A property `required` of its own type parameter would lose its optionality, such as of `required?: true`, which may be missing at runtime.
 // A call infers the types of the other members too, such as of `where`, whose `unknown` here makes an error of a wrong constant list the values that its column takes.
-/** Members of the keys `K` of a relation `one` with only `required` typed, so that a call infers `K` with `required` as optional as it is, and reports a wrong key at its own member. */
-export type RequiredMember<K> = { readonly [P in keyof K]: P extends "required" ? K[P] : unknown }
+// TypeScript infers `K` from a union of keys as one of its members, so `required` also takes the values of the others.
+/** Members of the keys `K` of a relation `one`, one member of the union `AllKeys`, with only `required` typed, so that a call infers `K` with `required` as optional as it is, and reports a wrong key at its own member. */
+export type RequiredMember<K, AllKeys> = {
+  readonly [P in keyof K]: P extends "required" ? K[P] | RequiredValue<AllKeys> : unknown
+}
+
+/** Value of `required` of the keys `K` of a relation `one`, or `never` for keys without it; a union gives the union of the values of its members. */
+type RequiredValue<K> = K extends { readonly required?: unknown }
+  ? "required" extends keyof K
+    ? K["required"]
+    : never
+  : never
+
+// TypeScript also infers from the branch that an object never takes, while `T` itself as the type of the argument would make errors of wrong keys name `never`.
+/** Type that takes any argument, from which a call infers the object type `T` as that of the argument, with every member of a union. */
+type InferredFrom<T> = [T] extends [object] ? unknown : T
 
 /** Whether the keys `K` of a relation `one` make it required: only where they set `required` to `true`, and `boolean` where `required` may be `true` or missing, such as `required?: true`. */
 type DeclaredRequiredOf<K> = K extends unknown
@@ -334,6 +348,7 @@ type FixedColumnOf<T extends AnyRowSource, K> = [K] extends [{ readonly where: i
   : never
 
 // TypeScript can infer `K` from a union of keys as one of its members, so a key that only another member has can pass this check, and only the runtime check of `one` rejects it.
+// For a generic argument, this check applies to the constraint of its type, while `UnionCheck` accepts it.
 /** Check of the keys `K` of a relation `one` to table `Target` beside `from` and `to`: that `one` takes them, that `where` names columns of the target, and that a relation with `where` is not required. */
 type MemberCheck<Target extends AnyRowSource, K> = {
   readonly [P in keyof K]: P extends "from" | "to"
@@ -348,6 +363,20 @@ type MemberCheck<Target extends AnyRowSource, K> = {
         ? UnknownColumnCheck<Target, K[P]>
         : OneTakesOnlyFromToWhereAndRequired
 }
+
+/** Check of the keys `K` of a relation `one` that rejects a union if any of its members has `where` and may be required. */
+type UnionCheck<K> = [RequiredWithWhere<K>] extends [never]
+  ? unknown
+  : { readonly required: NotRequiredWithWhere }
+
+/** Members of the keys `K` of a relation `one` that may be required and have `where`. */
+type RequiredWithWhere<K> = K extends { readonly where?: infer Where }
+  ? [Extract<Where, object>] extends [never]
+    ? never
+    : true extends DeclaredRequiredOf<K>
+      ? K
+      : never
+  : never
 
 /** Check of constants `Where` of a relation `one` that rejects a key other than of a column of table `Target`, which the call would otherwise infer; `undefined` stays for a `where` that may be missing. */
 type UnknownColumnCheck<Target extends AnyRowSource, Where> =
@@ -474,21 +503,31 @@ export function one<
   const From extends RelationKey<Source>,
   const To extends MatchingKey<Target, From>,
   const Keys extends object = EmptyRecord,
+  AllKeys extends object = Keys,
 >(
   target: Target,
   keys: OneRelationKeys<Target, From, To> &
-    RequiredMember<Keys> &
+    RequiredMember<Keys, AllKeys> &
+    InferredFrom<AllKeys> &
     MemberCheck<Target, Keys> &
+    UnionCheck<AllKeys> &
     TargetKeyCheck<Target, To, Keys>,
-  // Without `NoInfer`, the declarations of `$relations` would infer `Keys` from their own type, whose `required` is `boolean`.
-): RelationDeclaration<"one", Source, Target, From, NoInfer<DeclaredRequiredOf<Keys>>, undefined> {
+  // Without `NoInfer`, the declarations of `$relations` would infer `AllKeys` from their own type, whose `required` is `boolean`.
+): RelationDeclaration<
+  "one",
+  Source,
+  Target,
+  From,
+  NoInfer<DeclaredRequiredOf<AllKeys>>,
+  undefined
+> {
   rejectUnknownOptions("one", keys, oneKeys)
   return declareRelation(
     "one",
     target,
     keys,
     undefined,
-    (keys.required === true) as DeclaredRequiredOf<Keys>,
+    (keys.required === true) as DeclaredRequiredOf<AllKeys>,
   )
 }
 
