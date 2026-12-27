@@ -22,6 +22,7 @@ Queries of a `Db` or a `Database` run in the transaction of the current async co
 
 - Orchid ORM 1.78.61 (pqb 0.73.50), differs: `$afterCommit` outside a transaction runs its hook on the next microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/query/basic-features/transaction/transaction.ts)).
   `$transaction` resolves without waiting for the hooks, which it starts all at once in a microtask ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/adapter.ts)).
+  On postgres.js, the hooks also run after an outermost transaction that `$transaction` resolved although [nothing committed](#a-transaction-that-postgresql-does-not-commit), such as when PostgreSQL rejected its `COMMIT` for a deferred constraint.
   When some of them fail, an `AfterCommitError` with the result of the transaction and the results of all hooks goes to `catchAfterCommitError` of the queries whose hooks ran, or rejects without a handler as an `unhandledRejection`.
   In a test transaction, the hooks run when the outermost transaction of the code under test ends ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#after-commit-hooks-in-tests)), and its rollback waits for them ([orchid-orm#822](https://github.com/romeerez/orchid-orm/pull/822)).
 

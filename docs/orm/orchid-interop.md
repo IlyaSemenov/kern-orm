@@ -118,7 +118,9 @@ The instances of `createOrchidInterop` have these limitations:
   To run code after the commit, call [`db.$afterCommit`](./transactions#running-code-after-the-commit), also in a transaction that Orchid started.
 - The isolation level `READ UNCOMMITTED`, the transaction options `readOnly` and `deferrable`, and the `role` and `setConfig` options of Orchid are not supported.
   The postgres.js options in `connection` set the initial value of a setting on every connection of the pool, such as `connection: { connection: { statement_timeout: 5000 } }`, and `user` sets the role that the pool logs in with.
-  The adapter has no equivalent of the `role` and `setConfig` options of Orchid for one transaction or one callback of `$withOptions`, such as for the role of the current tenant.
+  To set `search_path` or `lock_timeout` for one transaction, pass [`searchPath`](./transactions#search-path) or [`lockTimeout`](./transactions#lock-timeout) to `db.$transaction`.
+  Both apply to the queries of both ORMs.
+  The adapter has no equivalent of `role` and of other settings of `setConfig` for one transaction or one callback of `$withOptions`, such as for the role of the current tenant.
 - The connection options `schema`, `setConfig`, `connectRetry`, and `types`, and the transforms of results in `transform`, such as `postgres.camel`, are not supported.
 - A recoverable write of `.none()`, such as `.none().orCreate(data).recoverable()`, rolls back only a failure of its statement, as in Orchid: when its `transform` throws, the created row stays.
   Such a write that selects relations rejects.
