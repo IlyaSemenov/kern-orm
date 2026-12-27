@@ -23,13 +23,18 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - A migration is a step or a non-empty array of steps, plain values without runtime identity, which `defineMigration` only types.
   It is the default export of a module, or a value that a [history](#histories) takes directly.
   A module that does not export a migration rejects when it loads, rather than being recorded as applied.
-- A step has `up` and `down`, each a SQL script or a function of the database of the migration; `down` may also be `null` or missing.
+- A step has `up` and `down`, each a SQL script or a function of the database of the migration; `down` may also be `null`, and `irreversible: true` takes its place in a step that cannot be undone.
   It may also have either [changes outside a transaction](#changes-outside-a-transaction) or `adopt`, which [adopts an existing schema](migrations/adopting.md).
-  An unknown property rejects before the migration runs, so a misspelled `down` fails before the migration applies rather than at its first rollback.
+  An unknown property rejects before the migration runs, so the error of a misspelled one names it.
   Blank SQL text rejects too, so that a migration left blank is never recorded as applied.
   - Applying runs `up` of the steps in their order, unless it adopts the schema instead, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
   - A step with `down: null` has nothing to undo, such as a change of data in a column that another step adds, and rolling back skips it.
-  - A step without `down` makes its migration irreversible: `migrate` applies it, `rollback` and `redo` reject it by `requireDown` before they change anything, and [`verifyMigrations`](migrations/verification.md#irreversible-migrations) applies it without rolling it back ([decision](../decisions/migrations/steps-without-down.md)).
+  - A step with `irreversible: true` makes its migration irreversible: `migrate` applies it, `rollback` and `redo` reject it by `requireReversible` before they change anything, and [`verifyMigrations`](migrations/verification.md#irreversible-migrations) applies it without rolling it back ([decision](../decisions/migrations/irreversible-steps.md)).
+    A step with neither `down` nor `irreversible`, or with both, rejects when its migration loads, so that a forgotten `down` never leaves a rollback unchecked.
+    The history of a library may come from an earlier version of the package, which accepts a step without `down` and without the mark.
+    `migrate` applies such a step.
+    `rollback` and `redo` reject it, since `requireReversible` tells an irreversible step by its missing `down`.
+    `verifyMigrations` rejects it too, since it checks the loaded steps again.
 - The database of a migration is `Pick<Database, "query" | "script" | "execute">` of the target: its statements run in the transaction of the migration, or, for a change outside a transaction, each in a transaction of its own on the connection of the session, and its unqualified names resolve in the target schema through the search path.
   It lacks the other members of `Database`, such as `close`, which a migration must not use.
   Its `query` and `script` are of the [database layer](../architecture.md#layers): their templates take the SQL fragments of `kern-db`, and `query` decodes rows by types, such as of `kern-db/types`.

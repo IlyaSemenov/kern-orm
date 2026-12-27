@@ -43,7 +43,7 @@ Since the migrations apply to another schema, create extensions in a schema of t
 
 ## Migrations that cannot be undone
 
-`verifyMigrations` applies a migration that has a [step without `down`](./writing#sql-steps), such as one that adds a value to an enum type, and does not roll it back.
+`verifyMigrations` applies a migration that has an [irreversible step](./writing#sql-steps), such as one that adds a value to an enum type, and does not roll it back.
 Its [migration tests](#check-how-a-migration-changes-data) can have `assertUp` or `assertUpError`, but not `assertDown`.
 With [`outsideTransaction: true`](#verify-changes-outside-a-transaction), it also checks only the changes of `up`.
 

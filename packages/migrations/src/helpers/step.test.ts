@@ -51,7 +51,9 @@ describe("invertStep", () => {
   it("rejects a step without a change in down", () => {
     const up = "UPDATE form SET slug = ''"
 
-    expect(() => invertStep({ up })).toThrow("Cannot invert a step without a change in down")
+    expect(() => invertStep({ up, irreversible: true })).toThrow(
+      "Cannot invert a step without a change in down",
+    )
     expect(() => invertStep({ up, down: null })).toThrow(
       "Cannot invert a step without a change in down",
     )
@@ -68,6 +70,7 @@ describe("invertStep", () => {
   it("rejects a step with a misspelled down instead of hiding it", () => {
     const step = { up: "CREATE TABLE form ()", donw: "DROP TABLE form" }
 
+    // @ts-expect-error -- a step needs down
     expect(() => invertStep(step)).toThrow("The step of invertStep has unknown property donw")
   })
 })
@@ -98,13 +101,16 @@ describe("combineSteps", () => {
     expect(combineSteps(step, step).down).toBeNull()
   })
 
-  it("leaves out down when a step has none, so that a rollback rejects instead of undoing only the other steps", () => {
+  it("is irreversible when a step is, so that a rollback rejects instead of undoing only the other steps", () => {
     const step = combineSteps(
       { up: "CREATE TABLE form ()", down: "DROP TABLE form" },
-      { up: "UPDATE app SET version = 2" },
+      { up: "DELETE FROM app", irreversible: true },
     )
 
-    expect("down" in step).toBe(false)
+    expect(step).toStrictEqual({
+      up: "CREATE TABLE form ()\n;\nDELETE FROM app",
+      irreversible: true,
+    })
   })
 
   it("runs the functions and scripts of each direction in order, waiting for each", async () => {
@@ -156,7 +162,8 @@ describe("combineSteps", () => {
   it("rejects a step with a misspelled down instead of hiding it", () => {
     const step = { up: "CREATE TABLE form ()", donw: "DROP TABLE form" }
 
-    expect(() => combineSteps({ up: "CREATE TABLE tag ()" }, step)).toThrow(
+    // @ts-expect-error -- a step needs down
+    expect(() => combineSteps({ up: "CREATE TABLE tag ()", down: "DROP TABLE tag" }, step)).toThrow(
       "Step 2 of combineSteps has unknown property donw",
     )
   })
@@ -164,6 +171,7 @@ describe("combineSteps", () => {
   it("rejects a step with outsideTransaction, which must be the only step of its migration", () => {
     const step = {
       up: "CREATE INDEX form_name_idx ON form (name)",
+      down: "DROP INDEX form_name_idx",
       outsideTransaction: { up: "CREATE INDEX CONCURRENTLY form_name_idx ON form (name)" },
     }
 
@@ -175,7 +183,9 @@ describe("combineSteps", () => {
   it("rejects a step that adopts a schema, whose check covers the whole schema", () => {
     const adopt = { when: "SELECT true" }
 
-    expect(() => combineSteps({ up: "CREATE TABLE form ()", adopt })).toThrow(
+    expect(() =>
+      combineSteps({ up: "CREATE TABLE form ()", down: "DROP TABLE form", adopt }),
+    ).toThrow(
       "Step 1 of combineSteps adopts an existing schema, so it must be the only step of its migration",
     )
   })
@@ -188,8 +198,8 @@ describe("combineSteps", () => {
 describePostgres("combineSteps in PostgreSQL", ({ database, testTransaction }) => {
   it("runs a script after one that ends with a line comment", async () => {
     const step = combineSteps(
-      { up: "CREATE TABLE form (id integer) -- forms" },
-      { up: "CREATE TABLE tag (id integer)" },
+      { up: "CREATE TABLE form (id integer) -- forms", irreversible: true },
+      { up: "CREATE TABLE tag (id integer)", irreversible: true },
     )
 
     const tables = await testTransaction(() =>

@@ -1,6 +1,6 @@
 // Uses the entry point of `kern-migrations` without connecting to a database.
 
-import type { MigrationTarget } from "kern-migrations"
+import type { MigrationStep, MigrationTarget } from "kern-migrations"
 import {
   addColumn,
   defineMigration,
@@ -28,6 +28,14 @@ export const migrations = defineMigrations(
   },
   { searchPath: ["extensions"] },
 )
+
+// Its inferred type names a variant of a step.
+export function requireDown(step: MigrationStep) {
+  if (step.down === undefined) {
+    throw new Error("The step has no down")
+  }
+  return step
+}
 
 export const migrateTarget = (target: MigrationTarget) => migrate(target, migrations)
 

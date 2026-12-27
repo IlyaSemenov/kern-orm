@@ -177,7 +177,7 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
 
   it("adopts the schema by a baseline, recording the keys that it replaces", async () => {
     const history = defineMigrations(
-      { "0003_add_form_slug": { up: "ALTER TABLE form ADD COLUMN slug text" } },
+      { "0003_add_form_slug": { up: "ALTER TABLE form ADD COLUMN slug text", irreversible: true } },
       {
         baseline: {
           migration: adoptOrCreate({ migration: createForm, adopt: { when, up: dropKnex } }),
@@ -435,7 +435,7 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
 
     const keys = await testTransaction(async () => {
       await createKnexSchema(up, name)
-      return await migrate(database, createHistory({ migration: { up } }), {
+      return await migrate(database, createHistory({ migration: { up, irreversible: true } }), {
         schemaName: name,
         count: 1,
       })
@@ -451,7 +451,9 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
       await createKnexSchema(`CREATE EXTENSION citext; ${up}`)
       return await migrate(
         database,
-        createHistory({ migration: { up: `CREATE EXTENSION IF NOT EXISTS citext; ${up}` } }),
+        createHistory({
+          migration: { up: `CREATE EXTENSION IF NOT EXISTS citext; ${up}`, irreversible: true },
+        }),
         target,
       )
     })
@@ -462,7 +464,9 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
   it("rejects a database without an extension that the steps create", async () => {
     const { error } = await migrateDifferent(
       createForm.up,
-      createHistory({ migration: { up: `CREATE EXTENSION citext; ${createForm.up}` } }),
+      createHistory({
+        migration: { up: `CREATE EXTENSION citext; ${createForm.up}`, irreversible: true },
+      }),
     )
 
     expect(error.message).toEndWith("(- migration, + schema):\n  - extension citext")
@@ -471,7 +475,9 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
   it("reports a step that tries to create an existing table in the target schema", async () => {
     const { error, tables } = await migrateDifferent(
       createForm.up,
-      createHistory({ migration: { up: `CREATE TABLE ${schemaName}.form (id integer)` } }),
+      createHistory({
+        migration: { up: `CREATE TABLE ${schemaName}.form (id integer)`, irreversible: true },
+      }),
     )
 
     expect(error.message).toBe(
@@ -485,7 +491,10 @@ describePostgres("adoptOrCreate in migrate", ({ database, testTransaction }) => 
     const { error, tables } = await migrateDifferent(
       createForm.up,
       createHistory({
-        migration: { up: `INSERT INTO form VALUES (1, 'Survey'); ${createForm.up}` },
+        migration: {
+          up: `INSERT INTO form VALUES (1, 'Survey'); ${createForm.up}`,
+          irreversible: true,
+        },
       }),
     )
 

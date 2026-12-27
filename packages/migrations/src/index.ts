@@ -69,10 +69,12 @@ export { defineMigrations } from "./history"
 export type { MigrateOptions, MigrationStatus, RedoOptions, RollbackOptions } from "./migrate"
 export { getMigrationStatus, migrate, redo, rollback } from "./migrate"
 export type {
+  IrreversibleMigrationStep,
   Migration,
   MigrationChange,
   MigrationDatabase,
   MigrationStep,
+  ReversibleMigrationStep,
   SchemaAdoption,
 } from "./migration"
 export { defineMigration } from "./migration"

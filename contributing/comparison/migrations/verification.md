@@ -12,7 +12,7 @@ Verification applies each migration that can be undone, rolls it back and requir
 
 ## Verifying irreversible migrations
 
-`verifyMigrations` applies a migration that has a step without `down` without rolling it back, and verifies the other migrations as usual.
+`verifyMigrations` applies a migration that has a step with `irreversible: true` without rolling it back, and verifies the other migrations as usual.
 
 - Prisma ORM, differs: `migrate dev` applies the history to a shadow database without rolling it back ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/shadow-database.mdx#L19-L48)).
 - rake-db-testing, lacks: its verification runs `down` and `up` of each migration, and has no mode without them ([source](https://github.com/IlyaSemenov/rake-db-testing/blob/v0.3.0/src/verify-migrations.ts#L39-L69)).

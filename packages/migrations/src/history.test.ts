@@ -6,7 +6,7 @@ import { MigrationError } from "./error"
 import { defineMigrations, listHistoryKeys, listKeysAfterBaseline } from "./history"
 import type { MigrationStep } from "./migration"
 
-const load = async () => ({ default: { up: "SELECT 1" } })
+const load = async () => ({ default: { up: "SELECT 1", irreversible: true } })
 
 describe("defineMigrations", () => {
   it("orders migrations by their numbers and takes the keys of paths from their file names", () => {
@@ -22,8 +22,10 @@ describe("defineMigrations", () => {
   it("takes migrations themselves beside loaders, by key or by path", () => {
     const history = defineMigrations({
       "0003_add_email": load,
-      "./migrations/0002_create_user.ts": [{ up: "CREATE TABLE app_user (id integer)" }],
-      "0001_create_form": { up: "CREATE TABLE form (id integer)" },
+      "./migrations/0002_create_user.ts": [
+        { up: "CREATE TABLE app_user (id integer)", irreversible: true },
+      ],
+      "0001_create_form": { up: "CREATE TABLE form (id integer)", irreversible: true },
     })
 
     expect(history.keys).toEqual(["0001_create_form", "0002_create_user", "0003_add_email"])
@@ -95,7 +97,7 @@ describe("defineMigrations", () => {
           "0001_create_form": {
             up: "CREATE TABLE form (id integer)",
             donw: "DROP TABLE form",
-          } as MigrationStep,
+          } as unknown as MigrationStep,
         }),
       ),
     ).toEqual(
@@ -355,48 +357,54 @@ describe("load", () => {
     const history = defineMigrations({
       "0001_create_form": async () => {
         loaded.push("0001_create_form")
-        return { default: { up: "CREATE TABLE form (id integer)" } }
+        return { default: { up: "CREATE TABLE form (id integer)", irreversible: true } }
       },
       "0002_create_user": async () => {
         loaded.push("0002_create_user")
-        return { default: [{ up: "CREATE TABLE app_user (id integer)" }] }
+        return { default: [{ up: "CREATE TABLE app_user (id integer)", irreversible: true }] }
       },
     })
 
     expect(loaded).toEqual([])
     expect(await history.load("0002_create_user")).toEqual([
-      { up: "CREATE TABLE app_user (id integer)" },
+      { up: "CREATE TABLE app_user (id integer)", irreversible: true },
     ])
     expect(loaded).toEqual(["0002_create_user"])
   })
 
   it("returns the steps of a migration given as a value", async () => {
     const steps = [
-      { up: "CREATE TABLE form (id integer)" },
-      { up: "CREATE TABLE app_user (id integer)" },
-    ]
+      { up: "CREATE TABLE form (id integer)", irreversible: true },
+      { up: "CREATE TABLE app_user (id integer)", irreversible: true },
+    ] as const
     const history = defineMigrations({
       "0001_create_form": steps,
-      "0002_create_tag": { up: "CREATE TABLE tag (id integer)" },
+      "0002_create_tag": { up: "CREATE TABLE tag (id integer)", irreversible: true },
     })
 
     expect(await history.load("0001_create_form")).toBe(steps)
-    expect(await history.load("0002_create_tag")).toEqual([{ up: "CREATE TABLE tag (id integer)" }])
+    expect(await history.load("0002_create_tag")).toEqual([
+      { up: "CREATE TABLE tag (id integer)", irreversible: true },
+    ])
   })
 
   it("loads the migration of its own history for a key of another history", async () => {
     const tenantHistory = defineMigrations({
-      "0001_init": async () => ({ default: { up: "CREATE TABLE form (id integer)" } }),
+      "0001_init": async () => ({
+        default: { up: "CREATE TABLE form (id integer)", irreversible: true },
+      }),
     })
     const saasHistory = defineMigrations({
-      "0001_init": async () => ({ default: { up: "CREATE TABLE tenant (id integer)" } }),
+      "0001_init": async () => ({
+        default: { up: "CREATE TABLE tenant (id integer)", irreversible: true },
+      }),
     })
 
     expect(await tenantHistory.load("0001_init")).toEqual([
-      { up: "CREATE TABLE form (id integer)" },
+      { up: "CREATE TABLE form (id integer)", irreversible: true },
     ])
     expect(await saasHistory.load("0001_init")).toEqual([
-      { up: "CREATE TABLE tenant (id integer)" },
+      { up: "CREATE TABLE tenant (id integer)", irreversible: true },
     ])
   })
 
@@ -419,7 +427,10 @@ describe("load", () => {
 
   it("rejects a module without a migration as its default export", async () => {
     const history = defineMigrations({
-      "0001_create_form": async () => ({ up: "CREATE TABLE form (id integer)" }),
+      "0001_create_form": async () => ({
+        up: "CREATE TABLE form (id integer)",
+        irreversible: true,
+      }),
     })
 
     await expect(history.load("0001_create_form")).rejects.toThrow(

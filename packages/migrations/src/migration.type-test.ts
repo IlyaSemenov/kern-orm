@@ -31,7 +31,23 @@ describe("defineMigration", () => {
           // @ts-expect-error -- a migration must not close the database
           await database.close()
         },
+        irreversible: true,
       },
     ])
+  })
+
+  test("requires each step to specify down or irreversible: true", () => {
+    defineMigration([
+      { up: "UPDATE form SET name = ''", down: null },
+      { up: "DELETE FROM form", irreversible: true },
+    ])
+    // @ts-expect-error -- a forgotten down
+    defineMigration({ up: "DELETE FROM form" })
+    // @ts-expect-error -- a forgotten down among other steps
+    defineMigration([{ up: "UPDATE form SET name = ''", down: null }, { up: "DELETE FROM form" }])
+    // @ts-expect-error -- irreversible is a mark, not a flag
+    defineMigration({ up: "DELETE FROM form", irreversible: false })
+    // @ts-expect-error -- a step cannot have both
+    defineMigration({ up: "DELETE FROM form", down: null, irreversible: true })
   })
 })

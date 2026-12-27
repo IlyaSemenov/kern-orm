@@ -20,7 +20,10 @@ describe.skipIf(!DATABASE_URL)("migrations in a test transaction of native Orchi
   })
   const schemaName = `kern_orchid_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
   const schema = identifier(schemaName)
-  const createItem = { up: "CREATE TABLE item (id integer PRIMARY KEY)" }
+  const createItem = {
+    up: "CREATE TABLE item (id integer PRIMARY KEY)",
+    irreversible: true,
+  } as const
   const history = defineMigrations({ "0001_create_item": createItem })
 
   afterAll(async () => {
@@ -68,6 +71,7 @@ describe.skipIf(!DATABASE_URL)("migrations in a test transaction of native Orchi
         "0001_create_item": createItem,
         "0002_create_tag": {
           up: "CREATE TABLE tag (id integer PRIMARY KEY); SELECT 1 / 0",
+          irreversible: true,
         },
       })
       const failed = runInOrchidTransaction(orchid, database, () =>

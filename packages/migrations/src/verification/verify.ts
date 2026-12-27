@@ -14,6 +14,7 @@ import {
   runMigrationSteps,
   runOutsideTransaction,
   toMigrationDatabase,
+  toMigrationSteps,
 } from "../migration"
 import type { MigrationTarget } from "../target"
 import { checkMigrationTarget, getTargetDatabase } from "../target"
@@ -37,7 +38,7 @@ export interface VerifyMigrationsOptions {
   /** Files of migration tests: their directory, or their modules by path, as `import.meta.glob` returns them. */
   readonly tests?: MigrationTestFiles
   /**
-   * Also verifies `outsideTransaction` of the steps, such as of `createIndex` with `concurrently`: that these changes build and undo the same structure as `up` and `down`, and can run again after they succeed; of a migration that has a step without `down`, it verifies only `up`.
+   * Also verifies `outsideTransaction` of the steps, such as of `createIndex` with `concurrently`: that these changes build and undo the same structure as `up` and `down`, and can run again after they succeed; of an irreversible migration, it verifies only `up`.
    *
    * After the verification that rolls back, it applies the migrations again, up to the last one with such changes, and commits them to a schema that it drops at the end.
    * What they change outside the schema stays, so call it outside a transaction on a database that you discard, such as in a test of `wrapTestWithCommits`; a role that they create stays on the server.
@@ -68,7 +69,7 @@ interface VerifiedMigration {
  * In the order of the history, it applies each migration, and then, if the migration can be undone, rolls it back, checks that the structure of the schema is the same as before the migration, runs the migration tests of the migration, and applies it again.
  * It rejects at the first failure with an error that names the migration, and the migration test and its stage for an error of a test.
  * It loads the migrations and the migration tests before it runs any, rejecting a file of migration tests that matches no migration.
- * It applies a migration that has a step without `down`, which cannot be undone, once, after its migration tests, which run no `down`.
+ * It applies a migration that has an irreversible step once, after its migration tests, which run no `down`.
  *
  * It verifies the baseline of a history as its first migration, on the empty schema, and then the migrations after those that the baseline replaces, skipping the replaced ones that the history keeps, with their migration tests.
  *
@@ -89,11 +90,19 @@ export async function verifyMigrations(
     options.tests === undefined ? undefined : await loadMigrationTests(options.tests, history.keys)
   const migrations: VerifiedMigration[] = []
   if (baseline !== undefined) {
-    migrations.push({ key: undefined, steps: await baseline.load(), testFiles: [] })
+    migrations.push({
+      key: undefined,
+      steps: checkSteps(undefined, await baseline.load()),
+      testFiles: [],
+    })
   }
   // The replaced migrations that the history keeps start from a schema that the history cannot build, unless they are all of them, which it cannot tell.
   for (const key of listKeysAfterBaseline(history)) {
-    migrations.push({ key, steps: await history.load(key), testFiles: testFiles?.get(key) ?? [] })
+    migrations.push({
+      key,
+      steps: checkSteps(key, await history.load(key)),
+      testFiles: testFiles?.get(key) ?? [],
+    })
   }
   for (const migration of migrations) {
     checkMigrationTests(migration)
@@ -129,7 +138,19 @@ export async function verifyMigrations(
   }
 }
 
-/** Rejects a migration test with `assertDown` of a migration with a step without `down`, which never rolls back, so that the check does not pass without running. */
+/**
+ * Validates the steps returned by the loader of migration `key`, or of the baseline of a history without `key`, and returns them.
+ *
+ * The history of a library may come from an earlier version of the package, whose loader accepts a step without `down`: the verification would skip its rollback without an error.
+ */
+function checkSteps(
+  key: string | undefined,
+  steps: readonly MigrationStep[],
+): readonly MigrationStep[] {
+  return toMigrationSteps(key, steps, "be a non-empty array of steps")
+}
+
+/** Rejects a migration test with `assertDown` of an irreversible migration, which never rolls back, so that the check does not pass without running. */
 function checkMigrationTests({ steps, testFiles }: VerifiedMigration): void {
   if (!isIrreversible(steps)) {
     return
@@ -138,7 +159,7 @@ function checkMigrationTests({ steps, testFiles }: VerifiedMigration): void {
     for (const test of file.tests) {
       if (test.assertDown !== undefined) {
         throw new Error(
-          `Migration test "${test.name}" in ${file.path} has assertDown, but its migration has a step without down, so it never rolls back`,
+          `Migration test "${test.name}" in ${file.path} has assertDown, but its migration is irreversible, so it never rolls back`,
         )
       }
     }

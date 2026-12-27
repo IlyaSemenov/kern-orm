@@ -400,7 +400,7 @@ describe("runCli without a database", () => {
           {},
           {
             baseline: {
-              migration: { up: "CREATE TABLE form (id integer PRIMARY KEY)" },
+              migration: { up: "CREATE TABLE form (id integer PRIMARY KEY)", irreversible: true },
               replaces: ["0001_create_form", "0002_create_user"],
             },
           },

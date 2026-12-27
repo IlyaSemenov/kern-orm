@@ -203,6 +203,7 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
         database,
         {
           up: "CREATE UNIQUE INDEX ON form_field (form_id, position DESC) INCLUDE (label) WITH (fillfactor = 70) WHERE deleted_at IS NULL",
+          irreversible: true,
         },
         createFormField,
       ),

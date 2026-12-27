@@ -3,7 +3,8 @@ import { describe, expect, it } from "bun:test"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
 import { MigrationError } from "./error"
-import { requireDown, toMigrationSteps } from "./migration"
+import type { MigrationStep } from "./migration"
+import { requireReversible, toMigrationSteps } from "./migration"
 
 /** End of the message that rejects a value that is not a migration. */
 const requirement = "be a step or a non-empty array of steps"
@@ -11,14 +12,17 @@ const requirement = "be a step or a non-empty array of steps"
 describe("toMigrationSteps", () => {
   it("returns a step as the only step and an array of steps as it is", () => {
     const step = { up: "CREATE TABLE form (id integer)", down: "DROP TABLE form" }
-    const steps = [step, { up: async () => {} }]
+    const steps = [step, { up: async () => {}, down: async () => {} }]
 
     expect(toMigrationSteps("0001_form", step, requirement)).toEqual([step])
     expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
   })
 
-  it("accepts a step whose down is null, which has nothing to undo, and one without down, which cannot be undone", () => {
-    const steps = [{ up: "SELECT 1", down: null }, { up: "SELECT 2" }]
+  it("accepts a step whose down is null, which has nothing to undo, and an irreversible one, which cannot be undone", () => {
+    const steps = [
+      { up: "SELECT 1", down: null },
+      { up: "SELECT 2", irreversible: true },
+    ] as const
 
     expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
   })
@@ -47,11 +51,27 @@ describe("toMigrationSteps", () => {
     )
   })
 
-  it("rejects a step with a misspelled down, which would leave the migration without a rollback", () => {
+  it("rejects a step without down that is not marked as irreversible, whose rollback would stay unchecked", () => {
+    const steps = [{ up: "SELECT 1", down: null }, { up: "SELECT 2" }]
+    const problem =
+      "has no down: add down, down: null when there is nothing to undo, or irreversible: true when it cannot be undone"
+
+    expect(getThrownError(() => toMigrationSteps("0001_form", steps, requirement))).toEqual(
+      new MigrationError(`Step 2 of migration 0001_form ${problem}`, { key: "0001_form", step: 2 }),
+    )
+    expect(getThrownError(() => toMigrationSteps(undefined, steps, requirement))).toEqual(
+      new MigrationError(`Step 2 of the baseline ${problem}`, { key: undefined, step: 2 }),
+    )
+  })
+
+  it("rejects a step with a misspelled down, naming the property", () => {
     const error = getThrownError(() =>
       toMigrationSteps(
         "0001_form",
-        [{ up: "SELECT 1" }, { up: "SELECT 2", donw: "SELECT 3" }],
+        [
+          { up: "SELECT 1", down: null },
+          { up: "SELECT 2", donw: "SELECT 3" },
+        ],
         requirement,
       ),
     )
@@ -65,19 +85,24 @@ describe("toMigrationSteps", () => {
   })
 
   it.each([
-    ["is not an object with up and an optional down", null],
+    ["is not an object with up and either down or irreversible", null],
     ["requires up as a non-blank SQL script or a function", { down: "SELECT 1" }],
     [
-      "requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone",
+      "requires down as a non-blank SQL script or a function, or null when there is nothing to undo",
       { up: "SELECT 1", down: 1 },
     ],
     [
+      "requires irreversible as true, or no irreversible",
+      { up: "SELECT 1", down: "SELECT 2", irreversible: false },
+    ],
+    ["cannot have both down and irreversible", { up: "SELECT 1", down: null, irreversible: true }],
+    [
       "requires outsideTransaction as an object with up, down, or both",
-      { up: "SELECT 1", outsideTransaction: "SELECT 2" },
+      { up: "SELECT 1", down: null, outsideTransaction: "SELECT 2" },
     ],
     [
       "requires outsideTransaction as an object with up, down, or both",
-      { up: "SELECT 1", outsideTransaction: {} },
+      { up: "SELECT 1", down: null, outsideTransaction: {} },
     ],
     [
       "has unknown property outsideTransaction.donw",
@@ -89,7 +114,7 @@ describe("toMigrationSteps", () => {
     ],
     [
       "requires outsideTransaction.up as a non-blank SQL script or a function, or no outsideTransaction.up",
-      { up: "SELECT 1", outsideTransaction: { up: " " } },
+      { up: "SELECT 1", down: null, outsideTransaction: { up: " " } },
     ],
     [
       "requires outsideTransaction.down as a non-blank SQL script or a function, or no outsideTransaction.down",
@@ -97,44 +122,46 @@ describe("toMigrationSteps", () => {
     ],
     [
       "has outsideTransaction.down without a change in down, which rolls the step back in a transaction",
-      { up: "SELECT 1", outsideTransaction: { down: "SELECT 2" } },
+      { up: "SELECT 1", irreversible: true, outsideTransaction: { down: "SELECT 2" } },
     ],
     [
       "has outsideTransaction.down without a change in down, which rolls the step back in a transaction",
       { up: "SELECT 1", down: null, outsideTransaction: { down: "SELECT 2" } },
     ],
-    ["requires adopt as an object with when", { up: "SELECT 1", adopt: "SELECT true" }],
+    ["requires adopt as an object with when", { up: "SELECT 1", down: null, adopt: "SELECT true" }],
     [
       "requires adopt.when as a non-blank SQL query or a function",
-      { up: "SELECT 1", adopt: { when: true } },
+      { up: "SELECT 1", down: null, adopt: { when: true } },
     ],
     [
       "requires adopt.require as a non-blank SQL query or a function, or no adopt.require",
-      { up: "SELECT 1", adopt: { when: "SELECT true", require: " " } },
+      { up: "SELECT 1", down: null, adopt: { when: "SELECT true", require: " " } },
     ],
     [
       "requires adopt.up as a non-blank SQL script or a function, or no adopt.up",
-      { up: "SELECT 1", adopt: { when: "SELECT true", up: " " } },
+      { up: "SELECT 1", down: null, adopt: { when: "SELECT true", up: " " } },
     ],
     [
       "requires adopt.checkStructure as a boolean, or no adopt.checkStructure",
-      { up: "SELECT 1", adopt: { when: "SELECT true", checkStructure: "false" } },
+      { up: "SELECT 1", down: null, adopt: { when: "SELECT true", checkStructure: "false" } },
     ],
     [
       "cannot have adopt.acceptDifference when adopt.checkStructure is false",
       {
         up: "SELECT 1",
+        down: null,
         adopt: { when: "SELECT true", checkStructure: false, acceptDifference: () => true },
       },
     ],
     [
       "requires adopt.acceptDifference as a function, or no adopt.acceptDifference",
-      { up: "SELECT 1", adopt: { when: "SELECT true", acceptDifference: true } },
+      { up: "SELECT 1", down: null, adopt: { when: "SELECT true", acceptDifference: true } },
     ],
     [
       "has unknown property adopt.acceptDiffernce",
       {
         up: "SELECT 1",
+        down: null,
         adopt: { when: "SELECT true", acceptDiffernce: () => true },
       },
     ],
@@ -142,6 +169,7 @@ describe("toMigrationSteps", () => {
       "cannot have both adopt and outsideTransaction",
       {
         up: "SELECT 1",
+        down: null,
         adopt: { when: "SELECT true" },
         outsideTransaction: { up: "SELECT 2" },
       },
@@ -157,9 +185,13 @@ describe("toMigrationSteps", () => {
       toMigrationSteps(
         "0002_index_form",
         [
-          { up: "ALTER TABLE form ADD COLUMN name text" },
+          {
+            up: "ALTER TABLE form ADD COLUMN name text",
+            down: "ALTER TABLE form DROP COLUMN name",
+          },
           {
             up: "CREATE INDEX form_name_idx ON form (name)",
+            down: "DROP INDEX form_name_idx",
             outsideTransaction: { up: "SELECT 1" },
           },
         ],
@@ -180,7 +212,10 @@ describe("toMigrationSteps", () => {
     expect(() =>
       toMigrationSteps(
         "0001_form",
-        [{ up: "SELECT 1", adopt: { when: "SELECT true" } }, { up: "SELECT 2" }],
+        [
+          { up: "SELECT 1", down: null, adopt: { when: "SELECT true" } },
+          { up: "SELECT 2", down: null },
+        ],
         requirement,
       ),
     ).toThrow(
@@ -199,14 +234,14 @@ describe("toMigrationSteps", () => {
         requirement,
       ),
     ).toThrow(
-      "Step 1 of migration 0001_form requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone",
+      "Step 1 of migration 0001_form requires down as a non-blank SQL script or a function, or null when there is nothing to undo",
     )
   })
 })
 
-describe("requireDown", () => {
+describe("requireReversible", () => {
   it("accepts steps with a change in down or null", () => {
-    requireDown(
+    requireReversible(
       "0001_form",
       [
         { up: "SELECT 1", down: "SELECT 2" },
@@ -216,20 +251,33 @@ describe("requireDown", () => {
     )
   })
 
-  it("rejects a step without down of a migration or of a baseline", () => {
-    const steps = [{ up: "SELECT 1", down: null }, { up: "SELECT 2" }]
+  it("rejects an irreversible step of a migration or of a baseline", () => {
+    const steps = [
+      { up: "SELECT 1", down: null },
+      { up: "SELECT 2", irreversible: true },
+    ] as const
 
-    expect(getThrownError(() => requireDown("0001_form", steps, "roll back"))).toEqual(
-      new MigrationError(
-        "Cannot roll back: step 2 of migration 0001_form has no down; add down, or down: null when there is nothing to undo",
-        { key: "0001_form", step: 2, direction: "down" },
-      ),
+    expect(getThrownError(() => requireReversible("0001_form", steps, "roll back"))).toEqual(
+      new MigrationError("Cannot roll back: step 2 of migration 0001_form is irreversible", {
+        key: "0001_form",
+        step: 2,
+        direction: "down",
+      }),
     )
-    expect(getThrownError(() => requireDown(undefined, steps, "roll back"))).toEqual(
-      new MigrationError(
-        "Cannot roll back: step 2 of the baseline has no down; add down, or down: null when there is nothing to undo",
-        { key: undefined, step: 2, direction: "down" },
-      ),
+    expect(getThrownError(() => requireReversible(undefined, steps, "roll back"))).toEqual(
+      new MigrationError("Cannot roll back: step 2 of the baseline is irreversible", {
+        key: undefined,
+        step: 2,
+        direction: "down",
+      }),
+    )
+  })
+
+  it("rejects an unmarked step without down from an earlier version of kern-migrations", () => {
+    const steps = [{ up: "SELECT 1" }] as unknown as MigrationStep[]
+
+    expect(() => requireReversible("0001_form", steps, "roll back")).toThrow(
+      "Cannot roll back: step 1 of migration 0001_form is irreversible",
     )
   })
 })

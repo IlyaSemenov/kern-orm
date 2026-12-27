@@ -28,7 +28,7 @@ The `up` and `down` of a step can be functions, which take the database of the m
 
 ## Steps without a rollback
 
-Rolling back a migration skips a step with `down: null`, such as a change of data that has nothing to undo, and undoes its other steps; `rollback` rejects a migration that has a step without `down` before it changes anything.
+Rolling back a migration skips a step with `down: null`, such as a change of data that has nothing to undo, and undoes its other steps; `rollback` rejects a migration that has a step with `irreversible: true` before it changes anything.
 
 - rake-db, same: rolling back skips a statement that a `change` runs only when `up` is true ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L55-L80)), while the reversible methods of `db` undo the other calls ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
 - Kysely, differs: a migration has one `down` written by hand, which can leave out a change that cannot be undone, and a migration without `down` is skipped on rollback and stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L694-L720)).
@@ -38,7 +38,7 @@ Rolling back a migration skips a step with `down: null`, such as a change of dat
 
 ## Helpers of steps
 
-A step is a plain value of a change and its optional rollback, so a function that returns a step is a helper whose rollback comes with it, and `invertStep` and `combineSteps` build a step from the steps that other helpers return.
+A step is a plain value of a change and its rollback, so a function that returns a step is a helper whose rollback comes with it, and `invertStep` and `combineSteps` build a step from the steps that other helpers return.
 
 - rake-db, differs: the callback of `change` takes `db` and `up` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L10-L22)), and the reversible methods of `db`, such as `createTable` and `dropTable`, run their inverse on rollback ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L123)), so a function of `db` called in `change` rolls back with it, as far as it calls reversible methods or checks `up` for other statements, such as `db.query`, and runs its calls in their order rather than in reverse ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
 - node-pg-migrate, differs: a migration without `down` rolls back by the reverses of the operations of `pgm` that its `up` called, in reverse order ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L52-L58), [source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L835-L852)), so a function that calls them rolls back with the migration; `pgm.sql` has no reverse, `pgm.enableReverseMode()` reverses the operations that the builder adds after it ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L996-L1003)), and nothing gives the inverse of a helper as a step among other operations.

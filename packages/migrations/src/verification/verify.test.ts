@@ -526,6 +526,7 @@ describePostgres("verifyMigrations", context => {
             outsideTransaction: {
               up: record("ALTER TYPE form_status ADD VALUE IF NOT EXISTS 'archived'"),
             },
+            irreversible: true,
           },
           "0003_create_form": {
             up: "CREATE TABLE form (status form_status DEFAULT 'archived')",
@@ -842,12 +843,47 @@ describePostgres("verifyMigrations", context => {
     })
   })
 
-  describe("a migration that has a step without down", () => {
+  it("rejects an unmarked step without down from an earlier version of kern-migrations before it executes any statement", async () => {
+    const load = async () => [{ up: createForm.up }] as unknown as MigrationStep[]
+    const history = defineMigrations({ "0001_create_form": createForm })
+    const squashed = defineMigrations(
+      {},
+      { baseline: { migration: createForm, replaces: ["0001_create_form"] } },
+    )
+    const errors: unknown[] = []
+
+    const statements = await testTransaction(() =>
+      recordStatements(async () => {
+        for (const earlier of [
+          { ...history, load },
+          { ...squashed, baseline: { ...squashed.baseline!, load } },
+        ]) {
+          errors.push(await getRejection(verifyMigrations(database, earlier)))
+        }
+      }),
+    )
+
+    const problem =
+      "has no down: add down, down: null when there is nothing to undo, or irreversible: true when it cannot be undone"
+    expect(statements).toEqual([])
+    expect(errors).toEqual([
+      new MigrationError(`Step 1 of migration 0001_create_form ${problem}`, {
+        key: "0001_create_form",
+        step: 1,
+      }),
+      new MigrationError(`Step 1 of the baseline ${problem}`, { key: undefined, step: 1 }),
+    ])
+  })
+
+  describe("an irreversible migration", () => {
     const createStatus = {
       up: "CREATE TYPE form_status AS ENUM ('draft'); CREATE TABLE form (status form_status)",
       down: "DROP TABLE form; DROP TYPE form_status",
     }
-    const addStatus = { up: "ALTER TYPE form_status ADD VALUE 'archived'" }
+    const addStatus = {
+      up: "ALTER TYPE form_status ADD VALUE 'archived'",
+      irreversible: true,
+    } as const
 
     it("applies all its steps once without rolling back any, and verifies the migrations around it", async () => {
       const history = defineMigrations({
@@ -907,12 +943,12 @@ describePostgres("verifyMigrations", context => {
       ])
     })
 
-    it("applies a baseline that has a step without down", async () => {
+    it("applies an irreversible baseline", async () => {
       const history = defineMigrations(
         { "0002_add_status": addStatus },
         {
           baseline: {
-            migration: { up: createStatus.up },
+            migration: { up: createStatus.up, irreversible: true },
             replaces: ["0001_create_status"],
           },
         },
@@ -942,7 +978,7 @@ describePostgres("verifyMigrations", context => {
       expect(statements).toEqual([])
       expect(error).toEqual(
         new Error(
-          'Migration test "keeps forms" in ./0002_add_status.migration-test.ts has assertDown, but its migration has a step without down, so it never rolls back',
+          'Migration test "keeps forms" in ./0002_add_status.migration-test.ts has assertDown, but its migration is irreversible, so it never rolls back',
         ),
       )
     })

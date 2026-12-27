@@ -15,15 +15,9 @@ export type MigrationDatabase = Pick<Database, "query" | "script" | "execute">
 /** Change of a step in one direction: a SQL script, or a function that runs statements on the database of the migration. */
 export type MigrationChange = string | ((database: MigrationDatabase) => Promise<unknown>)
 
-/** Step of a migration: `up` applies it, and `down` undoes it on rollback. */
-export interface MigrationStep {
+/** Properties of every step of a migration. */
+interface MigrationStepBase {
   readonly up: MigrationChange
-  /**
-   * Change that undoes `up`, or `null` when a rollback has nothing to undo, such as the values of a column that another step of the migration adds.
-   *
-   * Without `down`, the migration cannot be undone: `rollback` and `redo` reject before they change anything, and `verifyMigrations` applies it without rolling it back.
-   */
-  readonly down?: MigrationChange | null
   /**
    * Changes that `migrate`, `rollback`, and `redo` run instead of `up` and `down` outside a transaction, such as `CREATE INDEX CONCURRENTLY`, which PostgreSQL rejects in a transaction block.
    *
@@ -43,6 +37,27 @@ export interface MigrationStep {
    */
   readonly adopt?: SchemaAdoption
 }
+
+/** Step that lets its migration roll back: a rollback runs its `down`, or skips the step when `down` is `null`. */
+export interface ReversibleMigrationStep extends MigrationStepBase {
+  /** Change that undoes `up`, or `null` when a rollback has nothing to undo, such as the values of a column that another step of the migration adds. */
+  readonly down: MigrationChange | null
+  readonly irreversible?: undefined
+}
+
+/** Step that cannot be undone, which keeps its migration from rolling back. */
+export interface IrreversibleMigrationStep extends MigrationStepBase {
+  readonly down?: undefined
+  /**
+   * Marks a step that cannot be undone, such as a deletion of rows, instead of `down`.
+   *
+   * Its migration cannot be undone: `rollback` and `redo` reject before they change anything, and `verifyMigrations` applies it without rolling it back.
+   */
+  readonly irreversible: true
+}
+
+/** Step of a migration: `up` applies it, and `down` undoes it on rollback, which skips a step with `down: null`; `irreversible: true` marks a step that cannot be undone. */
+export type MigrationStep = ReversibleMigrationStep | IrreversibleMigrationStep
 
 /** When and how a first migration adopts an existing schema, such as one that another migrator built, instead of building it. */
 export interface SchemaAdoption {
@@ -110,32 +125,33 @@ export async function runChange(
   await (typeof change === "string" ? database.script(change) : change(database))
 }
 
-/** Returns the index of the last step without `down`, which keeps a migration or a baseline of `steps` from being undone, or -1; a step whose `down` is `null` has nothing to undo. */
+/** Returns the index of the last irreversible step, which keeps a migration or a baseline of `steps` from being undone, or -1. */
 function findIrreversibleStep(steps: readonly MigrationStep[]): number {
+  // By the missing `down` rather than by the mark: a step from an earlier copy of the package, such as in the history of a library, has no mark, and rolling it back would do nothing but delete its record.
   return steps.findLastIndex(step => step.down === undefined)
 }
 
-/** Checks whether a migration or a baseline of `steps` cannot be undone, since a step has no `down`. */
+/** Checks whether a migration or a baseline of `steps` cannot be undone, since it has an irreversible step. */
 export function isIrreversible(steps: readonly MigrationStep[]): boolean {
   return findIrreversibleStep(steps) !== -1
 }
 
 /**
- * Throws a `MigrationError` that names the last step without `down` of migration `key`, or of the baseline of a history without `key`, which cannot be undone; a step whose `down` is `null` can.
+ * Throws a `MigrationError` that names the last irreversible step of migration `key`, or of the baseline of a history without `key`.
  *
  * `action` completes the message, such as `roll back the migrations of schema "public"`.
  * Call it before anything runs, so that a rollback never undoes only a part of the migrations.
  */
-export function requireDown(
+export function requireReversible(
   key: string | undefined,
   steps: readonly MigrationStep[],
   action: string,
 ): void {
   const index = findIrreversibleStep(steps)
-  // Skipping the step would mark the migration as undone while leaving its change in place: contributing/decisions/migrations/steps-without-down.md.
+  // Skipping the step would mark the migration as undone while leaving its change in place: contributing/decisions/migrations/irreversible-steps.md.
   if (index !== -1) {
     throw new MigrationError(
-      `Cannot ${action}: step ${index + 1} of ${nameMigration(key)} has no down; add down, or down: null when there is nothing to undo`,
+      `Cannot ${action}: step ${index + 1} of ${nameMigration(key)} is irreversible`,
       { key, step: index + 1, direction: "down" },
     )
   }
@@ -144,7 +160,7 @@ export function requireDown(
 /**
  * Runs the changes of `direction` of the steps of migration `key`, or of the baseline of a history without `key`, in a transaction: `up` in the order of the steps, and `down` in reverse order.
  *
- * Run `down` only of steps that `requireDown` accepts, or for which `isIrreversible` returns `false`.
+ * Run `down` only of steps that `requireReversible` accepts, or for which `isIrreversible` returns `false`.
  * It rejects with a `MigrationError` that names the step and the direction of a change that fails.
  */
 export async function runMigrationSteps(
@@ -156,7 +172,7 @@ export async function runMigrationSteps(
   for (let position = 0; position < steps.length; position++) {
     const index = direction === "up" ? position : steps.length - 1 - position
     const change = steps[index]![direction]
-    // Callers never run `down` of a migration that has a step without it, so only `null` gets here.
+    // Callers never run `down` of a migration that has an irreversible step, so only `null` gets here.
     if (change === undefined || change === null) {
       continue
     }
@@ -228,26 +244,36 @@ export function toMigrationSteps(
   return steps as readonly MigrationStep[]
 }
 
-// A step has only these properties, so that a misspelled `down` rejects when the migration loads rather than at its first rollback.
-const stepKeys = new Set(["up", "down", "outsideTransaction", "adopt"])
+// A step has only these properties, so that the error of a misspelled one, such as `donw`, names it.
+const stepKeys = new Set(["up", "down", "irreversible", "outsideTransaction", "adopt"])
 const outsideTransactionKeys = new Set(["up", "down"])
 const adoptKeys = new Set(["when", "require", "up", "checkStructure", "acceptDifference"])
 
 /** Returns what makes `value` not a step, such as `has unknown property donw`, or `undefined` for a step. */
 export function findStepProblem(value: unknown): string | undefined {
   if (!isNonArrayObject(value)) {
-    return "is not an object with up and an optional down"
+    return "is not an object with up and either down or irreversible"
   }
   const unknownKey = Object.keys(value).find(name => !stepKeys.has(name))
   if (unknownKey !== undefined) {
     return `has unknown property ${unknownKey}`
   }
-  const { up, down, outsideTransaction, adopt } = value
+  const { up, down, irreversible, outsideTransaction, adopt } = value
   if (!isChange(up)) {
     return "requires up as a non-blank SQL script or a function"
   }
-  if (down !== undefined && down !== null && !isChange(down)) {
-    return "requires down as a non-blank SQL script or a function, null when there is nothing to undo, or no down when it cannot be undone"
+  if (irreversible !== undefined && irreversible !== true) {
+    return "requires irreversible as true, or no irreversible"
+  }
+  if (down === undefined) {
+    // A forgotten `down` must not pass for an irreversible step, which `verifyMigrations` does not roll back.
+    if (irreversible === undefined) {
+      return "has no down: add down, down: null when there is nothing to undo, or irreversible: true when it cannot be undone"
+    }
+  } else if (irreversible) {
+    return "cannot have both down and irreversible"
+  } else if (down !== null && !isChange(down)) {
+    return "requires down as a non-blank SQL script or a function, or null when there is nothing to undo"
   }
   if (adopt !== undefined) {
     // `migrate` would run the changes outside a transaction without checking the schema.

@@ -61,7 +61,7 @@
 
 ## Irreversible migrations
 
-- The verification applies a migration or a baseline that has a step without `down`, which cannot be undone, once, without rolling it back ([decision](../../decisions/migrations/steps-without-down.md)).
+- The verification applies a migration or a baseline that has an irreversible step once, without rolling it back ([decision](../../decisions/migrations/irreversible-steps.md)).
   - It runs the migration tests before that, each in a nested level that rolls back.
     A test ends after `assertUp` or `assertUpError`, and one with `assertDown`, which would never run, rejects before any statement.
   - With `outsideTransaction`, the session runs the change of `up` outside a transaction twice in a row and requires the structure of `up`, without the rollback and the second application.

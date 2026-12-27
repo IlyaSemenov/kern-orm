@@ -127,6 +127,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
       "0001_create_form": createForm,
       "0002_insert_form": {
         up: async database => await database.query`INSERT INTO form (id) VALUES (1)`,
+        irreversible: true,
       },
     })
 
@@ -150,6 +151,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
         up: async database => {
           rows = (await database.execute({ text: "SELECT current_schema()", parameters: [] })).rows
         },
+        irreversible: true,
       },
     })
 
@@ -332,7 +334,12 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
 
   it("resolves unqualified names in the target schema followed by the schemas of the history, and restores the search path of the enclosing transaction", async () => {
     const history = defineMigrations(
-      { "0001_create_form": { up: "CREATE TABLE form (id integer DEFAULT next_form_id())" } },
+      {
+        "0001_create_form": {
+          up: "CREATE TABLE form (id integer DEFAULT next_form_id())",
+          irreversible: true,
+        },
+      },
       { searchPath: ["migrations_extensions"] },
     )
 
@@ -356,7 +363,10 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
   it("resolves unqualified names in the target schema before the temporary objects of the session, such as a temporary table named as a table of the target schema", async () => {
     const history = defineMigrations({
       "0001_create_form": createForm,
-      "0002_create_form_view": { up: "CREATE VIEW form_view AS SELECT id FROM form" },
+      "0002_create_form_view": {
+        up: "CREATE VIEW form_view AS SELECT id FROM form",
+        irreversible: true,
+      },
     })
 
     const tables = await testTransaction(async () => {
@@ -377,6 +387,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
           up: async database => {
             id = await database.query`SELECT id FROM form_source`.get(t.integer)
           },
+          irreversible: true,
         },
       },
       { searchPath: ["pg_temp", "migrations_extensions"] },
@@ -536,7 +547,10 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
   it("rolls back every migration of the call when a step fails, and rejects with a MigrationError of its key and step", async () => {
     const history = defineMigrations({
       "0001_create_form": createForm,
-      "0002_create_user": [createUser, { up: "CREATE TABLE form (id integer)" }],
+      "0002_create_user": [
+        createUser,
+        { up: "CREATE TABLE form (id integer)", irreversible: true },
+      ],
     })
 
     const result = await testTransaction(async () => ({
@@ -564,6 +578,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
           up: async () => {
             applied = true
           },
+          irreversible: true,
         },
       }),
       "0002_create_user": () => Promise.reject(failure),
@@ -619,7 +634,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
             defineMigrations({
               "0001_create_form": createForm,
               "0003_create_tag": createTag,
-              "0004_drop_tag": { up: "DROP TABLE tag" },
+              "0004_drop_tag": { up: "DROP TABLE tag", irreversible: true },
             }),
           ),
         ).rejects.toThrow(
@@ -753,12 +768,12 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
       })
     })
 
-    it("rejects rollback and redo that reach a step without down before undoing anything, while migrate applies it", async () => {
+    it("rejects rollback and redo that reach an irreversible step before undoing anything, while migrate applies it", async () => {
       const history = defineMigrations({
         "0001_create_form": createForm,
         "0002_fill_form": [
           { up: "INSERT INTO form (id) VALUES (1)", down: "DELETE FROM form" },
-          { up: "UPDATE form SET id = id * 100" },
+          { up: "UPDATE form SET id = id * 100", irreversible: true },
         ],
         "0003_create_user": createUser,
       })
@@ -780,14 +795,14 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
       expect(result.rollbackError).toBeInstanceOf(MigrationError)
       expect(result.rollbackError).toMatchObject({
         message:
-          'Cannot roll back the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form has no down; add down, or down: null when there is nothing to undo',
+          'Cannot roll back the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form is irreversible',
         key: "0002_fill_form",
         step: 2,
         direction: "down",
       })
       expect(result.redoError).toMatchObject({
         message:
-          'Cannot redo the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form has no down; add down, or down: null when there is nothing to undo',
+          'Cannot redo the migrations of schema "migrations_tenant": step 2 of migration 0002_fill_form is irreversible',
         key: "0002_fill_form",
       })
       expect(result.status.applied).toEqual([
@@ -1162,10 +1177,10 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
           changes.push(change)
         }
         const squashedAgain = defineMigrations(
-          { "0005_create_tag": { up: record("0005:up") } },
+          { "0005_create_tag": { up: record("0005:up"), irreversible: true } },
           {
             baseline: {
-              migration: { up: record("baseline 2:up") },
+              migration: { up: record("baseline 2:up"), irreversible: true },
               replaces: [...replaces, "0004_create_user"],
             },
           },
@@ -1191,7 +1206,7 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
 
       it("builds the targets of two schemas and of a custom table of versions independently", async () => {
         const jobHistory = defineMigrations(
-          { "0002_index_job": { up: "CREATE INDEX job_id_idx ON job (id)" } },
+          { "0002_index_job": { up: "CREATE INDEX job_id_idx ON job (id)", irreversible: true } },
           {
             tableName: "job_migration",
             baseline: { migration: createJob, replaces: ["0001_create_job"] },
@@ -1845,9 +1860,9 @@ describePooledPostgres(
       })
     })
 
-    it("rejects rollback and redo that reach a step without down before running down of the later migrations, which would commit", async () => {
+    it("rejects rollback and redo that reach an irreversible step before running down of the later migrations, which would commit", async () => {
       const irreversible = defineMigrations({
-        "0001_create_form": { up: createForm.up },
+        "0001_create_form": { up: createForm.up, irreversible: true },
         "0002_index_form": indexForm,
         "0003_create_user": createUser,
       })
@@ -2207,7 +2222,9 @@ describePooledPostgres(
         await runScenario(async ({ gate, openGate, start }) => {
           // A dot and a quote in the name pin the quoting of the key, which migrators of different releases must share to contend on one lock.
           const waiting = defineMigrations(
-            { "0001_create_form": { up: waitBefore(createForm.up, gate, runs) } },
+            {
+              "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
+            },
             { tableName: 'kern."migration' },
           )
           const first = start(migrate(db, waiting, target))
@@ -2233,7 +2250,7 @@ describePooledPostgres(
 
         await runScenario(async ({ gate, openGate, start }) => {
           const waiting = defineMigrations({
-            "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
+            "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
           })
           const first = start(migrate(db, waiting, target))
           await waitFor(async () => runs.count === 1)
@@ -2257,7 +2274,7 @@ describePooledPostgres(
           // A history that creates a missing target schema keeps the others waiting until it commits.
           await database.script("CREATE SCHEMA migrations_pool_1")
           const waiting = defineMigrations({
-            "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
+            "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
           })
           const first = start(migrate(db, waiting, target))
           await waitFor(async () => runs.count === 1)
@@ -2281,7 +2298,7 @@ describePooledPostgres(
 
         await runScenario(async ({ gate, openGate, start }) => {
           const waiting = defineMigrations({
-            "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
+            "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
           })
           // It creates the schema in the transaction of its migration, which waits for the gate.
           const first = start(migrate(db, waiting, target))
@@ -2387,7 +2404,7 @@ describePooledPostgres(
             { "0002_create_user": createUser },
             {
               baseline: {
-                migration: { up: waitBefore(createForm.up, gate, runs) },
+                migration: { up: waitBefore(createForm.up, gate, runs), irreversible: true },
                 replaces: ["0001_create_form"],
               },
             },
@@ -2426,7 +2443,10 @@ describePooledPostgres(
             },
             {
               baseline: {
-                migration: { up: `${createForm.up}; ${createTag.up}; ${createJob.up}` },
+                migration: {
+                  up: `${createForm.up}; ${createTag.up}; ${createJob.up}`,
+                  irreversible: true,
+                },
                 replaces: ["0001_create_form", "0002_create_tag", "0003_create_job"],
               },
             },
@@ -2465,7 +2485,7 @@ describePooledPostgres(
 
           await runScenario(async ({ gate, openGate, start }) => {
             const waiting = defineMigrations({
-              "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
+              "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
               "0002_create_user": createUser,
             })
             const held = start(migrate(holder!.database, waiting, target))
@@ -2491,7 +2511,10 @@ describePooledPostgres(
           await runScenario(async ({ gate, openGate, start }) => {
             const extension = createExtension("hstore", { schema: "migrations_pool_extensions" })
             const waiting = defineMigrations({
-              "0001_create_hstore": [extension, { up: waitBefore(createForm.up, gate, runs) }],
+              "0001_create_hstore": [
+                extension,
+                { up: waitBefore(createForm.up, gate, runs), irreversible: true },
+              ],
             })
             // It creates the extension in the transaction of its migration, which waits for the gate.
             const held = start(migrate(holder!.database, waiting, target))
@@ -2520,7 +2543,7 @@ describePooledPostgres(
 
           await runScenario(async ({ gate, openGate, start }) => {
             const waiting = defineMigrations({
-              "0001_create_form": { up: waitBefore(createForm.up, gate, runs) },
+              "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
             })
             const held = start(migrate(holder!.database, waiting, target))
             await waitFor(async () => runs.count === 1)

@@ -96,7 +96,11 @@ describe("recreateFunction", () => {
     const [drop, create] = recreateFunction(add, addOfTwo)
 
     void (defineMigration([...recreateFunction(add, addOfTwo)]) satisfies Migration)
-    void (defineMigration([drop, { up: "SELECT 1" }, create]) satisfies Migration)
+    void (defineMigration([
+      drop,
+      { up: "SELECT 1", irreversible: true },
+      create,
+    ]) satisfies Migration)
     // The pair alone is the steps of a migration.
     void (defineMigration(recreateFunction(add, addOfTwo)) satisfies Migration)
   })

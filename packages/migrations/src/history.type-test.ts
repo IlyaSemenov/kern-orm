@@ -5,9 +5,11 @@ import { defineMigrations } from "./history"
 describe("defineMigrations", () => {
   test("takes loaders of modules and migrations themselves", () => {
     defineMigrations({
-      "0001_create_form": async () => ({ default: { up: "CREATE TABLE form (id integer)" } }),
-      "0002_create_user": { up: "CREATE TABLE app_user (id integer)" },
-      "0003_create_tag": [{ up: "CREATE TABLE tag (id integer)" }],
+      "0001_create_form": async () => ({
+        default: { up: "CREATE TABLE form (id integer)", irreversible: true },
+      }),
+      "0002_create_user": { up: "CREATE TABLE app_user (id integer)", irreversible: true },
+      "0003_create_tag": [{ up: "CREATE TABLE tag (id integer)", irreversible: true }],
     })
   })
 
@@ -19,12 +21,14 @@ describe("defineMigrations", () => {
           // @ts-expect-error -- a migration must not close the database
           await database.close()
         },
+        irreversible: true,
       },
       "0002_fill_user": [
         {
           up: async database => {
             await database.script("UPDATE app_user SET name = 'Untitled'")
           },
+          irreversible: true,
         },
       ],
     })

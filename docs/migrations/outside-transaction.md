@@ -26,6 +26,7 @@ For another change that PostgreSQL rejects in a transaction, give a step `outsid
 Rolling back runs `outsideTransaction.down` the same way; a step without it rolls back with `down` in a transaction.
 
 Keep `up` and `down` of the step, and make them build the same objects, with the same names, as the changes outside a transaction: `migrate` runs them inside a transaction.
+When the change cannot be undone, such as a value added to an enum type, give the step [`irreversible: true`](./writing#sql-steps) instead of `down`, and no `outsideTransaction.down`.
 
 Send each statement that PostgreSQL rejects in a transaction in a call of its own: PostgreSQL runs a script of several statements in one transaction.
 

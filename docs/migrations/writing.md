@@ -50,7 +50,18 @@ export default defineMigration([
 
 Pass `down: null` when rolling back has nothing to undo, such as here, where it drops the filled column: rolling back skips the step.
 
-Leave out `down` when the change cannot be undone, such as a deletion of rows.
+When a step drops something that you no longer need, such as a function, still undo it in `down`, or use a [drop helper](./helpers/#drop-an-object) that supplies the inverse change: rolling back the earlier migrations expects the schema that they left.
+Rolling back restores the structure of the schema, not the deleted data.
+
+When the change cannot be undone, such as a deletion of rows, mark the step with `irreversible: true` instead of `down`:
+
+```ts
+export default defineMigration({
+  up: "DELETE FROM form WHERE name = ''",
+  irreversible: true,
+})
+```
+
 [`rollback` and `redo`](./applying#roll-back) that would undo the migration then reject before they undo anything, and [`verifyMigrations`](./testing#migrations-that-cannot-be-undone) applies the migration without rolling it back.
 
 To put a value or a name from your code into the SQL of a step or of a helper, write the SQL with `sqlText`, as [Schema Helpers](./helpers/#values-and-names-from-code) shows.
