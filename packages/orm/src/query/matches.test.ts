@@ -50,18 +50,13 @@ describe("conditions", () => {
     )
   })
 
-  test("match null by IS NULL", () => {
+  test("match null as an object of where does", () => {
     expect(
       from(form)
         .where(form => matches(form, { hint: null }))
         .select("id")
         .toSQL(),
-    ).toEqual(
-      from(form)
-        .where(form => form.hint.isNull())
-        .select("id")
-        .toSQL(),
-    )
+    ).toEqual(from(form).where({ hint: null }).select("id").toSQL())
   })
 
   test("are TRUE of an empty object", () => {

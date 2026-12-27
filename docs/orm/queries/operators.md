@@ -33,7 +33,7 @@ await db.form.where(form => form.name.trim().length().gt(100)).select("id")
 
 ## Testing for NULL
 
-To match only `NULL` values, call `isNull()` on the column or expression.
+To match `NULL` values, call `isNull()` on the column or expression.
 To exclude `NULL` values, call `isNotNull()`.
 
 ```ts
@@ -46,6 +46,11 @@ Passing `null` to a comparison such as `eq` or `ne` cannot test for `NULL`.
 
 Filtering with `isNotNull()` does not change the type of the column.
 To keep `null` out of the result type, use [`assumeNotNull(column)`](./expressions#values-that-are-never-null) in the callback of `select`, `pluck`, or `get`.
+
+### Columns of composite types
+
+On a column of a composite type, these tests read its fields: `isNull()` also holds for a value whose fields are all `NULL`, and `isNotNull()` does not hold for a value with a `NULL` field.
+To find only the records where the column itself is `NULL`, use an [object condition](./filtering).
 
 ## Ranges
 

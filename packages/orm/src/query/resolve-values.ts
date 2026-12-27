@@ -82,6 +82,7 @@ function matchKey(
 /**
  * Matches the column of `type` under `key` in an object filter, applying the column’s write conversion for SQL equality.
  *
+ * The test of `NULL` is written with `DISTINCT`, since `IS NULL` also holds for a composite value whose fields are all `NULL`; for other values PostgreSQL parses both into the same test.
  * Throws for `undefined`, unless the type of the column replaces `eq`, which receives it.
  */
 export function matchColumn(
@@ -103,12 +104,12 @@ export function matchColumn(
     if (!isEqReplaced) {
       const right = toValueNode(value, type)
       if (!isOperandSource(value) && right.kind === "param" && right.value === null)
-        return createNullTestNode(column, "IS NULL")
+        return createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
       if (type.operators.eq)
         return createNode({ kind: "comparison", operator: "=", left: column, right })
     }
   } else if (value === null) {
-    return createNullTestNode(column, "IS NULL")
+    return createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
   }
   return matchValue(source, column, type, value)
 }

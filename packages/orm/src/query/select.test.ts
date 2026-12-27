@@ -97,7 +97,7 @@ describe("whereDefined", () => {
       .whereDefined({ name: null })
 
     expect(query.toSQL()).toEqual({
-      text: 'SELECT FROM "form" AS "form" WHERE "form"."position" = $1 AND "form"."published" = $2 AND "form"."name" = $3 AND "form"."id" = $4 AND "form"."name" IS NULL',
+      text: 'SELECT FROM "form" AS "form" WHERE "form"."position" = $1 AND "form"."published" = $2 AND "form"."name" = $3 AND "form"."id" = $4 AND "form"."name" IS NOT DISTINCT FROM NULL',
       parameters: ["0", "f", "", "1"],
     })
   })

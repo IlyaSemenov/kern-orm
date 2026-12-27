@@ -261,11 +261,11 @@ Call `transformWithNull` after `of`, `transform`, and `nullable`: the type that 
 
 ### Conditions and expressions
 
-An object condition converts its value as an insert does: it matches the column with `IS NULL` when the value is stored as `NULL`, and with `=` and the stored value otherwise.
+An object condition converts its value as an insert does: it tests the column for `NULL` when the value is stored as `NULL`, and compares it by `=` with the stored value otherwise.
 A column whose type [replaces `eq`](./custom-types#operators) is matched by that operator instead, which receives the value as given.
 
 ```ts
-// WHERE "form"."description" IS NULL
+// WHERE "form"."description" IS NOT DISTINCT FROM NULL
 const withoutDescription = await db.form.where({ description: "" }).pluck("id")
 // WHERE "form"."slug" = $1, with ''
 const withoutSlug = await db.form.where({ slug: null }).pluck("id")

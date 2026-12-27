@@ -193,7 +193,9 @@ export function createKeysetFilter(
           createNotDistinctNode(column, anchor),
         )
       } else {
-        const ranksNull = (test.operator === "IS NULL") !== negated
+        const testsNull =
+          test.operator === "IS NULL" || test.operator === "IS NOT DISTINCT FROM NULL"
+        const ranksNull = testsNull !== negated
         const rank = ranksNull === isNull
         const last = keys.length - 1
         // Whether the rank continues the comparison of rows of the sort keys before it, which bounds an index of all of them.

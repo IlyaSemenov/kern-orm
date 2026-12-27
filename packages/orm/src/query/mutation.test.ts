@@ -729,7 +729,7 @@ describe("update", () => {
       .update(columns => ({ name: sql`upper(${columns.name})`, note: "upper" }))
 
     expect(query.toSQL()).toEqual({
-      text: 'UPDATE "form" AS "form" SET "name" = upper("form"."name"), "note" = $1 WHERE "form"."note" IS NULL',
+      text: 'UPDATE "form" AS "form" SET "name" = upper("form"."name"), "note" = $1 WHERE "form"."note" IS NOT DISTINCT FROM NULL',
       parameters: ["upper"],
     })
     expect(schema.form.find(1).update({ name: "Survey", note: undefined }).toSQL()).toEqual({

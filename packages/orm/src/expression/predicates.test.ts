@@ -5,12 +5,14 @@ import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase, sql as dbSql } from "kern-db"
 
+import { describePostgres } from "../../testing/postgres"
 import { falseNode, trueNode } from "../ast/nodes"
 import { bindSchema } from "../execution/db"
 import { matches } from "../query/matches"
 import { from } from "../query/select"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import type { Expression } from "./expression"
@@ -210,7 +212,7 @@ describe("object conditions", () => {
     })
   })
 
-  it("match a column with an eq of a type without SQL equality, and null with IS NULL", () => {
+  it("match a column with a custom eq of a type without SQL equality, and null without calling eq", () => {
     const jsonWithEq = t.json.withOperators({
       eq: (self, value: object) => sql`${self}::jsonb = ${param(t.jsonb, value)}`,
     })
@@ -224,7 +226,7 @@ describe("object conditions", () => {
     expect(query.text).toEndWith('WHERE "account"."settings"::jsonb = ($1::jsonb)')
     expect(query.parameters).toEqual(['{"theme":"dark"}'])
     expect(from(account).where({ settings: null }).toSQL().text).toEndWith(
-      'WHERE "account"."settings" IS NULL',
+      'WHERE "account"."settings" IS NOT DISTINCT FROM NULL',
     )
   })
 
@@ -301,7 +303,7 @@ describe("object conditions", () => {
 
     it("match only null", () => {
       expect(from(event).where({ payload: null }).toSQL().text).toEndWith(
-        'WHERE "event"."payload" IS NULL',
+        'WHERE "event"."payload" IS NOT DISTINCT FROM NULL',
       )
     })
 
@@ -310,6 +312,33 @@ describe("object conditions", () => {
         // @ts-expect-error A column without eq matches only null.
         expect(() => from(event).where(or(values))).toThrow("has no eq operator")
       }
+    })
+  })
+
+  describePostgres("of columns of composite types", ({ database, testTransaction }) => {
+    const item = declareTable("item", {
+      id: t.integer.primaryKey(),
+      size: defineType({ sqlType: "size" }).nullable(),
+    })
+    const items = bindSchema(defineSchema({ item }), database).item
+
+    it("tell NULL from a value whose fields are all NULL, unlike isNull", async () => {
+      const results = await testTransaction(async () => {
+        await database.script(`
+          CREATE TYPE size AS (width integer, height integer);
+          CREATE TABLE item (id integer PRIMARY KEY, size size);
+          INSERT INTO item VALUES (1, NULL), (2, '(,)'), (3, '(1,)'), (4, '(1,2)');
+        `)
+        const sorted = items.orderBy("id")
+        return {
+          where: await sorted.where({ size: null }).pluck("id"),
+          not: await sorted.where(not({ size: null })).pluck("id"),
+          matches: await sorted.where(item => matches(item, { size: null })).pluck("id"),
+          isNull: await sorted.where(item => item.size.isNull()).pluck("id"),
+        }
+      })
+
+      expect(results).toEqual({ where: [1], not: [2, 3, 4], matches: [1], isNull: [1, 2] })
     })
   })
 })

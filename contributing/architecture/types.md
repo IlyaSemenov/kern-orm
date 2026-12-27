@@ -49,9 +49,9 @@ A type of either package may convert its values with `transformWithNull`, such a
   `defineType` of the ORM rejects a type of the database layer with conversions, whose expressions would be typed without them.
 - A query converts a value once, when it is built: `toValueNode` keeps the result of `prepareParameter` of `kern-db/builder` in the node of a parameter, which the compiler encodes with `encodePreparedParameter`, so that an error of a function is thrown where the query is built and a statement compiled again does not call them again.
   The type of an array of an element type with conversions encodes its text when the parameter is built, by a mark of the type that its derivations and copies keep, so that the conversions of its elements also run once.
-- An object condition and `matches` convert the value of a column of `transformWithNull` whose `eq` is that of `equalityOperators`: a value converted to `NULL` gives `IS NULL`, and another value `=` with the converted parameter.
+- An object condition and `matches` convert the value of a column of `transformWithNull` whose `eq` is that of `equalityOperators`: a value converted to `NULL` gives a test for `NULL`, and another value `=` with the converted parameter.
   A replaced `eq` receives the value as it is, also `null`, since its operand may be of another type, such as a number of a text column; types accept `null` only when the operator takes it.
-  A column without conversions keeps `IS NULL` of `null` whatever its `eq`.
+  A column without conversions keeps the test for `NULL` of `null` whatever its `eq`.
   - `find` and `findBy` convert a key the same way and reject one converted to `NULL`; with a replaced `eq`, they reject `null` and `undefined`.
   - A plain fallback of `coalesce`, `greatest`, `least`, and `setval` converted to `NULL` is rejected when a query is built.
 - A result has what `decodeNull` gives wherever the type decodes `NULL`: a field of a column or of an expression of the type, in the row of a statement and in a packed row, the value of `get` and `pluck`, and `NULL` of an expression that has the type, such as an aggregate without values, `caseWhen` without a branch that holds, or a query of one value without its row.

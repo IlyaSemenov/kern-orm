@@ -25,7 +25,7 @@ import { describePostgres } from "../testing/postgres"
 test("resolves a mapped object filter against the stored value", () => {
   const forms = from(form)
   for (const name of ["", null]) {
-    expect(forms.where({ name }).toSQL({}).text).toContain('"name" IS NULL')
+    expect(forms.where({ name }).toSQL({}).text).toContain('"name" IS NOT DISTINCT FROM NULL')
   }
   expect(() => forms.get("name").coalesce("")).toThrow("SQL NULL")
   const byComparison = forms.where(f => f.name.eq("")).toSQL({})
@@ -77,7 +77,7 @@ test("converts a plain filter or key once when building the query", () => {
   const match = names.where(f => matches(f, { name: " Survey " }))
   const key = names.findBy({ name: " Feedback " })
   expect(calls).toEqual(["   ", " Survey ", " Feedback "])
-  expect(blank.toSQL({}).text).toContain('"name" IS NULL')
+  expect(blank.toSQL({}).text).toContain('"name" IS NOT DISTINCT FROM NULL')
   expect(match.toSQL({}).parameters).toEqual(["Survey"])
   expect(key.toSQL({}).parameters).toEqual(["Feedback"])
   expect(key.toSQL({}).parameters).toEqual(["Feedback"])

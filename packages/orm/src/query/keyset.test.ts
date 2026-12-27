@@ -18,6 +18,7 @@ import * as t from "../types"
 import type { QueryBinding } from "./binding"
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import { toSortKeyValues, withSortKeyText } from "./derived/sort-key-text"
+import { matches } from "./matches"
 import type { OrderDirection } from "./order"
 import { desc } from "./order"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -302,6 +303,25 @@ describe("createKeysetFilter", () => {
       })
       expect(compileFilter(rankedFirst.after({ score: null, id: 5 })).filter).toBe(
         '(("item"."score" IS NOT NULL), "item"."id") > (FALSE, $1)',
+      )
+    })
+
+    it("takes matches of null and its negation as the rank", () => {
+      const sorted = items.orderBy(row => [matches(row, { score: null }), row.score, row.id])
+      const sortedByNot = items.orderBy(row => [
+        not(matches(row, { score: null })),
+        row.score,
+        row.id,
+      ])
+
+      expect(compileFilter(sorted.after({ score: 3, id: 5 })).filter).toBe(
+        '(("item"."score" IS NOT DISTINCT FROM NULL), "item"."score", "item"."id") > (FALSE, $1, $2)',
+      )
+      expect(compileFilter(sorted.after({ score: null, id: 5 })).filter).toBe(
+        '"item"."score" IS NOT DISTINCT FROM NULL AND "item"."id" > $1',
+      )
+      expect(compileFilter(sortedByNot.after({ score: null, id: 5 })).filter).toBe(
+        '((NOT "item"."score" IS NOT DISTINCT FROM NULL), "item"."id") > (FALSE, $1)',
       )
     })
 
@@ -1321,6 +1341,25 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
                 }
               }
             }
+          }
+        }
+      })
+    })
+
+    it("are those after each row when matches of null, or its negation, ranks the column", async () => {
+      await testTransaction(async () => {
+        for (const sorted of [
+          samples.orderBy(row => [matches(row, { pair: null }), row.pair, row.id]),
+          samples.orderBy(row => [not(matches(row, { pair: null })), row.pair, row.id]),
+        ]) {
+          const all = await sorted.select("id", "pair")
+          const ids = all.map(row => row.id)
+          expect(all).toHaveLength(18)
+          for (const [index, row] of all.entries()) {
+            const values = { ...row, pair: param(pairType.nullable(), row.pair) }
+            expect(await sorted.after(values).pluck("id"), JSON.stringify(row)).toEqual(
+              ids.slice(index + 1),
+            )
           }
         }
       })

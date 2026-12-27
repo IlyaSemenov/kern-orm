@@ -7,6 +7,9 @@ For a nullable column `pair` of a composite type with two integer fields, insert
 In the order `pair IS NOT NULL, pair, id`, the IDs are 2, 1, 3, and the page after ID 2 is empty, with its value bound by `param`.
 A rank also varies on a column declared `NOT NULL`.
 
+`matches(row, { pair: null })` and its negation, which test only for `NULL`, give the right rows as the rank of such a column.
+Decide whether the documentation should recommend them, or whether `isNull()` and `isNotNull()` before the column should work too.
+
 The rank as a sort key of its own and the column as a nullable one after it give the right rows, but an index of the rank and the column then bounds a page only by the rank.
 Of 20000 rows of an enum, a page of 20 rows after a value read 9820 rows, and a page after `NULL`, where `NULL` comes first within the rank, read 9020.
 An option is to compare this way only the columns of types that the application marks, such as with `composite: true` of `defineType`, which can be added without breaking existing types.

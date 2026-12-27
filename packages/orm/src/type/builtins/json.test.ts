@@ -28,13 +28,13 @@ describe("jsonbWithJsonNull", () => {
     })
   })
 
-  it("compares with the marker as a parameter without a cast, and matches null with IS NULL", () => {
+  it("compares with the marker as a parameter without a cast, and matches null by a test for NULL", () => {
     expect(from(job).where({ payload: jsonNull }).toSQL()).toEqual({
       text: 'SELECT FROM "job" AS "job" WHERE "job"."payload" = $1',
       parameters: ["null"],
     })
     expect(from(job).where({ payload: null }).toSQL()).toEqual({
-      text: 'SELECT FROM "job" AS "job" WHERE "job"."payload" IS NULL',
+      text: 'SELECT FROM "job" AS "job" WHERE "job"."payload" IS NOT DISTINCT FROM NULL',
       parameters: [],
     })
   })

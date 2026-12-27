@@ -421,7 +421,7 @@ describe("nested queries", () => {
       .where(() => not(createExists(lower(formFields.where({ label: null })))))
 
     expect(compileStatement(lower(query)).text).toBe(
-      'SELECT "form"."id" AS "id" FROM "form" AS "form" WHERE NOT EXISTS (SELECT FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id" AND "form_field"."label" IS NULL)',
+      'SELECT "form"."id" AS "id" FROM "form" AS "form" WHERE NOT EXISTS (SELECT FROM "form_field" AS "form_field" WHERE "form_field"."form_id" = "form"."id" AND "form_field"."label" IS NOT DISTINCT FROM NULL)',
     )
   })
 

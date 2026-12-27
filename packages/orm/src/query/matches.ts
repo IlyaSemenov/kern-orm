@@ -71,7 +71,7 @@ export type MatchCheck<R, V> = {
     : NotAColumn<ColumnRefKey<R>>
 }
 
-/** `null` that matching expression `E` with value `V` adds to the result, excluding comparisons resolved as `IS NULL`. */
+/** `null` that matching expression `E` with value `V` adds to the result, excluding values whose types tell that they give a test for `NULL`. */
 type MatchNull<E, V> = E extends unknown
   ? V extends (
       OperandMapping<E> extends { nullInput: infer N }

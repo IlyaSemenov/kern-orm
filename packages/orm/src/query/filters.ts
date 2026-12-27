@@ -16,7 +16,7 @@ import { resolveValues } from "./resolve-values"
 import type { SelectQueryState } from "./state"
 
 /**
- * Filter by column values, using `IS NULL` for inputs that encode SQL NULL and the column’s `eq` operator for other inputs.
+ * Filter by column values, testing for `NULL` when an input encodes SQL NULL and using the column’s `eq` operator otherwise.
  *
  * For a mapped type with a custom `eq`, the operator receives its own operand including any null it accepts.
  */

@@ -143,7 +143,7 @@ export function toConflictTarget(
 /** Columns of the target of a conflict on any key. */
 const noColumns: readonly string[] = /* @__PURE__ */ Object.freeze([])
 
-// `IS NULL` matches every record whose column of a unique key is `NULL`, and `undefined` is no value.
+// A test for `NULL` matches every record whose column of a unique key is `NULL`, and `undefined` is no value.
 /** Returns `value` of column `column` of a key of `table` that `method` takes, rejecting an omitted key or a stored SQL NULL. */
 function requireKeyValue(
   table: AnyRowSource,
