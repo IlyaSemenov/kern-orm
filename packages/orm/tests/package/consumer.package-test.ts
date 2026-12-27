@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
-import { type Consumer, createConsumer, pack, type PackedPackage } from "npm-consumer"
+import {
+  type Consumer,
+  type ConsumerOptions,
+  createConsumer,
+  pack,
+  type PackedPackage,
+} from "npm-consumer"
 import { rolldown } from "rolldown"
 
 /** Options of the checks of modules that use the types of Bun, whose own declarations have errors. */
@@ -275,96 +281,118 @@ describe("runtimes", () => {
   }, 60_000)
 })
 
+/**
+ * Registers tests for an application that uses the current kern-orm with a separately built package of tables and helpers.
+ *
+ * `packageCompiler` selects the TypeScript compiler for the package.
+ * `getBuilderOptions` supplies the kern-orm dependency after the package under test has been packed.
+ */
+function testPublishedPackage(
+  packageCompiler: string,
+  getBuilderOptions: () => Pick<ConsumerOptions, "package" | "dependencies">,
+): void {
+  let consumer: Consumer
+
+  beforeAll(async () => {
+    consumer = await createConsumer({
+      package: packed,
+      fixtures: join(fixtures, "published-package"),
+      dependencies: ["postgres", "@types/bun"],
+    })
+    const directory = join(consumer.dir, "node_modules/acme-forms")
+    await mkdir(directory)
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name: "acme-forms", type: "module", exports: "./index.js" }),
+    )
+    await using builder = await createConsumer({
+      fixtures: join(fixtures, "published-package/forms-with-kern-orm-1.0"),
+      ...getBuilderOptions(),
+    })
+    await writeFile(
+      join(builder.dir, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          module: "nodenext",
+          target: "esnext",
+          strict: true,
+          types: [],
+          declaration: true,
+          rootDir: ".",
+          outDir: directory,
+        },
+        files: ["index.ts"],
+      }),
+    )
+    await builder.tsc({ compiler: packageCompiler })
+  }, 60_000)
+
+  afterAll(() => consumer?.dispose())
+
+  test.each(["typescript", "typescript-6"])(
+    "preserves inferred types when an application extends the schema and emits declarations with %s",
+    compiler =>
+      consumer.checkDeclarations({
+        ...bunOptions,
+        ignoreDependencyErrors: [...bunOptions.ignoreDependencyErrors, "postgres"],
+        compiler,
+        include: ["app.ts", "run.ts"],
+        declarationConsumer: "type-tests",
+      }),
+    60_000,
+  )
+
+  test.skipIf(!process.env.DATABASE_URL)(
+    "runs its helpers on two schemas of the application",
+    async () => {
+      const { stdout } = await consumer.run("node", ["run.ts"])
+
+      const surveyCard = {
+        id: 1,
+        fields: [
+          { id: 2, title: "Name" },
+          { id: 1, title: "Email" },
+        ],
+        title: "Survey",
+        fieldCount: 2,
+      }
+      const templateCard = { id: 1, fields: [], title: "Template", fieldCount: 0 }
+      expect(JSON.parse(stdout)).toEqual({
+        plainForms: [{ id: 1 }],
+        tenantCards: [{ ...surveyCard, usedBy: [{ email: "ann@example.com" }] }],
+        saasCards: [{ ...templateCard, usedBy: [{ subdomain: "acme" }] }],
+        usersWithCards: [
+          { email: "ann@example.com", forms: [surveyCard] },
+          { email: "bob@example.com", forms: [] },
+        ],
+        tenantsWithCards: [
+          { subdomain: "acme", forms: [templateCard] },
+          { subdomain: "unused", forms: [] },
+        ],
+        formsWithEmail: [{ id: 1, total: 2 }],
+        shared: {
+          tenant: [surveyCard],
+          saas: [templateCard],
+          tenantForm: surveyCard,
+          saasForm: templateCard,
+        },
+        renamed: [{ ...surveyCard, title: "Renamed" }],
+      })
+    },
+  )
+}
+
 describe.each(["typescript", "typescript-6"])(
   "a package that exports tables and helpers, built with %s",
-  packageCompiler => {
-    let consumer: Consumer
-
-    beforeAll(async () => {
-      consumer = await createConsumer({
-        package: packed,
-        fixtures: join(fixtures, "published-package"),
-        dependencies: ["postgres", "@types/bun"],
-      })
-      const directory = join(consumer.dir, "node_modules/acme-forms")
-      await mkdir(directory)
-      await writeFile(
-        join(directory, "package.json"),
-        JSON.stringify({ name: "acme-forms", type: "module", exports: "./index.js" }),
-      )
-      const project = "forms/tsconfig.json"
-      await writeFile(
-        join(consumer.dir, project),
-        JSON.stringify({
-          compilerOptions: {
-            module: "nodenext",
-            target: "esnext",
-            strict: true,
-            types: [],
-            declaration: true,
-            rootDir: ".",
-            outDir: directory,
-          },
-          files: ["index.ts"],
-        }),
-      )
-      await consumer.tsc({ compiler: packageCompiler, project })
-    }, 60_000)
-
-    afterAll(() => consumer?.dispose())
-
-    test.each(["typescript", "typescript-6"])(
-      "preserves inferred types when an application extends the schema and emits declarations with %s",
-      compiler =>
-        consumer.checkDeclarations({
-          ...bunOptions,
-          ignoreDependencyErrors: [...bunOptions.ignoreDependencyErrors, "postgres"],
-          compiler,
-          include: ["app.ts", "run.ts"],
-          declarationConsumer: "type-tests",
-        }),
-      60_000,
-    )
-
-    test.skipIf(!process.env.DATABASE_URL)(
-      "runs its helpers on two schemas of the application",
-      async () => {
-        const { stdout } = await consumer.run("node", ["run.ts"])
-
-        const surveyCard = {
-          id: 1,
-          fields: [
-            { id: 2, title: "Name" },
-            { id: 1, title: "Email" },
-          ],
-          title: "Survey",
-          fieldCount: 2,
-        }
-        const templateCard = { id: 1, fields: [], title: "Template", fieldCount: 0 }
-        expect(JSON.parse(stdout)).toEqual({
-          plainForms: [{ id: 1 }],
-          tenantCards: [{ ...surveyCard, usedBy: [{ email: "ann@example.com" }] }],
-          saasCards: [{ ...templateCard, usedBy: [{ subdomain: "acme" }] }],
-          usersWithCards: [
-            { email: "ann@example.com", forms: [surveyCard] },
-            { email: "bob@example.com", forms: [] },
-          ],
-          tenantsWithCards: [
-            { subdomain: "acme", forms: [templateCard] },
-            { subdomain: "unused", forms: [] },
-          ],
-          shared: {
-            tenant: [surveyCard],
-            saas: [templateCard],
-            tenantForm: surveyCard,
-            saasForm: templateCard,
-          },
-          renamed: [{ ...surveyCard, title: "Renamed" }],
-        })
-      },
-    )
-  },
+  compiler => testPublishedPackage(compiler, () => ({ package: packed })),
 )
+
+// An application can upgrade kern-orm without rebuilding the packages that share its tables, so their emitted declarations must work with every later 1.x.
+describe("a package built with kern-orm 1.0.0 keeps working with this version", () =>
+  testPublishedPackage("typescript", () => ({
+    package: false,
+    dependencies: { "kern-orm": "kern-orm-1.0" },
+  })))
 
 test("lets bundlers drop unused types, query functions, and execution code when only compiling queries", async () => {
   /** Bundles a fixture and returns the code of the bundle. */

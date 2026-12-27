@@ -54,6 +54,7 @@
   "devDependencies": {
     "@kern-orm/test-harness": "workspace:*",
     "@types/pg": "catalog:",
+    "kern-orm-1.0": "https://registry.npmjs.org/kern-orm/-/kern-orm-1.0.0.tgz",
     "pg": "catalog:",
     "postgres": "catalog:"
   },

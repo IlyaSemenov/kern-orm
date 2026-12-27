@@ -41,6 +41,10 @@ The test of each package checks what its build, manifest, and entry points can b
 - **Packages of tables and helpers**: a fixture of `kern-orm` is built into `node_modules` of the consumer as a package that exports tables, a schema, and helpers, so an application sees only its emitted declarations.
   The application includes the schema in two schemas with relations of their own over one database, and applies the helpers in queries, in relations, and around an update.
   The package is built with each version of TypeScript, and the application emits its declarations against it with both.
+  - A separate test builds the package with the published `kern-orm` 1.0.0 and TypeScript 7, while the application uses the version under test, since [declarations emitted by an earlier 1.x](compatibility.md#rules-of-1x) must keep working.
+    If the application fails to type-check only in this test, check for a breaking change before updating the fixture.
+    The modules of the package, in `forms-with-kern-orm-1.0/`, use only the API of 1.0.0; test the declarations of a later API in the other fixtures.
+  - The development dependency `kern-orm-1.0` of `kern-orm` names the published archive by its URL, since Bun links `npm:kern-orm@1.0.0` to the package of the workspace while its version fits.
 - **Entry points**: modules that import only some entry points of `kern-orm` or `kern-db`, such as only `kern-orm/types`, are each checked in a separate program, since a module of another entry point in the program would name the types that the entry point fails to export or to load from the [internal entry point](compatibility.md#public-and-internal-types).
 - **Hidden dependencies**: the consumer of `kern-orm` cannot import `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`.
   Another consumer requires `kern-db` too, and checks that both packages share its types.

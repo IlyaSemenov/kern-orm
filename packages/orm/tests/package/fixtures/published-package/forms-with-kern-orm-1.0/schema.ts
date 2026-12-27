@@ -1,5 +1,19 @@
-import { declareTable, defineSchema, many, one } from "kern-orm"
+import {
+  declareTable,
+  defineSchema,
+  defineType,
+  many,
+  one,
+  orderingOperators,
+  textOperators,
+} from "kern-orm"
 import * as t from "kern-orm/types"
+
+/** Custom type for field labels. */
+export const labelText = defineType({ sqlType: "text" }).withOperators({
+  ...orderingOperators,
+  ...textOperators,
+})
 
 export const form = declareTable("form", {
   id: t.integer.primaryKey(),
@@ -11,7 +25,7 @@ export const field = declareTable("form_field", {
   id: t.integer.primaryKey(),
   formId: t.integer,
   position: t.integer,
-  label: t.text,
+  label: labelText,
 })
 
 export const formsSchema = defineSchema({ form, field }).$relations({

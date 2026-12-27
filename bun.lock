@@ -145,6 +145,7 @@
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "@types/pg": "catalog:",
+        "kern-orm-1.0": "https://registry.npmjs.org/kern-orm/-/kern-orm-1.0.0.tgz",
         "pg": "catalog:",
         "postgres": "catalog:",
       },
@@ -983,6 +984,8 @@
     "kern-migrations": ["kern-migrations@workspace:packages/migrations"],
 
     "kern-orm": ["kern-orm@workspace:packages/orm"],
+
+    "kern-orm-1.0": ["kern-orm@https://registry.npmjs.org/kern-orm/-/kern-orm-1.0.0.tgz", { "dependencies": { "fehler": "^2.4.0", "kern-db": "^1.0.0" } }, "sha512-CE8HBkLUznYmi1PUoAO4iY7IRVbezOLSkEgOtT/hMOKANnfLebJrU0X5UvNzIRNk472Mgz/AORQnygkXp0HAIA=="],
 
     "keyv": ["keyv@5.6.0", "", { "dependencies": { "@keyv/serialize": "^1.1.1" } }, "sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw=="],
 

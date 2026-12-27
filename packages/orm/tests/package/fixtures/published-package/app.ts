@@ -3,14 +3,18 @@
 
 import {
   field,
+  fieldTotals,
   form,
   formsSchema,
   getFormCard,
+  hasField,
+  joinFieldTotals,
+  labelText,
   onlyPublished,
   publishedCards,
   selectFormCard,
 } from "acme-forms"
-import { bindSchema, createDatabase, declareTable, defineSchema, many } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, from, many } from "kern-orm"
 import { postgresJsDriver } from "kern-orm/db/postgres-js"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
@@ -105,6 +109,21 @@ export const usersWithCards = tenantDb.user.orderBy("id").select("email", user =
 export const tenantsWithCards = saasDb.tenant.orderBy("id").select("subdomain", tenant => ({
   forms: tenant.forms.use(onlyPublished).use(selectFormCard).orderBy("id"),
 }))
+
+/** Forms with the maximum field count that have a field label with "email", ignoring case. */
+export const formsWithEmail = tenantDb.form
+  .use(joinFieldTotals)
+  .where(form => hasField(form, "EMAIL"))
+  .where(form => form.$joined.fieldTotals.total.eq(from(fieldTotals).max("total")))
+  .orderBy(form => [form.$joined.fieldTotals.total, form.id])
+  .select("id", form => ({
+    total: form.$joined.fieldTotals.total,
+  }))
+
+/** Table of the application that reuses the custom type of the package. */
+export const note = declareTable("note", {
+  title: labelText.nullable(),
+})
 
 /** Renames the published forms of the tenant and returns their cards. */
 export function renamePublished(name: string) {

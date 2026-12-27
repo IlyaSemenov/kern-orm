@@ -2,6 +2,7 @@
 
 import {
   database,
+  formsWithEmail,
   getSharedCards,
   plainForms,
   renamePublished,
@@ -35,11 +36,15 @@ try {
       await tenantDb.form.insertMany([
         { id: 1, name: "Survey", published: true },
         { id: 2, name: "Draft", published: false },
+        { id: 3, name: "Order", published: false },
       ])
       await tenantDb.field.insertMany([
         { id: 1, formId: 1, position: 2, label: "Email" },
         { id: 2, formId: 1, position: 1, label: "Name" },
-        { id: 3, formId: 2, position: 1, label: "Comment" },
+        // Draft has an Email field but fewer fields than Survey; Order has as many fields as Survey but no Email field.
+        { id: 3, formId: 2, position: 1, label: "Email" },
+        { id: 4, formId: 3, position: 1, label: "Item" },
+        { id: 5, formId: 3, position: 2, label: "Amount" },
       ])
       await tenantDb.user.insertMany([
         { id: 11, email: "ann@example.com" },
@@ -65,6 +70,7 @@ try {
           saasCards: await saasCards,
           usersWithCards: await usersWithCards,
           tenantsWithCards: await tenantsWithCards,
+          formsWithEmail: await formsWithEmail,
           shared: await getSharedCards(1),
           renamed: await renamePublished("Renamed"),
         }),

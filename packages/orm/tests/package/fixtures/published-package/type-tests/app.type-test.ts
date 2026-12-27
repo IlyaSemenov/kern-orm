@@ -3,10 +3,12 @@
 import { expectTypeOf, test } from "bun:test"
 
 import { publishedCards, selectFormCard } from "acme-forms"
-import type { ResultOf } from "kern-orm"
+import { from, type ResultOf } from "kern-orm"
 
 import type { getSharedCards, renamePublished } from "../declarations/app.js"
 import {
+  formsWithEmail,
+  note,
   plainDb,
   plainForms,
   saasCards,
@@ -44,6 +46,15 @@ test("applies the helpers to the records of a relation", () => {
     subdomain: string
     forms: Card[]
   }>()
+})
+
+test("reads the joined rows, the expressions, and the custom type of a package", () => {
+  expectTypeOf<ResultOf<typeof formsWithEmail>>().toEqualTypeOf<{ id: number; total: number }>()
+
+  const notes = from(note)
+    .where(note => note.title.icontains("draft"))
+    .select("title")
+  expectTypeOf<ResultOf<typeof notes>>().toEqualTypeOf<{ title: string | null }>()
 })
 
 test("applies the helpers around an update", () => {
