@@ -1,5 +1,11 @@
 # kern-db
 
+## 0.27.0
+
+### Minor Changes
+
+- abd1c6f: Add `isForeignKeyViolation(error, constraint?)` to detect foreign key violations, including those caused by `ON DELETE RESTRICT`.
+
 ## 0.26.0
 
 ### Minor Changes

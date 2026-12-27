@@ -1,5 +1,16 @@
 # kern-orm
 
+## 0.53.0
+
+### Minor Changes
+
+- abd1c6f: Add `isForeignKeyViolation(error, constraint?)` to detect foreign key violations, including those caused by `ON DELETE RESTRICT`.
+
+### Patch Changes
+
+- b932bf5: Fix `findSchemaMismatches` reporting a missing foreign key of a required relation when a foreign key of more columns, such as `(project_id, status_id)` for a relation from `status_id`, already guarantees the related record.
+- Updated dependencies: kern-db@0.27.0
+
 ## 0.52.0
 
 ### Minor Changes

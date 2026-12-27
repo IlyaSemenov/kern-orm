@@ -1,6 +1,6 @@
 {
   "name": "kern-orm",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "description": "Fully typed relational query builder for PostgreSQL with ambient transactions and single-query relation loading",
   "keywords": [
     "orm",
@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "fehler": "^2.4.0",
-    "kern-db": "^0.26.0"
+    "kern-db": "^0.27.0"
   },
   "devDependencies": {
     "@kern-orm/test-harness": "workspace:*",

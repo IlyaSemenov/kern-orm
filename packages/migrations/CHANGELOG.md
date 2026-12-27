@@ -1,5 +1,16 @@
 # kern-migrations
 
+## 0.22.0
+
+### Minor Changes
+
+- b2fd44f: Require `down` in every step of a migration, or `irreversible: true` for a step that cannot be undone.
+- dfdfc32: Allow multiple `outsideTransaction` steps in a migration and in `combineSteps`, including multiple `createIndex` calls with `concurrently: true`.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@0.27.0
+
 ## 0.21.0
 
 ### Minor Changes

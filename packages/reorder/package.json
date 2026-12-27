@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/reorder",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Move a record of kern-orm to a position among the records of a query, such as a task inside a board column",
   "keywords": [
     "drag-and-drop",
@@ -46,7 +46,7 @@
     "postgres": "catalog:"
   },
   "peerDependencies": {
-    "kern-orm": "^0.52.0"
+    "kern-orm": "^0.53.0"
   },
   "engines": {
     "bun": ">=1.4",
