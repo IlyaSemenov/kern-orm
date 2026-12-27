@@ -72,9 +72,12 @@ interface CatalogForeignKey {
   /** Names of its columns, in the order of `to`. */
   readonly from: readonly string[]
   readonly to: readonly string[]
+  /** Whether it is `MATCH FULL`, which rejects a row with a mix of null and non-null key columns. */
+  readonly matchFull: boolean
   readonly deferrable: boolean
   readonly validated: boolean
   readonly enforced: boolean
+  /** Whether its last pair of columns is a `PERIOD`, which requires the matching rows to cover the referencing period rather than equal it. */
   readonly period: boolean
 }
 
@@ -305,6 +308,7 @@ async function readForeignKeys(
   names: string[],
 ): Promise<Map<string, CatalogForeignKey[]>> {
   // `conenforced` and `conperiod` appeared in PostgreSQL 18, so they are read from the row as JSON, which lacks them before.
+  // PostgreSQL also adds a constraint to each partition of a partitioned target, whose parent constraint has the same source table; such constraints are left out, since the record may be in another partition.
   const rows = await database.query`
     SELECT relation.relname::text AS table_name, constraint_.conname::text AS name,
       target.relname::text AS target_name, target_namespace.nspname::text AS target_schema,
@@ -322,6 +326,7 @@ async function readForeignKeys(
           ON attribute.attrelid = constraint_.confrelid AND attribute.attnum = key_column.number
         ORDER BY key_column.ordinal
       ) AS to_columns,
+      constraint_.confmatchtype = 'f' AS is_match_full,
       constraint_.condeferrable AS is_deferrable,
       constraint_.convalidated AS is_validated,
       coalesce((to_jsonb(constraint_) ->> 'conenforced')::boolean, true) AS is_enforced,
@@ -332,6 +337,10 @@ async function readForeignKeys(
     JOIN pg_catalog.pg_class AS target ON target.oid = constraint_.confrelid
     JOIN pg_catalog.pg_namespace AS target_namespace ON target_namespace.oid = target.relnamespace
     WHERE constraint_.contype = 'f' AND namespace.nspname = ${schemaName} AND relation.relname = ANY(${param(t.array(t.text), names)})
+      AND NOT EXISTS (
+        SELECT FROM pg_catalog.pg_constraint AS parent
+        WHERE parent.oid = constraint_.conparentid AND parent.conrelid = constraint_.conrelid
+      )
     ORDER BY constraint_.conname
   `.select({
     table_name: t.text,
@@ -340,6 +349,7 @@ async function readForeignKeys(
     target_schema: t.text,
     from_columns: t.array(t.text),
     to_columns: t.array(t.text),
+    is_match_full: t.boolean,
     is_deferrable: t.boolean,
     is_validated: t.boolean,
     is_enforced: t.boolean,
@@ -353,6 +363,7 @@ async function readForeignKeys(
       targetSchema: row.target_schema,
       from: row.from_columns,
       to: row.to_columns,
+      matchFull: row.is_match_full,
       deferrable: row.is_deferrable,
       validated: row.is_validated,
       enforced: row.is_enforced,
@@ -606,19 +617,23 @@ function findRelationProblem(
       ),
     )
   }
-  // The pairs of columns are compared as a set, since the order of the columns of a foreign key does not change what it guarantees.
+  // A foreign key can also guarantee the record when it includes extra columns, such as a tenant ID, and the order of its columns does not matter.
   const targetSchema = catalog.schemas.get(target)!.schemaName
   const matching = (catalog.schemas.get(source)!.foreignKeys.get(source.name) ?? []).filter(
     foreignKey =>
       foreignKey.target === target.name &&
       foreignKey.targetSchema === targetSchema &&
-      foreignKey.from.length === pairs.size &&
-      foreignKey.from.every((name, index) => pairs.has(formatPair(name, foreignKey.to[index]!))),
+      includesPairs(foreignKey, pairs),
   )
+  const sourceColumns = catalog.schemas.get(source)!.relations.get(source.name)!.columns
   const subject = `Required relation ${formatRelationName(definition.key, definition.name)}`
   // A deferrable foreign key lets a record be missing only within the transaction that writes it.
   const keysValidAtCommit = matching.filter(
-    foreignKey => foreignKey.validated && foreignKey.enforced && !foreignKey.period,
+    foreignKey =>
+      foreignKey.validated &&
+      foreignKey.enforced &&
+      !comparesPeriod(foreignKey, pairs) &&
+      findSkippingColumns(foreignKey, pairs, sourceColumns).length === 0,
   )
   if (keysValidAtCommit.some(foreignKey => !foreignKey.deferrable)) {
     return undefined
@@ -637,11 +652,51 @@ function findRelationProblem(
   if (!foreignKey.enforced) {
     flaws.push("not enforced")
   }
-  if (foreignKey.period) {
+  if (comparesPeriod(foreignKey, pairs)) {
     flaws.push("of a period")
+  }
+  const skippingColumns = findSkippingColumns(foreignKey, pairs, sourceColumns)
+  if (skippingColumns.length > 0) {
+    const names = skippingColumns
+      .map(name => formatColumnName(findColumnKey(source, name) ?? name, name))
+      .join(" or ")
+    flaws.push(`not checked when ${names} is NULL`)
   }
   const message = `${subject} has no usable foreign key of its columns: "${foreignKey.name}" is ${flaws.join(" and ")}`
   return keysValidAtCommit.length > 0 ? createWriteProblem(message) : createProblem(message)
+}
+
+/** Whether `foreignKey` has every pair of columns of `pairs`, which `formatPair` gives. */
+function includesPairs(foreignKey: CatalogForeignKey, pairs: ReadonlySet<string>): boolean {
+  const keyPairs = new Set(
+    foreignKey.from.map((name, index) => formatPair(name, foreignKey.to[index]!)),
+  )
+  return pairs.isSubsetOf(keyPairs)
+}
+
+/** Whether the `PERIOD` of `foreignKey` is one of `pairs`, so that the relation compares by equality what the foreign key does not. */
+function comparesPeriod(foreignKey: CatalogForeignKey, pairs: ReadonlySet<string>): boolean {
+  return foreignKey.period && pairs.has(formatPair(foreignKey.from.at(-1)!, foreignKey.to.at(-1)!))
+}
+
+/**
+ * Returns the names of the columns of `foreignKey` outside `pairs` whose `NULL` makes PostgreSQL skip its check, so that the record of the relation may be missing.
+ *
+ * The columns of `pairs` are left out, since a required relation declares them as not nullable, which the check of its table compares with the database.
+ */
+function findSkippingColumns(
+  foreignKey: CatalogForeignKey,
+  pairs: ReadonlySet<string>,
+  columns: ReadonlyMap<string, CatalogColumn>,
+): string[] {
+  // `MATCH FULL` skips only a row whose columns are all `NULL`, and those of `pairs` are not.
+  if (foreignKey.matchFull) {
+    return []
+  }
+  return foreignKey.from.filter(
+    (name, index) =>
+      !pairs.has(formatPair(name, foreignKey.to[index]!)) && !columns.get(name)!.notNullValidated,
+  )
 }
 
 /** Creates a problem that can affect reads. */
@@ -656,7 +711,17 @@ function createWriteProblem(message: string): Problem {
 
 /** Returns the subject of a message of the column of `key`, with its physical name when it differs. */
 function formatColumn(key: string, name: string): string {
-  return key === name ? `Column "${key}"` : `Column "${key}" (${name})`
+  return `Column ${formatColumnName(key, name)}`
+}
+
+/** Returns the key of a column in a message, with its physical name when it differs. */
+function formatColumnName(key: string, name: string): string {
+  return key === name ? `"${key}"` : `"${key}" (${name})`
+}
+
+/** Returns the key of the column of `table` with physical name `name`, or `undefined` when the table does not declare it. */
+function findColumnKey(table: AnyRowSource, name: string): string | undefined {
+  return Object.keys(table.columns).find(key => getColumnName(table.columns[key]!, key) === name)
 }
 
 /** Returns a key of a pair of the names of a source column and a target column; a name cannot contain a NUL character. */

@@ -169,7 +169,10 @@ Returning a list lets tests in any test runner filter out accepted mismatches an
 - Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions or a predicate, and valid ([decision](../decisions/schemas/backing-of-keys.md)).
   One of them must exist, and none may be deferrable, since PostgreSQL rejects an insert with a deferrable arbiter even beside one that is not.
   A singleton table is backed by such an index of the single expression `(true)`.
-- Each required relation `one` between tables is backed by a foreign key of the same pairs of columns, compared as a set, that is valid, enforced, not deferrable, and not of a period, since a deferrable one allows a missing record within a transaction.
+- Each required relation `one` between tables is backed by a foreign key that includes its pairs of columns, in any order, and is valid, enforced, and not deferrable, since a deferrable one allows a missing record within a transaction.
+  - The other columns of the key, such as a tenant ID, have a valid not-null constraint unless the key is `MATCH FULL`, since PostgreSQL does not check a row of a `MATCH SIMPLE` key with `NULL` in any of its columns.
+  - The `PERIOD` of a temporal key is not a pair of the relation, since the key does not compare the ranges by equality.
+  - The constraints that PostgreSQL adds to each partition of a partitioned target are ignored, since the record may be in another partition; a key that a partition of the source inherits counts.
 - A mismatch has `affectsReads: false` when it changes neither the rows nor the success of a query in a transaction that does not write its table and, for a relation, the target ([decision](../decisions/schemas/effect-of-mismatches-on-reads.md)):
   - a column of the declared type with type parameters, when the declared type resolves to one without them, such as `varchar(255)` declared as `varchar`, unlike `char(3)` declared as `char`, which is `char(1)`;
   - a column declared as nullable that has a not-null constraint;

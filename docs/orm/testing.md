@@ -503,7 +503,9 @@ It finds where the database does not meet these requirements:
 - each key of a table has a unique index or constraint of its columns that is not partial, and none of them is deferrable;
 - a [table of one row](./singleton-tables#the-table-in-a-migration) has a unique index of `(true)`;
 - the column of [soft delete](./soft-delete) has no default, which could mark an inserted record as deleted;
-- each required relation `one` between tables has a foreign key of its columns that is valid and not deferrable.
+- each required relation `one` between tables has a valid foreign key that is not deferrable and includes the pairs of columns of the relation.
+  For example, a foreign key from `(project_id, status_id)` to `(project_id, id)` can back a relation from `status_id` to `id`.
+  Its extra source column `project_id` must have a valid `NOT NULL` constraint unless the key is `MATCH FULL`.
 
 The check compares only the columns and their types of a view, and requires PostgreSQL 17 or newer.
 

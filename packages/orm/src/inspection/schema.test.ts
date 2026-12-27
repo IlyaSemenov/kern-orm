@@ -2,6 +2,7 @@ import { expect, it } from "bun:test"
 
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
+import { equalityOperators } from "../expression/operators/equality"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
@@ -685,6 +686,210 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         {
           key: "missing",
           message: "Required relation missing.parent has no foreign key of its columns",
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("accepts a wider foreign key only when no extra column can cause PostgreSQL to skip the check", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE status (project_id integer NOT NULL, id integer PRIMARY KEY, UNIQUE (project_id, id));
+        CREATE TABLE task (
+          project_id integer NOT NULL,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id)
+        );
+        CREATE TABLE full_match (
+          project_id integer,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id) MATCH FULL
+        );
+        CREATE TABLE skipping (
+          project_id integer,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id)
+        );
+        CREATE TABLE unvalidated (
+          project_id integer,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id) DEFERRABLE
+        );
+        ALTER TABLE unvalidated ADD CONSTRAINT project_id_not_null NOT NULL project_id NOT VALID;
+        CREATE TABLE deferred (
+          project_id integer NOT NULL,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id) DEFERRABLE
+        );
+      `)
+      const status = defineSnakeTable("status", {
+        projectId: t.integer,
+        id: t.integer.primaryKey(),
+      })
+      const columns = {
+        projectId: t.integer,
+        statusId: t.integer,
+      }
+      const columnsOfNullableProject = {
+        projectId: t.integer.nullable(),
+        statusId: t.integer,
+      }
+      const task = defineSnakeTable("task", columns)
+      const fullMatch = defineSnakeTable("full_match", columnsOfNullableProject)
+      const skipping = defineSnakeTable("skipping", {
+        statusId: t.integer,
+      })
+      const unvalidated = defineSnakeTable("unvalidated", columnsOfNullableProject)
+      const deferred = defineSnakeTable("deferred", columns)
+      const keys = { from: "statusId", to: "id", required: true } as const
+      const relations = defineSchema({
+        status,
+        task,
+        fullMatch,
+        skipping,
+        unvalidated,
+        deferred,
+      }).$relations({
+        task: {
+          status: one(status, keys),
+        },
+        fullMatch: {
+          status: one(status, keys),
+        },
+        skipping: {
+          status: one(status, keys),
+        },
+        unvalidated: {
+          status: one(status, keys),
+        },
+        deferred: {
+          status: one(status, keys),
+        },
+      })
+
+      expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+        {
+          key: "unvalidated",
+          message:
+            'Column "projectId" (project_id) is NOT NULL, but the table declares it as nullable',
+          affectsReads: false,
+        },
+        {
+          key: "skipping",
+          message:
+            'Required relation skipping.status has no usable foreign key of its columns: "skipping_project_id_status_id_fkey" is not checked when "project_id" is NULL',
+          affectsReads: true,
+        },
+        {
+          key: "unvalidated",
+          message:
+            'Required relation unvalidated.status has no usable foreign key of its columns: "unvalidated_project_id_status_id_fkey" is deferrable and not checked when "projectId" (project_id) is NULL',
+          affectsReads: true,
+        },
+        {
+          key: "deferred",
+          message:
+            'Required relation deferred.status has no usable foreign key of its columns: "deferred_project_id_status_id_fkey" is deferrable',
+          affectsReads: false,
+        },
+      ])
+    }))
+
+  it("tells a foreign key to a partitioned table from one to its partition", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE status (project_id integer NOT NULL, id integer NOT NULL, UNIQUE (project_id, id)) PARTITION BY LIST (project_id);
+        CREATE TABLE status_1 PARTITION OF status (UNIQUE (id)) FOR VALUES IN (1);
+        CREATE TABLE status_2 PARTITION OF status FOR VALUES IN (2);
+        CREATE TABLE task (
+          project_id integer NOT NULL,
+          status_id integer NOT NULL,
+          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id)
+        ) PARTITION BY LIST (project_id);
+        CREATE TABLE task_1 PARTITION OF task FOR VALUES IN (1);
+      `)
+      const taskColumns = {
+        projectId: t.integer,
+        statusId: t.integer,
+      }
+      const status = defineSnakeTable(
+        "status",
+        {
+          projectId: t.integer,
+          id: t.integer,
+        },
+        { unique: [["projectId", "id"]] },
+      )
+      const status1 = defineSnakeTable("status_1", {
+        projectId: t.integer,
+        id: t.integer.unique(),
+      })
+      const task = defineSnakeTable("task", taskColumns)
+      const task1 = defineSnakeTable("task_1", taskColumns)
+      const keys = {
+        from: ["projectId", "statusId"],
+        to: ["projectId", "id"],
+        required: true,
+      } as const
+      const relations = defineSchema({ status, status1, task, task1 }).$relations({
+        task: {
+          status: one(status, keys),
+          status1: one(status1, { from: "statusId", to: "id", required: true }),
+        },
+        task1: {
+          status: one(status, keys),
+        },
+      })
+
+      expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+        {
+          key: "task",
+          message: "Required relation task.status1 has no foreign key of its columns",
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("accepts a temporal foreign key only when the relation does not compare the period", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE contract (
+          id int4range PRIMARY KEY,
+          validity daterange NOT NULL,
+          UNIQUE (id, validity WITHOUT OVERLAPS)
+        );
+        CREATE TABLE assignment (
+          contract_id int4range NOT NULL,
+          validity daterange NOT NULL,
+          FOREIGN KEY (contract_id, PERIOD validity) REFERENCES contract (id, PERIOD validity)
+        );
+      `)
+      const id = defineType({ sqlType: "int4range" }).withOperators(equalityOperators)
+      const validity = defineType({ sqlType: "daterange" }).withOperators(equalityOperators)
+      const contract = defineSnakeTable("contract", {
+        id: id.primaryKey(),
+        validity,
+      })
+      const assignment = defineSnakeTable("assignment", {
+        contractId: id,
+        validity,
+      })
+      const relations = defineSchema({ contract, assignment }).$relations({
+        assignment: {
+          contract: one(contract, { from: "contractId", to: "id", required: true }),
+          contractOfPeriod: one(contract, {
+            from: ["contractId", "validity"],
+            to: ["id", "validity"],
+            required: true,
+          }),
+        },
+      })
+
+      expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+        {
+          key: "assignment",
+          message:
+            'Required relation assignment.contractOfPeriod has no usable foreign key of its columns: "assignment_contract_id_validity_fkey" is of a period',
           affectsReads: true,
         },
       ])
