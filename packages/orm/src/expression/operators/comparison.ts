@@ -15,7 +15,7 @@ import type {
   SqlValueSource,
   UntypedExpression,
 } from "../expression"
-import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
+import { getType, toBooleanExpression, toComparedNode, toNode } from "../expression"
 
 import type { OperatorSignature } from "./generic"
 
@@ -105,12 +105,12 @@ export function compare(
   return toBooleanExpression(compareNodes(operator, toNode(self), value, getType(self)))
 }
 
-/** Creates a comparison node, encoding a plain `right` value with `type`; a query of one value becomes its node in an expression, as `toValueNode` describes. */
+/** Creates a comparison node, encoding a plain `right` value with `type`, as `toComparedNode` describes; a query of one value becomes its node in an expression. */
 export function compareNodes(
   operator: ComparisonNode["operator"],
   left: ExpressionNode,
   right: unknown,
   type: AnyType | undefined,
 ): ExpressionNode {
-  return createNode({ kind: "comparison", operator, left, right: toValueNode(right, type) })
+  return createNode({ kind: "comparison", operator, left, right: toComparedNode(right, type) })
 }

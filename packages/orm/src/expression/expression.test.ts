@@ -7,6 +7,7 @@ import { describePostgres } from "../../testing/postgres"
 import { compileStatement } from "../compiler/postgres/compile"
 import { bindSchema } from "../execution/db"
 import { lower } from "../lowering/testing"
+import { matches } from "../query/matches"
 import { from } from "../query/select"
 import { decodeResult } from "../result/result"
 import { defineSchema } from "../schema/schema"
@@ -17,6 +18,7 @@ import * as t from "../types"
 
 import { getType, toValueNode } from "./expression"
 import { equalityOperators } from "./operators/equality"
+import { orderingOperators } from "./operators/ordering"
 import { and, not, or } from "./predicates"
 import { param, sql } from "./sql"
 
@@ -87,6 +89,106 @@ describePostgres("null tests", ({ database, testTransaction }) => {
       isNull: false,
       isNotNull: false,
       negated: true,
+    })
+  })
+})
+
+describe("comparisons of a composite type", () => {
+  const size = defineType({ sqlType: "size", composite: true }).withOperators(orderingOperators)
+  const item = declareTable("item", {
+    id: t.integer,
+    size: size.primaryKey(),
+    label: size
+      .nullable()
+      .transformWithNull({ encode: (value: string) => (value === "" ? null : value) })
+      .unique(),
+  })
+
+  it("cast the parameter of a plain value to the type", () => {
+    expect(from(item).where({ size: "(1,2)" }).toSQL()).toEqual({
+      text: 'SELECT FROM "item" AS "item" WHERE "item"."size" = $1::size',
+      parameters: ["(1,2)"],
+    })
+    expect(
+      from(item)
+        .where(item =>
+          and(
+            item.size.in(["(1,2)", "(2,1)"]),
+            item.size.between("(1,1)", "(2,2)"),
+            param(item.size, "(1,2)").lt(item.size),
+          ),
+        )
+        .toSQL().text,
+    ).toEndWith(
+      'WHERE "item"."size" IN ($1::size, $2::size) AND "item"."size" BETWEEN $3::size AND $4::size AND $5::size < "item"."size"',
+    )
+  })
+
+  it("add no cast to a value that a column takes, which types the parameter", () => {
+    expect(from(item).find("(1,2)").update({ size: "(1,3)" }).toSQL().text).toBe(
+      'UPDATE "item" AS "item" SET "size" = $1 WHERE "item"."size" = $2::size',
+    )
+    expect(from(item).insert({ id: 1, size: "(1,2)" }).toSQL().text).toContain("VALUES ($1, $2)")
+  })
+
+  it("add no cast to a type without the composite option", () => {
+    const unmarked = declareTable("item", {
+      size: defineType({ sqlType: "size" }).withOperators(orderingOperators),
+    })
+
+    expect(from(unmarked).where({ size: "(1,2)" }).toSQL().text).toEndWith("= $1")
+  })
+
+  describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+    const items = bindSchema(defineSchema({ item }), database).item.orderBy("id")
+
+    useTestFixture(() =>
+      database.script(`
+        CREATE TYPE size AS (width integer, height integer);
+        CREATE TABLE item (id integer NOT NULL, size size PRIMARY KEY, label size UNIQUE);
+        INSERT INTO item VALUES (1, '(1,1)', '(1,1)'), (2, '(1,2)', NULL), (3, '(2,1)', '(,)');
+      `),
+    )
+
+    it("match the records of the value", async () => {
+      const found = await testTransaction(async () => ({
+        eq: await items.where(item => item.size.eq("(1,2)")).pluck("id"),
+        ne: await items.where(item => item.size.ne("(1,2)")).pluck("id"),
+        inOne: await items.where(item => item.size.in(["(1,2)"])).pluck("id"),
+        inSeveral: await items.where(item => item.size.in(["(1,2)", "(2,1)"])).pluck("id"),
+        lt: await items.where(item => item.size.lt("(1,2)")).pluck("id"),
+        between: await items.where(item => item.size.between("(1,2)", "(3,)")).pluck("id"),
+        paramOnTheLeft: await items
+          .where(item => param(item.size, "(1,2)").eq(item.size))
+          .pluck("id"),
+        paramInFragment: await items
+          .where(
+            item =>
+              sql`${item.size} BETWEEN SYMMETRIC ${param(item.size, "(2,1)")} AND ${param(item.size, "(1,2)")}`,
+          )
+          .pluck("id"),
+        object: await items.where({ size: "(1,2)" }).pluck("id"),
+        objectOfConversions: await items.where({ label: "(1,1)" }).pluck("id"),
+        matches: await items.where(item => matches(item, { size: "(1,2)" })).pluck("id"),
+        find: await items.find("(1,2)").get("id"),
+        findBy: await items.findBy({ label: "(1,1)" }).get("id"),
+      }))
+
+      expect(found).toEqual({
+        eq: [2],
+        ne: [1, 3],
+        inOne: [2],
+        inSeveral: [2, 3],
+        lt: [1],
+        between: [2, 3],
+        paramOnTheLeft: [2],
+        paramInFragment: [2, 3],
+        object: [2],
+        objectOfConversions: [1],
+        matches: [2],
+        find: 2,
+        findBy: 1,
+      })
     })
   })
 })

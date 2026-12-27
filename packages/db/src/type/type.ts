@@ -16,6 +16,9 @@ export const prepareText = Symbol("kern-db.prepareText")
 /** Internal mark of a type whose name follows the PostgreSQL schema of a statement, retained by derivations and structural copies; `followsSchema` reads it. */
 export const schemaFollowing = /* @__PURE__ */ Symbol("kern-db.schemaFollowing")
 
+/** Internal mark of a composite type, retained by derivations and structural copies; `isComposite` reads it. */
+export const compositeMark = /* @__PURE__ */ Symbol("kern-db.composite")
+
 /**
  * Type of PostgreSQL values: the SQL names of the type and the conversion between JavaScript values and their PostgreSQL text representation.
  *
@@ -30,6 +33,7 @@ export interface Type<
 > {
   readonly [prepareText]?: boolean
   readonly [schemaFollowing]?: boolean
+  readonly [compositeMark]?: boolean
   /** Optional final conversions for non-null parameters and JavaScript null, applied before encoding the stored value. */
   readonly parameterMapping?: ParameterMapping<NonNullable<Input>, StoredInput>
   /** Value types for type inference; absent at runtime. */
@@ -254,6 +258,12 @@ export interface TypeOptions {
   /** SQL type name that parameters are cast to when `sqlType` constrains values, such as `bpchar` for `char`, whose length is 1. */
   castType?: string
   /**
+   * Whether `sqlType` is a composite type, such as of `CREATE TYPE size AS (width integer, height integer)`, or a domain over one, `false` by default.
+   *
+   * PostgreSQL cannot compare a value of such a type with a parameter of no declared type, so a query builder casts the parameter to the type.
+   */
+  composite?: boolean
+  /**
    * Returns the SQL expression by which the values of the type are read, from `value`, the SQL of an expression of the type, such as `` value => `extract(epoch from ${value})` `` for a `timestamptz` read as seconds since the epoch, whose text does not depend on `DateStyle`.
    *
    * The type, and the types derived from it, decode the PostgreSQL text representation of the result of the expression rather than of the value.
@@ -330,6 +340,7 @@ export function defineTextType(
     parameterMapping: undefined,
     [prepareText]: members[prepareText] ?? false,
     [schemaFollowing]: members[schemaFollowing] ?? false,
+    [compositeMark]: options.composite ?? false,
     isNullable: false,
   })
 }
@@ -354,6 +365,16 @@ export function isType(value: unknown): value is AnyType {
  */
 export function followsSchema(type: AnyType): boolean {
   return type[schemaFollowing] === true
+}
+
+/**
+ * Tells whether `type` is defined as a composite type, by the `composite` option of `defineType`.
+ *
+ * PostgreSQL compares composite values by the operators of `record`, so it types a parameter without a cast as `record`, whose text it cannot read.
+ * A query builder casts a parameter that it compares with a value of such a type; an array of its values needs no cast.
+ */
+export function isComposite(type: AnyType): boolean {
+  return type[compositeMark] === true
 }
 
 /**
@@ -431,6 +452,7 @@ function createType(
     parameterMapping: state.parameterMapping,
     [prepareText]: state[prepareText],
     [schemaFollowing]: state[schemaFollowing],
+    [compositeMark]: state[compositeMark],
     ...changes,
     // oxlint-disable-next-line typescript/no-explicit-any -- the caller types the values
     transform({ decode, encode }: Partial<TypeTransform<any, any, any, any>>) {

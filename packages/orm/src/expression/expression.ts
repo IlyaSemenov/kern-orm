@@ -1,5 +1,5 @@
 import type { UntypedValue } from "kern-db/builder"
-import { prepareParameter, SqlQuery } from "kern-db/builder"
+import { isComposite, prepareParameter, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode } from "../ast/nodes"
 import { createNode, createNullTestNode } from "../ast/nodes"
@@ -279,6 +279,19 @@ export function rejectSqlQueryOperand(): never {
 export function toCastValueNode(value: unknown, type: AnyType): ExpressionNode {
   const node = toValueNode(value, type)
   return node.kind === "param" ? createNode({ kind: "cast", operand: node, type }) : node
+}
+
+/** Converts an operand compared with an expression of `type` into a node as `toValueNode` does, with the cast of `castComparedNode`. */
+export function toComparedNode(value: unknown, type: AnyType | undefined): ExpressionNode {
+  return castComparedNode(toValueNode(value, type), type)
+}
+
+// contributing/decisions/types/composite-types.md
+/** Casts `node`, compared with an expression of `type`, to the type when it is a parameter and the type is composite, since PostgreSQL would type the parameter as `record`, whose text it cannot read. */
+export function castComparedNode(node: ExpressionNode, type: AnyType | undefined): ExpressionNode {
+  return node.kind === "param" && type !== undefined && isComposite(type)
+    ? createNode({ kind: "cast", operand: node, type })
+    : node
 }
 
 /** Converts an operand of the function `name` that skips `NULL`, such as the fallback of `coalesce`, into a node as `toValueNode` does, rejecting `undefined` and a plain value that `type` passes as `NULL`, which would have no value or no effect. */

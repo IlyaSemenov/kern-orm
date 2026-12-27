@@ -7,7 +7,7 @@ import type { ComparisonNode, ExpressionNode, NullTestNode, ScalarProjection } f
 import { createList, createNode, createNullTestNode, falseNode, trueNode } from "../ast/nodes"
 import { isSameValue } from "../ast/projections"
 import { visitNodes } from "../ast/references"
-import { isOperandSource, toValueNode } from "../expression/expression"
+import { isOperandSource, toComparedNode } from "../expression/expression"
 import type { SqlOperand } from "../expression/operators/comparison"
 import { isColumnValues } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
@@ -134,7 +134,7 @@ export function createKeysetFilter(
     // The value of a column under its own key, the most common one, needs no search of the selected fields.
     const field = own === undefined ? findGivenField(node, index, given, method) : undefined
     const type = field === undefined ? requireColumn(node.from.table, column!).type : field.type
-    const anchor = toValueNode(field === undefined ? own : given[field.key], type)
+    const anchor = toComparedNode(field === undefined ? own : given[field.key], type)
     const isNull = isNullValue(anchor)
     const readsQuery = isQueryRowsColumn(expression)
     const nullable =

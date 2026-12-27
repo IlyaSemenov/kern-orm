@@ -109,7 +109,6 @@ The function receives the expression the operator is called on and the call argu
 An operator replaces an earlier one with the same name.
 Build the result with a type, such as `sql(t.boolean)`, so that it can be selected.
 `param` encodes a value interpolated into `sql` with the type of an expression.
-Unlike `param` with a type, it adds no cast: PostgreSQL types the parameter by the expression it is used with.
 This example adds a distance operator to `vector`:
 
 ```ts
@@ -145,6 +144,34 @@ await db.form.where({ name: "Survey" }).select("name")
 ```
 
 A replaced `eq` receives the value as the object gives it, also on a column of [`transformWithNull`](./types#values-that-stand-for-null), whose conversions apply where the operator binds the value with `param(self, value)`.
+
+## Composite types
+
+To compare a column of a [composite type](https://www.postgresql.org/docs/current/rowtypes.html) with values, define the type with `composite: true`:
+
+```ts
+import { declareTable, defineType, orderingOperators } from "kern-orm"
+import * as t from "kern-orm/types"
+
+// CREATE TYPE size AS (width integer, height integer)
+const size = defineType({ sqlType: "size", composite: true }).withOperators(orderingOperators)
+
+export const field = declareTable("form_field", {
+  id: t.uuid.primaryKey(),
+  size: size.nullable(),
+})
+
+// WHERE "form_field"."size" = $1::size
+await db.field.where({ size: "(320,200)" }).select("id")
+```
+
+Queries then cast a value that they compare with the column to the type, in operators, object conditions, conditions of relations, `find`, `after`, and `before`.
+Name the PostgreSQL schema of a type outside `search_path` in `sqlType`, such as `"app.size"`.
+
+In a `sql` fragment, pass a value with `param`, such as `param(size, "(320,200)")` or, in an operator of your own, `param(self, value)`.
+Both cast the value to the type, while `param(self, value)` of any other type adds no cast.
+
+A domain over a composite type needs `composite: true` too.
 
 ## Generic operators
 

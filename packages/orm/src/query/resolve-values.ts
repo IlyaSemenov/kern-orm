@@ -2,6 +2,7 @@ import { combineNodes, negateNode } from "../ast/boolean"
 import type { ColumnRefNode, ExpressionNode, TableSourceNode } from "../ast/nodes"
 import { createNode, createNullTestNode } from "../ast/nodes"
 import {
+  castComparedNode,
   isExpression,
   isOperandSource,
   toExpression,
@@ -106,7 +107,12 @@ export function matchColumn(
       if (!isOperandSource(value) && right.kind === "param" && right.value === null)
         return createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
       if (type.operators.eq)
-        return createNode({ kind: "comparison", operator: "=", left: column, right })
+        return createNode({
+          kind: "comparison",
+          operator: "=",
+          left: column,
+          right: castComparedNode(right, type),
+        })
     }
   } else if (value === null) {
     return createNullTestNode(column, "IS NOT DISTINCT FROM NULL")

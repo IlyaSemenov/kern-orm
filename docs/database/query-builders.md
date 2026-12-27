@@ -100,9 +100,10 @@ Compile the parts of a statement by the rules of kern-db:
 - Encode a value with `encodeParameter`: with a type of kern-db, as the type encodes it, such as an array or JSON, and with `undefined` instead of a type, as `sql` encodes an interpolated value.
   It encodes `null` as `NULL`, or as the value of a type of [`transformWithNull`](./types#values-that-stand-for-null) for `null`, and rejects `undefined`.
 - To convert a value by the functions of `transformWithNull` once, when your users pass it to the builder, rather than each time the statement compiles, call `prepareParameter` with the value and its type, and encode the result with `encodePreparedParameter` when the statement compiles.
-  Compare the result of `prepareParameter` with `null` to tell a value that the type passes as `NULL`, such as to match it with `IS NULL`, and do not pass it to `encodeParameter`, which would convert it again.
+  Compare the result of `prepareParameter` with `null` to tell a value that the type passes as `NULL`, such as to match it with `IS NOT DISTINCT FROM NULL`, and do not pass it to `encodeParameter`, which would convert it again.
 - Cast a parameter to `castType` of its type where nothing else in the statement gives it one.
   If `followsSchema(type)` is `true`, as for an `enum` named without a schema, and the statement is compiled for a PostgreSQL schema, qualify the name with that schema, such as `$1::"tenant_1".form_status`.
+- Cast a parameter that the statement compares with a value of a composite type too, for which `isComposite(type)` is `true`: PostgreSQL would type it as `record` and reject its text.
 
 To reject a value that a parameter takes only with a type, such as an object, when your users pass it to the builder rather than when the statement compiles, call `assertUntypedValue` with it.
 

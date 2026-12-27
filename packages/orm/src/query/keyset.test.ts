@@ -146,6 +146,21 @@ describe("createKeysetFilter", () => {
       expect(compileFilter(items.orderBy("score").after({ score: null })).filter).toBe("FALSE")
     })
 
+    it("binds a value of a composite type once, since each comparison casts it", () => {
+      const sized = declareTable("item", {
+        id: t.integer.primaryKey(),
+        size: defineType({ sqlType: "size", composite: true }).nullable(),
+      })
+
+      expect(
+        compileFilter(from(sized).orderBy("size", "id").after({ size: "(1,2)", id: 5 })),
+      ).toEqual({
+        filter:
+          '"item"."size" > $1::size OR "item"."size" IS NOT DISTINCT FROM NULL OR ("item"."size" = $1::size AND "item"."id" > $2)',
+        parameters: ["(1,2)", "5"],
+      })
+    })
+
     it("compares an expression that may be NULL as PostgreSQL sorts NULL", () => {
       const others = from(item)
       const query = others.select(other => ({
@@ -1298,6 +1313,11 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       pair: pairType.nullable(),
     })
     const samples = bindSchema(defineSchema({ sample }), database).sample
+    const compositeSample = declareTable("sample", {
+      ...sample.columns,
+      pair: defineType({ sqlType: "pair", composite: true }).nullable(),
+    })
+    const compositeSamples = bindSchema(defineSchema({ sample: compositeSample }), database).sample
 
     // `IS NULL` holds for `(,)` as it does for `NULL`, and neither `IS NULL` nor `IS NOT NULL` holds for `(1,)`.
     useTestFixture(() =>
@@ -1339,6 +1359,10 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
                   expect(await sorted.after(values).pluck("id"), message).toEqual(after)
                   expect(await sorted.before(values).pluck("id"), message).toEqual(before)
                 }
+                // With `composite: true`, the query takes the values of a record as they are.
+                const sortedByComposite = compositeSamples.orderBy(...keys)
+                expect(await sortedByComposite.after(row).pluck("id"), message).toEqual(after)
+                expect(await sortedByComposite.before(row).pluck("id"), message).toEqual(before)
               }
             }
           }
@@ -1349,15 +1373,14 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
     it("are those after each row when matches of null, or its negation, ranks the column", async () => {
       await testTransaction(async () => {
         for (const sorted of [
-          samples.orderBy(row => [matches(row, { pair: null }), row.pair, row.id]),
-          samples.orderBy(row => [not(matches(row, { pair: null })), row.pair, row.id]),
+          compositeSamples.orderBy(row => [matches(row, { pair: null }), row.pair, row.id]),
+          compositeSamples.orderBy(row => [not(matches(row, { pair: null })), row.pair, row.id]),
         ]) {
           const all = await sorted.select("id", "pair")
           const ids = all.map(row => row.id)
           expect(all).toHaveLength(18)
           for (const [index, row] of all.entries()) {
-            const values = { ...row, pair: param(pairType.nullable(), row.pair) }
-            expect(await sorted.after(values).pluck("id"), JSON.stringify(row)).toEqual(
+            expect(await sorted.after(row).pluck("id"), JSON.stringify(row)).toEqual(
               ids.slice(index + 1),
             )
           }

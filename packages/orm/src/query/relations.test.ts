@@ -7,6 +7,7 @@ import { createDatabase, NotFoundError } from "kern-db"
 import { describePostgres } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { count, max, sum } from "../expression/aggregates"
+import { equalityOperators } from "../expression/operators/equality"
 import { and, not, or } from "../expression/predicates"
 import { sql } from "../expression/sql"
 import { RequiredRelationError } from "../result/result"
@@ -1288,6 +1289,38 @@ describe("queries of relations declared with where", () => {
       })
 
       expect(selected).toEqual([{ items: [1], linkedItems: [2] }])
+    })
+
+    it("match a column of a composite type with a value", async () => {
+      const size = defineType({ sqlType: "conditions.size", composite: true })
+      const owner = declareTable("owner", {
+        id: t.integer.primaryKey(),
+      })
+      const item = declareTable("item", {
+        id: t.integer.primaryKey(),
+        ownerId: t.integer.columnName("owner_id"),
+        size: size.withOperators(equalityOperators),
+      })
+      const owners = defineSchema({ owner, item }).$relations({
+        owner: {
+          items: many(item, { from: "id", to: "ownerId", where: { size: "(1,2)" } }),
+        },
+      })
+
+      const selected = await testTransaction(async () => {
+        await database.script(`
+          CREATE TYPE conditions.size AS (width integer, height integer);
+          CREATE TABLE conditions.owner (id integer PRIMARY KEY);
+          CREATE TABLE conditions.item (id integer PRIMARY KEY, owner_id integer, size conditions.size);
+          INSERT INTO conditions.owner VALUES (1);
+          INSERT INTO conditions.item VALUES (1, 1, '(1,2)'), (2, 1, '(2,1)');
+        `)
+        return bindSchema(owners, database, { schemaName: "conditions" }).owner.select(owner => ({
+          items: owner.items.pluck("id"),
+        }))
+      })
+
+      expect(selected).toEqual([{ items: [1] }])
     })
   })
 })

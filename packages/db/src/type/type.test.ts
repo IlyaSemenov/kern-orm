@@ -2,8 +2,9 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
+import { array } from "./builtins/array"
 import { numeric } from "./builtins/numeric"
-import { decodeNull, defineType, isType, toStoredValue } from "./type"
+import { decodeNull, defineType, isComposite, isType, toStoredValue } from "./type"
 
 const vector = defineType({ sqlType: "vector" })
   .transform({
@@ -356,6 +357,24 @@ describe("castToText", () => {
 
   it("is absent from a type of defineType, also of the name of a built-in type", () => {
     expect(defineType({ sqlType: "numeric" }).castToText).toBeUndefined()
+  })
+})
+
+describe("isComposite", () => {
+  const size = defineType({ sqlType: "size", composite: true })
+
+  it("recognizes a type defined with composite: true, but not an array of its values", () => {
+    expect(isComposite(size)).toBe(true)
+    expect(isComposite(defineType({ sqlType: "size" }))).toBe(false)
+    expect(isComposite(defineType({ sqlType: "size", composite: false }))).toBe(false)
+    expect(isComposite(array(size))).toBe(false)
+  })
+
+  it("recognizes the types derived from such a type and a copy of its members", () => {
+    expect(isComposite(size.of<"(1,2)">().nullable())).toBe(true)
+    expect(isComposite(size.transform({ decode: value => value.length }))).toBe(true)
+    expect(isComposite(size.transformWithNull({ decodeNull: () => "" }))).toBe(true)
+    expect(isComposite({ ...size }.nullable())).toBe(true)
   })
 })
 

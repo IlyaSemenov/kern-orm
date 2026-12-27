@@ -6,11 +6,11 @@ The parameters and SQL fragments of the ORM (`expression/sql.ts`) are [expressio
   `param` with a type casts its parameter to the cast type of the type, which omits type parameters such as the scale of `numeric(10,2)`, so that the operators of the type apply even where nothing else types the parameter, and type parameters do not constrain its value.
   The cast to an enum named without a schema names the [PostgreSQL schema of the statement](../schemas.md).
   `param(type, value)` creates a typed constant expression that queries can select; kern-orm exports no constants of other types than the Boolean `TRUE` and `FALSE`.
-  `param` with an expression adds no cast, since operator definitions use it beside that expression, which types it.
+  `param` with an expression adds no cast, since operator definitions use it beside that expression, which types it, unless its type is [composite](expressions.md).
   It returns a value that is already an expression, such as an operand of a generic operator, as it is, keeping its type, if it has one, and the nullability of its TypeScript type.
   A query of one value, such as an operand of a generic operator, becomes an expression with the runtime type of the first argument; types give it as a raw expression when the first argument is raw, and otherwise as an `AnyExpression` of the value of the query, which is `NULL` without its row whatever that type ([queries](../queries/filters.md#queries-in-expressions)).
   The parameter of a plain value can be `NULL` only when the type of the expression can encode that value as `NULL`, whatever the nullability of the expression, such as of `coalesce`.
-  A compared value stays without a cast, since the expression it is compared with types it, and so does a value interpolated into `sql`.
+  A compared value stays without a cast, since the expression it is compared with types it, unless its type is composite, and so does a value interpolated into `sql`.
 - A parameter without a type is encoded by its JavaScript type, by the rule of the [database layer](#sql-fragments-of-the-database-layer): it takes a string, a number, a bigint, a Boolean, `null`, a `Date`, or a `Uint8Array`, and JSON and arrays take `param` with a type.
   - `sql`, and so `$query` and `$script`, reject any other value when the template is created, so that the error points at the template.
   - The compiler rejects it in a parameter node of any origin when the statement compiles.

@@ -31,6 +31,17 @@ export const halfvec = defineType({ sqlType: "halfvec" })
 
 When the SQL type name alone constrains values, as `char` has length 1, `castType` names the type that `param` casts values to instead, such as `bpchar`.
 
+## Composite types
+
+For a [composite type](https://www.postgresql.org/docs/current/rowtypes.html) that you also use with a query builder, such as kern-orm, set `composite: true`, so that the builder can compare its values with parameters:
+
+```ts
+// CREATE TYPE size AS (width integer, height integer)
+export const size = defineType({ sqlType: "size", composite: true })
+```
+
+In a statement of SQL text, pass a value with `param(size, "(320,200)")`, which casts it to the type.
+
 ## Reading values by an expression
 
 PostgreSQL returns the values of some types as text that depends on the session or is hard to decode: the text of `timestamptz` follows the `DateStyle` setting, and a `geometry` of PostGIS comes as hex-encoded binary.

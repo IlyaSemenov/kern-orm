@@ -30,6 +30,7 @@ import {
   isExpression,
   isOperandSource,
   toCastValueNode,
+  toComparedNode,
   toExpression,
   toValueNode,
 } from "./expression"
@@ -200,7 +201,7 @@ type QueryParameterExpression<
  * With a type, the parameter is cast to it, such as `$1::integer`, so that PostgreSQL applies the operators of the type even where nothing else in the statement determines it.
  * The cast omits type parameters, such as `$1::numeric` for `numeric(10,2)`, so that their precision, scale, or length do not constrain the value.
  *
- * With an expression, such as `param(self, other)` in an operator definition, the type of the expression encodes the value, and the parameter is not cast: PostgreSQL types it by the expression it is used with.
+ * With an expression, such as `param(self, other)` in an operator definition, the type of the expression encodes the value, and the parameter is not cast, unless the type is composite: PostgreSQL types it by the expression it is used with.
  * `value` may then also be an expression, such as an operand of a generic operator, which is returned as it is, with its own type and nullability.
  * A query of one value becomes an expression with the runtime type of the first argument and the nullability of the query.
  * The parameter of a plain value can be `NULL` only when the type of the expression can encode that value as `NULL`, whatever the nullability of the expression.
@@ -238,7 +239,7 @@ export function param(type: AnyType | AnyExpression, value: unknown): AnyExpress
       return value
     }
     const valueType = getType(type)
-    return toExpression(toValueNode(value, valueType), valueType)
+    return toExpression(toComparedNode(value, valueType), valueType)
   }
   return toExpression(toCastValueNode(value, type), type)
 }

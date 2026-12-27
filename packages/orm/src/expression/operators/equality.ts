@@ -1,4 +1,4 @@
-import { followsSchema } from "kern-db/builder"
+import { followsSchema, isComposite } from "kern-db/builder"
 
 import type { ExpressionNode, NestedQueryNode } from "../../ast/nodes"
 import { createNode, falseNode } from "../../ast/nodes"
@@ -7,7 +7,7 @@ import type { StateOf } from "../../query/state"
 import type { AnyType, SqlValue } from "../../type/type"
 import { haveOneSqlType } from "../../type/type-name"
 import type { Expression } from "../expression"
-import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
+import { getType, toBooleanExpression, toCastValueNode, toNode, toValueNode } from "../expression"
 
 import type { BooleanResult, ComparisonSignature, Operand, SqlOperandValue } from "./comparison"
 import { compare } from "./comparison"
@@ -94,9 +94,11 @@ export const equalityOperators: EqualityOperators = {
       return toBooleanExpression(falseNode)
     }
     const type = getType(self)
+    // The type is checked once for the list, which may be long.
+    const castsValues = type !== undefined && isComposite(type)
     const nodes: ExpressionNode[] = []
     for (const item of list) {
-      nodes.push(toValueNode(item, type))
+      nodes.push(castsValues ? toCastValueNode(item, type) : toValueNode(item, type))
     }
     return toBooleanExpression(createNode({ kind: "in", operand: toNode(self), list: nodes }))
   }),

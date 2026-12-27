@@ -1,6 +1,6 @@
 import type { ComparisonNode } from "../../ast/nodes"
 import { createNode } from "../../ast/nodes"
-import { getType, toBooleanExpression, toNode, toValueNode } from "../expression"
+import { getType, toBooleanExpression, toComparedNode, toNode } from "../expression"
 
 import type { BetweenSignature, ComparisonSignature } from "./comparison"
 import { compare } from "./comparison"
@@ -34,8 +34,8 @@ export const orderingOperators: OrderingOperators = {
       createNode({
         kind: "between",
         operand: toNode(self),
-        low: toValueNode(low, type),
-        high: toValueNode(high, type),
+        low: toComparedNode(low, type),
+        high: toComparedNode(high, type),
       }),
     )
   }),

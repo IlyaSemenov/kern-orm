@@ -346,20 +346,25 @@ Then a page after a record without a hint also reads the records without a hint 
 
 ### Composite sort columns
 
-To sort by a column of a [composite type](https://www.postgresql.org/docs/current/rowtypes.html), pass its value to `after` or `before` with [`param`](../types#types-in-queries), since PostgreSQL cannot compare the column with a plain parameter:
+To sort by a column of a [composite type](https://www.postgresql.org/docs/current/rowtypes.html), define its type with [`composite: true`](../custom-types#composite-types), so that `after` and `before` can compare the column with a value.
+
+For a nullable column, so that PostgreSQL can start its scan at the record in an index, as for [other nullable columns](#nullable-sort-columns), sort by [`matches`](./filtering#combining-conditions) of `null` right before the column, and create an index of both:
 
 ```ts
-const fieldsQuery = db.field.orderBy("size", "id").select("id", "size")
+import { matches } from "kern-orm"
 
-const page = await fieldsQuery
-  .after({
-    size: param(sizeType.nullable(), lastField.size),
-    id: lastField.id,
-  })
-  .limit(20)
+const fieldsQuery = db.field
+  .orderBy(field => [matches(field, { size: null }), field.size, field.id])
+  .select("id", "size")
+
+const page = await fieldsQuery.after(lastField).limit(20)
 ```
 
-Do not put `isNull()` or `isNotNull()`, also negated, before such a column, even one that is never `NULL`: they also test the fields of the value, so `after` and `before` could skip or repeat records.
+```sql
+CREATE INDEX form_field_size ON form_field ((size IS NOT DISTINCT FROM NULL), size, id);
+```
+
+Do not put `isNull()` or `isNotNull()`, also negated, before a composite column, even one that is never `NULL`: they also test the fields of the value, so `after` and `before` could skip or repeat records.
 
 ## Keeping the values of sort columns
 

@@ -1,7 +1,7 @@
 import { isSqlFragment } from "kern-db/builder"
 
-import type { ParamNode } from "../ast/nodes"
-import { isOperandSource, toValueNode } from "../expression/expression"
+import type { ExpressionNode, ParamNode } from "../ast/nodes"
+import { castComparedNode, isOperandSource, toValueNode } from "../expression/expression"
 import type { HasEquality } from "../expression/operators/equality"
 import { hasEquality, isEqualityCompatible } from "../expression/operators/equality"
 import { isColumnValues } from "../expression/predicates"
@@ -64,8 +64,8 @@ export interface RelationDefinition extends Relation {
 /** Constant that a relation compares with the column under `key` of a table, as `where` of its declaration gives it. */
 export interface RelationConstant {
   readonly key: string
-  /** Value that the column equals, or `undefined` for one that is `NULL`. */
-  readonly value: ParamNode | undefined
+  /** Parameter of the value that the column equals, with a cast for a composite type, or `undefined` for a column that is `NULL`. */
+  readonly value: ExpressionNode | undefined
 }
 
 /** Table `T` that relates the records of two tables: its columns `from` equal the columns `from` of the source table, and its columns `to` equal the columns `to` of the target table, in order, in the rows that match `where`. */
@@ -741,7 +741,9 @@ function defineConstants(
         `${subject}: "where" cannot compare column "${key}" (${column.type.sqlType}) of table "${table.name}" with a value by SQL =`,
       )
     }
-    constants.push(Object.freeze({ key, value: isNull ? undefined : node }))
+    constants.push(
+      Object.freeze({ key, value: isNull ? undefined : castComparedNode(node, column.type) }),
+    )
   }
   return Object.freeze(constants)
 }

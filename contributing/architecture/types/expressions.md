@@ -8,6 +8,10 @@
   Equal TypeScript types are not enough, such as of `uuid` and `text`, which PostgreSQL does not compare.
   An object condition matches a column by calling the `eq` operator of its type, whichever operator it is, and accepts the values of its single operand; it matches `null` with `IS NOT DISTINCT FROM NULL` without calling operators, except for a type of `transformWithNull` ([values of `NULL`](../types.md#values-of-null)).
   `IS NULL`, which `isNull()` writes, also holds for a composite value whose fields are all `NULL`, while PostgreSQL parses both into the same test for other values.
+  A plain value compared with an expression takes no cast, since PostgreSQL types its parameter by the expression, except for a type defined with `composite: true` ([decision](../../decisions/types/composite-types.md)).
+  The cast applies in the operators of `equalityOperators` and `orderingOperators`, object conditions, the constants of relations, `after` and `before`, and `param` with an expression of the type.
+  `toComparedNode` and `castComparedNode` add it, while `in` checks the type once for its list and casts the values with `toCastValueNode`.
+  A value written to a column takes none for any type.
   An expression is typed by the values it returns and the values it accepts in comparisons, which differ for types such as `timestamptz`, which also accepts a `Date`.
   An operator defined as a function receives expressions of the type that `withOperators` was called on, even on a type derived from it, so its arguments keep that encoding and its `self` has the operators its definition was typed with.
   A generic operator from `defineGenericOperator`, such as `lt` of `orderingOperators`, receives the expression with its own type; its method is typed by an `OperatorSignature` interface that reads the value types of the expression and the operators of its type from `this`, because TypeScript cannot instantiate a generic function type.
