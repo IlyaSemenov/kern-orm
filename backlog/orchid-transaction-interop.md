@@ -13,6 +13,22 @@ Inventory the application's use of the explicitly unsupported features before ex
 Extend the acceptance cases for the actual application's relation graphs, nested writes, dynamic tenant schemas, and schema/log scopes.
 Check timed-out tests and late callbacks against the migrated application harness; keep Kern as its transaction owner.
 
+Cover these cases, each of which an application of Orchid ORM has:
+
+- Two sets of tables with the same keys over one pool, such as a registry of tenants and the tables of a tenant: creating a tenant writes the registry, migrates the schema of the tenant, and inserts its first records on one connection, and an error rolls back everything; a write of a tenant that fails to charge in the registry rolls back too.
+- SQL that another library runs in the current transaction, such as a queue of jobs or an outbox of events, also in a transaction that rolls back.
+- Tests without the test helpers of either library, so that a replaced transaction does not hide an error.
+
+## Several Orchid instances
+
+`createOrchidInterop` opens a pool for one set of tables, so an application with several Orchid instances over one pool cannot move them one by one.
+Decide whether the adapter creates several instances over one `Database`, which closes the pool once, or takes a `Database` that the application created.
+
+## Orchid with Knex
+
+An application may run Orchid ORM and Objection.js in common transactions while it moves to kern-orm.
+Test [`createOrchidInterop`](../docs/orm/orchid-interop.md) and [`createKnexInterop`](../docs/orm/knex-interop.md) over one `Database`: a transaction started by each library with queries of the others, a query without an explicit transaction, nested rollbacks, a migration in a test transaction, and a query that starts after its transaction ended, on Bun too.
+
 ## After-commit hooks
 
 Run the hooks that Orchid registers inside a Kern transaction, `$afterCommit` and those of tables and queries, through [`afterCommit` of the database](../contributing/architecture/transactions.md#callbacks-after-the-commit), which runs them after the outermost commit and drops them with their savepoint.

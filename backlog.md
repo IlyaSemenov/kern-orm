@@ -9,6 +9,12 @@ Items of one piece of work that build on each other form a subsection of the buc
 Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
 It also holds features that 1.0 must have, and the work of the release itself, which comes last.
 
+### API to settle
+
+- [Unknown options](backlog/unknown-options.md): `one` rejects an unknown key, such as `where` or a misspelled `required`, which it ignores.
+- [Conditions of relations](backlog/conditions-of-relations.md): constants that a relation compares with columns of its target or join table, which may complete the key of a relation `one`.
+- [Room for features of 1.x](backlog/room-for-features-of-1-x.md): prototypes that tell whether the larger planned features, such as default scopes, fit the API of 1.0 as additions.
+
 ### Release
 
 - [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.
@@ -16,6 +22,12 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ## Next
 
+- [Default scopes](backlog/default-scopes.md): a condition that a table declares and applies to its queries by default, such as that a record belongs to the current tenant or is not archived.
+- [Partial unique keys](backlog/partial-unique-keys.md): keys that hold among some records, such as those that are not deleted, for `findBy`, relations `one`, and `onConflict`.
+- [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides, also `one`.
+- [Selecting records that have nested records](backlog/records-that-have-nested-records.md): leaving out the records whose nested query gives nothing, without repeating its conditions.
+- [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): SQL for a version that the application states, such as 18.
+- [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
 - [More JSON operators](backlog/json-operators.md): properties as numbers and dates, changes of a property, and JSON paths.
@@ -30,10 +42,12 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ## Later
 
+- [Rows of SQL fragments as sources](backlog/rows-of-sql-fragments-as-sources.md): `from`, `join`, and `cte` of a fragment with declared columns, such as `unnest` or `VALUES`.
+- [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
+- [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
+- [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
-- [Upsert](backlog/upsert.md): telling an inserted row from an updated one, partial unique indexes, and a condition of the update.
-- [Keys unique among the records that are not deleted](backlog/keys-of-records-not-deleted.md): keys of a table with soft delete backed by partial indexes, so that a deleted record does not reserve its value.
-- [Default scopes](backlog/default-scopes.md): a condition that a table declares and applies to its queries by default, such as that a record is not archived.
+- [Upsert](backlog/upsert.md): inserting a record or returning the existing one, telling an inserted row from an updated one, and a condition of the update.
 - [Concatenation of text](backlog/concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.
 - [Inserting the records of a query](backlog/inserting-the-records-of-a-query.md): `INSERT ... SELECT`.
 - [Queries repeated in a statement](backlog/queries-repeated-in-a-statement.md): a key of groups that holds a query, in `HAVING` and `ORDER BY`.
@@ -65,11 +79,9 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Fields selected by a helper that calls `map`](backlog/fields-after-map-of-a-helper.md): keeping their types for `after` and `before`.
-- [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
 - [Changes in common table expressions](backlog/changes-in-common-table-expressions.md): `INSERT`, `UPDATE`, and `DELETE` in `WITH`, and rows locked there.
 - [Correlated common table expressions](backlog/correlated-common-table-expressions.md): `cte` of a query that reads a row of a query around it.
-- [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): SQL for a version that the application states, such as 18.
 - [Values before an update](backlog/values-before-an-update.md): `old` and `new` in `RETURNING` of PostgreSQL 18.
 - [Statement timeout of test transactions](backlog/statement-timeout-of-test-transactions.md): opt-in `statement_timeout` and `lock_timeout` of each test level.
 - [External transactions in the tests of their owner](backlog/external-transactions-in-tests-of-their-owner.md): whether `externalTransaction` takes whether its transaction counts as a transaction of `transaction`.
@@ -92,19 +104,21 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Migration helpers of enums](backlog/migration-helpers-of-enums.md): changing enum types.
 - [Recreating a view with its privileges](backlog/recreating-a-view-with-its-privileges.md): dropping and creating a view keeping its owner and grants, also on its columns, as `recreateFunction` does for a function.
 - [Migration tests of changes outside a transaction](backlog/migration-tests-of-changes-outside-a-transaction.md): checking how the changes that run outside a transaction block treat existing rows.
+- [Expected errors of a rollback](backlog/expected-errors-of-a-rollback.md): `assertDownError` of a migration test, whose migration must refuse to roll back.
 - [Narrowing returned and accepted values apart](backlog/narrowing-returned-and-accepted-values-apart.md): `of<T>()` for the values that a type returns and those it accepts.
 - [Branded types of columns](backlog/branded-types-of-columns.md): an opt-in `brand()` that rejects a mixed-up identifier.
 - [Singleton tables whose row always exists](backlog/singleton-tables-whose-row-always-exists.md): an option of the table whose queries start in rows `one`.
 - [Other vector types of pgvector](backlog/other-vector-types-of-pgvector.md): `halfvec`, `sparsevec`, and the distances of `bit`.
-- [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
 - [Native savepoints of external transactions](backlog/native-savepoints-of-external-transactions.md): nested levels in `sql.savepoint` of postgres.js, which recover from a failed statement.
 - [Native parameters of `postgresJsConnection`](backlog/native-parameters-of-postgres-js-connection.md): queries of Orchid with values in an external transaction.
+- [Copying rows from a stream](backlog/copying-rows-from-a-stream.md): `COPY ... FROM STDIN` in a transaction, such as for restoring a backup.
 - [External connection of node-postgres](backlog/external-connection-of-node-postgres.md): `externalTransaction` over a client of node-postgres in a transaction.
 - [External transactions of Drizzle](backlog/drizzle-external-transactions.md): code of kern-db in a transaction that Drizzle owns.
 - [Literals and SQL text in other projects](backlog/literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](backlog/literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the schema check](backlog/sequences-in-the-schema-check.md): `findSchemaMismatches` of the sequences of a schema.
 - [Releases of a dependent for a new minor version](backlog/releases-of-a-dependent-for-a-new-minor-version.md): a minor rather than a patch of a dependent whose range a new minor version leaves.
+- [Adapter of GraphQL](backlog/adapter-of-graphql.md): a separate project that resolves a GraphQL query by one query of kern-orm.
 - [Scenarios to compare](backlog/scenarios-to-compare.md): how other projects handle scenarios that the comparison does not cover yet, such as errors of drivers and connections returned to the pool in a transaction.
 - [Hex of `bytea` by the native methods alone](backlog/hex-of-bytea-by-the-native-methods-alone.md): `toHex` and `fromHex` of `Uint8Array` without `Buffer`, once the minimum Node.js version has them.
 
@@ -128,13 +142,9 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [Migration helpers of other objects](backlog/migration-helpers-of-other-objects.md): reversible helpers for schemas, materialized views, domains, composite types, roles, privileges, and row-level security, and the renames and constraint triggers that the trigger helpers lack.
 - [Dry runs of migrations](backlog/dry-runs-of-migrations.md): printing the SQL of the pending migrations without running it.
 - [Changed applied migrations](backlog/changed-applied-migrations.md): detecting an applied migration that has changed since it was applied.
-- [Conditions of relations](backlog/conditions-of-relations.md): a condition declared once on a relation, which every query through it applies, such as for the published posts of a user.
-- [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Hooks of mutations](backlog/hooks-of-mutations.md): code of a table that runs before or after each insert, update, or delete.
 - [`MERGE` statements](backlog/merge-statements.md): the rows of a source merged into a table.
 - [Validation schemas of tables](backlog/validation-schemas-of-tables.md): schemas of a validation library, such as Zod, for the records of a table.
-- [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
-- [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
 - [Generated test data](backlog/generated-test-data.md): records with fake values for tests or seeds.
 - [Other runtimes](backlog/other-runtimes.md): Deno and runtimes of edge functions.
 - [Read replicas](backlog/read-replicas.md): reads sent to replicas, and writes to the primary.

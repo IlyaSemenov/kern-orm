@@ -7,6 +7,10 @@ Ways to run a query that kern-orm lacks.
 A statement prepared once under a name and run with other parameters, as `prepare` of Drizzle ORM ([docs](https://orm.drizzle.team/docs/perf-queries)) and `$prepare` of Orchid ORM ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/orm-methods.md#prepare)) do.
 The drivers of kern-orm send unnamed statements ([docs](../docs/orm/testing.md#plans-of-queries)).
 
+An application of Orchid ORM needs them for queries that check access through many joins, which PostgreSQL plans longer than it runs them.
+
+- Measure such a query with named and unnamed statements, also after PostgreSQL switches to a generic plan, which may be worse for some parameters.
+- A statement prepared for one PostgreSQL schema must not run for another one, such as of another tenant whose tables `search_path` finds.
 - Keep named statements an explicit choice for a query, so that other queries work through [transaction pooling](../docs/database/drivers.md#connection-poolers) of any pooler.
 - Bun SQL returns some values of a named statement in binary, so `bunSqlDriver` requires `prepare: false` ([decision](../contributing/decisions/drivers/bun-sql-results.md)).
 

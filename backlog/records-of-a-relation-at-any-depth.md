@@ -14,6 +14,9 @@ const branch = recursive(db.category.where({ id }).select("id"), branch =>
 
 - The read in the callback names the definition that contains it, so the compiler must not compile the definition again there.
 - `WITH` becomes `WITH RECURSIVE` as a whole, where a definition also sees its own name and the later ones, so names must not be reused.
+- `UNION` instead of `UNION ALL` drops the rows found before, which ends the recursion over a cycle when a row repeats whole; decide whether it is the default, and whether a query can state `CYCLE`.
+- A step may compare more columns than the reference, such as walking the previous versions of a document only while they are of the same group and date.
+- The order of the rows is not that of the depth, so a query that needs it must select the depth.
 
 In other projects:
 

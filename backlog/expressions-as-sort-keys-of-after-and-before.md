@@ -7,3 +7,7 @@
 - A query over the [rows of the query](../contributing/architecture/queries/sources.md) sorts by both as columns, but PostgreSQL may compute them for many more rows than those of a page, so decide which cases still need a direct form.
 - Whether an expression is `NULL` is unknown, so the condition compares it as a nullable column, whose alternatives of `NULL` an index does not bound, also for one that is never `NULL`, such as `lower()` of a column that is not nullable.
 - `withSortKeyText`, `toSortKeyValues`, and `paginateByCursor` reject an expression, since its type tells how to decode it, not its PostgreSQL type, to which they cast the text.
+  So a list sorted by a property of a `jsonb` column, such as a city, has no cursors, although `after` takes the selected value.
+  The application would state the PostgreSQL type of the expression, such as by the type of the selected field.
+- A list that sorts by a correlated query chooses the IDs of a page first and loads their fields and relations after it.
+  Test that the order of the page survives, with `NULL`, equal values, and `before`.

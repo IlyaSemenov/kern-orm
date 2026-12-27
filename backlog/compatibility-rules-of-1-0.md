@@ -44,6 +44,9 @@ The packages that stay before 1.0 keep the rules of that time, such as `minor` f
     Existing cases keep their original values.
     Examples of open unions include `StatementEvent.kind`, `StructureObjectKind` (the type of `StructureObject.object`), and `StructureDifference.object` (`StructureObjectKind | "column order"`).
 - SQL: any version, also a patch, may change the text of generated statements, not what they do.
+  Statements that PostgreSQL 19 accepts keep working on it in every 1.x; a feature that needs a newer version is an explicit choice, such as by the [version that the application states](older-versions-of-postgresql.md).
+- Unknown options: a key of an object of options that a version does not know is not a use of the contract, also where the version ignores it, so a minor version may give the key a meaning or reject it.
+  This does not cover objects that take other fields by their documentation, such as the record of `after`.
 - Checks of a database and of migrations: any version, also a patch, may make `findSchemaMismatches`, `checkStructure`, `verifyMigrations`, and the structure check of `migrate` that adopts a schema report a problem that they missed, so that a test or an adoption that passed fails; the release notes tell about it.
 - Checks of results: a new check that rejects results that decoded before, such as of the [types of result columns](types-of-result-columns.md), is an option that is off by default.
 - Structures of `describeStructure`, also saved as JSON, compare only with those of the same version of `kern-migrations`.

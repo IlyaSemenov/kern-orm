@@ -12,6 +12,8 @@ The value is that of [`cte`](../contributing/architecture/queries/sources.md#com
 Alternatively, a function lists the changes around the query, such as `withChanges({ removed, audit }, ({ removed }) => from(removed).count())`, so that a change does not depend on a read of its rows.
 Only a change that returns fields, with `RETURNING`, has rows to read.
 
+An example that also needs [values before an update](values-before-an-update.md), a [partial unique key](partial-unique-keys.md), and an [update from a query](update-from-a-query.md) is replacing the reactions of a user to a comment and changing its counters by the difference, in one statement.
+
 - PostgreSQL allows such a definition only at the start of the whole statement, so not in a query that SQL text interpolates.
 - PostgreSQL makes the change also when nothing reads its rows, so the statement needs a way to take a change that it does not read, and `canSkipStatement` must not skip a statement that has one.
 - A query of `cte` that locks rows, which the rest of the statement changes, such as `WITH locked AS (SELECT ... FOR UPDATE) UPDATE ...`, belongs here: `cte` rejects a row lock.

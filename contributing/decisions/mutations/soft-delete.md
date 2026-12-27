@@ -50,4 +50,4 @@ Without the option, a table with keys takes 306 type instantiations ([benchmark]
 ## Default scopes of an application
 
 A general option, as `scopes` of Orchid ORM, would cover soft delete and other conditions that a table applies to its queries by default.
-It would not tell `delete` what to set, and a condition that a query applies by name is a helper already, so the general option waits for an application that needs a condition by default ([backlog](../../../backlog/default-scopes.md)).
+It would not tell `delete` what to set, and `includeDeleted` must not remove another condition, such as that of the current tenant, so soft delete keeps an option of its own beside a general one ([backlog](../../../backlog/default-scopes.md)).

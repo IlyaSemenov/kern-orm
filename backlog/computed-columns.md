@@ -13,4 +13,7 @@ Open questions:
 
 - Decide whether a table or a schema defines them, so that they can read relations, as a schema defines relations, such as the profit of a record from its related records.
 - Decide whether `select("*")` and a spread of the references select them.
+- A computed column may hold a correlated query over several tables, such as the city of the next stop of a delivery, by which a list sorts and filters: it reads the row of each occurrence of the table, and the tables of the PostgreSQL schema of the `Db`.
+- An index of an expression serves a computed column only when the SQL of both is equivalent, so the documentation must show how to check the plan.
 - Fields computed at runtime could be [`map`](../contributing/architecture/queries/results.md#converting-results) of a query instead.
+  Unlike `map`, a field of a table reads columns that the query does not select, so the query must load them and leave them out of the result.
