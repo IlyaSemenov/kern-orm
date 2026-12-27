@@ -7,7 +7,7 @@ Once all planned breaking changes are in place, run the last 0.x versions in app
 Run also a scenario that joins what applications combine, as a consumer of the packed packages, with TypeScript 6 and 7:
 
 - tables that a package exports, in two schemas with different relations over one database;
-- a helper that this package exports, which filters the visible records and selects nested records with `map`, applied in a query, in a relation, and to the result of an update;
+- two helpers that this package exports, `visible`, which filters the records, and `card`, which selects nested records with `map`, applied together in a query and in a relation, and around an update, as in `db.parent.use(visible).update(values).use(card)`;
 - the same helpers after the application adds tables and relations to the schema.
 
 Measure the type-check cost of a chain of several such helpers.
