@@ -41,22 +41,19 @@ import {
   runAfterCommitCallbacks,
 } from "./after-commit"
 import { TransactionConnectionError } from "./connection-loss"
-import type { LevelOptions, Outcome, Rejection, TransactionLevel } from "./level"
+import { endLevel } from "./level/end"
+import type { Outcome, Rejection } from "./level/rejection"
+import { getEndedOutcome, suppress, suppressAbortReason } from "./level/rejection"
+import { runLevel, runStarted } from "./level/run"
+import type { LevelOptions } from "./level/start"
+import { getBeginStatement, noLevelOptions, startNestedLevel } from "./level/start"
+import type { TransactionLevel } from "./level/state"
 import {
   closeStarting,
   createExternalLevel,
   createLevel,
   createUnavailableError,
-  endLevel,
-  getBeginStatement,
-  getEndedOutcome,
-  noLevelOptions,
-  runLevel,
-  runStarted,
-  startNestedLevel,
-  suppress,
-  suppressAbortReason,
-} from "./level"
+} from "./level/state"
 import type { ReleaseErrorHandler } from "./release"
 import { releaseConnection } from "./release"
 import { openSession, releaseSession, startSession } from "./session"

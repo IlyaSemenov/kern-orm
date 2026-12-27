@@ -2,15 +2,15 @@
 
 import type { Connection } from "../../driver"
 import { TransactionStatement } from "../control"
-import type { TransactionLevel } from "../level"
+import { endLevel } from "../level/end"
+import { combineRejections } from "../level/rejection"
+import type { TransactionLevel } from "../level/state"
 import {
   closeStarting,
-  combineRejections,
   createLevel,
   createUnavailableError,
-  endLevel,
   getSavepointName,
-} from "../level"
+} from "../level/state"
 
 /**
  * Queue of the units of work that share the connection of a level of the test helpers, which run one at a time in the order they ask for a turn.

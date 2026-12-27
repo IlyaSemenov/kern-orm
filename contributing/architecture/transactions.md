@@ -6,7 +6,9 @@
   `isDatabase` recognizes a database of `createDatabase` of any copy of kern-db by a brand of `Symbol.for`, which `createDatabase` sets as a property that is not enumerable, so it rejects a copy of a database ([decision](../decisions/drivers/recognizing-drivers-and-databases.md)).
 - **Transaction coordinator** (`transaction/coordinator.ts`): the only place that decides which connection executes a statement or a script of `$script`, which it routes alike.
   In a test that commits, the database passes its operations to the coordinator of a [copy of the database](testing.md#copies-of-the-database).
-- **Transaction level** (`transaction/level.ts`): a transaction, a savepoint nested in it, or an [external transaction](#external-transactions), how it starts, runs its callback, and ends, and how its cleanup errors combine; its [settings](#settings) are in `transaction/settings.ts`.
+- **Transaction level** (`transaction/level/`): a transaction, a savepoint nested in it, or an [external transaction](#external-transactions); its [settings](#settings) are in `transaction/settings.ts`.
+  `state.ts` holds the state of a level, which `start.ts`, `run.ts`, and `end.ts` change as it starts, runs its callback, and ends.
+  `client-savepoint.ts` opens and ends the savepoints of the client of an external transaction, and `rejection.ts` combines the errors of a level and of its cleanup.
 - **Session** (`transaction/session.ts`): a level that runs statements on a reserved connection outside a transaction, how it starts, the [open sessions](#open-sessions) that the callbacks of `run` share, and how its connection returns to the pool without its [settings](#sessions) and [advisory locks](#locks).
 - **Advisory locks** (`transaction/advisory-lock.ts`): the statements of [locks](#locks) of string keys, and the locks that a session holds until it ends.
 

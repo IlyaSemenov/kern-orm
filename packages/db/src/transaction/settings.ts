@@ -5,7 +5,7 @@ import type { SqlStatement, TextValue } from "../driver"
 import { createStatement } from "../driver"
 import { checkIdentifierLength, quoteIdentifier } from "../identifier"
 
-import type { TransactionLevel } from "./level"
+import type { TransactionLevel } from "./level/state"
 
 /** Run-time parameter of PostgreSQL that a level sets until it ends, with its value. */
 export interface LevelSetting {

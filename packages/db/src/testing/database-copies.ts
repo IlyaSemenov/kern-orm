@@ -3,8 +3,8 @@
 import type { Driver } from "../driver"
 import { createStatement } from "../driver"
 import type { TransactionCoordinator } from "../transaction/coordinator"
-import type { Rejection } from "../transaction/level"
-import { suppress } from "../transaction/level"
+import type { Rejection } from "../transaction/level/rejection"
+import { suppress } from "../transaction/level/rejection"
 import { settleUnlessAborted } from "../transaction/test-levels/abort"
 
 import type { TemporaryDatabase } from "./temporary-database"

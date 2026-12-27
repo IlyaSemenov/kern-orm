@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 
 import { reportError } from "../utils/handler"
 
-import type { TransactionLevel } from "./level"
+import type { TransactionLevel } from "./level/state"
 
 /** Callback of `afterCommit`; its type rejects an unbound query, which would execute nothing. */
 export type AfterCommitCallback = () => void | PromiseLike<unknown>

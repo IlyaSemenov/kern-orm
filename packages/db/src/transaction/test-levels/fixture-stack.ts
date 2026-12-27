@@ -9,18 +9,14 @@ import type {
   PendingTestFixture,
   TestFixtureOptions,
 } from "../../testing/test-helpers"
-import type { LevelOptions, Outcome, Rejection, TransactionLevel } from "../level"
-import {
-  combineRejections,
-  createLevel,
-  createUnavailableError,
-  endLevel,
-  getBeginStatement,
-  runLevel,
-  startNestedLevel,
-  suppress,
-  suppressAbortReason,
-} from "../level"
+import { endLevel } from "../level/end"
+import type { Outcome, Rejection } from "../level/rejection"
+import { combineRejections, suppress, suppressAbortReason } from "../level/rejection"
+import { runLevel } from "../level/run"
+import type { LevelOptions } from "../level/start"
+import { getBeginStatement, startNestedLevel } from "../level/start"
+import type { TransactionLevel } from "../level/state"
+import { createLevel, createUnavailableError } from "../level/state"
 import type { ReleaseErrorHandler } from "../release"
 import { releaseConnection } from "../release"
 
