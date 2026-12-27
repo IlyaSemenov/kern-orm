@@ -242,7 +242,7 @@ The SQL that loads nested queries and relations.
 
 ## Packages
 
-- [The database layer as the package `kern-db`](decisions/packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of one minor line.
+- [The database layer as the package `kern-db`](decisions/packages/database-package.md): a package of one repository with the drivers as its subpaths, a public entry point for query builders on top of it, a regular dependency of `kern-orm`, a peer dependency of the migrator, and ranges of the major line.
 - [Internal entry points for the types of declarations](decisions/packages/internal-entry-points.md): `kern-db/internal` and `kern-orm/internal` for the types that only emitted declarations name, rather than every type at the root or `@internal` tags.
 - [Errors of another copy recognized by `instanceof`](decisions/packages/error-recognition.md): every exported error class recognizes the errors of another copy of its package by a brand of fehler, rather than by predicates, code of our own, or not at all.
 - [Extensions of the ORM as packages of the scope `@kern-orm`](decisions/packages/extension-packages.md): with a peer dependency of `kern-orm` and only its public API, rather than subpaths of `kern-orm`, whose version and types always match it, or unscoped packages.

@@ -12,7 +12,7 @@ See the [Changesets documentation](https://github.com/changesets/changesets) for
 - Do not add changesets for internal refactors, maintenance, tests, or documentation changes that do not require a package release.
 - Add the changesets of a change together with it.
 - Choose the SemVer bump from the public contract: `patch` for backward-compatible fixes, `minor` for backward-compatible functionality, and `major` for breaking changes.
-- Before 1.0, use `minor` for breaking changes instead of `major`; remove this rule with the 1.0 release.
+- For a package before 1.0, such as `@kern-orm/pagination`, use `minor` for breaking changes instead of `major`.
 - Create `.changeset/<unique-name>.md` with this format:
 
   ```markdown

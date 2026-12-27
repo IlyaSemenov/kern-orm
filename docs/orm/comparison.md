@@ -29,7 +29,6 @@ Choose another library when you need:
 
 - Databases other than PostgreSQL.
 - Migrations generated from your table declarations: with kern-migrations, you write each migration with helpers, SQL, or TypeScript.
-- A stable API: kern-orm is in early development, and its API changes between minor versions.
 
 ## Features
 

@@ -6,7 +6,7 @@
 
 Fully typed query builder for PostgreSQL: load related records in one SQL statement, run transactions without passing them around, and reuse tables across tenant schemas.
 
-kern-orm is in early development, and the API changes between minor versions.
+kern-orm follows [semantic versioning](https://semver.org): what the documentation does not describe may change in any version.
 
 - **Related records in one query**: select the related records of each row, at any depth, in a single SQL statement, with the shape of the result inferred.
 - **Transactions across function calls**: queries join the current transaction without passing a transaction object through your code.

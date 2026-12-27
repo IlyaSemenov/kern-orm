@@ -9,7 +9,7 @@ Its core promises:
 - Nested relations load in a constant number of round trips through subqueries that aggregate their rows as JSON.
 - Queries join the ambient transaction of the current async context without passing a transaction around.
 
-The public API is not settled before 1.0 and may change in any release; a change of what companion packages rely on follows [package compatibility](architecture/compatibility.md).
+What a version may change follows [package compatibility](architecture/compatibility.md).
 
 [Decisions](decisions.md) record the trade-offs between designs, with their alternatives and costs, and the contracts here link them.
 

@@ -1,18 +1,8 @@
 # Backlog
 
 Work to do, ideas, and questions to research, one file per item, in buckets by importance.
-Within Release 1.0, Next, and Later, items run roughly from the most important; the order is a loose hint, not a plan.
+Within Next and Later, items run roughly from the most important; the order is a loose hint, not a plan.
 Items of one piece of work that build on each other form a subsection of the bucket of their first item.
-
-## Release 1.0
-
-Work whose result may break code that works with the current versions, to settle before the packages reach 1.0, unless the compatibility policy of 1.x lets a minor version make the change.
-It also holds features that 1.0 must have, and the work of the release itself, which comes last.
-
-### Release
-
-- [Compatibility rules of 1.x](backlog/compatibility-rules-of-1-0.md): the compatibility policy to adopt at 1.0, and the documents to update.
-- [Releasing 1.0](backlog/releasing-1-0.md): the last 0.x versions run in applications, and the release itself.
 
 ## Next
 
@@ -121,7 +111,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Literals and SQL text in other projects](backlog/literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](backlog/literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the schema check](backlog/sequences-in-the-schema-check.md): `findSchemaMismatches` of the sequences of a schema.
-- [Releases of a dependent for a new minor version](backlog/releases-of-a-dependent-for-a-new-minor-version.md): a minor rather than a patch of a dependent whose range a new minor version leaves.
 - [Adapter of GraphQL](backlog/adapter-of-graphql.md): a separate project that resolves a GraphQL query by one query of kern-orm.
 - [Scenarios to compare](backlog/scenarios-to-compare.md): how other projects handle scenarios that the comparison does not cover yet, such as errors of drivers and connections returned to the pool in a transaction.
 - [Hex of `bytea` by the native methods alone](backlog/hex-of-bytea-by-the-native-methods-alone.md): `toHex` and `fromHex` of `Uint8Array` without `Buffer`, once the minimum Node.js version has them.

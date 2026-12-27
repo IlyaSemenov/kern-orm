@@ -12,10 +12,10 @@ The packages depend on each other as follows:
 
 ```jsonc
 // kern-orm
-{ "dependencies": { "kern-db": "^0.1.0" } }
+{ "dependencies": { "kern-db": "^1.0.0" } }
 
 // kern-migrations
-{ "peerDependencies": { "kern-db": "^0.1.0" }, "devDependencies": { "kern-db": "workspace:*" } }
+{ "peerDependencies": { "kern-db": "^1.0.0" }, "devDependencies": { "kern-db": "workspace:*" } }
 ```
 
 An application of the ORM installs `kern-orm` and a client, and imports the layer through the entry points of `kern-orm` that re-export it:
@@ -58,7 +58,7 @@ import { renderFragment, startSqlQuery } from "kern-db/builder"
 
 An entry point of these functions for `kern-orm` alone would keep them out of the public API, which users learn and whose changes a release of `kern-db` describes.
 The ORM would then use the layer in ways that another query builder cannot, and nothing would show that the public API of `kern-db` is enough for one.
-Nor could they change freely: `kern-orm` accepts every patch of the minor line of `kern-db` that it requires, so a change that breaks it needs a new minor version of `kern-db` either way.
+Nor could they change freely: `kern-orm` accepts every later 1.x of `kern-db`, so a change that breaks it needs a new major version of `kern-db` either way.
 `kern-db/internal` exports only types, for the declarations of consumers, and the ORM re-exports it without using it ([decision](internal-entry-points.md)).
 
 ## A peer dependency of `kern-orm`
@@ -69,15 +69,12 @@ A regular dependency installs `kern-db` with `kern-orm`, and a package manager s
 
 The migrator takes the database or the driver of the application, so it requires `kern-db` as a peer dependency, and its database is the one that the application created or one over the driver of the application.
 
-A peer dependency does not ensure one copy: an application that requires another minor version of `kern-db` gets two.
+A peer dependency does not ensure one copy: an application that requires a version of `kern-db` outside the range may get two.
 Values that a module of one copy brands, such as types and SQL fragments, are not values of another copy, and only the error classes and `isDatabase` recognize another copy, by their brands of `Symbol.for`.
 kern-orm supports installations of compatible versions and does not make every branded value work across copies.
 
-## A range of the whole 0.x series
+## A range of one minor line
 
-A dependent could require `kern-db` by a range of the whole 0.x series, such as `>=0.1.0 <1`, so that a new minor version of `kern-db` releases no dependent.
-Every published version of a dependent would then accept every later minor version of `kern-db`, so each change of the contract of `kern-db` would need to keep the published dependents working, such as by deprecated aliases, or to deprecate them.
-Before 1.0, a new minor version of `kern-db` may break its contract, and the project has no users whose versions such a contract would protect.
-
-A range of one minor line, such as `^0.1.0`, rejects `0.2.0`: a new minor version of `kern-db` is out of the range of each dependent, which changesets then releases with a patch and the new range, and a dependent that changes for it adds a changeset of its own.
-A range may widen once a pair of versions is tested together and the contract of the layer settles.
+A dependent could require `kern-db` by a range of one minor line, such as `~1.2.0`.
+Each new minor version of `kern-db` would then release every dependent, and an application that also requires the new version could get two copies until it updated them.
+`kern-db` keeps its contract within a major version, so a range such as `^1.0.0` is safe.

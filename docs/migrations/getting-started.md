@@ -1,9 +1,5 @@
 # Getting Started
 
-::: warning
-kern-migrations is in early development, and its API changes between minor versions.
-:::
-
 To create and change the tables of your database, write migrations and apply them with `kern-migrations`, with kern-orm or with [kern-db](../database/getting-started) alone.
 
 ## Install

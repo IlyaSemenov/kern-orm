@@ -1,9 +1,5 @@
 # Getting Started
 
-::: warning
-kern-db is in early development, and its API changes between minor versions.
-:::
-
 To run SQL statements with typed rows in transactions, such as in a runner of jobs, use `kern-db`.
 kern-orm runs on it, so an application of kern-orm has it already: see [Getting Started with the ORM](../orm/getting-started) instead.
 

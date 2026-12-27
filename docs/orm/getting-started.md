@@ -1,9 +1,5 @@
 # Getting Started
 
-::: warning
-kern-orm is in early development, and its API changes between minor versions.
-:::
-
 ## Install
 
 ::: code-group

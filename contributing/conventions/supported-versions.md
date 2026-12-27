@@ -1,5 +1,8 @@
 # Supported versions
 
+For packages on 1.x, only a major version raises a minimum that this page describes, except that a minor version may drop a runtime that its project no longer maintains, by the [compatibility rules](../architecture/compatibility.md#rules-of-1x).
+For packages before 1.0, use a minor release to raise a minimum version.
+
 ## PostgreSQL
 
 - Pin the PostgreSQL major version of the CI service and state it in the install section of the Getting Started page of each package, such as [docs/orm/getting-started.md](../../docs/orm/getting-started.md).
@@ -8,12 +11,12 @@
 
 ## Client libraries
 
-- Before 1.0, raise the minimum version of a peer dependency, such as `postgres` or `pg`, whenever a newer version enables simpler or safer code, instead of working around older ones.
+- When a release may raise the minimum version of a peer dependency, such as `postgres` or `pg`, raise it if a newer version enables simpler or safer code, instead of working around older ones.
 
 ## Runtimes
 
 - Support only Node.js and Bun versions maintained by their projects.
-- Prefer DX over older runtimes: when a newer runtime version enables a simpler or safer API, raise the minimum version instead of working around older ones.
+- Prefer DX over older runtimes: when a release may raise the minimum version and a newer one enables a simpler or safer API, raise it instead of working around older ones.
 - Declare the minimum versions of Node.js and Bun in `engines` of every published package and in the install section of the Getting Started page of each package.
 - Use only the APIs of the minimum Node.js version of `engines`, or check that the runtime has a newer one before calling it, as `bytea` checks `toHex`: tsdown builds for that version and lowers newer syntax but not newer APIs.
 - Test on the versions of `mise.toml`, and on the minimum versions of the runtimes only what the test workflow runs there: the tests of the Bun SQL driver on Bun, and the tests that need no `DATABASE_URL` on Node.js.

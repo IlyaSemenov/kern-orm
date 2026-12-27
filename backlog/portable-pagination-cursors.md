@@ -14,5 +14,5 @@ On PostgreSQL 19, the text of these types changed its value or did not parse whe
 `timestamptz` under `ISO` kept its value between time zones, also at the hour that a clock change repeats.
 
 - Consider the text of the read expression of a type, such as the UTC text of `timestamptzPortable`, and ensure that the anchor interprets it as UTC even in another time zone.
-- Text in the former format must keep its meaning or be rejected, as the [compatibility rules of 1.x](compatibility-rules-of-1-0.md#rules) describe.
+- Text in the former format must keep its meaning or be rejected, as the [compatibility rules of 1.x](../contributing/architecture/compatibility.md#rules-of-1x) describe.
 - Cover the affected types in tests, update the sorting and [pagination](../docs/orm/extensions/pagination.md) guides, and add a changeset.

@@ -2,7 +2,7 @@
 
 Fully typed query builder for PostgreSQL: load related records in one SQL statement, run transactions without passing them around, and reuse tables across tenant schemas.
 
-kern-orm is in early development, and the API changes between minor versions.
+kern-orm follows [semantic versioning](https://semver.org): what the documentation does not describe may change in any version.
 
 See the [documentation](https://ilyasemenov.github.io/kern-orm/), and how kern-orm [compares](https://ilyasemenov.github.io/kern-orm/orm/comparison) with Drizzle ORM, Kysely, Prisma ORM, and Orchid ORM.
 

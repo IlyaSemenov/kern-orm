@@ -155,9 +155,10 @@ Use `RecordListQueryState<typeof form>` for a function that takes only records o
 
 ## Queries in a published package
 
-If a package that you publish exports tables, queries, or helpers, require `kern-orm` in its `peerDependencies` by a range of one minor line, such as `^0.51.0`.
-Its declarations may name types of `kern-orm/internal`, which may change in any minor version, so when you raise the range, build your package again and release it with the new declarations.
-Do not import `kern-orm/internal` in your code.
+If a package that you publish exports tables, queries, or helpers, require `kern-orm` in its `peerDependencies` by the range of the version that you build it with, such as `^1.3.0`.
+Its declarations keep working with later 1.x versions, so you need not release your package again for a new minor version of kern-orm.
+A minor version may add operators to built-in types, so this excludes declarations that rely on the exact set of operators of a built-in type, or on another type supporting all of them.
+Your declarations may name types of `kern-orm/internal`; do not import this entry point in your code, since its types may change in any minor version.
 
 Emit the declarations with `"module": "nodenext"` in `tsconfig.json`.
 With `"moduleResolution": "bundler"`, they may import types from `kern-db`, which fails to compile in an application where the package manager does not let your package import it.

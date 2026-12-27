@@ -3,7 +3,7 @@
 `kern-db/internal` and `kern-orm/internal` export the types that the declarations of consumers name but users do not write, such as `InitialQueryState`, and the public entry points export the other types, with the exceptions [below](#exceptions).
 
 A library that exports a query, a type, or a helper emits a declaration with its inferred type, and TypeScript rejects one that it cannot name with TS2883.
-So each type that an inferred type references needs an entry point, and a minor version of `kern-orm` must be free to change most of them, such as the parts of the state of a query.
+So each type that an inferred type references needs an entry point, and a minor version of `kern-orm` must be free to change most of them, such as the parts of the state of a query, while the declarations that name them keep working.
 A path of `/internal` tells that code must not rely on the type through it, in an import and in an emitted declaration alike:
 
 ```ts

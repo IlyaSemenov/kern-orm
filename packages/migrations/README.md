@@ -3,7 +3,7 @@
 PostgreSQL migrations in SQL and TypeScript: write schema changes with helpers, SQL, or TypeScript functions, apply and roll them back, ship them in a package, and test them against PostgreSQL.
 It applies migrations through [kern-orm](https://github.com/IlyaSemenov/kern-orm) or its database layer `kern-db`.
 
-kern-migrations is in early development, and the API changes between minor versions.
+kern-migrations follows [semantic versioning](https://semver.org): what the documentation does not describe may change in any version.
 
 ## Install
 
