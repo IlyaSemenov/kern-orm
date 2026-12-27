@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
+import { sql as databaseSql } from "kern-db"
 
 import { equalityOperators } from "../expression/operators/equality"
+import { param, sql } from "../expression/sql"
+import { from } from "../query/select"
 import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
@@ -59,6 +62,8 @@ describe("defineRelation", () => {
       from: ["id"],
       through: undefined,
       to: ["formId"],
+      constants: [],
+      throughConstants: [],
       required: false,
     })
   })
@@ -208,7 +213,7 @@ describe("defineRelation", () => {
       // @ts-expect-error The key of a field is its form and owner.
       defineFields(one(field, { from: "id", to: "formId" })),
     ).toThrow(
-      'Relation "form.fields": columns "to" must include a key of table "form_field", primary or unique',
+      'Relation "form.fields": columns "to", with those that "where" compares with a value other than NULL, must include a key of table "form_field", primary or unique',
     )
   })
 
@@ -218,6 +223,166 @@ describe("defineRelation", () => {
     from[0] = "ownerId"
 
     expect(defineFields(declaration).from).toEqual(["id"])
+  })
+
+  describe("where", () => {
+    /** Text that writes an empty string as `NULL`. */
+    const emptyAsNull = t.text.nullable().transformWithNull({
+      decode: value => value ?? "",
+      encode: (value: string) => (value === "" ? null : value),
+    })
+    /** Text that writes `null` as an empty string. */
+    const nullAsEmpty = t.text.transformWithNull({ encodeNull: () => "" })
+    /** Type with an `eq` of its own, which does not give it SQL `=`. */
+    const looseText = defineType({ sqlType: "text" }).withOperators({
+      eq: (self, value: string) => sql`lower(${self}) = lower(${param(self, value)})`,
+    })
+    const rule = declareTable(
+      "rule",
+      {
+        id: t.uuid.primaryKey(),
+        formId: t.uuid,
+        kind: t.text,
+        note: emptyAsNull,
+        slug: nullAsEmpty,
+        data: t.jsonb,
+        archivedAt: t.timestamptz.nullable(),
+        settings: t.json.nullable(),
+        label: looseText.nullable(),
+      },
+      {
+        unique: [
+          ["formId", "kind"],
+          ["formId", "note"],
+          ["formId", "slug"],
+          ["formId", "archivedAt"],
+        ],
+      },
+    )
+    const ruleKeys = new Map<AnyRowSource, string>([
+      [form, "form"],
+      [rule, "rule"],
+      [link, "link"],
+    ])
+
+    function defineRules(declaration: unknown) {
+      return defineRelation(form, "form", "rules", declaration, table => ruleKeys.get(table))
+    }
+
+    function declareRules(where: unknown) {
+      return many(rule, { from: "id", to: "formId", where } as never)
+    }
+
+    it("gives the constants of columns of the target and of the table that the relation goes through", () => {
+      const definition = defineRules(
+        many(rule, {
+          from: "id",
+          through: { table: link, from: "formId", to: "fieldId", where: { position: 1 } },
+          to: "id",
+          where: { kind: "closing", archivedAt: null },
+        }),
+      )
+
+      expect(definition.constants).toEqual([
+        { key: "kind", value: { kind: "param", value: "closing", type: rule.columns.kind.type } },
+        { key: "archivedAt", value: undefined },
+      ])
+      expect(definition.throughConstants).toMatchObject([{ key: "position", value: { value: 1 } }])
+    })
+
+    it("completes a key of the target of a relation one with a value other than NULL, by the value that its type writes", () => {
+      const declare = (where: object) =>
+        one(rule, { from: "id", to: "formId", where } as never) as unknown
+      const error =
+        'Relation "form.rules": columns "to", with those that "where" compares with a value other than NULL, must include a key of table "rule", primary or unique'
+
+      expect(defineRules(declare({ kind: "closing" })).required).toBe(false)
+      expect(defineRules(declare({ note: "draft" })).required).toBe(false)
+      expect(defineRules(declare({ slug: null })).constants).toMatchObject([
+        { value: { value: "" } },
+      ])
+      for (const where of [{}, { archivedAt: null }, { note: "" }]) {
+        expect(() => defineRules(declare(where))).toThrow(error)
+      }
+    })
+
+    it("keeps the constants of its declaration when the object changes", () => {
+      const where = { kind: "closing" }
+      const declaration = declareRules(where)
+      where.kind = "opening"
+
+      expect(defineRules(declaration).constants).toMatchObject([{ value: { value: "closing" } }])
+    })
+
+    it("rejects a column that its table does not have", () => {
+      expect(() => defineRules(declareRules({ toString: "closing" }))).toThrow(
+        'Relation "form.rules": unknown column "toString" of table "rule" in "where"',
+      )
+      expect(() =>
+        defineRules(
+          many(rule, {
+            from: "id",
+            through: { table: link, from: "formId", to: "fieldId", where: { kind: "closing" } },
+            to: "id",
+          } as never),
+        ),
+      ).toThrow(
+        'Relation "form.rules": unknown column "kind" of table "form_field_link" in "where"',
+      )
+    })
+
+    it("rejects undefined, an expression, a query, and an SQL fragment as a constant", () => {
+      const reject = (value: unknown, given: string) =>
+        expect(getThrownError(() => defineRules(declareRules({ kind: value })))).toEqual(
+          new TypeError(
+            `Relation "form.rules": "where" takes a constant or null for column "kind" of table "rule", not ${given}`,
+          ),
+        )
+
+      reject(undefined, "undefined")
+      reject(sql`'closing'`, "an expression or a query")
+      reject(from(rule).get("kind"), "an expression or a query")
+      reject(databaseSql`'closing'`, "an expression or a query")
+      // The types take any value of a `jsonb` column.
+      expect(() =>
+        defineRules(many(rule, { from: "id", to: "formId", where: { data: sql`'{}'` } })),
+      ).toThrow(
+        '"where" takes a constant or null for column "data" of table "rule", not an expression or a query',
+      )
+    })
+
+    it("rejects a value, but not null, of a column whose type has no SQL =", () => {
+      expect(defineRules(declareRules({ settings: null, label: null })).constants).toEqual([
+        { key: "settings", value: undefined },
+        { key: "label", value: undefined },
+      ])
+      expect(() => defineRules(declareRules({ settings: {} }))).toThrow(
+        'Relation "form.rules": "where" cannot compare column "settings" (json) of table "rule" with a value by SQL =',
+      )
+    })
+
+    it("rejects a value other than an object of constants", () => {
+      const error = new TypeError("where of a relation takes an object of constants of columns")
+
+      for (const where of [null, "closing", [], sql`TRUE`, from(rule)]) {
+        expect(getThrownError(() => declareRules(where))).toEqual(error)
+      }
+    })
+
+    it("rejects a required relation one", () => {
+      expect(() =>
+        defineRules(
+          one(rule, {
+            from: "id",
+            to: "formId",
+            where: { kind: "closing" },
+            required: true,
+          } as never),
+        ),
+      ).toThrow(
+        'Relation "form.rules" cannot be required: a foreign key does not guarantee the condition of its "where"',
+      )
+    })
   })
 
   describe("required", () => {
@@ -290,11 +455,11 @@ describe("many", () => {
       getThrownError(() =>
         many(field, {
           from: "id",
-          through: { table: link, from: "formId", to: "fieldId", where: { position: 1 } },
+          through: { table: link, from: "formId", to: "fieldId", were: { position: 1 } },
           to: "id",
         } as never),
       ),
-    ).toEqual(new TypeError('through of many has no option "where"'))
+    ).toEqual(new TypeError('through of many has no option "were"'))
   })
 })
 

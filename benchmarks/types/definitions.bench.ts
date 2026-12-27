@@ -11,6 +11,15 @@ const node = declareTable("node", {
   id: t.uuid.primaryKey(),
   parentId: t.uuid,
 })
+const label = declareTable(
+  "label",
+  {
+    nodeId: t.uuid,
+    kind: t.text,
+    archivedAt: t.timestamptz.nullable(),
+  },
+  { unique: [["nodeId", "kind"]] },
+)
 const edge = declareTable("edge", {
   fromId: t.uuid,
   toId: t.uuid,
@@ -80,7 +89,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1291, "instantiations"])
+}).types([1383, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({
@@ -93,6 +102,15 @@ bench("schema with a relation through a table", () => {
     },
   })
 }).types([1153, "instantiations"])
+
+bench("schema with relations with conditions", () => {
+  defineSchema({ node, label }).$relations({
+    node: {
+      title: one(label, { from: "id", to: "nodeId", where: { kind: "title" } }),
+      labels: many(label, { from: "id", to: "nodeId", where: { archivedAt: null } }),
+    },
+  })
+}).types([2158, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))

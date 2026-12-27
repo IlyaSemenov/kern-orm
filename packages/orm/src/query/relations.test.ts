@@ -16,6 +16,7 @@ import { declareTable } from "../table/table"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
+import { includeDeleted } from "./derived/deleted-records"
 import { reverseOrderBy } from "./derived/reverse-order-by"
 import { defineHelper } from "./helper"
 import { matches } from "./matches"
@@ -1036,6 +1037,257 @@ describe("relation queries through a join table", () => {
         { badges: [1, 2, 3] },
         { badges: [] },
       ])
+    })
+  })
+})
+
+describe("queries of relations declared with where", () => {
+  const form = declareTable("form", {
+    id: t.integer.primaryKey(),
+    name: t.text,
+  })
+  const field = declareTable(
+    "form_field",
+    {
+      id: t.integer.primaryKey(),
+      formId: t.integer.columnName("form_id"),
+      position: t.integer,
+      hiddenAt: t.timestamptz.nullable().columnName("hidden_at"),
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    },
+    { softDelete: "deletedAt" },
+  )
+  const rule = declareTable(
+    "rule",
+    {
+      id: t.integer.primaryKey(),
+      formId: t.integer.columnName("form_id"),
+      kind: t.enum("rule_kind", ["opening", "closing"]),
+      message: t.text,
+    },
+    { unique: [["formId", "kind"]] },
+  )
+  const file = declareTable("file", {
+    id: t.integer.primaryKey(),
+    name: t.text,
+    isPublic: t.boolean.columnName("is_public"),
+  })
+  /** Relates files to the records of several tables, whose IDs repeat. */
+  const fileLink = declareTable(
+    "file_link",
+    {
+      objectType: t.text.columnName("object_type"),
+      objectId: t.integer.columnName("object_id"),
+      fileId: t.integer.columnName("file_id"),
+      deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+    },
+    { softDelete: "deletedAt" },
+  )
+  const forms = defineSchema({ form, field, rule, file, fileLink }).$relations({
+    form: {
+      visibleFields: many(field, { from: "id", to: "formId", where: { hiddenAt: null } }),
+      closingRule: one(rule, { from: "id", to: "formId", where: { kind: "closing" } }),
+      publicFiles: many(file, {
+        from: "id",
+        through: {
+          table: fileLink,
+          from: "objectId",
+          to: "fileId",
+          where: { objectType: "form" },
+        },
+        to: "id",
+        where: { isPublic: true },
+      }),
+    },
+    rule: {
+      form: one(form, { from: "formId", to: "id", required: true }),
+    },
+  })
+
+  it("compare columns of the target with the constants beside the keys", () => {
+    const query = forms.form.select(form => ({
+      closingRule: form.closingRule.select("message"),
+    }))
+
+    expect(query.toSQL()).toEqual({
+      text: `SELECT (SELECT json_build_array("rule"."message"::text) AS "rows" FROM "rule" AS "rule" WHERE "rule"."form_id" = "form"."id" AND "rule"."kind" = $1) AS "closingRule" FROM "form" AS "form"`,
+      parameters: ["closing"],
+    })
+  })
+
+  it("compare columns of the table that the relation goes through in its join", () => {
+    const { text, parameters } = forms.form.pluck(form => form.publicFiles.count()).toSQL()
+
+    expect(text).toContain(
+      `FROM "file" AS "file" JOIN "file_link" AS "file_link" ON "file_link"."file_id" = "file"."id" AND "file_link"."object_type" = $1 AND "file_link"."deleted_at" IS NULL WHERE "file_link"."object_id" = "form"."id" AND "file"."is_public" = $2`,
+    )
+    expect(parameters).toEqual(["form", "t"])
+  })
+
+  it("keep the condition apart from a filter with OR, and after includeDeleted", () => {
+    const query = forms.form.pluck(form =>
+      form.visibleFields
+        .where(or({ position: 1 }, { position: 2 }))
+        .use(includeDeleted)
+        .count(),
+    )
+
+    expect(query.toSQL().text).toContain(
+      `WHERE "form_field"."form_id" = "form"."id" AND "form_field"."hidden_at" IS NOT DISTINCT FROM NULL AND ("form_field"."position" = $1 OR "form_field"."position" = $2)`,
+    )
+  })
+
+  it("compare a constant with SQL = even when the type of its column replaces eq", () => {
+    const code = t.integer.withOperators({
+      eq: () => {
+        throw new Error("The relation filter called eq")
+      },
+    })
+    const pet = declareTable("pet", {
+      ownerId: t.integer,
+      code,
+    })
+    const owner = declareTable("owner", {
+      id: t.integer,
+    })
+    const pets = defineSchema({ owner, pet }).$relations({
+      owner: {
+        pets: many(pet, { from: "id", to: "ownerId", where: { code: 7 } }),
+      },
+    })
+
+    expect(pets.owner.pluck(owner => owner.pets.count()).toSQL().text).toContain(
+      'WHERE "pet"."ownerId" = "owner"."id" AND "pet"."code" = $1',
+    )
+  })
+
+  describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
+    useTestFixture(() =>
+      database.script(`
+        CREATE SCHEMA conditions;
+        CREATE TYPE conditions.rule_kind AS ENUM ('opening', 'closing');
+        CREATE TABLE conditions.form (id integer PRIMARY KEY, name text);
+        CREATE TABLE conditions.form_field (id integer PRIMARY KEY, form_id integer, position integer, hidden_at timestamptz, deleted_at timestamptz);
+        CREATE TABLE conditions.rule (id integer PRIMARY KEY, form_id integer, kind conditions.rule_kind, message text, UNIQUE (form_id, kind));
+        CREATE TABLE conditions.file (id integer PRIMARY KEY, name text, is_public boolean);
+        CREATE TABLE conditions.file_link (object_type text, object_id integer, file_id integer, deleted_at timestamptz);
+        INSERT INTO conditions.form VALUES (1, 'Survey'), (2, 'Contact'), (3, 'Empty');
+        INSERT INTO conditions.form_field VALUES (1, 1, 1, NULL, NULL), (2, 1, 2, now(), NULL), (3, 1, 3, NULL, now()), (4, 1, 4, NULL, NULL), (5, 2, 1, NULL, NULL), (6, 2, 2, now(), now()), (7, 2, 8, now(), NULL), (8, 2, 9, now(), NULL);
+        INSERT INTO conditions.rule VALUES (1, 1, 'opening', 'Hello'), (2, 1, 'closing', 'Thanks'), (3, 2, 'opening', 'Thanks');
+        INSERT INTO conditions.file VALUES (1, 'a', true), (2, 'b', true), (3, 'c', false);
+        INSERT INTO conditions.file_link VALUES ('form', 1, 1, NULL), ('form', 1, 3, NULL), ('user', 1, 2, NULL), ('form', 2, 2, NULL), ('form', 2, 1, now()), ('form', 3, 3, NULL), ('user', 3, 1, NULL);
+      `),
+    )
+
+    const db = bindSchema(forms, database, { schemaName: "conditions" })
+
+    it("select the records that match the condition, and null without the record of a relation one", async () => {
+      const query = db.form.orderBy("id").select("id", form => ({
+        fields: form.visibleFields.orderBy("id").pluck("id"),
+        closingRule: form.closingRule.select("message"),
+        files: form.publicFiles.orderBy("id").pluck("name"),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { id: 1, fields: [1, 4], closingRule: { message: "Thanks" }, files: ["a"] },
+        { id: 2, fields: [5], closingRule: null, files: ["b"] },
+        { id: 3, fields: [], closingRule: null, files: [] },
+      ])
+    })
+
+    it("keep the condition with the deleted records of the target", async () => {
+      const query = db.form
+        .orderBy("id")
+        .pluck(form => form.visibleFields.use(includeDeleted).count())
+
+      expect(await testTransaction(async () => await query)).toEqual([3, 1, 0])
+    })
+
+    it("filter, sort, and aggregate by the records that match the condition", async () => {
+      const results = await testTransaction(async () => [
+        await db.form.where({ closingRule: {} }).pluck("id"),
+        await db.form
+          .where(form => not(form.closingRule.exists()))
+          .orderBy("id")
+          .pluck("id"),
+        await db.form.where({ publicFiles: { name: "b" } }).pluck("id"),
+        await db.form.where({ visibleFields: { position: 2 } }).pluck("id"),
+        await db.form.orderBy(form => form.visibleFields.count(), "id").pluck("id"),
+        await db.form.orderBy("id").pluck(form => form.closingRule.get("message")),
+        await db.form.max(form => form.visibleFields.max("position")),
+      ])
+
+      expect(results).toEqual([[1], [2, 3], [2], [], [3, 2, 1], ["Thanks", null, null], 4])
+    })
+
+    it("find and page the records that match the condition, also nested in the record of another relation", async () => {
+      const query = db.rule.orderBy("id").select(rule => ({
+        form: rule.form.select(form => ({
+          hidden: form.visibleFields.find(2).optional().get("id"),
+          page: form.visibleFields.orderBy("id").offset(1).select("id"),
+          closingRule: form.closingRule.get("id"),
+        })),
+      }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { form: { hidden: undefined, page: [{ id: 4 }], closingRule: 2 } },
+        { form: { hidden: undefined, page: [{ id: 4 }], closingRule: 2 } },
+        { form: { hidden: undefined, page: [], closingRule: undefined } },
+      ])
+    })
+
+    it("update and delete the rows chosen by the condition of a relation", async () => {
+      const results = await testTransaction(async () => [
+        await db.form.where({ closingRule: { message: "Thanks" } }).update({ name: "Closed" }),
+        await db.form.where(form => not(form.publicFiles.exists())).delete(),
+        await db.form.orderBy("id").pluck("name"),
+      ])
+
+      expect(results).toEqual([1, 1, ["Closed", "Contact"]])
+    })
+
+    it("tell NULL of a column of a composite type from a value whose fields are all NULL", async () => {
+      const owner = declareTable("owner", {
+        id: t.integer.primaryKey(),
+      })
+      const item = declareTable("item", {
+        id: t.integer.primaryKey(),
+        ownerId: t.integer.columnName("owner_id"),
+        size: defineType({ sqlType: "size" }).nullable(),
+      })
+      const link = declareTable("link", {
+        ownerId: t.integer.columnName("owner_id"),
+        itemId: t.integer.columnName("item_id"),
+        size: defineType({ sqlType: "size" }).nullable(),
+      })
+      const owners = defineSchema({ owner, item, link }).$relations({
+        owner: {
+          items: many(item, { from: "id", to: "ownerId", where: { size: null } }),
+          linkedItems: many(item, {
+            from: "id",
+            through: { table: link, from: "ownerId", to: "itemId", where: { size: null } },
+            to: "id",
+          }),
+        },
+      })
+
+      const selected = await testTransaction(async () => {
+        await database.script(`
+          CREATE TYPE conditions.size AS (width integer, height integer);
+          CREATE TABLE conditions.owner (id integer PRIMARY KEY);
+          CREATE TABLE conditions.item (id integer PRIMARY KEY, owner_id integer, size conditions.size);
+          CREATE TABLE conditions.link (owner_id integer, item_id integer, size conditions.size);
+          INSERT INTO conditions.owner VALUES (1);
+          INSERT INTO conditions.item VALUES (1, 1, NULL), (2, 1, '(,)'), (3, 1, '(1,)'), (4, 1, '(1,2)');
+          INSERT INTO conditions.link VALUES (1, 1, '(,)'), (1, 2, NULL), (1, 3, '(1,)'), (1, 4, '(1,2)');
+        `)
+        return bindSchema(owners, database, { schemaName: "conditions" }).owner.select(owner => ({
+          items: owner.items.pluck("id"),
+          linkedItems: owner.linkedItems.pluck("id"),
+        }))
+      })
+
+      expect(selected).toEqual([{ items: [1], linkedItems: [2] }])
     })
   })
 })

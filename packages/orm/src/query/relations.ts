@@ -2,10 +2,10 @@
 
 import { combineNodes } from "../ast/boolean"
 import type { ExpressionNode, TableSourceNode } from "../ast/nodes"
-import { createNode, noJoins } from "../ast/nodes"
+import { createNode, createNullTestNode, noJoins } from "../ast/nodes"
 import type { AnyExpression } from "../expression/expression"
 import { toNode } from "../expression/expression"
-import type { RelationDefinition, SchemaRelations } from "../schema/relation"
+import type { RelationConstant, RelationDefinition, SchemaRelations } from "../schema/relation"
 
 import type { QueryContext } from "./column-refs"
 import { noContext } from "./column-refs"
@@ -61,7 +61,7 @@ type ParentRefs = Readonly<Record<string, AnyExpression>>
 /**
  * Starts the query of the records of relation `definition` of a row, in the context of the target table among `contexts`.
  *
- * The relation filter compares the key columns of the target, or of the table that the relation goes through, with the nodes that `readKey` gives for those of the row.
+ * The relation filter compares the key columns of the target, or of the table that the relation goes through, with the nodes that `readKey` gives for those of the row, and columns of the target with the constants of the relation, which no method of the query removes.
  * A relation through a table joins it to the target, so the query has a record once for each row of the table that relates it, and its number of rows agrees with `count`; see `contributing/decisions/schemas/many-to-many-relations.md`.
  */
 function startRelated(
@@ -69,7 +69,7 @@ function startRelated(
   contexts: Readonly<Record<string, QueryContext>>,
   readKey: (key: string) => ExpressionNode,
 ): AnySelectQuery {
-  const { target, targetKey, from, through, to } = definition
+  const { target, targetKey, from, through, to, constants, throughConstants } = definition
   const source: TableSourceNode = Object.freeze({ kind: "table", table: target })
   let relation: ExpressionNode
   let joins: readonly QueryJoinNode[] = noJoins
@@ -85,7 +85,8 @@ function startRelated(
     )
     // In `ON`, apart from the filters of the query, so that `includeDeleted` of the query keeps it.
     const scope = createTableScope(joined)
-    const on = scope === undefined ? keys : combineNodes("and", [keys, scope])
+    const matched = addConstants(keys, joined, throughConstants)
+    const on = scope === undefined ? matched : combineNodes("and", [matched, scope])
     joins = [Object.freeze({ type: "inner", source: joined, on, db: undefined, lateral: false })]
     context = Object.freeze({
       relations: context.relations,
@@ -94,6 +95,7 @@ function startRelated(
       joined: undefined,
     })
   }
+  relation = addConstants(relation, source, constants)
   return new SelectQuery(target, createQueryNode(source, definition, relation, joins), context)
 }
 
@@ -117,6 +119,31 @@ function compareKeys(
         left: createNode({ kind: "column", source, key: keys[index]! }),
         right: readOther(otherKeys[index]!),
       }),
+    )
+  }
+  return combineNodes("and", conditions)
+}
+
+/**
+ * Adds to `condition` that columns of `source` equal `constants` of a relation, by SQL `=` as `compareKeys` does, or are `NULL`.
+ *
+ * The test of `NULL` is written with `DISTINCT`, since `IS NULL` also holds for a composite value whose fields are all `NULL`; see `contributing/decisions/schemas/conditions-of-relations.md`.
+ */
+function addConstants(
+  condition: ExpressionNode,
+  source: TableSourceNode,
+  constants: readonly RelationConstant[],
+): ExpressionNode {
+  if (constants.length === 0) {
+    return condition
+  }
+  const conditions = [condition]
+  for (const { key, value } of constants) {
+    const column = createNode({ kind: "column", source, key })
+    conditions.push(
+      value === undefined
+        ? createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
+        : createNode({ kind: "comparison", operator: "=", left: column, right: value }),
     )
   }
   return combineNodes("and", conditions)

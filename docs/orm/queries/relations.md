@@ -21,6 +21,8 @@ const forms = await db.form.select("id", form => ({
 // forms: { id: string; nameLabels: string[] }[]
 ```
 
+To apply a condition in every query, such as to leave out archived fields, [declare a relation with it](../schemas#relations-with-a-condition).
+
 The query of a relation has the relations of its own table, so related records nest at any depth, such as the answers to each field:
 
 ```ts

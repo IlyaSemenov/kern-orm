@@ -100,14 +100,22 @@
   In types, an error of a wrong key lists the columns that it can name, so `EqualityKey` and `RelationKey` infer their unions, which errors would otherwise name by an alias with the type of the whole table.
   It also rejects a relation name that is a column key of its table or starts with `$`, in types and at runtime, since the references of `select` have both the columns and the relations of the table.
   `one` and `many` reject a key that they do not take, also in `through`, since an ignored condition would give records that the relation should leave out, and an ignored misspelling of `required` would give `null` where a query should reject.
-  `one` infers the type of its keys, which accepts any member, so `UnknownKeyCheck` rejects the others in the type that it infers.
+  `one` infers the type of its keys, which accepts any member, so `MemberCheck` rejects the others in the type that it infers.
   The schema keys of the source and the target table of a definition are the same in every schema that has it, since composition includes every table of a part under its key.
-  - The columns `to` of a relation `one` include a key of the target, primary or unique, so that they match at most one record; columns beyond a key are allowed.
+  - The columns `to` of a relation `one`, together with the columns that its `where` compares with a value other than `NULL`, include a key of the target, primary or unique, so that they match at most one record; columns beyond a key are allowed.
     `one` rejects other columns `to` in types where the type of the target tells its keys, and `$relations` at runtime.
+    In types, a `where` or a value of it that may be missing completes no key, nor does `null`, unless `encodeNull` of `transformWithNull` writes another value for it.
+    The signature of `encode` does not tell which values it writes as `NULL`, so types count their columns into the key.
+    `$relations` checks the key by the written values.
     `one` rejects a key `to` typed as a union only when all of its columns together include no key of the target, and a target typed as a union of tables only when no table of the union has a key among them.
   - A relation `many` can go through a table of the schema, a join table or one of records of its own, by `through`: the columns `from` of the source equal the columns `from` of the table, and its columns `to` equal the columns `to` of the target, each pair of keys checked as those of a direct relation ([decision](../decisions/schemas/many-to-many-relations.md)).
     - `many` has one signature for both, since an overload would report a wrong key of any relation by the errors of the last overload.
     - The return type of `many` gives the table of the declaration, or `undefined` without `through`, by which `$relations` rejects a table outside the schema in types and gives the queries of the relation the [columns of the table](queries/selection.md#nested-queries-and-relations).
+  - `where` of `one` and `many`, and of `through` for its table, gives constants that columns of the table equal, by SQL `=`, or `IS NOT DISTINCT FROM NULL` for `NULL`, which `$relations` turns into `constants` and `throughConstants` of the definition ([decision](../decisions/schemas/conditions-of-relations.md)).
+    - `$relations` rejects a key that is not a column, `undefined`, an expression, a query, and a value other than `NULL` of a column whose type has no SQL `=`.
+      The value is the one that `transformWithNull` of the type writes; it is a parameter of the statement, as a value of a condition is.
+    - Types check a constant by the input of the type of its column, so they accept `undefined`, and an expression or a query for a column that takes any value, such as of `jsonb`; `many` reports an unknown column only in an object literal.
+    - A relation with `where` cannot be required, in types and at runtime.
   - A relation `one` is required only when `one` sets `required: true`, since only a foreign key or another guarantee of the database, which kern-orm does not know, ensures the record; a relation `many` is not required.
     Without its record, a query of a relation `one` that is not required, has a filter, or is to a table with [soft delete](queries/results.md) gives `null`, or `undefined` for a value of `get`; a query of any other relation `one` rejects.
   - `$relations` rejects a required relation with a column `from` that is nullable by `isNullable` of its type, since a record with a `NULL` key has no related record; types do not check it, since `one` does not always know its source table, such as outside `$relations`.

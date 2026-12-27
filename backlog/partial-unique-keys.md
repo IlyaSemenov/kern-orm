@@ -9,7 +9,7 @@ Until then, `findSchemaMismatches` rejects such an index as the index of a key, 
 
 ## Preliminary decisions
 
-- The condition is an object of columns with constants or `null`, as `where` of a [relation](conditions-of-relations.md) takes, so that a query tells whether it has the condition by comparing columns and values rather than SQL.
+- The condition is an object of columns with constants or `null`, as `where` of a [relation](../docs/orm/schemas.md#relations-with-a-condition) takes, so that a query tells whether it has the condition by comparing columns and values rather than SQL.
 - Such a key is not among `keys.unique` of the table, which code reads as keys that hold for every record, but in a member of its own.
 - A query that relies on such a key must keep its condition, whatever it does with the rows: reject `includeDeleted` and `onlyDeleted` both before and after `findBy` by the key, on a relation `one` whose target key it is, and before an insert with `onConflict` on it.
   The number of the rows is checked after the statement, so `use(onlyDeleted).findBy({ email }).delete({ hard: true })` would delete several records before it rejects.

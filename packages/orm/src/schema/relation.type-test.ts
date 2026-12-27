@@ -1,5 +1,6 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
+import { sql } from "../expression/sql"
 import type { Table } from "../table/table"
 import { declareTable } from "../table/table"
 import * as t from "../types"
@@ -20,6 +21,7 @@ const membership = declareTable(
   {
     userId: t.uuid,
     groupId: t.uuid,
+    role: t.text,
   },
   { primaryKey: ["userId", "groupId"] },
 )
@@ -97,6 +99,9 @@ describe("many", () => {
     id: t.uuid.primaryKey(),
     ownerId: t.uuid,
     settings: t.json,
+    draft: t.json.nullable(),
+    visibility: t.enum("group_visibility", ["public", "private"]),
+    archivedAt: t.timestamptz.nullable(),
   })
   const grouped = defineSchema({ user, membership, group })
 
@@ -211,8 +216,52 @@ describe("many", () => {
 
     // @ts-expect-error Only one takes required.
     many(group, { from: "id", through, to: "id", required: true })
-    // @ts-expect-error A join table takes no conditions.
-    many(group, { from: "id", through: { ...through, where: {} }, to: "id" })
+    // @ts-expect-error The option is named where.
+    many(group, { from: "id", through: { ...through, were: {} }, to: "id" })
+  })
+
+  test("takes constants of columns of the target and of the join table in where", () => {
+    const relations = grouped.$relations({
+      user: {
+        visibleGroups: many(group, {
+          from: "id",
+          through: { table: membership, from: "userId", to: "groupId", where: { role: "editor" } },
+          to: "id",
+          where: { archivedAt: null, visibility: "public" },
+        }),
+        ownedGroups: many(group, {
+          from: "id",
+          to: "ownerId",
+          where: { archivedAt: "2026-01-01T00:00:00Z" },
+        }),
+      },
+    })[schemaRelations].user
+
+    expectTypeOf(relations.visibleGroups.target).toEqualTypeOf<typeof group>()
+    expectTypeOf(relations.ownedGroups.through).toEqualTypeOf<undefined>()
+  })
+
+  test("rejects in where an unknown column, a value of another type, a query, an expression, null of a column that is not nullable, and a value of a column without SQL =", () => {
+    const keys = { from: "id", to: "ownerId" } as const
+    const through = { table: membership, from: "userId", to: "groupId" } as const
+
+    // @ts-expect-error A group has no role.
+    many(group, { ...keys, where: { role: "editor" } })
+    // @ts-expect-error The visibility is not one of the enum.
+    many(group, { ...keys, where: { visibility: "hidden" } })
+    // @ts-expect-error A condition takes constants.
+    many(group, { ...keys, where: { id: grouped.group.get("id") } })
+    // @ts-expect-error A condition takes constants.
+    many(group, { ...keys, where: { visibility: sql(t.text)`'public'` } })
+    // @ts-expect-error The visibility is not nullable.
+    many(group, { ...keys, where: { visibility: null } })
+    // @ts-expect-error JSON has no SQL =.
+    many(group, { ...keys, where: { settings: {} } })
+    many(group, { ...keys, where: { draft: null } })
+    // @ts-expect-error A membership has no visibility.
+    many(group, { from: "id", through: { ...through, where: { visibility: "public" } }, to: "id" })
+    // @ts-expect-error The role is text.
+    many(group, { from: "id", through: { ...through, where: { role: 1 } }, to: "id" })
   })
 
   test("rejects keys typed with a join table that may lack it", () => {
@@ -259,12 +308,10 @@ describe("one", () => {
   test("rejects an unknown key, such as a misspelled one or through, also in keys declared before the call", () => {
     const through = { table: membership, from: "userId", to: "groupId" } as const
     const keys = { from: "authorId", through, to: "id" } as const
-    const optionalKeys: { from: "authorId"; to: "id"; where?: object } = keys
+    const optionalKeys: { from: "authorId"; to: "id"; through?: object } = keys
 
     // @ts-expect-error The option is named required.
     one(user, { from: "authorId", to: "id", requird: true })
-    // @ts-expect-error A relation takes no conditions.
-    one(user, { from: "authorId", to: "id", required: true, where: { name: "admin" } })
     // @ts-expect-error Only many takes through.
     one(user, { from: "authorId", through, to: "id" })
     // @ts-expect-error Only many takes through.
@@ -282,5 +329,106 @@ describe("one", () => {
     one(user, { from: ["authorId", "authorEmail"], to: ["id", "name"] })
     one(widened, { from: "authorEmail", to: "name" })
     one(flag ? user : log, { from: "authorId", to: "id" })
+  })
+
+  describe("where", () => {
+    const rule = declareTable(
+      "rule",
+      {
+        id: t.uuid.primaryKey(),
+        formId: t.uuid,
+        kind: t.enum("rule_kind", ["opening", "closing"]),
+        archivedAt: t.timestamptz.nullable(),
+        settings: t.json,
+        // Writes `null` as an empty string.
+        slug: t.text.transformWithNull({ encodeNull: () => "" }),
+        // Writes an empty string as `NULL`.
+        note: t.text.nullable().transformWithNull({
+          encode: (value: string) => (value === "" ? null : value),
+        }),
+      },
+      {
+        unique: [
+          ["formId", "kind"],
+          ["formId", "archivedAt"],
+          ["formId", "slug"],
+          ["formId", "note"],
+        ],
+      },
+    )
+    const kind = "closing" as "opening" | "closing"
+
+    test("completes a key of the target with the columns that it compares with a value", () => {
+      const relations = defineSchema({ post, rule }).$relations({
+        post: {
+          closingRule: one(rule, { from: "id", to: "formId", where: { kind: "closing" } }),
+          activeRule: one(rule, { from: "id", to: "id", where: { archivedAt: null } }),
+        },
+      })[schemaRelations].post
+
+      expectTypeOf(relations.closingRule.target).toEqualTypeOf<typeof rule>()
+      expectTypeOf(relations.closingRule.required).toEqualTypeOf<false>()
+      one(rule, { from: "id", to: "formId", where: { kind }, required: false })
+      one(rule, { from: "id", to: "formId", where: { archivedAt: "2026-01-01T00:00:00Z" } })
+    })
+
+    test("completes a key with null that the type of its column writes as another value, and with a value that it may write as NULL", () => {
+      one(rule, { from: "id", to: "formId", where: { slug: null } })
+      one(rule, { from: "id", to: "formId", where: { note: "draft" } })
+      // @ts-expect-error The type writes null as NULL.
+      one(rule, { from: "id", to: "formId", where: { note: null } })
+    })
+
+    test("rejects columns that complete no key of the target, also with null or a value that may be missing", () => {
+      const optionalWhere: { from: "id"; to: "formId"; where?: { kind: "closing" } } = {
+        from: "id",
+        to: "formId",
+      }
+      const optionalKind: { kind?: "closing" } = {}
+      const archivedAt = null as string | null
+
+      // @ts-expect-error A form has several rules.
+      one(rule, { from: "id", to: "formId" })
+      // @ts-expect-error A form has several rules.
+      one(rule, { from: "id", to: "formId", where: {} })
+      // @ts-expect-error A unique index allows several records with NULL.
+      one(rule, { from: "id", to: "formId", where: { archivedAt: null } })
+      // @ts-expect-error A unique index allows several records with NULL.
+      one(rule, { from: "id", to: "formId", where: { archivedAt } })
+      // @ts-expect-error The condition may be missing.
+      one(rule, optionalWhere)
+      // @ts-expect-error The value may be missing.
+      one(rule, { from: "id", to: "formId", where: optionalKind })
+      // @ts-expect-error One of the conditions completes no key.
+      one(rule, { from: "id", to: "formId", where: flag ? { kind } : { archivedAt: null } })
+    })
+
+    test("rejects an unknown column, a value of another type, a query, and a value of a column without SQL =", () => {
+      const keys = { from: "id", to: "id" } as const
+
+      // @ts-expect-error A rule has no name.
+      one(rule, { ...keys, where: { name: "closing" } })
+      // @ts-expect-error A rule has no name.
+      one(rule, { ...keys, where: { kind: "closing", name: "closing" } })
+      // @ts-expect-error The kind is not one of the enum.
+      one(rule, { ...keys, where: { kind: "middle" } })
+      // @ts-expect-error A condition takes constants.
+      one(rule, { ...keys, where: { formId: tables.post.get("id") } })
+      // @ts-expect-error JSON has no SQL =.
+      one(rule, { ...keys, where: { settings: {} } })
+    })
+
+    test("rejects a required relation", () => {
+      const required: { from: "id"; to: "id"; where: { kind: "closing" }; required?: true } = {
+        from: "id",
+        to: "id",
+        where: { kind: "closing" },
+      }
+
+      // @ts-expect-error A foreign key does not guarantee the kind.
+      one(rule, { from: "id", to: "id", where: { kind: "closing" }, required: true })
+      // @ts-expect-error The relation may be required.
+      one(rule, required)
+    })
   })
 })

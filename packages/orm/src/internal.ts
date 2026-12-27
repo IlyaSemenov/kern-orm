@@ -314,6 +314,7 @@ export type {
   NoRelations,
   OneRelationKeys,
   Relation,
+  RelationConstants,
   RelationDeclaration,
   RelationDeclarations,
   RelationKey,

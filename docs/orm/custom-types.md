@@ -129,7 +129,7 @@ const field = declareTable("form_field", {
 await db.field.where(field => field.embedding.isWithin(query, 0.3)).select("id")
 ```
 
-An object passed to `where` matches a column with its `eq`, including one that `withOperators` replaced, and accepts the values that `eq` takes:
+An object passed to `where` of a query matches a column with its `eq`, including one that `withOperators` replaced, and accepts the values that `eq` takes:
 
 ```ts
 const caseless = t.text.withOperators({

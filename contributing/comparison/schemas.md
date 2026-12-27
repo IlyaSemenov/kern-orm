@@ -87,6 +87,13 @@ Relation query callbacks expose join table columns as `$through` for selection, 
 - Objection.js, differs: `extra` of the declaration lists such columns, which it adds to the related records of a query without a list of selected fields ([source](https://github.com/Vincit/objection.js/blob/3.1.5/lib/relations/manyToMany/find/ManyToManyFindOperation.js#L22-L35)).
 - Prisma ORM, differs: a join table with columns of its own is a model that a query nests between the two sides ([docs](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/relations/many-to-many-relations)).
 
+## Relations with a condition
+
+`where` of `one`, `many`, and `through` gives constants of columns, which every query of the relation compares and which can complete the key of a relation `one`.
+
+- Orchid ORM, differs: a relation takes query methods such as `where` of its table, so any condition, and creating a record through the relation sets the values of the condition ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/relations.md#on---relation-with-a-condition)).
+- Drizzle ORM, differs: `where` of a relation takes conditions on columns, `AND`, `OR`, `NOT`, and SQL in `RAW`, but not on other relations ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/relations.ts#L1656-L1716)); they apply to the target table, or to the source table for a relation declared by its reverse one ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/relations.ts#L2656-L2696)).
+
 ## Column naming conventions
 
 `createTableFactory` takes any conversion of column keys to physical names, such as `toSnakeCase` or one of a legacy database.

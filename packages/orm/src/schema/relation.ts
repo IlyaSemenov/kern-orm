@@ -1,9 +1,15 @@
+import { isSqlFragment } from "kern-db/builder"
+
+import type { ParamNode } from "../ast/nodes"
+import { isOperandSource, toValueNode } from "../expression/expression"
 import type { HasEquality } from "../expression/operators/equality"
-import { isEqualityCompatible } from "../expression/operators/equality"
+import { hasEquality, isEqualityCompatible } from "../expression/operators/equality"
+import { isColumnValues } from "../expression/predicates"
 import type { ThroughRefs } from "../query/column-refs"
 import type { EmptyRecord } from "../query/state"
 import type { AnyRowSource, ColumnOperators, ContainsKey, KeyOf } from "../table/table"
 import { containsKey, findColumn } from "../table/table"
+import type { ColumnTypesOf, TypeInput } from "../type/type"
 import { haveOneSqlType } from "../type/type-name"
 import type { KnownOptions } from "../utils/options"
 import { rejectUnknownOptions } from "../utils/options"
@@ -49,14 +55,29 @@ export interface RelationDefinition extends Relation {
   readonly source: AnyRowSource
   readonly from: readonly string[]
   readonly to: readonly string[]
+  /** Constants of the columns of the target. */
+  readonly constants: readonly RelationConstant[]
+  /** Constants of the columns of the table of `through`, none without it. */
+  readonly throughConstants: readonly RelationConstant[]
 }
 
-/** Table `T` that relates the records of two tables: its columns `from` equal the columns `from` of the source table, and its columns `to` equal the columns `to` of the target table, in order. */
+/** Constant that a relation compares with the column under `key` of a table, as `where` of its declaration gives it. */
+export interface RelationConstant {
+  readonly key: string
+  /** Value that the column equals, or `undefined` for one that is `NULL`. */
+  readonly value: ParamNode | undefined
+}
+
+/** Table `T` that relates the records of two tables: its columns `from` equal the columns `from` of the source table, and its columns `to` equal the columns `to` of the target table, in order, in the rows that match `where`. */
 export interface JoinTable<T extends AnyRowSource = AnyRowSource> {
   readonly table: T
   readonly from: readonly string[]
   readonly to: readonly string[]
+  readonly where: DeclaredConstants | undefined
 }
+
+/** Constants of columns of a table by their keys, as `where` of a declaration gives them. */
+type DeclaredConstants = Readonly<Record<string, unknown>>
 
 /** Returns the name of relation `name` of the table under key `key` in messages and errors, such as `field.form`. */
 export function formatRelationName(key: string, name: string): string {
@@ -106,6 +127,7 @@ export interface RelationDeclaration<
   readonly from: readonly string[]
   readonly through: Through
   readonly to: readonly string[]
+  readonly where: DeclaredConstants | undefined
   readonly required: Required
   // Contravariant, so that a declaration of an unknown source, made outside `$relations`, fits any table.
   readonly [sourceTable]?: (source: Source) => void
@@ -131,9 +153,24 @@ type MatchingKey<T extends AnyRowSource, From> = From extends string
   ? EqualityKey<T>
   : { readonly [I in keyof From]: EqualityKey<T> }
 
+/**
+ * Constants that a relation compares with columns of table `T`: a value of a column whose type has SQL `=`, or `null` for `NULL` of a nullable column.
+ *
+ * It takes no expressions and queries, unlike an object condition of `where` of a query, so that types and `$relations` can tell which columns it fixes.
+ */
+export type RelationConstants<T extends AnyRowSource> = {
+  readonly [K in keyof T["columns"]]?: ColumnConstant<T, K>
+}
+
+/** Constant of column `K` of table `T` in `where` of a relation. */
+type ColumnConstant<T extends AnyRowSource, K extends keyof T["columns"]> =
+  HasEquality<ColumnOperators<T, K>> extends true
+    ? TypeInput<T["columns"][K]["type"]>
+    : Extract<TypeInput<T["columns"][K]["type"]>, null>
+
 // One type with an optional `through` rather than an overload of `many` for it, since a call that matches no overload reports only the errors of the last one.
 /**
- * Keys of a relation `many`: the columns `from` of the source table equal the columns `to` of the target table, in order, or, with `through`, the columns of table `Through` that relates the two tables.
+ * Keys of a relation `many`: the columns `from` of the source table equal the columns `to` of the target table, in order, or, with `through`, the columns of table `Through` that relates the two tables, and the constants of columns of the target table.
  *
  * `Through` is `never`, and `ThroughTo` is not used, for a relation without `through`; with a table `Through`, the keys must have `through`.
  */
@@ -147,6 +184,8 @@ export type ManyRelationKeys<
   /** Table that relates the two tables, such as a join table of a many-to-many relation; a record of the target comes once for each of its rows that relates it. */
   readonly through?: ThroughKeys<Through, From, ThroughTo>
   readonly to: MatchingKey<Target, [Through] extends [never] ? From : ThroughTo>
+  /** Constants that columns of the target equal, so that the relation has only the records that match them. */
+  readonly where?: RelationConstants<Target>
   // A member of its own, since a call infers `Through` from the optional one.
 } & ([Through] extends [never] ? unknown : { readonly through: object })
 
@@ -155,17 +194,22 @@ export interface ThroughKeys<Through extends AnyRowSource, From, To> {
   readonly table: Through
   readonly from: MatchingKey<Through, From>
   readonly to: To
+  /** Constants that the columns of a row of the table must equal for it to relate records, such as the type of the linked object. */
+  readonly where?: RelationConstants<Through>
 }
 
-/** Keys of a relation `one`: the columns `from` of the source table equal the columns `to` of the target table, in order, and whether the relation is required. */
-export interface OneRelationKeys<From, To> {
+/** Keys of a relation `one`: the columns `from` of the source table equal the columns `to` of the target table, in order, the constants of columns of the target table, and whether the relation is required. */
+export interface OneRelationKeys<Target extends AnyRowSource, From, To> {
   readonly from: From
   readonly to: To
+  /** Constants that columns of the target equal, so that the relation has only the record that matches them. */
+  readonly where?: RelationConstants<Target>
   /** Whether every record has its related record, such as by a foreign key on columns `from` that are not nullable, so that a query of the relation without a filter rejects without it rather than giving `null`. */
   readonly required?: boolean
 }
 
 // A property `required` of its own type parameter would lose its optionality, such as of `required?: true`, which may be missing at runtime.
+// A call infers the types of the other members too, such as of `where`, whose `unknown` here makes an error of a wrong constant list the values that its column takes.
 /** Members of the keys `K` of a relation `one` with only `required` typed, so that a call infers `K` with `required` as optional as it is, and reports a wrong key at its own member. */
 export type RequiredMember<K> = { readonly [P in keyof K]: P extends "required" ? K[P] : unknown }
 
@@ -252,30 +296,82 @@ export type DeclaredRelations<T extends Tables, D> = {
 /** Column key of relation key `K`: the key itself, or a column of a composite key. */
 type RelationColumn<K> = K extends readonly unknown[] ? K[number] : K
 
-/** Check of key `To` of a relation `one` that rejects it when its columns include no key of table `Target`, as far as the types tell. */
-type TargetKeyCheck<Target extends AnyRowSource, To> = [
-  ContainsKey<Target, RelationColumn<To>>,
+/** Check of key `To` of a relation `one` of keys `K` that rejects it when its columns, together with those that `where` fixes, include no key of table `Target`, as far as the types tell. */
+type TargetKeyCheck<Target extends AnyRowSource, To, K> = [
+  ContainsKey<Target, RelationColumn<To> | FixedColumnOf<Target, K>>,
 ] extends [false]
   ? { readonly to: MissingKey<KeyOf<Target["keys"]>> }
   : unknown
 
 /** Type that a key `to` of a relation `one` without a key of its target is checked against, naming the keys of the target. */
 interface MissingKey<Keys> {
-  readonly "columns to must include a key of the target": Keys
+  readonly "columns to, with those of where, must include a key of the target": Keys
 }
 
+// `keyof` of a union has the keys that all its members have, so a union of constants fixes only the columns that each of them does.
+// The signature of `encode` of `transformWithNull` does not tell which values it writes as `NULL`, so they count as fixed here; `$relations` checks the key by the written values.
+/** Keys of the columns of table `T` that constants `Where` fix to one value: other than a value that may be missing or a `null` written as `NULL`, since a unique index allows several records with `NULL`. */
+type FixedColumn<T extends AnyRowSource, Where> = keyof Where extends infer K
+  ? K extends keyof Where
+    ? [Extract<Where[K], undefined> | (Extract<Where[K], null> & WrittenNull<T, K>)] extends [never]
+      ? K
+      : never
+    : never
+  : never
+
+/** `null` where column `K` of table `T` writes it as `NULL`, or `never` where `encodeNull` of `transformWithNull` of its type writes another value. */
+type WrittenNull<T extends AnyRowSource, K> = K extends keyof T["columns"]
+  ? ColumnTypesOf<T["columns"][K]["type"]>["valueType"]["mapping"] extends {
+      nullInput: infer NullInput
+    }
+    ? null & NullInput
+    : null
+  : null
+
+/** Keys of the columns of table `T` that `where` of the keys `K` of a relation `one` fixes to one value, none for a `where` that may be missing. */
+type FixedColumnOf<T extends AnyRowSource, K> = [K] extends [{ readonly where: infer Where }]
+  ? FixedColumn<T, Where>
+  : never
+
 // TypeScript can infer `K` from a union of keys as one of its members, so a key that only another member has can pass this check, and only the runtime check of `one` rejects it.
-/** Check of the keys `K` of a relation `one` that rejects those that `one` does not take, such as `through` or a misspelled `required`, which the call would otherwise infer as members of `K`. */
-type UnknownKeyCheck<K> = {
-  readonly [
-    P in Exclude<keyof K, keyof OneRelationKeys<unknown, unknown>>
-  ]: OneTakesOnlyFromToAndRequired
+/** Check of the keys `K` of a relation `one` to table `Target` beside `from` and `to`: that `one` takes them, that `where` names columns of the target, and that a relation with `where` is not required. */
+type MemberCheck<Target extends AnyRowSource, K> = {
+  readonly [P in keyof K]: P extends "from" | "to"
+    ? unknown
+    : P extends "required"
+      ? "where" extends keyof K
+        ? true extends K[P]
+          ? NotRequiredWithWhere
+          : unknown
+        : unknown
+      : P extends "where"
+        ? UnknownColumnCheck<Target, K[P]>
+        : OneTakesOnlyFromToWhereAndRequired
 }
+
+/** Check of constants `Where` of a relation `one` that rejects a key other than of a column of table `Target`, which the call would otherwise infer; `undefined` stays for a `where` that may be missing. */
+type UnknownColumnCheck<Target extends AnyRowSource, Where> =
+  | {
+      readonly [K in Exclude<keyof (Where & object), keyof Target["columns"]>]: NotAColumnOfTarget<
+        keyof Target["columns"]
+      >
+    }
+  | Extract<Where, undefined>
 
 // An error of a value shows the name of the type rather than its property, so the name tells the reason too.
 /** Type that a key that `one` does not take is checked against, naming the keys that it takes. */
-interface OneTakesOnlyFromToAndRequired {
-  readonly "one takes only from, to, and required": never
+interface OneTakesOnlyFromToWhereAndRequired {
+  readonly "one takes only from, to, where, and required": never
+}
+
+/** Type that `required: true` of a relation `one` with `where` is checked against, naming the reason. */
+interface NotRequiredWithWhere {
+  readonly "a relation with where cannot be required, since a foreign key does not guarantee its condition": never
+}
+
+/** Type that a key of `where` of a relation `one` that is not a column of the target is checked against, naming the columns. */
+interface NotAColumnOfTarget<Keys> {
+  readonly "keys must be columns of the target": Keys
 }
 
 /** Key of table `Target` among tables `T`, as a string like the keys of objects. */
@@ -339,6 +435,7 @@ type ThroughContext<C extends SchemaContext, Through extends JoinTable> = Schema
  * Without `through`, the columns `to` of the related records equal the columns `from` of the table.
  * With `through`, such as `{ table: membership, from: "userId", to: "groupId" }`, the rows of another table relate the records: its columns `from` equal the columns `from` of the table, and its columns `to` equal the columns `to` of `target`.
  * A query of the relation then has a record of `target` once for each row that relates it.
+ * With `where`, such as `{ archivedAt: null }`, the relation has only the records whose columns equal the constants; `where` of `through` chooses the rows of its table in the same way.
  * A composite key lists its columns in arrays of the same length.
  */
 export function many<
@@ -366,9 +463,10 @@ export function many<
  * Declares a relation of a table to the record of `target` whose columns `to` equal its columns `from`, for `$relations` of a schema.
  *
  * A composite key lists its columns in arrays of the same length.
- * The columns `to` must include a key of `target`, primary or unique, so that they match at most one record.
+ * With `where`, such as `{ kind: "closing" }`, the record must also have the constants in its columns.
+ * The columns `to`, together with those that `where` compares with a value other than `NULL`, must include a key of `target`, primary or unique, so that they match at most one record.
  * Without the record, a query of the relation gives `null`, and a query of a relation declared with `required: true` rejects unless it filters the record or the target has soft delete.
- * Set `required: true` only where the database guarantees the record, such as by a foreign key on columns `from` that are not nullable.
+ * Set `required: true` only where the database guarantees the record, such as by a foreign key on columns `from` that are not nullable; a relation with `where` cannot be required.
  */
 export function one<
   Source extends AnyRowSource,
@@ -378,10 +476,10 @@ export function one<
   const Keys extends object = EmptyRecord,
 >(
   target: Target,
-  keys: OneRelationKeys<From, To> &
+  keys: OneRelationKeys<Target, From, To> &
     RequiredMember<Keys> &
-    TargetKeyCheck<Target, To> &
-    UnknownKeyCheck<Keys>,
+    MemberCheck<Target, Keys> &
+    TargetKeyCheck<Target, To, Keys>,
   // Without `NoInfer`, the declarations of `$relations` would infer `Keys` from their own type, whose `required` is `boolean`.
 ): RelationDeclaration<"one", Source, Target, From, NoInfer<DeclaredRequiredOf<Keys>>, undefined> {
   rejectUnknownOptions("one", keys, oneKeys)
@@ -399,15 +497,15 @@ type DeclaredThrough<Through extends AnyRowSource> = [Through] extends [never]
   ? undefined
   : JoinTable<Through>
 
-const oneKeys = { from: true, to: true, required: true } satisfies KnownOptions<
-  OneRelationKeys<unknown, unknown>
+const oneKeys = { from: true, to: true, where: true, required: true } satisfies KnownOptions<
+  OneRelationKeys<AnyRowSource, unknown, unknown>
 >
 
-const manyKeys = { from: true, through: true, to: true } satisfies KnownOptions<
+const manyKeys = { from: true, through: true, to: true, where: true } satisfies KnownOptions<
   ManyRelationKeys<AnyRowSource, unknown, never, never>
 >
 
-const throughKeys = { table: true, from: true, to: true } satisfies KnownOptions<
+const throughKeys = { table: true, from: true, to: true, where: true } satisfies KnownOptions<
   ThroughKeys<AnyRowSource, unknown, unknown>
 >
 
@@ -432,6 +530,7 @@ function declareRelation<
     from: toKeyList(keys.from),
     through,
     to: toKeyList(keys.to),
+    where: copyConstants(keys.where),
     required,
   })
 }
@@ -440,6 +539,7 @@ function declareRelation<
 interface DeclaredKeys {
   readonly from: unknown
   readonly to: unknown
+  readonly where?: unknown
 }
 
 /** `through` of a declaration as its call gives it. */
@@ -457,7 +557,20 @@ function toJoinTable(through: DeclaredJoinTable | undefined): JoinTable | undefi
     table: through.table,
     from: toKeyList(through.from),
     to: toKeyList(through.to),
+    where: copyConstants(through.where),
   })
+}
+
+/** Makes a shallow copy of `where` of a declaration, so that replacing a property later does not change the declaration. */
+function copyConstants(where: unknown): DeclaredConstants | undefined {
+  if (where === undefined) {
+    return undefined
+  }
+  // An expression or a query would read as an object of column values, whose keys are its properties.
+  if (isOperandSource(where) || !isColumnValues(where)) {
+    throw new TypeError("where of a relation takes an object of constants of columns")
+  }
+  return Object.freeze({ ...where })
 }
 
 function toKeyList(key: unknown): readonly string[] {
@@ -468,7 +581,7 @@ function toKeyList(key: unknown): readonly string[] {
  * Defines relation `name` of table `source`, declared under its key `key` in a schema, checking its tables and its keys.
  *
  * `findKey` returns the key of a table in the schema, or `undefined` for a table outside it.
- * Each pair of columns of the keys must satisfy `isEqualityCompatible`, the columns `to` of a relation `one` must include a key of the target, and the columns `from` of a required relation must not be nullable by `isNullable` of their types.
+ * Each pair of columns of the keys must satisfy `isEqualityCompatible`, the columns `to` of a relation `one`, with those that `where` fixes, must include a key of the target, and a required relation must have no `where` and no columns `from` that are nullable by `isNullable` of their types.
  */
 export function defineRelation(
   source: AnyRowSource,
@@ -490,7 +603,7 @@ export function defineRelation(
       `${subject}: a relation name must differ from the column keys of table "${source.name}"`,
     )
   }
-  const { kind, target, from, through, to, required } = declaration
+  const { kind, target, from, through, to, where, required } = declaration
   /** Returns the key of `table` in the schema, rejecting a table outside it. */
   const requireKey = (table: AnyRowSource): string => {
     const tableKey = findKey(table)
@@ -514,7 +627,13 @@ export function defineRelation(
     })
     checkKeyPairs(subject, { table, columns: through.to, label: '"to" of "through"' }, toSide)
   }
+  const constants = defineConstants(subject, target, where)
   if (required) {
+    if (where !== undefined) {
+      throw new Error(
+        `${subject} cannot be required: a foreign key does not guarantee the condition of its "where"`,
+      )
+    }
     for (const column of from) {
       // A `NULL` key matches no record, so a record with it has no related record.
       if (findColumn(source, column)!.type.isNullable) {
@@ -524,9 +643,9 @@ export function defineRelation(
       }
     }
   }
-  if (kind === "one" && !containsKey(target, to)) {
+  if (kind === "one" && !containsKey(target, [...to, ...listFixedColumns(constants)])) {
     throw new Error(
-      `${subject}: columns "to" must include a key of table "${target.name}", primary or unique`,
+      `${subject}: columns "to", with those that "where" compares with a value other than NULL, must include a key of table "${target.name}", primary or unique`,
     )
   }
   return Object.freeze({
@@ -539,8 +658,64 @@ export function defineRelation(
     from,
     through,
     to,
+    constants,
+    throughConstants:
+      through === undefined ? noConstants : defineConstants(subject, through.table, through.where),
     required,
   })
+}
+
+/** Constants of a relation without `where`. */
+const noConstants: readonly RelationConstant[] = /* @__PURE__ */ Object.freeze([])
+
+/**
+ * Defines the constants of columns of `table` that `where` of a relation gives; errors start with `subject`.
+ *
+ * It rejects a key that is not a column, `undefined`, an expression, a query, and a value other than `NULL` of a column whose type has no SQL `=`.
+ * The relation compares it by SQL `=` rather than by `eq` of the type, which a custom type can replace, so that it fixes the column to one value; see `contributing/decisions/schemas/conditions-of-relations.md`.
+ */
+function defineConstants(
+  subject: string,
+  table: AnyRowSource,
+  where: DeclaredConstants | undefined,
+): readonly RelationConstant[] {
+  if (where === undefined) {
+    return noConstants
+  }
+  const constants: RelationConstant[] = []
+  for (const key of Object.keys(where)) {
+    const column = findColumn(table, key)
+    if (!column) {
+      throw new Error(`${subject}: unknown column "${key}" of table "${table.name}" in "where"`)
+    }
+    const value = where[key]
+    if (value === undefined || isOperandSource(value) || isSqlFragment(value)) {
+      throw new TypeError(
+        `${subject}: "where" takes a constant or null for column "${key}" of table "${table.name}", not ${value === undefined ? "undefined" : "an expression or a query"}`,
+      )
+    }
+    // A type of `transformWithNull` can write another value as `NULL`, and `null` as another value.
+    const node = toValueNode(value, column.type) as ParamNode
+    const isNull = node.value === null
+    if (!isNull && !hasEquality(column.type)) {
+      throw new Error(
+        `${subject}: "where" cannot compare column "${key}" (${column.type.sqlType}) of table "${table.name}" with a value by SQL =`,
+      )
+    }
+    constants.push(Object.freeze({ key, value: isNull ? undefined : node }))
+  }
+  return Object.freeze(constants)
+}
+
+/** Lists the keys of the columns that `constants` fix to one value: other than `NULL`, which several records can have in the columns of a unique key. */
+function listFixedColumns(constants: readonly RelationConstant[]): string[] {
+  const keys: string[] = []
+  for (const { key, value } of constants) {
+    if (value !== undefined) {
+      keys.push(key)
+    }
+  }
+  return keys
 }
 
 /** Columns `columns` of `table` that a relation compares with those of another table, which errors name as `label`. */

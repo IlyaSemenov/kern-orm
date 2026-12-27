@@ -1,6 +1,6 @@
 # Room for features of 1.x
 
-Before 1.0, check by prototypes that the larger planned features fit the API of 1.0 as additions, as [computed columns](computed-columns.md) and [conditions of relations](conditions-of-relations.md) were checked.
+Before 1.0, check by prototypes that the larger planned features fit the API of 1.0 as additions, as [computed columns](computed-columns.md) were checked.
 A prototype covers the types, including declarations emitted without the feature, and the nodes, not the whole feature.
 Record its result in the item of the feature; if it needs a breaking change, make that change before 1.0.
 The features themselves can come in 1.x.

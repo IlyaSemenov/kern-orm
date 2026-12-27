@@ -5,7 +5,7 @@ A relation across more than one table between its sides, such as the options of 
 - Applications of Orchid ORM use both forms often: relations declared through other relations, also `one` through `one`, such as the customer of a shipment through its order, and `chain` in a query, whose result they sort, aggregate, and nest further.
   Until then, a query nests the relations and flattens the records in `map`, or joins the tables.
 - A path of relations `one` alone gives at most one record, so it should be a relation `one`, which `through` of `one` rejects.
-- A step keeps its own [condition](conditions-of-relations.md) and soft delete; a query may need the deleted records of a middle step alone.
+- A step keeps its own [condition](../docs/orm/schemas.md#relations-with-a-condition) and soft delete; a query may need the deleted records of a middle step alone.
 - A path through a relation `many` must tell whether a record comes once for each path, as with `through` of one table, or once.
   Test sums, `count`, pages, and filters by the relation for both.
 - `through` could take a list of tables with their keys, since a query already joins its sources from a list, or the names of relations of the schema.

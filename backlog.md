@@ -11,7 +11,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ### API to settle
 
-- [Conditions of relations](backlog/conditions-of-relations.md): constants that a relation compares with columns of its target or join table, which may complete the key of a relation `one`.
 - [Room for features of 1.x](backlog/room-for-features-of-1-x.md): prototypes that tell whether the larger planned features, such as default scopes, fit the API of 1.0 as additions.
 
 ### Release
@@ -41,6 +40,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ## Later
 
+- [Other conditions of relations](backlog/other-conditions-of-relations.md): a condition on the source table of a relation, and any condition of the target by a callback.
 - [Rows of SQL fragments as sources](backlog/rows-of-sql-fragments-as-sources.md): `from`, `join`, and `cte` of a fragment with declared columns, such as `unnest` or `VALUES`.
 - [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
 - [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.

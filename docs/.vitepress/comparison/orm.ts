@@ -639,12 +639,23 @@ export const ormMatrix = defineMatrix({
           title: "Relations declared with a condition",
           description:
             "Declare a relation of the related records that match a condition, such as the published posts of a user.",
+          research: research("schemas.md#relations-with-a-condition"),
           cells: {
             kern: {
-              status: "unsupported",
-              note: "Filter the related records where you select them.",
-              href: "/orm/queries/relations",
-              plan: backlog("conditions-of-relations.md"),
+              status: "limited",
+              note: "`where` of a relation takes values of columns and `null`. For other conditions, filter the related records where you select them.",
+              href: "/orm/schemas#relations-with-a-condition",
+              plan: backlog("other-conditions-of-relations.md"),
+            },
+            drizzle: {
+              status: "supported",
+              note: "`where` of a relation takes conditions on columns, combined with `AND`, `OR`, and `NOT`, and SQL in `RAW`.",
+              href: `${drizzle}/drizzle-orm/src/relations.ts#L1656-L1716`,
+            },
+            orchid: {
+              status: "supported",
+              note: "A relation takes query methods such as `where`; records created through it get the values of the condition.",
+              href: `${orchid}/docs/src/guide/relations.md#on---relation-with-a-condition`,
             },
           },
         },

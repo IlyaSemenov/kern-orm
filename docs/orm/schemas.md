@@ -44,10 +44,10 @@ export const schema = defineSchema({ form, field }).$relations({
 - `many(field, { from: "id", to: "formId" })` relates a form to the fields whose `formId` equals its `id`.
 - `one(form, { from: "formId", to: "id", required: true })` relates a field to the form whose `id` equals its `formId`.
 
-Include a [key](./tables#keys) of the target in the columns `to` of `one`, such as its primary key, so that they match at most one record.
+Include a [key](./tables#keys) of the target in the columns `to` of `one`, such as its primary key, so that they match at most one record; a [condition](#relations-with-a-condition) of the relation can give the rest of the key.
 
 Without the record, a query of a relation `one` gives `null`, and a query of a required relation rejects with `RequiredRelationError` unless it [filters the record](./queries/relations) or the record is of a table with [soft delete](./soft-delete#related-records).
-Set `required: true` when the database guarantees the record, such as by a foreign key, and the columns `from` are not nullable.
+Set `required: true` on a relation without a condition when the database guarantees the record, such as by a foreign key, and the columns `from` are not nullable.
 
 The name of a relation cannot start with `$` or repeat a column of its table: the callbacks of `select` and `where` get both columns and relations.
 
@@ -114,6 +114,65 @@ form: {
 ```
 
 Query such a relation as any relation declared with `many`; see [Records related through a table](./queries/relations#records-related-through-a-table).
+
+### Relations with a condition
+
+To relate only some records of a table, such as the fields of a form that are not archived, give the values of their columns as `where`:
+
+```ts
+form: {
+  activeFields: many(field, { from: "id", to: "formId", where: { archivedAt: null } }),
+},
+```
+
+Every query of the relation applies the condition, also when you [filter](./queries/filtering#related-records) or [sort](./queries/sorting#related-records) forms by it.
+
+`where` takes values of columns and compares them with SQL `=`; a value that the column stores as `NULL`, usually `null`, matches `NULL`.
+It uses `=` also in a column whose type [replaces `eq`](./custom-types#operators).
+For another condition, such as a range of positions, call `where` on the relation [in the query](./queries/relations).
+
+In a relation declared with `one`, the values can complete a [key](./tables#keys) of the target, such as the kind of a message when each form has one message of each kind:
+
+```ts
+const message = declareTable(
+  "form_message",
+  {
+    id: t.uuid.primaryKey(),
+    formId: t.uuid,
+    kind: t.enum("form_message_kind", ["greeting", "thanks"]),
+    text: t.text,
+  },
+  { unique: [["formId", "kind"]] },
+)
+
+export const schema = defineSchema({ form, message }).$relations({
+  form: {
+    thanks: one(message, { from: "id", to: "formId", where: { kind: "thanks" } }),
+  },
+})
+```
+
+A column compared with `NULL` does not complete a key, since a unique index allows several records with `NULL`.
+
+A relation `one` with a condition cannot be required, so selecting its record gives `null` when none matches.
+To make the query reject instead, call `required` on the relation, such as `form.thanks.required().select("text")`.
+
+In `through`, `where` chooses the rows of the table that relate the records, such as the links of forms in a table that links files to records of several tables:
+
+```ts
+form: {
+  files: many(file, {
+    from: "id",
+    through: {
+      table: fileLink,
+      from: "objectId",
+      to: "fileId",
+      where: { objectType: "form" },
+    },
+    to: "id",
+  }),
+},
+```
 
 ## Database of the current context
 
