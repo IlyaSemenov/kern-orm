@@ -38,6 +38,9 @@ The test of each package checks what its build, manifest, and entry points can b
 - **Declarations**: the consumer emits the declarations of the fixtures, whose exports have inferred types, and checks the emitted declarations, so that a type that no entry point exports fails.
   The consumer of `@kern-orm/orchid-interop` only type-checks its fixtures, since Orchid ORM declares types that the declaration of a table cannot name.
   Library checking stays enabled; a test names the dependencies whose own declarations have errors, such as Orchid ORM, Knex, and `postgres`.
+- **Packages of tables and helpers**: a fixture of `kern-orm` is built into `node_modules` of the consumer as a package that exports tables, a schema, and helpers, so an application sees only its emitted declarations.
+  The application includes the schema in two schemas with relations of their own over one database, and applies the helpers in queries, in relations, and around an update.
+  The package is built with each version of TypeScript, and the application emits its declarations against it with both.
 - **Entry points**: modules that import only some entry points of `kern-orm` or `kern-db`, such as only `kern-orm/types`, are each checked in a separate program, since a module of another entry point in the program would name the types that the entry point fails to export or to load from the [internal entry point](compatibility.md#public-and-internal-types).
 - **Hidden dependencies**: the consumer of `kern-orm` cannot import `kern-db`, as in a strict layout such as of pnpm, so its declarations name the types of `kern-db` only through the entry points of `kern-orm`.
   Another consumer requires `kern-db` too, and checks that both packages share its types.
