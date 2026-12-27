@@ -1,7 +1,7 @@
 import type { Migration, MigrationStep, SchemaAdoption } from "../migration"
 import { findStepProblem } from "../migration"
 
-import { combineSteps } from "./step"
+import { combineValidSteps, requireCombinableSteps } from "./step"
 
 /** Options of `adoptOrCreate`. */
 export interface AdoptOrCreateOptions {
@@ -30,7 +30,14 @@ export function adoptOrCreate(options: AdoptOrCreateOptions): MigrationStep {
   const steps: readonly MigrationStep[] = Array.isArray(migration)
     ? migration
     : [migration as MigrationStep]
-  const step = { ...combineSteps(...steps), adopt }
+  if (steps.length === 0) {
+    throw new Error("The migration of adoptOrCreate requires at least one step")
+  }
+  requireCombinableSteps(steps, "the migration of adoptOrCreate")
+  if (steps.some(({ outsideTransaction }) => outsideTransaction !== undefined)) {
+    throw new Error("The migration of adoptOrCreate cannot have a step with outsideTransaction")
+  }
+  const step = { ...combineValidSteps(steps), adopt }
   // A missing `adopt` would leave a step that never adopts.
   const problem = findStepProblem({ ...step, adopt: adopt ?? null })
   if (problem !== undefined) {

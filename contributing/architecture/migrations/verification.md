@@ -64,7 +64,7 @@
 - The verification applies a migration or a baseline that has an irreversible step once, without rolling it back ([decision](../../decisions/migrations/irreversible-steps.md)).
   - It runs the migration tests before that, each in a nested level that rolls back.
     A test ends after `assertUp` or `assertUpError`, and one with `assertDown`, which would never run, rejects before any statement.
-  - With `outsideTransaction`, the session runs the change of `up` outside a transaction twice in a row and requires the structure of `up`, without the rollback and the second application.
+  - With `outsideTransaction`, the session runs the changes of `up` outside a transaction, all of them twice in a row, and requires the structure of `up`, without the rollback and the second application.
 - PostgreSQL 17 and later let a transaction use a value that it has added to an enum type only when it also created the type, and did both at its top level rather than in a savepoint.
   - A verification in a transaction of its own runs the first `up` of each migration at the top level, so later migrations can use a value added to a type of the history.
   - In a test transaction, which nests the verification, they cannot, as in `migrate` of the whole history in an enclosing transaction.
@@ -79,9 +79,9 @@
   - What the migrations change outside the schema stays, so the documentation tells to call it in a test that commits, whose database is dropped with changes such as extensions, and to verify migrations that create roles, which belong to the whole server, on a temporary server.
   - Both schemas have one name, since definitions that name the schema compare only then.
 - In the session, each sequence of migrations without changes outside a transaction applies in one transaction at `READ COMMITTED`, as in [`migrate`](applying.md).
-  It stops after the last migration with such changes, and starts no session for a history without them.
+  It stops after the last migration with such changes, and starts no session for a history without them, or with them only for `down` of irreversible migrations.
 - It runs `up`, `down`, and `up` again of a migration with such changes, or only `up` of an [irreversible](#irreversible-migrations) one, leaving the schema to the next migration.
-  - It runs each change outside a transaction twice in a row, since the change must be safe to run again after it succeeds but its record fails, and requires after each run the structure that `up`, or the rollback by `down`, gave in the transaction.
+  - It runs the changes outside a transaction of all the steps for a direction, and then all of them again, since they must be safe to run again after they succeed but the record of their migration fails, and requires after each of the two runs the structure that `up`, or the rollback by `down`, gave in the transaction.
   - It requires the same after a direction without a change outside a transaction, since a `down` that undoes `up` in one transaction may not undo `outsideTransaction.up`.
     That direction runs in a transaction of its own, also `up`, which `migrate` runs with the migrations beside it, so the session rejects a migration that needs the state of the transaction of another one, such as its temporary table, which `migrate` of one migration at a time rejects too.
   - Both runs are in one session, and it does not check that a change is safe to run again after it fails halfway, such as after a failed `CREATE INDEX CONCURRENTLY`.

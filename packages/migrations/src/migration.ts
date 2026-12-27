@@ -23,8 +23,8 @@ interface MigrationStepBase {
    *
    * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires a change in `down`.
    * A direction without a change here runs in a transaction.
-   * A step with these changes must be the only step of its migration.
-   * Each change must be safe to run again: after it fails, and after it succeeds but the record of the migration fails to change.
+   * In each direction of a migration, either all the steps with a change there have one here, or none does.
+   * Each change must be safe to run again: after it or a later step of the migration fails, and after all of them succeed but the record of the migration fails to change.
    */
   readonly outsideTransaction?: {
     readonly up?: MigrationChange
@@ -169,10 +169,54 @@ export async function runMigrationSteps(
   steps: readonly MigrationStep[],
   direction: MigrationDirection,
 ): Promise<void> {
-  for (let position = 0; position < steps.length; position++) {
-    const index = direction === "up" ? position : steps.length - 1 - position
-    const change = steps[index]![direction]
-    // Callers never run `down` of a migration that has an irreversible step, so only `null` gets here.
+  await runChanges(
+    database,
+    key,
+    steps.map(step => step[direction]),
+    direction,
+  )
+}
+
+/** Checks whether the changes of `direction` of migration `steps` run outside a transaction. */
+export function isOutsideTransaction(
+  steps: readonly MigrationStep[],
+  direction: MigrationDirection,
+): boolean {
+  // Loading a migration requires the other steps to have such a change too, or to change nothing in the direction.
+  return steps.some(step => step.outsideTransaction?.[direction] !== undefined)
+}
+
+/**
+ * Runs the changes of `outsideTransaction` of `direction` of the steps of migration `key`, in the order of `runMigrationSteps`, when `isOutsideTransaction` returns `true` for them.
+ *
+ * It rejects with a `MigrationError` that names the step and the direction of a change that fails, after which the changes of the steps before it stay.
+ */
+export async function runStepsOutsideTransaction(
+  database: MigrationDatabase,
+  key: string | undefined,
+  steps: readonly MigrationStep[],
+  direction: MigrationDirection,
+): Promise<void> {
+  await runChanges(
+    database,
+    key,
+    steps.map(step => step.outsideTransaction?.[direction]),
+    direction,
+    " outside a transaction",
+  )
+}
+
+/** Runs `changes` of `direction` of the steps of migration `key`, skipping a step without one, `down` in reverse order; `place` completes the message of a change that fails. */
+async function runChanges(
+  database: MigrationDatabase,
+  key: string | undefined,
+  changes: readonly (MigrationChange | null | undefined)[],
+  direction: MigrationDirection,
+  place = "",
+): Promise<void> {
+  for (let position = 0; position < changes.length; position++) {
+    const index = direction === "up" ? position : changes.length - 1 - position
+    const change = changes[index]
     if (change === undefined || change === null) {
       continue
     }
@@ -180,36 +224,10 @@ export async function runMigrationSteps(
       await runChange(database, change)
     } catch (error) {
       throw new MigrationError(
-        `${nameMigration(key, true)} failed in ${direction} of step ${index + 1}: ${getErrorMessage(error)}`,
+        `${nameMigration(key, true)} failed in ${direction} of step ${index + 1}${place}: ${getErrorMessage(error)}`,
         { key, step: index + 1, direction, cause: error },
       )
     }
-  }
-}
-
-/** Returns the change of `direction` of migration `steps` that runs outside a transaction, or `undefined` when the direction runs in a transaction. */
-export function getOutsideTransactionChange(
-  steps: readonly MigrationStep[],
-  direction: MigrationDirection,
-): MigrationChange | undefined {
-  // Loading a migration requires a step with such changes to be its only step.
-  return steps[0]!.outsideTransaction?.[direction]
-}
-
-/** Runs `change` of `direction` of the only step of migration `key` outside a transaction, rejecting with a `MigrationError` that names the step and the direction. */
-export async function runOutsideTransaction(
-  database: MigrationDatabase,
-  key: string | undefined,
-  direction: MigrationDirection,
-  change: MigrationChange,
-): Promise<void> {
-  try {
-    await runChange(database, change)
-  } catch (error) {
-    throw new MigrationError(
-      `${nameMigration(key, true)} failed in ${direction} of step 1 outside a transaction: ${getErrorMessage(error)}`,
-      { key, step: 1, direction, cause: error },
-    )
   }
 }
 
@@ -233,15 +251,24 @@ export function toMigrationSteps(
     const problem =
       findStepProblem(step) ??
       (key === undefined ? findBaselineStepProblem(step as MigrationStep) : undefined) ??
-      (steps.length > 1 ? findSharedStepProblem(step as MigrationStep) : undefined)
+      (steps.length > 1 ? findAdoptingStepProblem(step as MigrationStep) : undefined)
     if (problem !== undefined) {
-      throw new MigrationError(`Step ${index + 1} of ${nameMigration(key)} ${problem}`, {
-        key,
-        step: index + 1,
-      })
+      throw createStepError(key, index, problem)
     }
   }
+  const mixed = findMixedStepProblem(steps as readonly MigrationStep[])
+  if (mixed !== undefined) {
+    throw createStepError(key, mixed.index, mixed.problem)
+  }
   return steps as readonly MigrationStep[]
+}
+
+/** Creates the error of the step at `index` of migration `key` that `problem` makes not valid. */
+function createStepError(key: string | undefined, index: number, problem: string): MigrationError {
+  return new MigrationError(`Step ${index + 1} of ${nameMigration(key)} ${problem}`, {
+    key,
+    step: index + 1,
+  })
 }
 
 // A step has only these properties, so that the error of a misspelled one, such as `donw`, names it.
@@ -317,19 +344,39 @@ function findAdoptProblem(value: unknown): string | undefined {
   return undefined
 }
 
-/**
- * Returns what keeps `step` from sharing its migration with other steps, or `undefined` for a step that can.
- *
- * A step with `outsideTransaction` must be the only step of its migration: a migration records no progress of its steps, so the changes of such a step, which no transaction rolls back, would stay after a later step fails.
- * So must a step with `adopt`, whose check covers the whole schema.
- */
-export function findSharedStepProblem(step: MigrationStep): string | undefined {
-  if (step.adopt !== undefined) {
-    return "adopts an existing schema, so it must be the only step of its migration"
-  }
-  return step.outsideTransaction === undefined
+/** Returns what keeps `step` from sharing its migration with other steps when it has `adopt`, whose check covers the whole schema, or `undefined` for another step. */
+export function findAdoptingStepProblem(step: MigrationStep): string | undefined {
+  return step.adopt === undefined
     ? undefined
-    : "has outsideTransaction, so it must be the only step of its migration"
+    : "adopts an existing schema, so it must be the only step of its migration"
+}
+
+/**
+ * Returns the index and the problem of the first of `steps` that expects a transaction in a direction for which another one has a change outside a transaction, or `undefined` when they can share a migration.
+ *
+ * After a failure outside a transaction, all the changes of the direction run again, which only those of `outsideTransaction` are written for: contributing/decisions/migrations/outside-transaction-steps.md.
+ */
+export function findMixedStepProblem(
+  steps: readonly MigrationStep[],
+): { index: number; problem: string } | undefined {
+  // An irreversible migration never runs `down`.
+  const directions = isIrreversible(steps) ? (["up"] as const) : (["up", "down"] as const)
+  for (const direction of directions) {
+    const outside = steps.findIndex(step => step.outsideTransaction?.[direction] !== undefined)
+    if (outside === -1) {
+      continue
+    }
+    const index = steps.findIndex(
+      step => step[direction] !== null && step.outsideTransaction?.[direction] === undefined,
+    )
+    if (index !== -1) {
+      return {
+        index,
+        problem: `has no outsideTransaction.${direction}, which step ${outside + 1} has, so they must be in migrations of their own`,
+      }
+    }
+  }
+  return undefined
 }
 
 /**

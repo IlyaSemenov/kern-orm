@@ -11,9 +11,22 @@ export default defineMigration(createIndex("job", ["run_at"], { concurrently: tr
 Rolling back drops the index with `DROP INDEX CONCURRENTLY`; `dropIndex` takes `concurrently` too.
 
 `migrate` commits the migrations before such a migration, builds the index outside a transaction, and then applies the migrations after it in a transaction of their own.
-Export a step that runs outside a transaction, such as this one, as the only step of its migration, and put other changes, such as creating the table that it indexes, in migrations of their own.
+Put other changes, such as creating the indexed table, in migrations of their own.
 
-When the build fails, such as of a unique index on duplicate values, fix the cause and call `migrate` again: it drops the index that is not valid, which the failed build leaves, and builds it again.
+To build several indexes in one migration, list their steps:
+
+```ts [src/migrations/0008_index_job_queue.ts]
+import { createIndex, defineMigration } from "kern-migrations"
+
+export default defineMigration([
+  createIndex("job", ["queue_id"], { concurrently: true }),
+  createIndex("job", ["finished_at"], { concurrently: true }),
+])
+```
+
+To replace an index with another one of the same name, drop it and build the new one in two migrations: in one migration, running it again after a failure would drop the new index too.
+
+When the build fails, such as of a unique index on duplicate values, fix the cause and call `migrate` again: it drops the index that is not valid, which the failed build leaves, and builds it again, keeping the valid indexes that the migration has already built.
 
 Inside a transaction, such as the one that [creates a tenant](./applying#tenants) or a [test transaction](../database/testing), `migrate` builds the index as without `concurrently`, which is quick on the empty tables of a new schema.
 Migrate existing schemas outside a transaction, such as tenants at their first request when your requests run in transactions: inside one, `migrate` builds the index while it blocks writes to the table.
@@ -32,6 +45,11 @@ Send each statement that PostgreSQL rejects in a transaction in a call of its ow
 
 Write the changes so that they can run again: when a change fails, or when the connection breaks after it succeeds and before the migration is recorded, the next `migrate`, or `rollback` for `outsideTransaction.down`, runs it again.
 Check what an earlier attempt left: a failed `CREATE INDEX CONCURRENTLY` leaves an index that is not valid, which `IF NOT EXISTS` would keep.
+
+A migration can have several such steps.
+Give either all of its steps a change of `up` outside a transaction, or none, and the same for `down`, where a step with `down: null` needs none.
+In a migration with an `irreversible` step, only `up` matters.
+After a failure, all the changes of `up`, or of `down` in reverse order, run again, so each must be able to run again also after the ones that follow it.
 
 To check that both forms build the same objects and that each change can run again after it succeeds, [verify them](./testing#verify-changes-outside-a-transaction) in a test.
 

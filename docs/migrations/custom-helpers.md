@@ -45,6 +45,7 @@ export function dropTableComment(table: string, comment: string): MigrationStep 
 
 To combine several steps into one, such as adding a column with an index on it, pass them to `combineSteps`: its `up` runs theirs in order, and its `down` runs theirs in reverse order.
 When one of them is [irreversible](./writing#sql-steps), so is the combined step.
+Steps with changes [outside a transaction](./outside-transaction#your-own-changes-outside-a-transaction) combine by the same rule as in one migration.
 
 ```ts
 import type { MigrationStep, SqlInput } from "kern-migrations"

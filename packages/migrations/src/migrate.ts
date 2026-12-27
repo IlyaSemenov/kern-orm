@@ -7,10 +7,10 @@ import type { MigrationHistory } from "./history"
 import { countReplacedModules, getMigrationNumber, listHistoryKeys } from "./history"
 import type { MigrationStep } from "./migration"
 import {
-  getOutsideTransactionChange,
+  isOutsideTransaction,
   requireReversible,
   runMigrationSteps,
-  runOutsideTransaction,
+  runStepsOutsideTransaction,
   toMigrationDatabase,
 } from "./migration"
 import type {
@@ -481,29 +481,25 @@ async function runInSession(
   let start = 0
   while (start < runs.length) {
     const run = runs[start]!
-    const change = getOutsideTransactionChange(run.steps, run.direction)
-    if (change !== undefined) {
+    if (isOutsideTransaction(run.steps, run.direction)) {
       if (start === 0) {
         await target.database.transaction(
           () => createVersionsTable(target, versions),
           sessionTransactionOptions,
         )
       }
-      await runOutsideTransaction(
+      await runStepsOutsideTransaction(
         toMigrationDatabase(target.database),
         run.key,
+        run.steps,
         run.direction,
-        change,
       )
       await recordRun(target, run)
       start++
       continue
     }
     let end = start + 1
-    while (
-      end < runs.length &&
-      getOutsideTransactionChange(runs[end]!.steps, runs[end]!.direction) === undefined
-    ) {
+    while (end < runs.length && !isOutsideTransaction(runs[end]!.steps, runs[end]!.direction)) {
       end++
     }
     const batch = runs.slice(start, end)

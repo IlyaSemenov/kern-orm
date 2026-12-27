@@ -27,15 +27,33 @@ describe("toMigrationSteps", () => {
     expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
   })
 
-  it("accepts a step with outsideTransaction as the only step of its migration", () => {
-    const step = {
+  it("accepts steps with outsideTransaction for the same directions, beside a step that changes nothing in one of them", () => {
+    const createFormIndex = {
       up: "CREATE INDEX form_name_idx ON form (name)",
       down: "DROP INDEX form_name_idx",
-      outsideTransaction: { up: "CREATE INDEX CONCURRENTLY form_name_idx ON form (name)" },
+      outsideTransaction: {
+        up: "CREATE INDEX CONCURRENTLY form_name_idx ON form (name)",
+        down: "DROP INDEX CONCURRENTLY form_name_idx",
+      },
     }
+    const vacuum = {
+      up: "ANALYZE form",
+      down: null,
+      outsideTransaction: { up: "VACUUM ANALYZE form" },
+    }
+    const addValue = {
+      up: "ALTER TYPE status ADD VALUE 'draft'",
+      irreversible: true,
+      outsideTransaction: { up: "ALTER TYPE status ADD VALUE IF NOT EXISTS 'draft'" },
+    } as const
 
-    expect(toMigrationSteps("0002_index_form", step, requirement)).toEqual([step])
-    expect(toMigrationSteps("0002_index_form", [step], requirement)).toEqual([step])
+    for (const steps of [
+      [createFormIndex],
+      [createFormIndex, createFormIndex, vacuum],
+      [createFormIndex, addValue],
+    ]) {
+      expect(toMigrationSteps("0002_index_form", steps, requirement)).toBe(steps)
+    }
   })
 
   // rake-db 2.37.48 recorded a migration that registered no changes as applied: https://github.com/romeerez/orchid-orm/issues/765
@@ -180,32 +198,36 @@ describe("toMigrationSteps", () => {
     )
   })
 
-  it("rejects a step with outsideTransaction beside other steps, since a migration records no progress of its steps", () => {
-    const error = getThrownError(() =>
-      toMigrationSteps(
-        "0002_index_form",
-        [
-          {
-            up: "ALTER TABLE form ADD COLUMN name text",
-            down: "ALTER TABLE form DROP COLUMN name",
-          },
-          {
-            up: "CREATE INDEX form_name_idx ON form (name)",
-            down: "DROP INDEX form_name_idx",
-            outsideTransaction: { up: "SELECT 1" },
-          },
-        ],
-        requirement,
-      ),
-    )
+  it("rejects a step that expects a transaction beside one with a change outside a transaction for the same direction", () => {
+    const addName = {
+      up: "ALTER TABLE form ADD COLUMN name text",
+      down: "ALTER TABLE form DROP COLUMN name",
+    }
+    const createFormIndex = {
+      up: "CREATE INDEX form_name_idx ON form (name)",
+      down: "DROP INDEX form_name_idx",
+    }
+    for (const [steps, step, problem] of [
+      [
+        [addName, { ...createFormIndex, outsideTransaction: { up: "SELECT 1" } }],
+        1,
+        "has no outsideTransaction.up, which step 2 has",
+      ],
+      [
+        [{ ...createFormIndex, outsideTransaction: { down: "SELECT 1" } }, addName],
+        2,
+        "has no outsideTransaction.down, which step 1 has",
+      ],
+    ] as const) {
+      const error = getThrownError(() => toMigrationSteps("0002_index_form", steps, requirement))
 
-    expect(error).toBeInstanceOf(MigrationError)
-    expect(error).toMatchObject({
-      message:
-        "Step 2 of migration 0002_index_form has outsideTransaction, so it must be the only step of its migration",
-      key: "0002_index_form",
-      step: 2,
-    })
+      expect(error).toBeInstanceOf(MigrationError)
+      expect(error).toMatchObject({
+        message: `Step ${step} of migration 0002_index_form ${problem}, so they must be in migrations of their own`,
+        key: "0002_index_form",
+        step,
+      })
+    }
   })
 
   it("rejects a step with adopt beside other steps", () => {

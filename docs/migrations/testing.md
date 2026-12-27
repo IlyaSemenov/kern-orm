@@ -65,7 +65,7 @@ testWithCommits("migrations", { timeout: 60_000 }, () =>
 ```
 
 This call checks all that a call in a test transaction does, so it can replace that call.
-It also checks that each change outside a transaction gives the same structure as its counterpart in a transaction, and can run again after it succeeds.
+It also checks that the changes outside a transaction of each migration give the same structure as `up` and `down` in a transaction, and that all of them can run again in their order after they succeed.
 It does not make a change fail halfway, so check yourself what a failed attempt leaves.
 
 It drops its schema at the end but keeps what the migrations change outside it.

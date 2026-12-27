@@ -11,7 +11,8 @@ import postgres from "postgres"
 import { describePostgres } from "../../testing/postgres"
 import { MigrationError } from "../error"
 import { createExtension } from "../helpers/extensions"
-import { createIndex } from "../helpers/indexes"
+import { createIndex, dropIndex } from "../helpers/indexes"
+import { combineSteps } from "../helpers/step"
 import { defineMigrations } from "../history"
 import type { MigrationDatabase, MigrationStep } from "../migration"
 
@@ -556,6 +557,25 @@ describePostgres("verifyMigrations", context => {
     })
 
     itWithCommits(
+      "accepts several steps with concurrently, also combined into one step to replace an index under its name",
+      async () => {
+        const history = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_index_form": [
+            createIndex("form", ["name"], { concurrently: true }),
+            createIndex("form", ["id", "name"], { concurrently: true }),
+          ],
+          "0003_replace_index": combineSteps(
+            dropIndex("form", ["name"], { concurrently: true }),
+            createIndex("form", ["lower(name)"], { name: "form_name_idx", concurrently: true }),
+          ),
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+      },
+    )
+
+    itWithCommits(
       "runs up or down in a transaction for a direction without a change outside one",
       async () => {
         const { calls, record } = createCallRecorder()
@@ -590,6 +610,58 @@ describePostgres("verifyMigrations", context => {
           `transaction: ${createFormIndex}`,
           `transaction: ${createFormIndex}`,
         ])
+      },
+    )
+
+    itWithCommits(
+      "runs the changes outside a transaction of all the steps in the order of their direction, and then all of them again",
+      async () => {
+        const { calls, record } = createCallRecorder()
+        const history = defineMigrations({
+          "0001_create_form": [
+            { up: "SELECT 1", down: null },
+            {
+              up: createForm.up,
+              down: createForm.down,
+              outsideTransaction: { down: record("DROP TABLE IF EXISTS form") },
+            },
+            {
+              up: createFormIndex,
+              down: dropFormIndex,
+              outsideTransaction: { down: record("DROP INDEX IF EXISTS form_name_idx") },
+            },
+          ],
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+
+        expect(calls).toEqual([
+          "session: DROP INDEX IF EXISTS form_name_idx",
+          "session: DROP TABLE IF EXISTS form",
+          "session: DROP INDEX IF EXISTS form_name_idx",
+          "session: DROP TABLE IF EXISTS form",
+        ])
+      },
+    )
+
+    itWithCommits(
+      "runs nothing in a session for an irreversible migration that has changes outside a transaction only for down",
+      async () => {
+        const { calls, record } = createCallRecorder()
+        const history = defineMigrations({
+          "0001_create_form": [
+            {
+              up: record(createForm.up),
+              down: createForm.down,
+              outsideTransaction: { down: record("DROP TABLE IF EXISTS form") },
+            },
+            { up: "SELECT 1", irreversible: true },
+          ],
+        })
+
+        await verifyMigrations(database, history, { outsideTransaction: true })
+
+        expect(calls).toEqual([`transaction: ${createForm.up}`])
       },
     )
 

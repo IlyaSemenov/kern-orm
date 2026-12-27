@@ -47,8 +47,9 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - In a transaction block, the step runs `up` and `down`, so that every migration applies inside an enclosing transaction, such as one that creates a tenant, in a test transaction, and in the [verification](migrations/verification.md), whose option also checks the changes outside a transaction ([decision](../decisions/migrations/transactional-form.md)).
   So the step requires `up` as every step does, and `outsideTransaction.down` requires a change in `down`, which undoes the step in a transaction block.
   `up` and `down` must build the same objects, with the same names, as the changes outside a transaction, since later migrations rely on them whichever form ran.
-- A step with `outsideTransaction` must be the only step of its migration, and the migrator records no progress of the steps of a migration ([decision](../decisions/migrations/outside-transaction-step.md)).
-- The migrator records the migration in a statement of its own after the change, so a change outside a transaction must be safe to run again: after it fails, and after it succeeds but the record of its migration fails to change.
+- The migrator records no progress of the steps of a migration, so after a step fails outside a transaction, the changes of all the steps run again in the order of the direction, those of `down` from the last step ([decision](../decisions/migrations/outside-transaction-steps.md)).
+  So in each direction that a migration runs, either all the steps that change something have a change outside a transaction, or none does; an irreversible migration runs only `up`.
+- The migrator records the migration in a statement of its own after the change, so a change outside a transaction must be safe to run again: after it or a later step fails, and after all of them succeed but the record of their migration fails to change.
 
 ## Histories
 

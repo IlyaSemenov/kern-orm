@@ -44,7 +44,7 @@ The lock of migrating belongs to the target, so that different targets, such as 
 
 ## Migrations outside a transaction
 
-A step with `outsideTransaction` runs alone outside a transaction: the migrations before it commit first, the migrator records it after its change, and the migrations after it share a transaction of their own.
+A migration with changes in `outsideTransaction` for the current direction runs alone outside a transaction: the migrations before it commit first, the migrator records it after these changes, and the migrations after it start a new transaction.
 
 - rake-db, lacks: it runs every migration in a transaction, of the whole call or of each migration ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L67)).
 - Drizzle ORM, lacks: on node-postgres and postgres.js, `migrate` runs every pending migration in one transaction ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228)), where PostgreSQL rejects `CREATE INDEX CONCURRENTLY` ([drizzle-orm#860](https://github.com/drizzle-team/drizzle-orm/issues/860)), so indexes have no `.concurrently()` ([changelog](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/changelogs/drizzle-orm/1.0.0-rc.6.md#L161)).

@@ -9,10 +9,10 @@ import { listKeysAfterBaseline } from "../history"
 import { sessionTransactionOptions } from "../migrate"
 import type { MigrationDatabase, MigrationStep } from "../migration"
 import {
-  getOutsideTransactionChange,
   isIrreversible,
+  isOutsideTransaction,
   runMigrationSteps,
-  runOutsideTransaction,
+  runStepsOutsideTransaction,
   toMigrationDatabase,
   toMigrationSteps,
 } from "../migration"
@@ -120,7 +120,7 @@ export async function verifyMigrations(
     let before = await describeVerifiedSchema(database, schema.name, schema.ownerName)
     for (const migration of migrations) {
       const after = await verifyMigration(database, schema, migration, before)
-      if (options.outsideTransaction && migration.steps[0]!.outsideTransaction !== undefined) {
+      if (options.outsideTransaction && hasChangesOutsideTransaction(migration.steps)) {
         transitions.set(migration, { before, after })
       }
       before = after
@@ -148,6 +148,14 @@ function checkSteps(
   steps: readonly MigrationStep[],
 ): readonly MigrationStep[] {
   return toMigrationSteps(key, steps, "be a non-empty array of steps")
+}
+
+/** Checks whether a migration of `steps` runs changes outside a transaction in `up`, or in `down` unless it is irreversible, since it then never runs `down`. */
+function hasChangesOutsideTransaction(steps: readonly MigrationStep[]): boolean {
+  return (
+    isOutsideTransaction(steps, "up") ||
+    (!isIrreversible(steps) && isOutsideTransaction(steps, "down"))
+  )
 }
 
 /** Rejects a migration test with `assertDown` of an irreversible migration, which never rolls back, so that the check does not pass without running. */
@@ -221,7 +229,7 @@ async function runInOneTransaction(
  * Applies a migration with changes outside a transaction to the schema in a session, rolls it back, and applies it again, requiring after each direction the structure of `transition`, which its `up` and `down` give in one transaction.
  *
  * It applies an irreversible migration without rolling it back.
- * It runs each change outside a transaction twice in a row, as `migrate` and `rollback` do after a failure to record the migration, and requires the second run to keep the structure.
+ * It runs the changes outside a transaction of a direction twice in a row, as `migrate` and `rollback` do after a failure to record the migration, and requires the second run to keep the structure.
  */
 async function verifyOutsideChanges(
   database: Database,
@@ -241,8 +249,7 @@ async function verifyOutsideChanges(
     direction: MigrationDirection,
     expected: readonly StructureObject[],
   ) => {
-    const change = getOutsideTransactionChange(steps, direction)
-    if (change === undefined) {
+    if (!isOutsideTransaction(steps, direction)) {
       await runInOneTransaction(database, [migration], direction)
       await requireStructure(
         expected,
@@ -251,7 +258,7 @@ async function verifyOutsideChanges(
       return
     }
     const name = `outsideTransaction.${direction}`
-    const run = () => runOutsideTransaction(migrationDatabase, key, direction, change)
+    const run = () => runStepsOutsideTransaction(migrationDatabase, key, steps, direction)
     await run()
     await requireStructure(
       expected,

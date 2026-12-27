@@ -10,6 +10,7 @@ import { describePooledPostgres, describePostgres } from "../testing/postgres"
 
 import { MigrationError } from "./error"
 import { createExtension } from "./helpers/extensions"
+import { createIndex } from "./helpers/indexes"
 import type { MigrationHistory } from "./history"
 import { defineMigrations } from "./history"
 import { getMigrationStatus, migrate, redo, rollback } from "./migrate"
@@ -2002,6 +2003,88 @@ describePooledPostgres(
           "form_id_idx",
           "form_pkey",
         ])
+      })
+    })
+
+    it("runs all the steps of a migration outside a transaction again after a later one failed, and rolls them back", async () => {
+      const indexed = defineMigrations({
+        "0001_create_form": {
+          up: "CREATE TABLE form (id integer, name text)",
+          down: "DROP TABLE form",
+        },
+        "0002_index_form": [
+          createIndex("form", ["id"], { concurrently: true }),
+          createIndex("form", ["name"], { unique: true, concurrently: true }),
+        ],
+      })
+      const listIndexes = () => listFormIndexes(database, "migrations_pool_1")
+
+      await runScenario(async () => {
+        await migrate(db, indexed, { ...target, count: 1 })
+        await database.script("INSERT INTO migrations_pool_1.form VALUES (1, 'a'), (2, 'a')")
+        const error = await migrate(db, indexed, target).catch((error: unknown) => error)
+        const status = await getMigrationStatus(db, indexed, target)
+        await database.script("DELETE FROM migrations_pool_1.form WHERE id = 2")
+        const applied = await migrate(db, indexed, target)
+        const indexes = await listIndexes()
+        const rolledBack = await rollback(db, indexed, target)
+
+        expect(error).toMatchObject({ key: "0002_index_form", step: 2, direction: "up" })
+        expect(status.pending).toEqual(["0002_index_form"])
+        expect(applied).toEqual(["0002_index_form"])
+        expect(indexes).toEqual(["form_id_idx", "form_name_idx"])
+        expect(rolledBack).toEqual(["0002_index_form"])
+        expect(await listIndexes()).toEqual([])
+      })
+    })
+
+    it("rolls back steps outside a transaction in reverse order beside a step with down: null, naming the step that fails", async () => {
+      const calls: string[] = []
+      let fails = true
+      const recorded = defineMigrations({
+        "0001_record_steps": [
+          { up: "SELECT 1", down: null },
+          {
+            up: "SELECT 2",
+            down: "SELECT 2",
+            outsideTransaction: {
+              down: async () => {
+                calls.push("step 2")
+                if (fails) {
+                  throw new Error("interrupted")
+                }
+              },
+            },
+          },
+          {
+            up: "SELECT 3",
+            down: "SELECT 3",
+            outsideTransaction: {
+              down: async () => {
+                calls.push("step 3")
+              },
+            },
+          },
+        ],
+      })
+
+      await runScenario(async () => {
+        await migrate(db, recorded, target)
+        const error = await rollback(db, recorded, target).catch((error: unknown) => error)
+        const status = await getMigrationStatus(db, recorded, target)
+        fails = false
+        const rolledBack = await rollback(db, recorded, target)
+
+        expect(error).toBeInstanceOf(MigrationError)
+        expect(error).toMatchObject({
+          message:
+            "Migration 0001_record_steps failed in down of step 2 outside a transaction: interrupted",
+          step: 2,
+          direction: "down",
+        })
+        expect(status.applied).toEqual(["0001_record_steps"])
+        expect(rolledBack).toEqual(["0001_record_steps"])
+        expect(calls).toEqual(["step 3", "step 2", "step 3", "step 2"])
       })
     })
 
