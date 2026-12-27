@@ -71,7 +71,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Sorting by a relation through a join](backlog/sorting-by-a-relation-through-a-join.md): a benchmark of a join against the scalar subquery of a sort key of a relation.
 - [Relations in `matches`](backlog/relations-in-matches.md): an object of a relation, as `where` takes it.
 - [Helpers of a mutation in types](backlog/helpers-of-a-mutation-in-types.md): what `use` of a mutation rejects only at runtime.
-- [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, selected fields in the callback of `orderBy` after `map`, and others.
+- [`transform` and `map` beyond their current limits](backlog/transform-and-map-beyond-their-current-limits.md): `$select`, several helpers that call `select` and `map`, and others.
 - [Records nested in the results of `map` of a helper](backlog/records-nested-in-the-results-of-map-of-a-helper.md): the fields selected before the helper in their types, and the marker of the helper that some types keep.
 - [Fields selected by a helper that calls `map`](backlog/fields-after-map-of-a-helper.md): keeping their types for `after` and `before`.
 - [Records of a relation at any depth](backlog/records-of-a-relation-at-any-depth.md): `WITH RECURSIVE` over a relation of a table to itself.
