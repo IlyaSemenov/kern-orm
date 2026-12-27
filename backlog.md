@@ -21,7 +21,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides, also `one`.
 - [Selecting records that have nested records](backlog/records-that-have-nested-records.md): leaving out the records whose nested query gives nothing, without repeating its conditions.
 - [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): SQL for a version that the application states, such as 18.
-- [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
 - [More JSON operators](backlog/json-operators.md): properties as numbers and dates, changes of a property, and JSON paths.
@@ -33,6 +32,17 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 - [Adopting a schema of another migrator](backlog/adopting-a-schema-of-another-migrator.md): writing the first migration of `adoptOrCreate` from a dump, and the cases that its check does not cover.
 - [Checking a database for drift](backlog/checking-a-database-for-drift.md): a command that reports the objects of a database that its applied migrations did not build or built otherwise, such as an index added by hand.
+
+### Orchid interoperability
+
+- [Orchid queries in tests that commit](backlog/orchid-queries-in-tests-that-commit.md): queries of Orchid with values, which reject in the tests of `wrapTestWithCommits`.
+- [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
+- [Orchid on Bun SQL](backlog/orchid-on-bun-sql.md): the adapter over a pool of Bun SQL, whose transactions Kern owns.
+
+### Speed of queries
+
+- [Native results of drivers](backlog/native-results-of-drivers.md): values that the client decodes instead of text, for queries of kern-orm and of the Orchid adapter.
+- [Benchmarks against other libraries](backlog/benchmarks-against-other-libraries.md): a published comparison of speed with other ORMs and query builders.
 
 ## Later
 
@@ -106,6 +116,7 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 - [Other vector types of pgvector](backlog/other-vector-types-of-pgvector.md): `halfvec`, `sparsevec`, and the distances of `bit`.
 - [Native parameters of `postgresJsConnection`](backlog/native-parameters-of-postgres-js-connection.md): queries of Orchid with values in an external transaction.
 - [Copying rows from a stream](backlog/copying-rows-from-a-stream.md): `COPY ... FROM STDIN` in a transaction, such as for restoring a backup.
+- [Kern in transactions of Orchid on Bun SQL](backlog/kern-in-transactions-of-orchid-on-bun-sql.md): `runInOrchidTransaction` for a native instance of Orchid on Bun SQL.
 - [External connection of node-postgres](backlog/external-connection-of-node-postgres.md): `externalTransaction` over a client of node-postgres in a transaction.
 - [External transactions of Drizzle](backlog/drizzle-external-transactions.md): code of kern-db in a transaction that Drizzle owns.
 - [Literals and SQL text in other projects](backlog/literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.

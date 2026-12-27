@@ -72,6 +72,7 @@ it("rolls back when the callback rejects", async () => {
 })
 
 // Orchid ORM 1.78.61 on postgres.js resolved $transaction when postgres.js rejected after the callback resolved, such as for a statement that failed in it: https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/postgres-js.ts#L201-L222
+// On Bun SQL, it did not read the command tag of COMMIT: https://github.com/romeerez/orchid-orm/blob/pqb%400.73.50/packages/pqb/src/adapters/bun.ts#L231-L255
 it("rejects when PostgreSQL rolls back on COMMIT", async () => {
   const { driver, releases } = createRecordingDriver({
     respond: ({ text }) => (text === "COMMIT" ? { command: "ROLLBACK" } : {}),

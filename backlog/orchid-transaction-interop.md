@@ -32,12 +32,13 @@ Add a factory that opens the pool and initializes the codecs once and returns th
 
 - In a prototype, instances with the same table keys shared transactions of either ORM, nested rollbacks, concurrent tenants by `searchPath`, and test transactions.
 - Decide what `$close` of such an instance does: in the prototype it does nothing, and only the database closes the pool, while `$close` of the instance of `createOrchidInterop` closes it.
-- Name the factory, and decide whether `createOrchidInterop` stays beside it.
+- Name the factory, and decide whether `createOrchidInterop` stays beside it, together with the shape of the factory [on Bun SQL](orchid-on-bun-sql.md#package).
 
 ## After-commit hooks
 
 Run the hooks that Orchid registers inside a Kern transaction, `$afterCommit` and those of tables and queries, through [`afterCommit` of the database](../contributing/architecture/transactions.md#callbacks-after-the-commit), which runs them after the outermost commit and drops them with their savepoint.
 The adapter rejects them until then ([#4](https://github.com/IlyaSemenov/kern-orm/issues/4)).
+The work does not depend on the client, so it also serves [Orchid on Bun SQL](orchid-on-bun-sql.md).
 
 - Outside a transaction, `afterCommit` throws, while Orchid runs `$afterCommit` on the next microtask, and the hooks of a query after its statement.
 - Decide whether `catchAfterCommitError` is supported: it gets the result of the transaction and the results of all hooks, while `afterCommit` runs each callback on its own.
@@ -69,12 +70,13 @@ Add a way to refresh database-defined codecs on the Kern execution path for type
 The factory initializes one client's registries against the same pool, but does not refresh them.
 Until then, a value of an enum created after startup reads as usual, while an array of it comes as text, such as `{ready}`.
 
-Only postgres.js is in scope.
+This concerns only postgres.js; [Orchid on Bun SQL](orchid-on-bun-sql.md#results) has its own decoding.
 
 ## Large results
 
 If large reads limit an application using the adapter, benchmark letting postgres.js decode its Orchid queries directly while Kern continues to return text for ordinary queries.
 The [benchmark](../benchmarks/suites/orchid-interop.md) measures the headroom and compares fusing text conversion with letting postgres.js build Orchid rows directly.
+Design this path together with the [operation of native values](native-results-of-drivers.md#queries-that-need-native-values).
 Specify how the path preserves pooled and reserved routing, error classification, codec metadata, and the adapter's object and array result semantics before expanding the driver contract.
 
 ## Legacy test harness
