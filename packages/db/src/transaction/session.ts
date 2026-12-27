@@ -90,11 +90,13 @@ function createSessionLevel(connection: Connection): TransactionLevel {
   const watch = new ConnectionWatch(connection)
   return {
     connection: watch,
+    openSavepoint: undefined,
     watch,
     parent: undefined,
     depth: 0,
     session: true,
     savepoint: false,
+    clientSavepoint: undefined,
     external: false,
     inTransaction: false,
     state: "starting",

@@ -29,10 +29,12 @@ Wait for it to settle before you start another external transaction or run state
 `postgresJsConnection` takes the postgres.js client of the transaction: the client that `sql.begin` or `sql.savepoint` passes to its callback, or a connection of `sql.reserve` on which the transaction has started.
 Create `sql` without transforms of the column names or rows of results, as the client of a [driver](./drivers#postgres-js).
 Passing `sql` itself to `postgresJsConnection` throws a `TypeError`, since its statements would run outside the transaction.
-When a statement failed on the client of `sql.begin` or `sql.savepoint` and its callback resolves without rolling back itself, postgres.js rolls back that transaction or savepoint and rejects with the error of the statement, also when a nested transaction of the database rolled the statement back.
-So let such an error reject that callback rather than catch it inside.
+
+To continue the transaction after a statement fails, run the statement in a nested transaction and catch the rejection of `database.transaction`.
+When PostgreSQL rejects a statement and you only catch the error, `sql.begin` or `sql.savepoint` rolls back and rejects, even if its callback resolves.
 
 For a transaction of another client, pass an object with `execute` and `executeScript` that run on its connection as those of a connection of a [custom driver](./custom-drivers) do.
+If the client would still roll back its transaction after `ROLLBACK TO SAVEPOINT` undid a failed statement, as postgres.js does, also add `openSavepoint`, which opens a savepoint of the client for a nested transaction.
 
 `database.externalTransaction` rejects inside a transaction or a session of the database, and on a database created with `test: true`.
 

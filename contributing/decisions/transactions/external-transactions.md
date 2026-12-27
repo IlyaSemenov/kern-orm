@@ -13,6 +13,17 @@ await sql.begin(async tx => {
 
 It adds a kind of level that sends no `BEGIN`, `COMMIT`, or `ROLLBACK` and never releases its connection, and a contract with the owner of the transaction that the coordinator cannot check: the transaction stays open until the promise of `externalTransaction` settles.
 
+## Savepoints of the client
+
+A client may fail its transaction after a failed statement that a savepoint of SQL text rolled back: postgres.js then rolls back `sql.begin` although its callback resolved.
+An optional `openSavepoint` of the connection lets the nested levels of the database run in savepoints of the client, by the [rule for new operations](../drivers/new-operations-of-contracts.md).
+
+- `postgresJsConnection` always gives it to a connection on a client of `sql.begin` or `sql.savepoint` rather than by an option: nested transactions then recover on a client of `sql.begin` as they do on a reserved connection and as `sql.savepoint` does in postgres.js, while a user would find an option only after losing changes.
+- The coordinator keeps its own `SAVEPOINT` around the savepoint of the client.
+  Compared with savepoints of SQL text alone, both together cost one more statement for a level that commits and two for one that rolls back.
+  postgres.js leaves a savepoint whose callback resolved open in PostgreSQL, so without the `RELEASE` of the outer one, a loop of nested transactions would nest all its savepoints.
+- The method returns the savepoint with `release` and `rollback` rather than takes a callback that runs in it, since an enclosing level can end a nested one while the callback of the nested one still runs.
+
 ## A driver over the transaction
 
 A driver whose connections run statements in the transaction of its owner would need no new kind of level: `createDatabase` takes it as any driver.

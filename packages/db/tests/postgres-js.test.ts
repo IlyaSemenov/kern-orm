@@ -10,6 +10,7 @@ import {
   identifier,
   ListenNotSupportedError,
   param,
+  QueryError,
   TransactionConnectionError,
 } from "kern-db"
 import { postgresJsConnection, postgresJsDriver } from "kern-db/postgres-js"
@@ -456,7 +457,7 @@ describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
     expect(rows).toEqual([])
   })
 
-  describe("when the callback of sql.begin resolves", () => {
+  describe("commit and rollback outcomes", () => {
     /** Table that outlives the transactions of the tests, so that the connection of the database reads what they committed. */
     const name = `kern_external_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
     const table = identifier("public", name)
@@ -515,25 +516,86 @@ describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
       expect(events).toEqual(["end of the transaction", "committed", "nested"])
     })
 
-    // postgres.js remembers a failed statement of the client of a transaction, whatever savepoint rolled it back.
-    it("rejects and commits nothing after a nested transaction of the database rolled back a failed statement", async () => {
-      let rows: unknown
-      const transaction = sql.begin(async tx => {
+    it("commits without a nested transaction of the database that rolled back a failed statement", async () => {
+      await sql.begin(async tx => {
         await database.externalTransaction(postgresJsConnection(tx), async () => {
           const failed = database.transaction(async () => {
-            await database.query`INSERT INTO ${table} VALUES (3)`
+            await database.query`INSERT INTO ${table} VALUES (1)`
             await database.query`SELECT 1 / 0`
           })
           await expect(failed).rejects.toMatchObject({ code: "22012" })
-          await database.query`INSERT INTO ${table} VALUES (4)`
+          await database.query`INSERT INTO ${table} VALUES (2)`
+
+          await database.transaction(async () => {
+            await database.query`INSERT INTO ${table} VALUES (3)`
+            const inner = database.transaction(() => database.script`SELECT 1 / 0`)
+            await expect(inner).rejects.toMatchObject({ code: "22012" })
+          })
         })
-        // The transaction stays usable until postgres.js ends it.
-        rows = [...(await tx`SELECT id FROM public.${tx(name)} WHERE id > 2`)]
+        await tx`INSERT INTO ${tx(name)} VALUES (4)`
       })
 
+      expect(await readCommitted()).toEqual([2, 3, 4])
+    })
+
+    it("rejects and commits nothing after a statement failed outside a nested transaction of the database, also when the callback caught its error", async () => {
+      const transaction = sql.begin(tx =>
+        database.externalTransaction(postgresJsConnection(tx), async () => {
+          await database.query`INSERT INTO ${table} VALUES (1)`
+          await expect(database.script`SELECT 1 / 0`).rejects.toMatchObject({ code: "22012" })
+        }),
+      )
+
       await expect(transaction).rejects.toMatchObject({ code: "22012" })
-      expect(rows).toEqual([{ id: 4 }])
-      expect(await readCommitted()).not.toContain(4)
+      expect(await readCommitted()).toEqual([])
+    })
+
+    it("rejects and commits nothing after a nested transaction of the database caught the error of its statement", async () => {
+      const transaction = sql.begin(tx =>
+        database.externalTransaction(postgresJsConnection(tx), async () => {
+          await database.query`INSERT INTO ${table} VALUES (1)`
+          const nested = database.transaction(async () => {
+            await expect(database.script`SELECT 1 / 0`).rejects.toMatchObject({ code: "22012" })
+          })
+          await expect(nested).rejects.toBeInstanceOf(QueryError)
+        }),
+      )
+
+      await expect(transaction).rejects.toThrow("can only roll back")
+      expect(await readCommitted()).toEqual([])
+    })
+
+    it("rejects and commits nothing after a statement failed once the callback of its nested transaction resolved", async () => {
+      const transaction = sql.begin(tx =>
+        database.externalTransaction(postgresJsConnection(tx), async () => {
+          await database.query`INSERT INTO ${table} VALUES (1)`
+          let unawaited: Promise<unknown> | undefined
+          const nested = database.transaction(async () => {
+            unawaited = database.script`SELECT pg_sleep(0.01); SELECT 1 / 0`.catch(
+              (error: unknown) => error,
+            )
+          })
+          await expect(nested).rejects.toBeInstanceOf(QueryError)
+          expect(await unawaited).toMatchObject({ code: "22012" })
+        }),
+      )
+
+      await expect(transaction).rejects.toThrow("can only roll back")
+      expect(await readCommitted()).toEqual([])
+    })
+
+    it("rejects after the connection was lost in a nested transaction of the database", async () => {
+      const transaction = sql.begin(tx =>
+        database.externalTransaction(postgresJsConnection(tx), () =>
+          database.transaction(async () => {
+            await database.query`INSERT INTO ${table} VALUES (1)`
+            await database.query`SELECT pg_terminate_backend(pg_backend_pid())`
+          }),
+        ),
+      )
+
+      await expect(transaction).rejects.toThrow()
+      expect(await readCommitted()).toEqual([])
     })
   })
 })

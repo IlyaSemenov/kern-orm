@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test"
 
 import { getRejection } from "@kern-orm/test-harness/errors"
+import type { RecordedStatement } from "@kern-orm/test-harness/recording-driver"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
+import type { ExternalSavepoint } from "../database"
 import type { DriverResult, SqlStatement } from "../driver"
 import { createStatement } from "../driver"
 import { ConnectionError, QueryError } from "../driver-error"
@@ -1469,6 +1471,203 @@ describe("external transactions", () => {
     expect(statements[4]!.parameters).toEqual(["search_path", "public"])
   })
 
+  describe("on a connection that opens savepoints of its client", () => {
+    /**
+     * External transaction whose connection 1 opens each savepoint of its client as a connection of the next number, and records how the savepoint ends as a statement on that connection.
+     *
+     * `open` runs before a savepoint opens, and can wait or throw to fail it.
+     */
+    async function createWithSavepoints({
+      open = () => {},
+      ...options
+    }: Parameters<typeof createRecordingDriver>[0] & { open?: () => void | Promise<void> } = {}) {
+      const recording = await createExternal(options)
+      const { driver, connection } = recording
+      async function openSavepoint(): Promise<ExternalSavepoint> {
+        await open()
+        const savepoint = await driver.acquire()
+        const end = async (text: string) => {
+          await savepoint.execute(createStatement(text))
+        }
+        return {
+          connection: { ...savepoint, openSavepoint },
+          release: () => end("client: release"),
+          rollback: () => end("client: rollback"),
+        }
+      }
+      return { ...recording, connection: { ...connection, openSavepoint } }
+    }
+
+    const summarize = (statements: readonly RecordedStatement[]) =>
+      statements.map(({ connection, text }) => `${connection}: ${text}`)
+
+    it("runs a nested transaction with its settings in such a savepoint, inside a savepoint of SQL text", async () => {
+      const { coordinator, connection, statements } = await createWithSavepoints({
+        respond: ({ text }) =>
+          text === "SELECT current_setting($1)" ? { rows: [["public"]] } : {},
+      })
+
+      await coordinator.externalTransaction(connection, async () => {
+        await coordinator.transaction(run(coordinator, "nested"), { searchPath: ["tenant"] })
+        await coordinator.execute(createStatement("after"))
+      })
+
+      expect(summarize(statements)).toEqual([
+        "1: SAVEPOINT kern_1",
+        "2: SELECT current_setting($1)",
+        "2: SELECT set_config($1, $2, true)",
+        "2: nested",
+        "2: SELECT set_config($1, $2, true)",
+        "2: client: release",
+        "1: RELEASE SAVEPOINT kern_1",
+        "1: after",
+      ])
+    })
+
+    it("releases an inner savepoint before it rolls back the one around it", async () => {
+      const { coordinator, connection, statements } = await createWithSavepoints()
+      const failure = new Error("failure")
+
+      await coordinator.externalTransaction(connection, async () => {
+        const nested = coordinator.transaction(async () => {
+          await coordinator.transaction(run(coordinator, "inner"))
+          throw failure
+        })
+        await expect(nested).rejects.toBe(failure)
+        await coordinator.execute(createStatement("after"))
+      })
+
+      expect(summarize(statements)).toEqual([
+        "1: SAVEPOINT kern_1",
+        "2: SAVEPOINT kern_2",
+        "3: inner",
+        "3: client: release",
+        "2: RELEASE SAVEPOINT kern_2",
+        "2: client: rollback",
+        "1: ROLLBACK TO SAVEPOINT kern_1",
+        "1: RELEASE SAVEPOINT kern_1",
+        "1: after",
+      ])
+    })
+
+    it("rejects a nested transaction whose savepoint fails to open, and continues the external transaction", async () => {
+      const failure = new Error("open")
+      const { coordinator, connection, statements } = await createWithSavepoints({
+        open() {
+          throw failure
+        },
+      })
+
+      await coordinator.externalTransaction(connection, async () => {
+        await expect(coordinator.transaction(run(coordinator, "nested"))).rejects.toBe(failure)
+        await coordinator.execute(createStatement("after"))
+      })
+
+      expect(summarize(statements)).toEqual([
+        "1: SAVEPOINT kern_1",
+        "1: ROLLBACK TO SAVEPOINT kern_1",
+        "1: RELEASE SAVEPOINT kern_1",
+        "1: after",
+      ])
+    })
+
+    it("rolls back a savepoint that opens after the callback of the external transaction resolved, without calling the callback of the nested one", async () => {
+      const opening = Promise.withResolvers<void>()
+      const opened = Promise.withResolvers<void>()
+      const { coordinator, connection, statements } = await createWithSavepoints({
+        async open() {
+          opening.resolve()
+          await opened.promise
+        },
+      })
+
+      let nested: Promise<void> | undefined
+      const external = coordinator.externalTransaction(connection, async () => {
+        nested = markHandled(coordinator.transaction(run(coordinator, "nested")))
+        await opening.promise
+      })
+      markHandled(external)
+      await settleCallbacks()
+      opened.resolve()
+
+      await expect(external).rejects.toThrow("a nested transaction was still running")
+      await expect(nested!).rejects.toThrow("its enclosing transaction ended first")
+      expect(summarize(statements)).toEqual([
+        "1: SAVEPOINT kern_1",
+        "2: client: rollback",
+        "1: ROLLBACK TO SAVEPOINT kern_1",
+        "1: RELEASE SAVEPOINT kern_1",
+      ])
+    })
+
+    it.each(["client: release", "client: rollback"])(
+      "can only roll back after a savepoint fails to end by %s",
+      async text => {
+        const endError = new Error("end")
+        const { coordinator, connection } = await createWithSavepoints({
+          respond: failOn(text, endError),
+        })
+
+        const external = coordinator.externalTransaction(connection, async () => {
+          const nested = coordinator.transaction(async () => {
+            if (text === "client: rollback") {
+              throw new Error("failure")
+            }
+          })
+          await expect(nested).rejects.toThrow()
+          await coordinator.execute(createStatement("after"))
+        })
+
+        await expect(external).rejects.toMatchObject({ cause: endError })
+      },
+    )
+
+    it("continues the external transaction after an inner savepoint fails to end, once the nested transaction around it rolls back", async () => {
+      const endError = new Error("end")
+      const { coordinator, connection, statements } = await createWithSavepoints({
+        respond: failOn("client: release", endError),
+      })
+
+      await coordinator.externalTransaction(connection, async () => {
+        const nested = coordinator.transaction(async () => {
+          await expect(coordinator.transaction(() => Promise.resolve())).rejects.toBe(endError)
+        })
+        await expect(nested).rejects.toMatchObject({ cause: endError })
+        await coordinator.execute(createStatement("after"))
+      })
+
+      expect(summarize(statements)).toEqual([
+        "1: SAVEPOINT kern_1",
+        "2: SAVEPOINT kern_2",
+        "3: client: release",
+        "2: client: rollback",
+        "1: ROLLBACK TO SAVEPOINT kern_1",
+        "1: RELEASE SAVEPOINT kern_1",
+        "1: after",
+      ])
+    })
+
+    it("rolls back the savepoint when restoring the settings fails", async () => {
+      const restoreError = new Error("restore")
+      const { coordinator, connection, statements } = await createWithSavepoints({
+        respond({ text, parameters }) {
+          if (parameters[1] === "public") {
+            throw restoreError
+          }
+          return text === "SELECT current_setting($1)" ? { rows: [["public"]] } : {}
+        },
+      })
+
+      const external = coordinator.externalTransaction(connection, async () => {
+        const nested = coordinator.transaction(async () => {}, { searchPath: ["tenant"] })
+        await expect(nested).rejects.toBe(restoreError)
+      })
+
+      await expect(external).rejects.toMatchObject({ cause: restoreError })
+      expect(summarize(statements).at(-1)).toBe("2: client: rollback")
+    })
+  })
+
   it("counts as a transaction, so that the callback joins it and takes advisory locks", async () => {
     const { coordinator, connection, statements } = await createExternal()
 
@@ -1872,6 +2071,20 @@ describe("statements of a test transaction", () => {
       "RELEASE SAVEPOINT kern_1",
       "ROLLBACK",
     ])
+  })
+
+  it("ignores openSavepoint of a connection of the driver when it starts a nested transaction", async () => {
+    const { driver, statements } = createRecordingDriver()
+    const acquire = async () => ({
+      ...(await driver.acquire()),
+      openSavepoint: () => Promise.reject(new Error("openSavepoint")),
+    })
+    // A test transaction uses the connection of the driver without a watch, which would hide the method.
+    const coordinator = new TransactionCoordinator({ ...driver, acquire }, { test: true })
+
+    await coordinator.testTransaction(() => coordinator.transaction(run(coordinator, "nested")))
+
+    expect(statements.map(({ text }) => text)).toContain("nested")
   })
 })
 

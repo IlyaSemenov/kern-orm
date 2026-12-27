@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { getRejection } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 
-import type { Database, DatabaseOptions } from "../database"
+import type { Database, DatabaseOptions, ExternalSavepoint } from "../database"
 import { createDatabase, getCoordinator } from "../database"
 import type { Connection, SqlStatement } from "../driver"
 import { ConnectionError, QueryError } from "../driver-error"
@@ -253,6 +253,35 @@ describe("statements", () => {
       "transaction: RELEASE SAVEPOINT kern_1",
     ])
     expect(events[0]!.parameters).toEqual(["text"])
+  })
+
+  it("reports the statements of a nested transaction in a savepoint of the client of an external transaction", async () => {
+    const { database, events } = createObservedDatabase()
+    const { driver, statements, scripts } = createRecordingDriver()
+    const connection = await driver.acquire()
+    const openSavepoint = async (): Promise<ExternalSavepoint> => ({
+      connection: { ...(await driver.acquire()), openSavepoint },
+      release: async () => {},
+      rollback: async () => {},
+    })
+
+    await database.externalTransaction({ ...connection, openSavepoint }, () =>
+      database.transaction(async () => {
+        await database.query`SELECT 1`
+        await database.transaction(() => database.script("SELECT 2"))
+      }),
+    )
+
+    expect(summarize(events)).toEqual([
+      "transaction: SAVEPOINT kern_1",
+      "query: SELECT 1",
+      "transaction: SAVEPOINT kern_2",
+      "script: SELECT 2",
+      "transaction: RELEASE SAVEPOINT kern_2",
+      "transaction: RELEASE SAVEPOINT kern_1",
+    ])
+    expect(statements).toContainEqual({ connection: 2, text: "SELECT 1", parameters: [] })
+    expect(scripts).toEqual([{ connection: 3, script: "SELECT 2" }])
   })
 
   it("reports the statements of a test transaction with the savepoints around them", async () => {

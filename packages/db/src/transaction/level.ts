@@ -2,7 +2,7 @@
 
 import type { AsyncLocalStorage } from "node:async_hooks"
 
-import type { ExternalConnection, IsolationLevel } from "../database"
+import type { ExternalSavepoint, IsolationLevel } from "../database"
 import type { Connection, SqlStatement } from "../driver"
 import { createStatement } from "../driver"
 
@@ -18,8 +18,14 @@ import type { TurnQueue } from "./test-levels/turns"
 
 /** Transaction, savepoint nested in it, session, or external transaction, run by one callback in its own async context, a test fixture without a context, or an open test transaction whose context the callbacks of `run` share. */
 export interface TransactionLevel {
-  /** Connection of the level, which the watch of a transaction of `transaction` or of a session wraps for the levels nested in it too. */
-  readonly connection: Connection
+  /**
+   * Connection of the level, which the watch of a transaction of `transaction` or of a session wraps for the levels nested in it too.
+   *
+   * A savepoint has that of its enclosing level, until its `clientSavepoint` opens and gives one of its own.
+   */
+  connection: Connection
+  /** Opens a savepoint of the client for a nested level; `undefined` except for an external transaction whose connection has `openSavepoint`, and for a level on such a savepoint. */
+  openSavepoint: (() => Promise<ExternalSavepoint>) | undefined
   /** Watch of the connection of a session, or of a transaction of `transaction` that is not a savepoint; `undefined` for every other level. */
   readonly watch: ConnectionWatch | undefined
   /** Enclosing level: the transaction or savepoint of a savepoint, or the session of a transaction that runs on its connection. */
@@ -30,6 +36,8 @@ export interface TransactionLevel {
   readonly session: boolean
   /** Whether the level is a savepoint of its enclosing level rather than a session or a transaction of its own, which a level nested in a session is too. */
   readonly savepoint: boolean
+  /** Savepoint of the client of an external transaction that the level opens inside its `SAVEPOINT`; `undefined` until then, and when its enclosing level opens none. */
+  clientSavepoint: Promise<ExternalSavepoint> | undefined
   /** Whether the level is an external transaction: code outside the database started it on its connection and ends it, so the level sends no `BEGIN`, `COMMIT`, or `ROLLBACK`, and never releases the connection. */
   readonly external: boolean
   /**
@@ -141,11 +149,13 @@ export function createLevel(
   const watch = transaction && !enclosing ? new ConnectionWatch(connection) : undefined
   return {
     connection: watch ?? connection,
+    openSavepoint: undefined,
     watch,
     parent,
     depth: enclosing ? enclosing.depth + 1 : 0,
     session: false,
     savepoint: enclosing !== undefined,
+    clientSavepoint: undefined,
     external: false,
     inTransaction: transaction || (enclosing?.inTransaction ?? false),
     state: "starting",
@@ -170,21 +180,17 @@ export function createLevel(
  * `passToOwner` passes a callback of `afterCommit` to the owner, if the owner takes them.
  */
 export function createExternalLevel(
-  connection: ExternalConnection,
+  connection: ExternalSavepoint["connection"],
   passToOwner: TransactionLevel["passToOwner"],
 ): TransactionLevel {
   return {
-    connection: {
-      execute: statement => connection.execute(statement),
-      executeScript: text => connection.executeScript(text),
-      // The connection belongs to the owner of the transaction, so no level releases it.
-      release() {},
-    },
+    ...createExternalLevelConnection(connection),
     watch: undefined,
     parent: undefined,
     depth: 0,
     session: false,
     savepoint: false,
+    clientSavepoint: undefined,
     external: true,
     inTransaction: true,
     state: "starting",
@@ -201,12 +207,27 @@ export function createExternalLevel(
   }
 }
 
+/** Creates the connection of an external level, or of a level on a savepoint of its client, and the function that opens a savepoint for a level nested in it. */
+function createExternalLevelConnection(
+  connection: ExternalSavepoint["connection"],
+): Pick<TransactionLevel, "connection" | "openSavepoint"> {
+  return {
+    connection: {
+      execute: statement => connection.execute(statement),
+      executeScript: text => connection.executeScript(text),
+      // The connection belongs to the owner of the transaction, so no level releases it.
+      release() {},
+    },
+    openSavepoint: connection.openSavepoint && (() => connection.openSavepoint!()),
+  }
+}
+
 /**
  * Starts a nested level of `parent` with the settings of `options`, at the isolation level of its transaction, rejecting when it cannot start.
  *
  * `transaction` tells whether the level is a transaction of `transaction` rather than a level of the test helpers.
  * A level whose `isolation` differs from that of its transaction rejects without `SAVEPOINT`, since PostgreSQL sets the isolation level only for a whole transaction.
- * A level whose settings fail rolls back to its savepoint first.
+ * When opening the savepoint of the client or applying the settings fails, the level first rolls back to its `SAVEPOINT`.
  * Aborted by `signal` while it checks `isolation`, it rejects with the reason without `SAVEPOINT`.
  * The failure suppresses the reason of `signal` when the signal aborted before it.
  */
@@ -242,9 +263,15 @@ export async function startNestedLevel(
     // Its enclosing level ended while SAVEPOINT was running and started its cleanup.
     throw suppressAbortReason(combineRejections({ error }, await level.cleanup)!.error, signal)
   }
-  if (settings) {
+  const { openSavepoint } = parent
+  if (openSavepoint || settings) {
     try {
-      await applySettings(level, settings)
+      if (openSavepoint) {
+        await openClientSavepoint(level, openSavepoint)
+      }
+      if (settings) {
+        await applySettings(level, settings)
+      }
     } catch (error) {
       // Its enclosing level may have ended it meanwhile, and then this awaits the cleanup already started.
       throw suppressAbortReason(
@@ -254,6 +281,45 @@ export async function startNestedLevel(
     }
   }
   return level
+}
+
+/** Opens the savepoint of the client for a level whose `SAVEPOINT` completed, and moves the level to its connection, unless the cleanup of the level has started. */
+async function openClientSavepoint(
+  level: TransactionLevel,
+  openSavepoint: () => Promise<ExternalSavepoint>,
+): Promise<void> {
+  // The cleanup has already sent its statements, so a savepoint opened now would stay open.
+  if (level.cleanup) {
+    return
+  }
+  // The `SAVEPOINT` around it stays, since the client may leave its savepoint open, see contributing/decisions/transactions/external-transactions.md.
+  // A cleanup that starts meanwhile waits for the savepoint and ends it.
+  level.clientSavepoint = openSavepoint()
+  const savepoint = await level.clientSavepoint
+  Object.assign(level, createExternalLevelConnection(savepoint.connection))
+}
+
+/**
+ * Ends the savepoint of the client of a level, keeping its changes on `commit` and undoing them otherwise.
+ *
+ * It returns the failure rather than rejects, and nothing for a savepoint that failed to open, whose error the start of the level reports.
+ */
+async function endClientSavepoint(
+  opening: Promise<ExternalSavepoint>,
+  commit: boolean,
+): Promise<Cleanup> {
+  let savepoint
+  try {
+    savepoint = await opening
+  } catch {
+    return {}
+  }
+  try {
+    await (commit ? savepoint.release() : savepoint.rollback())
+    return {}
+  } catch (error) {
+    return { rejection: { error } }
+  }
 }
 
 /**
@@ -500,17 +566,33 @@ async function endTransaction(level: TransactionLevel, commit: boolean): Promise
  * Ends the savepoint of a nested level, releasing it on commit and rolling back to it otherwise.
  *
  * Before a release, it restores the settings that the level changed; a rollback restores them itself.
+ * A level with a savepoint of the client of an external transaction ends that savepoint first, so the statements that end the level run on the connection of its enclosing level.
  * After a release, the enclosing level takes the callbacks of `afterCommit`; a rollback drops them.
  */
 async function endSavepoint(level: TransactionLevel, commit: boolean): Promise<Cleanup> {
   const name = getSavepointName(level)
+  const { connection } = level.parent!
+  let rejection: Rejection | undefined
+  if (commit && level.restore) {
+    try {
+      await level.connection.execute(level.restore)
+    } catch (error) {
+      rejection = { error }
+    }
+  }
+  if (level.clientSavepoint) {
+    // Also after a failed restore, so that the client does not wait for the end of its savepoint.
+    const cleanup = await endClientSavepoint(level.clientSavepoint, commit && !rejection)
+    rejection = combineRejections(rejection, cleanup)
+  }
+  if (rejection) {
+    return { rejection }
+  }
   try {
     if (!commit) {
-      await level.connection.execute(new TransactionStatement(`ROLLBACK TO SAVEPOINT ${name}`))
-    } else if (level.restore) {
-      await level.connection.execute(level.restore)
+      await connection.execute(new TransactionStatement(`ROLLBACK TO SAVEPOINT ${name}`))
     }
-    await level.connection.execute(new TransactionStatement(`RELEASE SAVEPOINT ${name}`))
+    await connection.execute(new TransactionStatement(`RELEASE SAVEPOINT ${name}`))
     if (commit) {
       // The owner of an external transaction may fail to take a callback; the release then fails, so that the transaction does not commit without it.
       passAfterCommitCallbacks(level)

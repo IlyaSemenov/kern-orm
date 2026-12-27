@@ -42,6 +42,13 @@ The adapter rejects them until then ([#4](https://github.com/IlyaSemenov/kern-or
 `runInOrchidTransaction` gives its connection no `afterCommit`, so `afterCommit` of the database throws in it.
 `$afterCommit` of the Orchid instance would register the callbacks in its current transaction or savepoint, but Orchid 1.78.61 on postgres.js also runs its hooks after an outermost transaction that postgres.js rolled back while Orchid resolved it, such as after a caught error of a statement.
 
+## Nested transactions in transactions of Orchid
+
+A nested transaction of the database in `runInOrchidTransaction` that rolls a failed statement back still fails the scope of Orchid, a transaction or a savepoint, whose client ran the statement, since its connection has no `openSavepoint`, unlike that of [`postgresJsConnection`](../contributing/architecture/drivers/postgres-js.md).
+
+- Open the savepoint on the client of the current scope of Orchid, and record only the failures of statements on the client of the scope that runs the call.
+- Decide how queries of Orchid inside such a nested transaction run: Orchid sends them on the client of its own scope, so a failed one would still fail that scope.
+
 ## Local failures
 
 Decide how caught local result-decoding failures should mark the owning transaction for rollback.

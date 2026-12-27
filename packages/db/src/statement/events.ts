@@ -1,6 +1,6 @@
 // Events of the statements that a database sends, observed between the database and its driver, see `onStatement` of `createDatabase`.
 
-import type { ExternalConnection } from "../database"
+import type { ExternalSavepoint } from "../database"
 import type { Connection, Driver, SqlStatement } from "../driver"
 import { TransactionStatement } from "../transaction/control"
 import { callHandler, logError } from "../utils/handler"
@@ -88,12 +88,32 @@ export function observeDriver(
   }
 }
 
-/** Wraps the connection of an external transaction, which sends the text parameters of a statement, as `observeDriver` wraps a driver. */
+/**
+ * Wraps the connection of an external transaction, and the connections of its savepoints, so that `onStatement` receives an event of each statement and script on them.
+ *
+ * Such a connection sends the text parameters of a statement.
+ */
 export function observeExternalConnection(
-  connection: ExternalConnection,
+  connection: ExternalSavepoint["connection"],
   onStatement: StatementHandler,
-): ExternalConnection {
-  return observeStatements(connection, onStatement, statement => statement.parameters, false)
+): ExternalSavepoint["connection"] {
+  const observed: ExternalSavepoint["connection"] = observeStatements(
+    connection,
+    onStatement,
+    statement => statement.parameters,
+    false,
+  )
+  if (connection.openSavepoint) {
+    observed.openSavepoint = async () => {
+      const savepoint = await connection.openSavepoint!()
+      return {
+        connection: observeExternalConnection(savepoint.connection, onStatement),
+        release: () => savepoint.release(),
+        rollback: () => savepoint.rollback(),
+      }
+    }
+  }
+  return observed
 }
 
 /** Returns the parameters that `driver` sends for `statement`. */

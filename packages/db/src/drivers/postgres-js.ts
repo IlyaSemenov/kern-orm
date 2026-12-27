@@ -1,7 +1,7 @@
 import type { ISql, Options, ReservedSql, Sql, TransactionSql } from "postgres"
 import postgres from "postgres"
 
-import type { ExternalConnection } from "../database"
+import type { ExternalConnection, ExternalSavepoint } from "../database"
 import type { Driver, DriverResult, SqlStatement, TextValue } from "../driver"
 import { ConnectionError, toDriverError } from "../driver-error"
 import type { Listener } from "../listener/listener"
@@ -275,7 +275,8 @@ export function postgresJsDriver(sql: Sql, options: PostgresJsDriverOptions = {}
  * Its statements and scripts run on the client as those of a driver without `getNativeParameters` do, so the client keeps the transaction, and the connection sends no `BEGIN`, `COMMIT`, or `ROLLBACK` by itself.
  * It throws a `TypeError` for another client, such as the client of the pool, whose statements would run outside the transaction.
  * The client must come from a client without transforms of the column names or rows of results, such as of `postgres.camel`, which the client of a transaction gives no options to check.
- * postgres.js rolls back a transaction of `sql.begin` or a savepoint of `sql.savepoint`, and rejects, when its callback resolves after a statement on its client failed without having rolled it back itself, also a statement of a nested transaction of the database that rolled back; a reserved connection has no such rule.
+ * After a statement on the client of `sql.begin` or `sql.savepoint` failed, postgres.js rolls that transaction or savepoint back and rejects, even if its callback resolves, unless the callback called `rollback()` of the client; a reserved connection has no such rule.
+ * So a nested transaction of the database on such a client runs in a savepoint of `sql.savepoint`: once it has rolled back, its failed statement does not fail the transaction around it.
  */
 export function postgresJsConnection(sql: TransactionSql | ReservedSql): ExternalConnection {
   // Only the client of a transaction has `savepoint`, and only a reserved connection `release`.
@@ -286,8 +287,47 @@ export function postgresJsConnection(sql: TransactionSql | ReservedSql): Externa
     )
   }
   const toParameters = createTextParameterConversion(sql)
-  return {
+  const connection: ExternalConnection = {
     execute: statement => execute(sql, statement, toParameters),
     executeScript: text => executeScript(sql, text),
+  }
+  if (typeof client.savepoint === "function") {
+    connection.openSavepoint = () => openPostgresJsSavepoint(sql as TransactionSql)
+  }
+  return connection
+}
+
+/**
+ * Opens a savepoint of `sql.savepoint`, which lasts while its callback runs, until `release` or `rollback`.
+ *
+ * postgres.js remembers a failed statement on the client that sent it, so rolling the savepoint back keeps the failure out of the enclosing client.
+ */
+async function openPostgresJsSavepoint(sql: TransactionSql): Promise<ExternalSavepoint> {
+  const opened = Promise.withResolvers<TransactionSql>()
+  const ended = Promise.withResolvers<boolean>()
+  const savepoint = sql
+    .savepoint(async client => {
+      opened.resolve(client)
+      const keep = await ended.promise
+      if (!keep) {
+        await client.rollback()
+      }
+    })
+    .catch((error: unknown) => {
+      throw toPostgresJsError(error)
+    })
+  // postgres.js calls the callback only once PostgreSQL has taken the savepoint; after that, this rejection changes nothing, and `end` reports it.
+  savepoint.catch(opened.reject)
+  const client = await opened.promise
+
+  async function end(keep: boolean): Promise<void> {
+    ended.resolve(keep)
+    await savepoint
+  }
+
+  return {
+    connection: postgresJsConnection(client),
+    release: () => end(true),
+    rollback: () => end(false),
   }
 }

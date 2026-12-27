@@ -14,7 +14,7 @@ return connection.stream(statement)
 ```
 
 - An operation that a caller asks for, such as a prepared statement or a lock timeout, rejects without the method, unless the other methods of the contract give all that it promises.
-- A method may only improve what the package already does, such as savepoints of the client for the nested levels of an external transaction.
+- A method may only improve what the package already does, such as `openSavepoint` of an `ExternalConnection`, by which the nested levels of an external transaction run in savepoints of its client.
   Without such a method, the package keeps its existing behavior and documented limits.
 - A combination of operations, such as streaming with a lock timeout, needs a method that promises both, and rejects without it.
 - An argument, an option, or a field of a statement is added to an existing method only when an implementation that ignores it still does all that the caller asked for, such as for a hint that affects only speed.

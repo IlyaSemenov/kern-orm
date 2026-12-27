@@ -139,6 +139,36 @@ export interface ExternalConnection extends Pick<Connection, "execute" | "execut
    * When the method throws, `afterCommit` throws, or the nested transaction that passes the callback on fails, after which the external transaction can only roll back.
    */
   afterCommit?(callback: () => Promise<void>): void | undefined
+  /**
+   * Opens a savepoint of the client of the transaction for a nested transaction of the database, whose statements then run on the connection of the savepoint.
+   *
+   * Implement it when the client would still roll back its transaction after `ROLLBACK TO SAVEPOINT` undid a failed statement, as postgres.js does.
+   * Without this method, nested transactions run on this connection, in savepoints of SQL text.
+   * The database calls it inside a savepoint that it takes by SQL text and ends after this one, so the client may leave its savepoint open in PostgreSQL after `release`.
+   * When `openSavepoint` rejects, the nested transaction ends as if its callback had rejected with that error.
+   * An object that wraps `execute` and `executeScript` of another connection must wrap those of its savepoints too, or leave this method out.
+   */
+  openSavepoint?(): Promise<ExternalSavepoint>
+}
+
+/**
+ * Savepoint of the client of an external transaction, see `openSavepoint` of `ExternalConnection`.
+ *
+ * The database ends it once, by `release` or `rollback`, and may do so while statements sent on its connection still run: the end must take effect after them, and before the statements that the database sends next on the enclosing connection.
+ * When `release` or `rollback` rejects, the enclosing transaction, which may be a nested one too, can only roll back.
+ */
+export interface ExternalSavepoint {
+  /** Connection that runs the statements of the nested transaction, and opens the savepoints of those nested in it. */
+  readonly connection: Omit<ExternalConnection, "afterCommit">
+  /**
+   * Ends the savepoint and keeps its changes.
+   *
+   * It rejects when the client did not keep them, such as after a failed statement whose error the nested transaction caught.
+   * It need not wait for the statements that still run: when PostgreSQL rejects one of them, it also rejects the `RELEASE` that the database sends next.
+   */
+  release(): Promise<void>
+  /** Undoes the changes of the savepoint and ends it, also after a failed statement. */
+  rollback(): Promise<void>
 }
 
 /** Isolation level of a transaction in PostgreSQL. */

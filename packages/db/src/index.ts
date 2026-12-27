@@ -16,6 +16,7 @@ export type {
   Database,
   DatabaseOptions,
   ExternalConnection,
+  ExternalSavepoint,
   IsolationLevel,
   OpenedSession,
   PollLockOptions,

@@ -92,6 +92,13 @@
   Statements that the owner runs on the connection meanwhile run in the transaction as PostgreSQL orders them, also inside a savepoint of a nested level of the database, which undoes them when it rolls back.
 - A physical connection must run one external transaction at a time, also through several `ExternalConnection` objects over it: the coordinator finds an enclosing level only in the async context, and the levels nested in two external transactions that run at once take savepoints of the same names, so that one rolls back or releases the savepoint of the other.
 - The levels nested in it are savepoints, with their [settings](#settings) and [isolation](#isolation) check, which reads the isolation level of the transaction from the connection.
+- When the connection has the optional `openSavepoint`, as that of `postgresJsConnection` on a client of `sql.begin`, a nested level also opens a savepoint of the client inside its `SAVEPOINT` ([decision](../decisions/transactions/external-transactions.md#savepoints-of-the-client)).
+  The statements, scripts, and settings of the level run on the connection of that savepoint, so once the level has rolled back, the client does not fail the transaction for a statement that failed in it.
+  - The level ends the savepoint of the client before it sends `RELEASE` or `ROLLBACK TO` on the connection of its enclosing level.
+    It does not wait for the statements that still run on the savepoint: when PostgreSQL rejects one of them after `release` of the client, it also rejects the `RELEASE`.
+  - A level whose savepoint of the client fails to open ends as if its callback had rejected with that error; one whose savepoint fails to end counts as a level that failed to end.
+  - A level that its enclosing level ends while the savepoint opens waits for it and rolls it back.
+  - `onStatement` gets the statements on the connection of the savepoint, but not those that the client sends itself to start and end it.
 - It counts as a transaction of `transaction` for `isInTransaction`, `ensureTransaction`, and the [locks](#locks), since the database cannot tell a transaction of the tests of its owner, so code under test that takes a lock or joins a transaction in a test transaction of its owner does not start a transaction of its own where it does in production ([backlog](../../backlog/external-transactions-in-tests-of-their-owner.md)).
 - `externalTransaction` rejects with the error of its callback and changes nothing by itself: its owner decides whether the transaction commits.
   - It rejects when a nested level was still running when its callback resolved, after it rolled that level back or awaited its end that had started.
