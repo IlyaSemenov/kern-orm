@@ -46,7 +46,7 @@ export const db = bindSchema(schema, database)
 Import `db` in new and converted code, and `orchid` in the rest.
 
 Pass the connection options of postgres.js, such as `databaseURL` and `max`, in `connection`, the options of `createDatabase`, such as `log`, in `database`, and the other options of `orchidORM`, such as `schema`, in `orchid`.
-`createOrchidInterop` connects to the database to load its types, so it returns a promise; await it in the module, as above, which requires ES modules.
+`createOrchidInterop` connects to the database, so it returns a promise; await it in the module, as above, which requires ES modules.
 
 `database` and `orchid` share one connection pool; close either of them when the application stops.
 
@@ -101,6 +101,21 @@ Outside a transaction of the tested code, `$isInTransaction()` returns `false`, 
 Orchid still starts its automatic transactions, such as for a create with an `afterCreate` hook or with nested creates.
 Replace the `testTransaction` of Orchid in your tests with the test helpers of kern-orm: the adapter does not support it.
 
+[Tests that commit](./testing#tests-that-commit) cover the queries of both ORMs too.
+Take `connectToDatabase` from the result of `createOrchidInterop` and pass it as `connect`:
+
+```ts
+export const { database, orchid, connectToDatabase } = await createOrchidInterop(/* ... */)
+
+export const testWithCommits = wrapTestWithCommits(runnerTest, {
+  connect: connectToDatabase,
+  prepare: () => migrate(db, migrations),
+})
+```
+
+It connects to the database of the test with the options of `connection`, on a pool of its own.
+With a driver that you create yourself, PostgreSQL rejects the Orchid queries that have values.
+
 ## Values and errors
 
 Orchid queries return the same values as before, such as timestamps as strings, and kern-orm queries return the values of their [types](./types).
@@ -132,7 +147,9 @@ The instances of `createOrchidInterop` have these limitations:
   Run a script of several statements with `database.script()`.
 - The adapter rejects direct transaction and savepoint commands in a query of SQL text, such as `BEGIN`, `COMMIT`, and `ROLLBACK TO SAVEPOINT`: start transactions with `orchid.$transaction` or `db.$transaction`.
   In a transaction, PostgreSQL also keeps procedures and `DO` blocks from committing or rolling it back.
-- A result column of an array of a type created in the database after `createOrchidInterop`, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the `orchid` of a new `createOrchidInterop` reads it as an array.
+- postgres.js loads the types defined in the database once, when a query first meets one of them.
+  A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the `orchid` of a new `createOrchidInterop` reads it as an array.
+  In `prepare` of `wrapTestWithCommits`, an array of an enum that it creates can come as its text too; the tests read it as an array.
   `fetch_types: false` in `connection` turns off the loading of these types, so a result column of an array of any type defined in the database comes as its text.
 
 ## Run kern-orm code in transactions of Orchid

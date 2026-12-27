@@ -1,4 +1,4 @@
-import type { Database, DatabaseOptions } from "kern-db"
+import type { Database, DatabaseOptions, Driver } from "kern-db"
 import { createDatabase } from "kern-db"
 import type { OrchidORM, OrchidORMSetupOptions, OrmTableThunks } from "orchid-orm"
 import type { PostgresJsAdapterOptions } from "orchid-orm/postgres-js"
@@ -23,6 +23,11 @@ export interface OrchidInterop<T extends OrmTableThunks, V extends OrmTableThunk
   database: Database
   /** Orchid instance using the same database for queries and transactions. */
   orchid: OrchidORM<T, V>
+  /**
+   * Creates a driver connected to the database `name` with the options of `connection`, with a pool of its own, which closes with the driver.
+   * Pass it as `connect` to `wrapTestWithCommits`: Orchid queries with values run only on such a driver.
+   */
+  connectToDatabase: (name: string) => Driver
 }
 
 /** Connection, database lifecycle, and Orchid query options of the shared database. */
@@ -37,7 +42,7 @@ export interface OrchidInteropOptions<V extends OrmTableThunks = {}> {
 
 /**
  * Opens one postgres.js pool for Kern and existing Orchid tables, with transactions owned by Kern.
- * Initializes database-defined codecs before returning, unless `fetch_types` of the connection is `false`; close `database` or `orchid` when finished.
+ * Connects to the database before returning; close `database` or `orchid` when finished.
  * A failed initialization closes the pool; if closing fails too, it rejects with a `SuppressedError` whose `error` is the error of closing and `suppressed` the error of the initialization.
  */
 export async function createOrchidInterop<T extends OrmTableThunks, V extends OrmTableThunks = {}>(
@@ -51,14 +56,27 @@ export async function createOrchidInterop<T extends OrmTableThunks, V extends Or
       )
     }
   }
-  const client = PostgresJsAdapter.configure(options.connection) as Sql
+  const { connection } = options
+  const client = PostgresJsAdapter.configure(connection) as Sql
   let database: Database | undefined
   try {
     database = createDatabase({ ...options.database, driver: createOrchidPostgresJsDriver(client) })
-    // postgres.js discovers database-defined types on startup; use the same pool that will execute every query.
+    // Connect now so that initialization fails if the database is unreachable.
     await client.unsafe("SELECT 1").execute()
     const orchid = createOrchidDb(database, client, tables, options.orchid)
-    return { database, orchid }
+    return {
+      database,
+      orchid,
+      connectToDatabase(name) {
+        const copy: PostgresJsAdapterOptions = {
+          ...connection,
+          database: name,
+          // postgres.js prefers these startup parameters to the option, and adds `database` of the query string of the URL to them.
+          connection: { ...connection.connection, database: name },
+        }
+        return createOrchidPostgresJsDriver(PostgresJsAdapter.configure(copy) as Sql)
+      },
+    }
   } catch (error) {
     try {
       await (database ? database.close() : client.end())

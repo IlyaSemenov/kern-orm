@@ -74,5 +74,5 @@ The ratios include the building of rows of each prototype, not the decoding alon
 - A caught error of a statement and a deferred constraint that fails at `COMMIT` reject the transaction, and no callback of `afterCommit` runs.
 - On an `ExternalConnection` that sends only text parameters, a query with values rejects, as [on postgres.js](native-parameters-of-postgres-js-connection.md).
   With native results, every query rejects there before any SQL, also one without values.
-- Queries with values run in tests that commit, as [on postgres.js](orchid-queries-in-tests-that-commit.md).
+- Queries with parameters run in tests that commit with `connectToDatabase`, as on postgres.js.
 - A package test installs the packed adapter without postgres.js.

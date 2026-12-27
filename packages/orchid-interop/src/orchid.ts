@@ -17,7 +17,7 @@ const commitHooks = [
 
 /**
  * Creates an Orchid instance whose statements and callback transactions run through the supplied Kern database.
- * The postgres.js client must have Orchid's codecs initialized against the same database; it supplies codecs and connection metadata only.
+ * The postgres.js client must be that of the driver of the database, configured by Orchid; it supplies codecs and connection metadata only.
  * Closing the Orchid instance closes the shared Kern database.
  */
 export function createOrchidDb<T extends OrmTableThunks, V extends OrmTableThunks = {}>(

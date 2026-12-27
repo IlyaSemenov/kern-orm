@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase, QueryError } from "kern-db"
+import { postgresJsConnection } from "kern-db/postgres-js"
 import * as t from "kern-db/types"
 import { createBaseTable } from "orchid-orm"
 import { Adapter as PostgresJsAdapter, orchidORM } from "orchid-orm/postgres-js"
@@ -38,8 +39,6 @@ describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
     client = PostgresJsAdapter.configure({ databaseURL: DATABASE_URL }) as postgres.Sql
     // The driver serializes parameters with the codecs of the same client, as in createOrchidInterop.
     database = createDatabase({ driver: createOrchidPostgresJsDriver(client) })
-    // Native startup loads database-defined types into the codec registry.
-    await client`SELECT 1`
     executor = createPostgresJsExecutor(database, client)
   })
   afterAll(() => database?.close())
@@ -186,7 +185,7 @@ describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
   })
 
   test("uses database-defined enums, domains and arrays loaded by the native client", async () => {
-    // The second client reads the types on its start, so they are committed; a suffix of the run keeps concurrent runs from waiting for the name of each other's schema.
+    // postgres.js reads the types on another connection, so they are committed; a suffix of the run keeps concurrent runs from waiting for the name of each other's schema.
     const schema = `codec_types_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
     await database.script(`
       CREATE SCHEMA ${schema};
@@ -200,7 +199,6 @@ describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
         driver: createOrchidPostgresJsDriver(configured),
       })
       try {
-        await configured`SELECT 1`
         const dynamic = createPostgresJsExecutor(configuredDatabase, configured)
         const text = `SELECT $1::${schema}.status[] AS statuses,
           $2::${schema}.amount[] AS amounts,
@@ -280,6 +278,15 @@ describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
     } finally {
       await orchid.$close()
     }
+  })
+
+  test("decodes with the parsers of its own client in an external transaction", async () => {
+    await client.begin(sql =>
+      database.externalTransaction(postgresJsConnection(sql), async () => {
+        const { rows } = await executor.query("SELECT 1 AS id, ARRAY[1,NULL] AS items")
+        expect(rows).toEqual([{ id: 1, items: [1, null] }])
+      }),
+    )
   })
 
   test("rolls back Kern and Orchid writes together to the same savepoint", async () => {

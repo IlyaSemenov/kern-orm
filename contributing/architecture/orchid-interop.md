@@ -9,13 +9,18 @@ Remaining hooks, settings, codec refresh, and application acceptance work is tra
 
 ## Setup and ownership
 
-`createOrchidInterop(options, tables)` configures one postgres.js client through Orchid's `PostgresJsAdapter`, initializes its database-defined codecs, creates a Kern database with the postgres.js driver of kern-db over that client, and returns that database and an Orchid instance.
+`createOrchidInterop(options, tables)` configures one postgres.js client through Orchid's `PostgresJsAdapter`, creates a Kern database with the postgres.js driver of kern-db over that client, and returns that database and an Orchid instance.
+It connects before it returns, so that the initialization fails when the database is unreachable.
 A failed initialization closes the client; when closing fails too, it rejects with a `SuppressedError` whose `error` is the error of closing and `suppressed` the error of the initialization, as [transactions](transactions.md) keep an earlier error.
 Closing either returned instance closes the shared database and its pool.
-`createOrchidDb` attaches the Orchid instance to the database and the initialized codec client, which must use the driver of `createOrchidPostgresJsDriver` over that client.
+`connectToDatabase` of the result configures another client with the same options for a database of the given name, and creates the same driver over it, for the [copies of the database](testing.md#copies-of-the-database).
+It sets the name in the startup parameters too, which postgres.js prefers to its `database` option.
+`createOrchidDb` attaches the Orchid instance to the database and the client that supplies the codecs, which must use the driver of `createOrchidPostgresJsDriver` over that client.
 It rejects the `db` option of Orchid, which Orchid prefers to the adapter and which would run the queries on the pool of another instance.
 
-`createOrchidPostgresJsDriver` of `postgres-js.ts` creates the postgres.js driver of kern-db with the `getNativeParameters` option, which reads the JavaScript values of an `OrchidStatement` from its module-private `orchidValues` symbol, so that postgres.js serializes them as when Orchid runs the statement ([decision](../decisions/drivers/native-parameters.md), [values](../decisions/drivers/orchid-values.md)).
+`createOrchidPostgresJsDriver` of `postgres-js.ts` creates the postgres.js driver of kern-db with the `getNativeParameters` option, which reads the JavaScript values of an `OrchidStatement` from the execution under its module-private `orchidExecution` symbol, so that postgres.js serializes them as when Orchid runs the statement ([decision](../decisions/drivers/native-parameters.md), [values](../decisions/drivers/orchid-values.md)).
+The option also sets the parsers of its client in that execution, which tells the executor which client runs the statement, since a copy of the database has a client of its own and `DriverResult` does not name it.
+The execution is an object of its own, so that a copy of the statement, such as with a comment, still reaches it.
 The text statements of Kern run on it as on the driver without the option.
 The driver also supplies these values to the [events of statements](drivers.md#events-of-statements), so `onStatement` in the `database` options receives them without code of the adapter.
 `Database.execute` passes the statement object to the driver unchanged, as [drivers](drivers.md) require.
@@ -56,15 +61,17 @@ A value that postgres.js fails to serialize rejects with `ConnectionError`, whic
 
 ## Execution and codecs
 
-`createPostgresJsExecutor` passes the values of a compiled Orchid statement to the database in an `OrchidStatement`, and decodes the text result with `options.parsers` of the initialized Orchid-configured client ([decision](../decisions/drivers/orchid-codecs.md)).
-The driver of the database must run on the same client, whose serializers postgres.js applies by the parameter types that PostgreSQL resolves on the execution connection, as for Orchid itself.
+`createPostgresJsExecutor` passes the values of a compiled Orchid statement to the database in an `OrchidStatement`, and decodes the text result with `options.parsers` of the Orchid-configured client that ran it ([decision](../decisions/drivers/orchid-codecs.md)): the OIDs of the types that a database defines differ between the database and its copies.
+A statement that ran on no driver of `createOrchidPostgresJsDriver`, such as in an external transaction, is decoded with the parsers of the client of `createOrchidInterop`.
+postgres.js applies the serializers of the client that runs a statement by the parameter types that PostgreSQL resolves on the execution connection, as for Orchid itself.
 An [external transaction](transactions.md#external-transactions) of the database runs statements on its `ExternalConnection`, and that of `postgresJsConnection` sends only the text `parameters`, which an `OrchidStatement` leaves empty, so PostgreSQL rejects an Orchid statement with values there for its missing parameters.
 The executor rejects a client with result transforms.
 
 Parsers are selected once per result column; SQL null bypasses parsing.
 Object rows retain the last repeated name and define `__proto__` as an own data property; arrays retain every position.
 Command counts preserve postgres.js's nullable count for DDL and empty SQL.
-Database-defined type metadata of both parsers and serializers, of domains and arrays, is initialized at startup, unless `fetch_types` of the connection is `false`, and has no refresh operation.
+postgres.js loads the metadata of database-defined domains and arrays, for both parsers and serializers, once for each client, when a statement first meets an unknown type, unless `fetch_types` of the connection is `false`, and has no refresh operation.
+It reads the catalog on another connection, so it misses a type that the current transaction created.
 
 ## External transactions of a native instance
 
@@ -88,6 +95,6 @@ Called without a database, it runs the callback by `runInExternalTransaction` of
 ## Tests
 
 The tests of the executor beside its module compare it with the native execution of Orchid; the tests of `getNativeParameters` belong to kern-db.
-Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, late work, transaction control in SQL text, and unsupported features.
+Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, queries in `prepare` and in tests of `wrapTestWithCommits`, late work, transaction control in SQL text, and unsupported features.
 The tests of `runInOrchidTransaction` beside its module check its errors with fake adapters, and what a real commit of native Orchid keeps, read from another connection; `tests/external-transaction.test.ts` applies a history of `kern-migrations`, a development dependency, in Orchid's `testTransaction`, with the database of the call and with a database of the test, with a nested test level, a failing migration, and the rollback of the outer level.
 The package test installs the packed adapter, type-checks a consumer, and runs shared transactions and a transaction started by a native instance of Orchid on Node.js.

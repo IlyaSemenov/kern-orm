@@ -35,7 +35,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ### Orchid interoperability
 
-- [Orchid queries in tests that commit](backlog/orchid-queries-in-tests-that-commit.md): queries of Orchid with values, which reject in the tests of `wrapTestWithCommits`.
 - [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
 - [Orchid on Bun SQL](backlog/orchid-on-bun-sql.md): the adapter over a pool of Bun SQL, whose transactions Kern owns.
 

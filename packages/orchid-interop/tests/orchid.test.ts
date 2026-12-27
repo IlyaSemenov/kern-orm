@@ -4,7 +4,7 @@ import type { OrchidInterop } from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
 import type { StatementEvent } from "kern-db"
 import { identifier } from "kern-db"
-import { createTestHelpers } from "kern-db/testing"
+import { createTestHelpers, waitForLockedStatement } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 import { createBaseTable, QueryError, testTransaction as orchidTestTransaction } from "orchid-orm"
@@ -490,6 +490,127 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     } finally {
       await database.close()
     }
+  })
+
+  describe("tests that commit", () => {
+    class TicketTable extends BaseTable {
+      override readonly table = "kern_orchid_ticket"
+      override columns = this.setColumns(t => ({
+        id: t.integer().primaryKey(),
+        document: t.json<{ tags: string[] }>(),
+        states: t.array(t.enum("kern_orchid_state", ["open", "closed"])),
+      }))
+    }
+    const ticket1 = { id: 1, document: { tags: ["a"] }, states: ["open" as const] }
+    const ticket2 = { id: 2, document: { tags: [] }, states: ["closed" as const, "open" as const] }
+
+    let testInterop: OrchidInterop<{ ticket: typeof TicketTable }>
+    let prepared: unknown
+    /** Runs a test that commits, after `beforeAll` creates its database. */
+    let runTest: (callback: () => Promise<void>) => Promise<void>
+
+    /** Wraps a function that runs its callback, instead of the `test` of a runner; closing the database drops the copies without the hooks. */
+    function createTestRunner(
+      { database, connectToDatabase }: Pick<typeof testInterop, "database" | "connectToDatabase">,
+      prepare: () => Promise<unknown>,
+    ) {
+      const { wrapTestWithCommits } = createTestHelpers(database, { before() {}, after() {} })
+      return wrapTestWithCommits((callback: () => Promise<void>) => callback(), {
+        connect: connectToDatabase,
+        prepare,
+      })
+    }
+
+    beforeAll(async () => {
+      testInterop = await createOrchidInterop(
+        { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
+        { ticket: TicketTable },
+      )
+      const { database, orchid } = testInterop
+      runTest = createTestRunner(testInterop, async () => {
+        await database.script(`
+          CREATE TYPE kern_orchid_state AS ENUM ('open', 'closed');
+          CREATE TABLE kern_orchid_ticket (
+            id integer PRIMARY KEY, document jsonb NOT NULL, states kern_orchid_state[] NOT NULL
+          )
+        `)
+        await orchid.ticket.create(ticket1)
+        prepared = await orchid.ticket.find(1)
+      })
+    })
+    afterAll(() => testInterop?.database.close())
+
+    test("run queries with values in prepare, in the test, and in its transactions", () =>
+      runTest(async () => {
+        const { orchid } = testInterop
+        expect(prepared).toEqual(ticket1)
+        expect(await orchid.ticket.find(1)).toEqual(ticket1)
+        await orchid.$transaction(async () => {
+          await orchid.ticket.create(ticket2)
+          expect(await orchid.ticket.find(2)).toEqual(ticket2)
+        })
+        expect(await orchid.ticket.order("id")).toEqual([ticket1, ticket2])
+      }))
+
+    test("decode an array of an enum by the types of the database of the test in a query without values", () =>
+      runTest(async () => {
+        // Its type is not in the database of the pool, whose client would return the text of the array.
+        expect(await testInterop.orchid.ticket.pluck("states")).toEqual([["open"]])
+      }))
+
+    test("commit transactions of Orchid that wait for the locks of each other", () =>
+      runTest(async () => {
+        const { database, orchid } = testInterop
+        const locked = Promise.withResolvers<void>()
+        const release = Promise.withResolvers<void>()
+        const transaction1 = orchid.$transaction(async () => {
+          await orchid.ticket.find(1).forUpdate()
+          locked.resolve()
+          await release.promise
+          await orchid.ticket.find(1).update({ states: ["closed"] })
+        })
+        await Promise.race([locked.promise, transaction1])
+        const transaction2 = orchid.$transaction(async () => orchid.ticket.find(1).forUpdate())
+        const results = Promise.allSettled([transaction1, transaction2])
+        try {
+          await waitForLockedStatement(database, "FOR UPDATE")
+        } finally {
+          release.resolve()
+          await results
+        }
+        expect(await results).toEqual([
+          { status: "fulfilled", value: undefined },
+          { status: "fulfilled", value: { ...ticket1, states: ["closed"] } },
+        ])
+      }))
+
+    test.each(["the URL", "the startup parameters"])(
+      "connect to the database of the test rather than to that of %s",
+      async source => {
+        const { rows } = await interop.orchid.$query<{
+          name: string
+        }>`SELECT current_database() AS name`
+        const database = rows[0]!.name
+        const url = new URL(DATABASE_URL!)
+        if (source === "the URL") url.searchParams.set("database", database)
+        const connection = source === "the URL" ? {} : { database }
+        const named = await createOrchidInterop(
+          { connection: { databaseURL: url.href, connection }, database: { test: true } },
+          tables,
+        )
+        try {
+          const runNamedTest = createTestRunner(named, async () => {})
+          await runNamedTest(async () => {
+            const { rows } = await named.orchid.$query<{
+              name: string
+            }>`SELECT current_database() AS name`
+            expect(rows[0]!.name).toStartWith("kern_test_")
+          })
+        } finally {
+          await named.database.close()
+        }
+      },
+    )
   })
 
   test("Orchid testTransaction rejects before opening its fallback transaction", async () => {

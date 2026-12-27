@@ -66,9 +66,9 @@ Serialization failures conservatively prevent commit, also in a recoverable quer
 Add the transaction options an application needs, including `readOnly`, `deferrable`, and scoped `role` / `setConfig`, with restoration after nested transactions.
 Unsupported options must continue to reject before running the callback or executing a query.
 
-Add a way to refresh database-defined codecs on the Kern execution path for types created after startup, including inside a transaction.
-The factory initializes one client's registries against the same pool, but does not refresh them.
-Until then, a value of an enum created after startup reads as usual, while an array of it comes as text, such as `{ready}`.
+Add a way to refresh database-defined codecs on the Kern execution path for types that postgres.js did not see when it [loaded them](../contributing/architecture/orchid-interop.md#execution-and-codecs), including those that the current transaction created.
+Until then, a value of such an enum reads as usual, while an array of it comes as text, such as `{ready}`.
+This also happens in `prepare` of `wrapTestWithCommits`, when postgres.js loaded the types before `migrate` committed the enum, while the tests read its arrays, since their clients load the types later.
 
 This concerns only postgres.js; [Orchid on Bun SQL](orchid-on-bun-sql.md#results) has its own decoding.
 
