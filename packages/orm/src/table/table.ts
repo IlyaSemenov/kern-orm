@@ -2,8 +2,10 @@ import { checkIdentifierLength, isRecordKey } from "kern-db/builder"
 
 import type { AnyType, ColumnTypesOf, TypeInput, TypeOperators, TypeOutput } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
+import type { KnownOptions } from "../utils/options"
+import { rejectUnknownOptions } from "../utils/options"
 import type { DeclarationOptions } from "../utils/schema-name"
-import { getDeclaredSchemaName } from "../utils/schema-name"
+import { declarationOptions, getDeclaredSchemaName } from "../utils/schema-name"
 import type { IsUnion } from "../utils/type-helpers"
 
 import type { AnyColumn, columnDefault, ToColumn } from "./column"
@@ -547,7 +549,20 @@ export function createTableFactory(factoryOptions: TableFactoryOptions): {
   }
 }
 
-/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, and keys and defaults on view columns; a view takes only the options of `DeclarationOptions`. */
+const tableOptions = {
+  schemaName: true,
+  primaryKey: true,
+  unique: true,
+  singleton: true,
+  softDelete: true,
+} satisfies KnownOptions<TableOptions>
+
+const optionsByKind = {
+  table: tableOptions,
+  view: declarationOptions,
+} satisfies Record<DeclaredSourceKind, KnownOptions>
+
+/** Creates a table or view descriptor, naming its columns by their keys or by `deriveColumnName` unless `columnName` names them, and rejecting a name that PostgreSQL would truncate, keys and defaults on view columns, and an unknown option, also one of a table for a view, which takes only the options of `DeclarationOptions`. */
 function createRowSource(
   kind: DeclaredSourceKind,
   name: string,
@@ -555,16 +570,17 @@ function createRowSource(
   options: TableOptions | undefined,
   deriveColumnName: ((key: string) => string) | undefined,
 ): AnyDeclaredSource {
-  // Types accept a variable whose type has more options, which the type of a view does not tell.
-  const tableOptions = kind === "table" ? options : undefined
+  rejectUnknownOptions(`${kind} "${name}"`, options, optionsByKind[kind])
+  // The check reads only own keys, and types accept an object that inherits an option of tables.
+  const optionsOfTable = kind === "table" ? options : undefined
   checkIdentifierLength(`a ${kind}`, name)
   const schemaName = getDeclaredSchemaName(`${kind} "${name}"`, options)
   const columns = createColumns(kind, `${kind} "${name}"`, definitions, deriveColumnName)
-  const singleton = tableOptions?.singleton
+  const singleton = optionsOfTable?.singleton
   if (singleton !== undefined && typeof singleton !== "boolean") {
     throw new TypeError(`The singleton option of table "${name}" must be a boolean`)
   }
-  const softDelete = tableOptions?.softDelete
+  const softDelete = optionsOfTable?.softDelete
   if (softDelete !== undefined) {
     checkSoftDelete(name, columns, softDelete)
     if (singleton === true) {
@@ -576,7 +592,7 @@ function createRowSource(
     name,
     schemaName,
     columns: Object.freeze(columns),
-    keys: defineKeys(name, columns, tableOptions),
+    keys: defineKeys(name, columns, optionsOfTable),
     singleton: singleton === true,
     softDelete,
   })

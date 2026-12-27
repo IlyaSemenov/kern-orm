@@ -80,7 +80,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1295, "instantiations"])
+}).types([1291, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({

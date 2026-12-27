@@ -16,6 +16,8 @@ import type { OrderTerms } from "../query/order"
 import { addTerms, dropFieldName } from "../query/order"
 import type { ComputedInput, ComputedMapping, ComputedOutput } from "../type/computed-value"
 import type { DecodedNull, WithSqlNullability } from "../type/type"
+import type { KnownOptions } from "../utils/options"
+import { rejectUnknownOptions } from "../utils/options"
 import { isPlainObject } from "../utils/plain-object"
 import type { ArgumentOfEach } from "../utils/type-helpers"
 
@@ -322,6 +324,22 @@ function isOptions(value: unknown): value is object {
   )
 }
 
+const aggregateOptions = { filter: true } satisfies KnownOptions<AggregateOptions>
+
+const stringAggOptions = { filter: true, orderBy: true } satisfies KnownOptions<StringAggOptions>
+
+const optionsByMethod = {
+  count: aggregateOptions,
+  countDistinct: aggregateOptions,
+  min: aggregateOptions,
+  max: aggregateOptions,
+  sum: aggregateOptions,
+  avg: aggregateOptions,
+  every: aggregateOptions,
+  some: aggregateOptions,
+  stringAgg: stringAggOptions,
+} satisfies Record<AggregateMethod, KnownOptions>
+
 /**
  * Returns the node of the condition of `options`, the options of the aggregate function `method`, or `undefined` without options or a condition.
  *
@@ -335,11 +353,7 @@ function readFilter(options: unknown, method: AggregateMethod): ExpressionNode |
   if (!isOptions(options)) {
     throw new TypeError(`The options of ${method} must be a plain object`)
   }
-  for (const key of Object.keys(options)) {
-    if (key !== "filter" && (key !== "orderBy" || method !== "stringAgg")) {
-      throw new TypeError(`${method} has no option ${JSON.stringify(key)}`)
-    }
-  }
+  rejectUnknownOptions(method, options, optionsByMethod[method])
   const { filter } = options as AggregateOptions
   if (filter === undefined) {
     return undefined

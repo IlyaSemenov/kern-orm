@@ -1,5 +1,7 @@
 import { checkIdentifierLength } from "kern-db/builder"
 
+import type { KnownOptions } from "./options"
+
 /** Options that the declarations of tables, views, and sequences share. */
 export interface DeclarationOptions {
   /**
@@ -9,6 +11,9 @@ export interface DeclarationOptions {
    */
   readonly schemaName?: string
 }
+
+/** Names of the options that the declarations of tables, views, and sequences share. */
+export const declarationOptions = { schemaName: true } satisfies KnownOptions<DeclarationOptions>
 
 /** Returns the PostgreSQL schema in the options of the declaration that `subject` names in errors, such as `table "invoice"`, rejecting one that is not a non-empty string or that PostgreSQL would truncate. */
 export function getDeclaredSchemaName(

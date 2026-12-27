@@ -43,6 +43,12 @@ it("rejects a name longer than PostgreSQL keeps", () => {
   )
 })
 
+it("rejects an unknown option", () => {
+  expect(getThrownError(() => declareSequence("claim_seq", { schema: "app" } as never))).toEqual(
+    new TypeError('sequence "claim_seq" has no option "schema"'),
+  )
+})
+
 describe("names", () => {
   it("names the sequence in the PostgreSQL schema of the Db", () => {
     const { db } = bindRecorded("tenant")

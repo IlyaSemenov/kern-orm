@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import { equalityOperators } from "../expression/operators/equality"
 import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
@@ -210,19 +212,6 @@ describe("defineRelation", () => {
     )
   })
 
-  it("rejects a relation one through a table", () => {
-    expect(() =>
-      defineFields(
-        one(field, {
-          from: ["id", "ownerId"],
-          // @ts-expect-error Only many takes through.
-          through: { table: link, from: ["formId", "ownerId"], to: ["formId", "ownerId"] },
-          to: ["formId", "ownerId"],
-        }),
-      ),
-    ).toThrow('Relation "form.fields": only a relation declared with many takes "through"')
-  })
-
   it("keeps the keys of its declaration when the arrays change", () => {
     const from: string[] = ["id"]
     const declaration = many(field, { from, to: ["formId"] } as never)
@@ -289,6 +278,37 @@ describe("defineRelation", () => {
         false,
       )
     })
+  })
+})
+
+describe("many", () => {
+  it("rejects an unknown key, also in through", () => {
+    expect(
+      getThrownError(() => many(field, { from: "id", to: "formId", required: true } as never)),
+    ).toEqual(new TypeError('many has no option "required"'))
+    expect(
+      getThrownError(() =>
+        many(field, {
+          from: "id",
+          through: { table: link, from: "formId", to: "fieldId", where: { position: 1 } },
+          to: "id",
+        } as never),
+      ),
+    ).toEqual(new TypeError('through of many has no option "where"'))
+  })
+})
+
+describe("one", () => {
+  it("rejects an unknown key, such as a misspelled one or through", () => {
+    const keys = { from: ["id", "ownerId"], to: ["formId", "ownerId"] } as const
+    const through = { table: link, from: ["formId", "ownerId"], to: ["fieldId", "ownerId"] }
+
+    expect(getThrownError(() => one(field, { ...keys, requird: true } as never))).toEqual(
+      new TypeError('one has no option "requird"'),
+    )
+    expect(getThrownError(() => one(field, { ...keys, through } as never))).toEqual(
+      new TypeError('one has no option "through"'),
+    )
   })
 })
 

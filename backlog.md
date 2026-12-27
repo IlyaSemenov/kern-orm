@@ -11,7 +11,6 @@ It also holds features that 1.0 must have, and the work of the release itself, w
 
 ### API to settle
 
-- [Unknown options](backlog/unknown-options.md): `one` rejects an unknown key, such as `where` or a misspelled `required`, which it ignores.
 - [Conditions of relations](backlog/conditions-of-relations.md): constants that a relation compares with columns of its target or join table, which may complete the key of a relation `one`.
 - [Room for features of 1.x](backlog/room-for-features-of-1-x.md): prototypes that tell whether the larger planned features, such as default scopes, fit the API of 1.0 as additions.
 

@@ -206,6 +206,15 @@ describe("many", () => {
     })
   })
 
+  test("rejects an unknown key, also in through", () => {
+    const through = { table: membership, from: "userId", to: "groupId" } as const
+
+    // @ts-expect-error Only one takes required.
+    many(group, { from: "id", through, to: "id", required: true })
+    // @ts-expect-error A join table takes no conditions.
+    many(group, { from: "id", through: { ...through, where: {} }, to: "id" })
+  })
+
   test("rejects keys typed with a join table that may lack it", () => {
     const through = { table: membership, from: "userId", to: "groupId" } as const
     // @ts-expect-error The keys lack through.
@@ -247,16 +256,21 @@ describe("one", () => {
     one(membership, { from: "authorId", to: "userId" })
   })
 
-  test("rejects through, also in keys declared before the call", () => {
+  test("rejects an unknown key, such as a misspelled one or through, also in keys declared before the call", () => {
     const through = { table: membership, from: "userId", to: "groupId" } as const
     const keys = { from: "authorId", through, to: "id" } as const
+    const optionalKeys: { from: "authorId"; to: "id"; where?: object } = keys
 
+    // @ts-expect-error The option is named required.
+    one(user, { from: "authorId", to: "id", requird: true })
+    // @ts-expect-error A relation takes no conditions.
+    one(user, { from: "authorId", to: "id", required: true, where: { name: "admin" } })
     // @ts-expect-error Only many takes through.
     one(user, { from: "authorId", through, to: "id" })
     // @ts-expect-error Only many takes through.
-    one(user, { from: "authorId", through, to: "id", required: true })
-    // @ts-expect-error Only many takes through.
     one(user, keys)
+    // @ts-expect-error The keys may have a key that a relation does not take.
+    one(user, optionalKeys)
   })
 
   test("accepts columns to beyond a key, of a target whose type does not tell its keys, or of a union of tables of which one has the key", () => {

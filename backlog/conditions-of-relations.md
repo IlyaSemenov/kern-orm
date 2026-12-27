@@ -20,8 +20,8 @@ export const schema = defineSchema({ form, field, rule, file, fileLink }).$relat
 
 Without it, each query repeats the condition, and one that forgets it reads the records of another kind, such as the files of a record of another table with the same ID, or fails on several records of a relation `one`.
 
-Once `one` [rejects unknown keys](unknown-options.md), a minor version can add the conditions, since these calls fail before.
-They are planned for 1.0 to settle the form of the declaration together with the check of the key.
+Since `one` and `many` reject unknown keys, a minor version can add `where` without changing what existing declarations do.
+Conditions of relations are planned for 1.0 to settle the form of the declaration together with the check of the key.
 
 ## Preliminary decisions
 

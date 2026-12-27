@@ -5,6 +5,8 @@ import type { EmptyRecord } from "../query/state"
 import type { AnyRowSource, ColumnOperators, ContainsKey, KeyOf } from "../table/table"
 import { containsKey, findColumn } from "../table/table"
 import { haveOneSqlType } from "../type/type-name"
+import type { KnownOptions } from "../utils/options"
+import { rejectUnknownOptions } from "../utils/options"
 
 import type { Tables } from "./schema"
 
@@ -262,14 +264,18 @@ interface MissingKey<Keys> {
   readonly "columns to must include a key of the target": Keys
 }
 
-/** Check of the keys `K` of a relation `one` that rejects `through`, which `one` would otherwise accept as any unknown member. */
-type ThroughCheck<K> = "through" extends keyof K
-  ? { readonly through: OnlyManyTakesThrough }
-  : unknown
+// TypeScript can infer `K` from a union of keys as one of its members, so a key that only another member has can pass this check, and only the runtime check of `one` rejects it.
+/** Check of the keys `K` of a relation `one` that rejects those that `one` does not take, such as `through` or a misspelled `required`, which the call would otherwise infer as members of `K`. */
+type UnknownKeyCheck<K> = {
+  readonly [
+    P in Exclude<keyof K, keyof OneRelationKeys<unknown, unknown>>
+  ]: OneTakesOnlyFromToAndRequired
+}
 
-/** Type that `through` of a relation `one` is checked against, naming the function that takes it. */
-interface OnlyManyTakesThrough {
-  readonly "only many takes through": never
+// An error of a value shows the name of the type rather than its property, so the name tells the reason too.
+/** Type that a key that `one` does not take is checked against, naming the keys that it takes. */
+interface OneTakesOnlyFromToAndRequired {
+  readonly "one takes only from, to, and required": never
 }
 
 /** Key of table `Target` among tables `T`, as a string like the keys of objects. */
@@ -346,6 +352,7 @@ export function many<
   keys: ManyRelationKeys<Target, From, Through, ThroughTo>,
   // Without `NoInfer`, the declarations of `$relations` would infer `Through` as any table of the schema for a relation without `through`.
 ): RelationDeclaration<"many", Source, Target, From, false, NoInfer<DeclaredThrough<Through>>> {
+  rejectUnknownOptions("many", keys, manyKeys)
   return declareRelation(
     "many",
     target,
@@ -374,15 +381,15 @@ export function one<
   keys: OneRelationKeys<From, To> &
     RequiredMember<Keys> &
     TargetKeyCheck<Target, To> &
-    ThroughCheck<Keys>,
+    UnknownKeyCheck<Keys>,
   // Without `NoInfer`, the declarations of `$relations` would infer `Keys` from their own type, whose `required` is `boolean`.
 ): RelationDeclaration<"one", Source, Target, From, NoInfer<DeclaredRequiredOf<Keys>>, undefined> {
+  rejectUnknownOptions("one", keys, oneKeys)
   return declareRelation(
     "one",
     target,
     keys,
-    // Kept only for `defineRelation` to reject, where the type of the keys hides it.
-    toJoinTable((keys as { readonly through?: DeclaredJoinTable }).through) as undefined,
+    undefined,
     (keys.required === true) as DeclaredRequiredOf<Keys>,
   )
 }
@@ -391,6 +398,18 @@ export function one<
 type DeclaredThrough<Through extends AnyRowSource> = [Through] extends [never]
   ? undefined
   : JoinTable<Through>
+
+const oneKeys = { from: true, to: true, required: true } satisfies KnownOptions<
+  OneRelationKeys<unknown, unknown>
+>
+
+const manyKeys = { from: true, through: true, to: true } satisfies KnownOptions<
+  ManyRelationKeys<AnyRowSource, unknown, never, never>
+>
+
+const throughKeys = { table: true, from: true, to: true } satisfies KnownOptions<
+  ThroughKeys<AnyRowSource, unknown, unknown>
+>
 
 function declareRelation<
   Kind extends RelationKind,
@@ -430,13 +449,15 @@ interface DeclaredJoinTable extends DeclaredKeys {
 
 /** Lists the keys of `through` of a declaration, which gives a key of one column without an array. */
 function toJoinTable(through: DeclaredJoinTable | undefined): JoinTable | undefined {
-  return through === undefined
-    ? undefined
-    : Object.freeze({
-        table: through.table,
-        from: toKeyList(through.from),
-        to: toKeyList(through.to),
-      })
+  if (through === undefined) {
+    return undefined
+  }
+  rejectUnknownOptions("through of many", through, throughKeys)
+  return Object.freeze({
+    table: through.table,
+    from: toKeyList(through.from),
+    to: toKeyList(through.to),
+  })
 }
 
 function toKeyList(key: unknown): readonly string[] {
@@ -479,10 +500,6 @@ export function defineRelation(
     return tableKey
   }
   const targetKey = requireKey(target)
-  // Without the table, the relation would give a record that nothing relates.
-  if (kind === "one" && through !== undefined) {
-    throw new Error(`${subject}: only a relation declared with many takes "through"`)
-  }
   const fromSide: KeySide = { table: source, columns: from, label: '"from"' }
   const toSide: KeySide = { table: target, columns: to, label: '"to"' }
   if (through === undefined) {

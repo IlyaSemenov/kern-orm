@@ -10,8 +10,9 @@ import { toExpression, toFunctionOperandNode } from "../expression/expression"
 import type { Operand, SqlOperandValue } from "../expression/operators/comparison"
 import { bigint } from "../type/builtins/numeric"
 import type { TypeInput, TypeOperators, TypeOutput } from "../type/type"
+import { rejectUnknownOptions } from "../utils/options"
 import type { DeclarationOptions } from "../utils/schema-name"
-import { getDeclaredSchemaName } from "../utils/schema-name"
+import { declarationOptions, getDeclaredSchemaName } from "../utils/schema-name"
 
 /**
  * Descriptor of a PostgreSQL sequence by its name, which a schema includes beside its tables.
@@ -44,6 +45,7 @@ export function declareSequence<Name extends string>(
     throw new TypeError("declareSequence() takes the name of a sequence as a non-empty string")
   }
   checkIdentifierLength("a sequence", name)
+  rejectUnknownOptions(`sequence "${name}"`, options, declarationOptions)
   const schemaName = getDeclaredSchemaName(`sequence "${name}"`, options)
   return Object.freeze({ kind: "sequence", name, schemaName })
 }

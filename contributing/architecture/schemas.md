@@ -24,10 +24,11 @@
   - A key of one column is marked on its column, and a key of several columns is listed in the options of `declareTable`, so that each key has one place.
     `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
+  - `declareTable`, `declareView`, and `declareSequence` reject an unknown option at runtime too, by `rejectUnknownOptions` of `utils/options.ts`, so that a minor version can add an option without changing what an existing declaration does.
   - `schemaName` in the options of `declareTable`, `declareView`, and `declareSequence` names the PostgreSQL schema of the object in every statement, before that of the `Db` or of `toSQL`, so that one statement uses objects of several schemas ([decision](../decisions/schemas/postgresql-schema-of-a-table.md)).
     - The compiler qualifies the name in one place, `compileObjectName`, for queries, mutations, and names interpolated into SQL text alike.
     - The type of a table or a view tells the schema by its parameter `SchemaName`, since types find the key of the target of a relation in the schema by the type of the target, and two tables of one name and the same columns differ only by their PostgreSQL schemas.
-    - A view takes only this option: `declareView` ignores the options of tables that a variable of a wider type has.
+    - A view takes only this option: `declareView` rejects the options of tables, at runtime also in a variable of a wider type, which types accept.
     - `getDeclaredSchemaName` of `utils/schema-name.ts` rejects a value other than a non-empty string, such as a function, which only `bindSchema` takes.
   - Physical names must fit the 63 bytes that PostgreSQL keeps of an identifier: it truncates a longer name with only a notice, so two names that share their first 63 bytes would name one table, column, or PostgreSQL schema, such as of two tenants.
     - The functions that declare tables, views, rows, and sequences reject a longer name by `checkIdentifierLength` of the [builder API](sql.md), also of a column, whether it comes from `columnName`, a naming convention, or the key.
@@ -98,13 +99,14 @@
   `$relations` rejects a target outside the schema and checks the keys: own columns of their tables, the same number of them, at least one, and pairs of columns that `isEqualityCompatible` accepts.
   In types, an error of a wrong key lists the columns that it can name, so `EqualityKey` and `RelationKey` infer their unions, which errors would otherwise name by an alias with the type of the whole table.
   It also rejects a relation name that is a column key of its table or starts with `$`, in types and at runtime, since the references of `select` have both the columns and the relations of the table.
+  `one` and `many` reject a key that they do not take, also in `through`, since an ignored condition would give records that the relation should leave out, and an ignored misspelling of `required` would give `null` where a query should reject.
+  `one` infers the type of its keys, which accepts any member, so `UnknownKeyCheck` rejects the others in the type that it infers.
   The schema keys of the source and the target table of a definition are the same in every schema that has it, since composition includes every table of a part under its key.
   - The columns `to` of a relation `one` include a key of the target, primary or unique, so that they match at most one record; columns beyond a key are allowed.
     `one` rejects other columns `to` in types where the type of the target tells its keys, and `$relations` at runtime.
     `one` rejects a key `to` typed as a union only when all of its columns together include no key of the target, and a target typed as a union of tables only when no table of the union has a key among them.
   - A relation `many` can go through a table of the schema, a join table or one of records of its own, by `through`: the columns `from` of the source equal the columns `from` of the table, and its columns `to` equal the columns `to` of the target, each pair of keys checked as those of a direct relation ([decision](../decisions/schemas/many-to-many-relations.md)).
     - `many` has one signature for both, since an overload would report a wrong key of any relation by the errors of the last overload.
-    - `one` rejects `through` in types, and `$relations` at runtime, since without the table the relation would give records that nothing relates.
     - The return type of `many` gives the table of the declaration, or `undefined` without `through`, by which `$relations` rejects a table outside the schema in types and gives the queries of the relation the [columns of the table](queries/selection.md#nested-queries-and-relations).
   - A relation `one` is required only when `one` sets `required: true`, since only a foreign key or another guarantee of the database, which kern-orm does not know, ensures the record; a relation `many` is not required.
     Without its record, a query of a relation `one` that is not required, has a filter, or is to a table with [soft delete](queries/results.md) gives `null`, or `undefined` for a value of `get`; a query of any other relation `one` rejects.

@@ -208,6 +208,20 @@ describe("declareTable", () => {
     expect(Object.isFrozen(form.columns.id.attributes)).toBe(true)
   })
 
+  it("rejects an unknown option, such as a misspelled one", () => {
+    expect(
+      getThrownError(() =>
+        declareTable(
+          "form",
+          {
+            deletedAt: t.timestamptz.nullable(),
+          },
+          { softDeleted: "deletedAt" } as never,
+        ),
+      ),
+    ).toEqual(new TypeError('table "form" has no option "softDeleted"'))
+  })
+
   describe("keys", () => {
     it("defines the keys marked on the columns, followed by the unique keys of the options", () => {
       const field = declareTable(
@@ -821,20 +835,55 @@ describe("declareView", () => {
     expect(view.columns.heading.attributes.name).toBe("form_title")
   })
 
-  it("tells the PostgreSQL schema of the view, as its option declares, and ignores the options of tables", () => {
+  it("tells the PostgreSQL schema of the view, as its option declares", () => {
     const columns = {
       userId: t.uuid,
-      groupId: t.uuid,
     }
-    const options = { schemaName: "billing", singleton: true, unique: [["userId", "groupId"]] }
 
-    const view = declareView("debtor", columns, options)
-
-    expect(view.schemaName).toBe("billing")
-    expect(view.singleton).toBe(false)
-    expect(view.keys.primaryKey).toBeUndefined()
-    expect(view.keys.unique).toEqual([])
+    expect(declareView("debtor", columns, { schemaName: "billing" }).schemaName).toBe("billing")
     expect(declareView("debtor", columns).schemaName).toBeUndefined()
+  })
+
+  it("rejects an unknown option, such as one of declareTable in a variable, which types accept", () => {
+    const options = { schemaName: "billing", singleton: true }
+
+    expect(
+      getThrownError(() =>
+        declareView(
+          "debtor",
+          {
+            userId: t.uuid,
+          },
+          options,
+        ),
+      ),
+    ).toEqual(new TypeError('view "debtor" has no option "singleton"'))
+  })
+
+  it("does not read an option of declareTable that its options inherit", () => {
+    const options: { schemaName: string } = Object.create({
+      unique: [["userId", "groupId"]],
+      singleton: true,
+      softDelete: "paidAt",
+    })
+    options.schemaName = "billing"
+
+    expect(
+      declareView(
+        "debtor",
+        {
+          userId: t.uuid,
+          groupId: t.uuid,
+          paidAt: t.timestamptz.nullable(),
+        },
+        options,
+      ),
+    ).toMatchObject({
+      schemaName: "billing",
+      keys: { primaryKey: undefined, unique: [] },
+      singleton: false,
+      softDelete: undefined,
+    })
   })
 
   it("rejects a name of the view or of a column that is longer than PostgreSQL keeps", () => {
