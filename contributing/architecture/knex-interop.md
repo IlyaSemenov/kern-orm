@@ -54,8 +54,9 @@ Kern sends every `BEGIN`, `COMMIT`, and savepoint; Knex keeps the `trx`, its eve
 
 ## Tests
 
-`describeVersions` of `testing.ts` runs the tests beside the modules on Knex 2.5.1 with Objection 3.0.1 and on Knex 3.3.0 with Objection 4.4.6.
-The tests of values and errors compare the adapter with a native Knex instance on `pg`, over every built-in driver.
-A test of `wrapTestWithCommits` checks that concurrent transactions of Knex commit and wait for the locks of each other in the database of the test.
-`tests/shared-transaction.test.ts` runs Objection, Orchid ORM, and kern-orm in one transaction.
-The package test installs the packed adapter with Knex 2.5.1, emits consumer declarations, and executes shared transactions on Node.js.
+- `describeVersions` of `testing.ts` runs the tests beside the modules on Knex 2.5.1 with Objection 3.0.1 and on Knex 3.3.0 with Objection 4.4.6.
+- The tests of values and errors compare the adapter with a native Knex instance on `pg`, over every built-in driver.
+- A test of `wrapTestWithCommits` checks that concurrent transactions of Knex commit and wait for the locks of each other in the database of the test.
+- `tests/shared-transaction.test.ts` runs Knex, Objection, Orchid ORM, and kern-orm in transactions that each of them starts, and in a test transaction with a migration of Orchid.
+  It commits to a table of its own and reads it from another connection, so that a query that runs outside its transaction fails the test.
+- The package test installs the packed adapter with Knex 2.5.1, emits consumer declarations, and executes shared transactions on Node.js.

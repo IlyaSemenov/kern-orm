@@ -34,23 +34,6 @@ Add a factory that opens the pool and initializes the codecs once and returns th
 - Decide what `$close` of such an instance does: in the prototype it does nothing, and only the database closes the pool, while `$close` of the instance of `createOrchidInterop` closes it.
 - Name the factory, and decide whether `createOrchidInterop` stays beside it.
 
-## Orchid with Knex
-
-An application may run Orchid ORM and Objection.js in common transactions while it moves to kern-orm.
-The [test of the three libraries](../packages/knex-interop/tests/shared-transaction.test.ts) covers a transaction started by each of them and a nested rollback.
-Add the cases that passed in a prototype on Bun and Node.js:
-
-- queries built before the transaction or run after an `await`, without an explicit transaction;
-- an automatic transaction of an Orchid hook with queries of the others;
-- a schema change by Knex that rolls back;
-- a deferred constraint that fails at `COMMIT`, a caught error of a statement, and a connection lost at `COMMIT`, none of which runs the callbacks of `afterCommit`;
-- queries of each library that start after the transaction ended;
-- concurrent transactions.
-
-Cover also a migration in a test transaction, which the prototype ran only with instances of Orchid.
-
-Check what another connection sees before the commit, so that a query outside the transaction fails the test.
-
 ## After-commit hooks
 
 Run the hooks that Orchid registers inside a Kern transaction, `$afterCommit` and those of tables and queries, through [`afterCommit` of the database](../contributing/architecture/transactions.md#callbacks-after-the-commit), which runs them after the outermost commit and drops them with their savepoint.
