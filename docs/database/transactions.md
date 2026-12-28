@@ -45,6 +45,9 @@ await database.transaction(async () => {
 })
 ```
 
+Await the statements of the enclosing transaction before you start a nested one, and do not run both with `Promise.all`.
+While a nested transaction runs, the enclosing one accepts no statements, callbacks of `database.afterCommit`, or other nested transactions.
+
 In a [transaction of another library](./interop#transactions-of-another-library), that library decides what it commits after a statement failed.
 
 ## Joining the current transaction
