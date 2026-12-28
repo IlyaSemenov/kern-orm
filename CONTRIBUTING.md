@@ -57,6 +57,6 @@ The [benchmarks](contributing/development/benchmarks.md) have scripts of their o
   - [Supported versions](contributing/conventions/supported-versions.md): how to change the supported versions of PostgreSQL, the client libraries, Node.js, Bun, and TypeScript.
 - Development:
   - [Benchmarks](contributing/development/benchmarks.md): how to write and run the benchmarks of SQL, of the time of the JavaScript, and of the type-check cost.
-  - [Publishing the site](contributing/development/publishing-the-site.md): how to redeploy the documentation site and test a change of its workflow.
+  - [Publishing the documentation site](contributing/development/publishing-docs.md): when the site is published, how to publish it between releases, and how to test workflow changes.
 - [Backlog](backlog.md): work to do, ideas, and questions to research.
 - [Changesets](.changeset/README.md): how to describe a user-visible change for its release.
