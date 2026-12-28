@@ -115,7 +115,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Literals and SQL text in other projects](backlog/literals-and-sql-text-in-other-projects.md): comparing `literal` and `unsafeSql` with the functions of other libraries.
 - [`literal` as an expression of `kern-orm`](backlog/literal-as-an-expression.md): an expression of the SQL literal of a value at the root, as the other functions of fragments have.
 - [Sequences in the schema check](backlog/sequences-in-the-schema-check.md): `findSchemaMismatches` of the sequences of a schema.
-- [Adapter of GraphQL](backlog/adapter-of-graphql.md): a separate project that resolves a GraphQL query by one query of kern-orm.
 - [Scenarios to compare](backlog/scenarios-to-compare.md): how other projects handle scenarios that the comparison does not cover yet, such as errors of drivers and connections returned to the pool in a transaction.
 - [Hex of `bytea` by the native methods alone](backlog/hex-of-bytea-by-the-native-methods-alone.md): `toHex` and `fromHex` of `Uint8Array` without `Buffer`, once the minimum Node.js version has them.
 
