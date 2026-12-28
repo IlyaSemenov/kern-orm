@@ -1,7 +1,7 @@
 // Exports values of inferred types from a module that imports only `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test also emits its declarations in a program of its own, for a consumer that cannot resolve kern-db, where they name the types of kern-db through `kern-orm` and `kern-orm/internal`.
 
-import type { AnyDb, Database, RecordOf } from "kern-orm"
+import type { AnyDb, AnySelectQuery, Database, RecordOf, RelationNameOf } from "kern-orm"
 import {
   aliasOf,
   assumeNotNull,
@@ -72,6 +72,16 @@ export function getQueryTemplate(database: Database) {
 /** Starter of the templates of `$queryOn` of a `Db`, whose declaration names the executor of kern-db; see the file header. */
 export function getQueryOn(db: AnyDb) {
   return db.$queryOn
+}
+
+/** Query with the names of its relations that a caller gives. */
+export function defineResource<Q extends AnySelectQuery>(query: Q, includes: RelationNameOf<Q>[]) {
+  return { query, includes }
+}
+
+/** Names that `defineResource` returns, whose inferred declaration names `RelationNameOf`; see the file header. */
+export function getIncludes<Q extends AnySelectQuery>(query: Q, includes: RelationNameOf<Q>[]) {
+  return defineResource(query, includes).includes
 }
 
 const job = declareTable("job", {

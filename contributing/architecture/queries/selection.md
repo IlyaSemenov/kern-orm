@@ -47,6 +47,10 @@
     - The checks of the query that an expression or an aggregate reads take the joined sources of the query beside its table (`QuerySources` of `ast/references.ts`).
   - The references of a query with [joins](joins.md) have the columns of its sources under `$joined` in the same way.
   - In types, a schema context whose table key is `string`, such as that of the queries a `Db` accepts, has no relations, since queries of relations there would keep the queries of a `Db` from being assigned to them.
+  - `relationNamesOf` lists the relations of the table from the context of the query, without starting their queries, so that an extension reads neither the context nor the references of a callback.
+    It returns strings, since the schema of a query may define relations that are missing from its type, such as when it is passed as a query of a part of the schema ([decision](../../decisions/queries/names-of-relations.md)).
+    `RelationNameOf` reads the names from the schema context in types: `never` for a context without relations, and `string` for one whose table key is not known.
+    It must stay a conditional type itself rather than an alias of one, so that emitted declarations name it instead of the parts of the state.
 - The callback of `get`, `pluck`, and an aggregate method can return an expression or a query of one value, including the result of `defineExpression`.
   A scalar query supplies its expression through `expr`.
   Reading a value requires its type, while counting it requires only its SQL.

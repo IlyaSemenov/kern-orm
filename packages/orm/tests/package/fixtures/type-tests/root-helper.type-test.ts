@@ -1,12 +1,13 @@
 import { expectTypeOf, test } from "bun:test"
 
 import type { Expression } from "kern-orm"
-import { coalesce, param, sql } from "kern-orm"
+import { coalesce, declareTable, defineSchema, one, param, sql } from "kern-orm"
 import type { ExpressionValue, NonNullUntypedExpression } from "kern-orm/internal"
 import * as t from "kern-orm/types"
 
 import {
   addToJobId,
+  getIncludes,
   jobIdIn,
   knownEmail,
   matchesJobId,
@@ -53,4 +54,25 @@ test("an exported non-null expression keeps null that a value other than NULL is
   expectTypeOf<ExpressionValue<typeof knownEmail>>().toEqualTypeOf<string | null>()
   // `optionalEmail` encodes null as an empty email.
   expectTypeOf(knownEmail.eq(null)).toEqualTypeOf<Expression<boolean>>()
+})
+
+test("a function that takes names of relations checks them against the query of each call", () => {
+  const form = declareTable("form", {
+    id: t.integer.primaryKey(),
+  })
+  const field = declareTable("field", {
+    id: t.integer.primaryKey(),
+    formId: t.integer,
+  })
+  const schema = defineSchema({ form, field }).$relations({
+    field: {
+      form: one(form, { from: "formId", to: "id" }),
+    },
+  })
+
+  expectTypeOf(getIncludes(schema.field, ["form"])).toEqualTypeOf<"form"[]>()
+  // @ts-expect-error The table has no such relation.
+  getIncludes(schema.field, ["from"])
+  // @ts-expect-error The table has no relations.
+  getIncludes(schema.form, ["field"])
 })

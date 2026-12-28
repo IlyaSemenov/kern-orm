@@ -76,6 +76,35 @@ describe("types", () => {
     )
   }, 60_000)
 
+  // Parts of the state in a declaration of a consumer would have to stay the same in every later 1.x.
+  test.each(["typescript", "typescript-6"])(
+    "names RelationNameOf rather than the parts of the state in the declarations emitted with %s",
+    async compiler => {
+      const project = `relation-names-${compiler}.tsconfig.json`
+      const outDir = `relation-names-${compiler}`
+      const compilerOptions = {
+        module: "nodenext",
+        target: "esnext",
+        strict: true,
+        types: [],
+        declaration: true,
+        emitDeclarationOnly: true,
+        rootDir: ".",
+        outDir,
+      }
+      await writeFile(
+        join(consumer.dir, project),
+        JSON.stringify({ compilerOptions, files: ["root-helper.ts"] }),
+      )
+      await consumer.tsc({ compiler, project })
+
+      const declaration = await readFile(join(consumer.dir, outDir, "root-helper.d.ts"), "utf8")
+      expect(declaration).toContain("includes: RelationNameOf<Q>[]): RelationNameOf<Q>[];")
+      expect(declaration).not.toContain('["schema"]')
+    },
+    60_000,
+  )
+
   test("cannot import kern-db, so that the declarations name its types only through kern-orm", async () => {
     const importDb = consumer.run("node", ["--input-type=module", "--eval", 'import "kern-db"'])
 

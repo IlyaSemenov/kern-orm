@@ -69,7 +69,7 @@ A workspace imports another one only by its name, never a module of it by a rela
 - [Queries](architecture/queries.md)
   - `kern-orm`: `query/binding.ts`, `query/node.ts`, `query/state.ts`, `query/select.ts`, and `query/select-method-state.ts`.
   - [Selection](architecture/queries/selection.md)
-    - `kern-orm`: `query/selection.ts`, `query/projections.ts`, `query/fixed.ts`, `query/column-refs.ts`, `query/relations.ts`, and `query/record.ts`.
+    - `kern-orm`: `query/selection.ts`, `query/projections.ts`, `query/fixed.ts`, `query/column-refs.ts`, `query/relations.ts`, `query/relation-names-of.ts`, and `query/record.ts`.
     - `kern-db`: `selected-columns.ts`.
   - [Queries as sources](architecture/queries/sources.md)
     - `kern-orm`: `query/query-source.ts`, `query/cte.ts`, `query/union.ts`, `lowering/source.ts`, `lowering/union.ts`, and `lowering/varying.ts`.

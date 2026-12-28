@@ -153,6 +153,35 @@ With `schema.form` (`"unbound"`), pass it to `db.$execute`.
 `S["result"]` is the record or value of each row; without the type of `rows`, TypeScript infers `items` as `unknown[]`.
 Use `RecordListQueryState<typeof form>` for a function that takes only records of one table, and `QueryStateOf<typeof form>` for one that takes any select query of the table, also of one row.
 
+## Functions that take relation names
+
+To write a function that takes names of relations of any table, such as those that an API may return, type the names with `RelationNameOf`, and list the relations of the table with `relationNamesOf`:
+
+```ts
+import type { AnySelectQuery, RelationNameOf } from "kern-orm"
+import { relationNamesOf } from "kern-orm"
+
+export function defineResource<Q extends AnySelectQuery>(query: Q, allowed: RelationNameOf<Q>[]) {
+  const relations = relationNamesOf(query)
+  for (const name of allowed) {
+    if (!relations.includes(name)) {
+      throw new Error(`Unknown relation ${name}`)
+    }
+  }
+  return { query, allowed }
+}
+
+const formResource = defineResource(db.form, ["fields"])
+```
+
+TypeScript rejects a misspelled name in the call.
+To keep this check in a function that passes its query to `defineResource`, make that function generic over the query too: with a parameter of type `AnySelectQuery`, any string is accepted.
+
+The relations are those that the [schema](../schemas#relations) defines for the table, whatever the query selects or joins.
+A query of `from(form)` has none, since it starts from a table without a schema.
+
+`query.table.columns` has the columns of the table by their keys.
+
 ## Queries in a published package
 
 If a package that you publish exports tables, queries, or helpers, require `kern-orm` in its `peerDependencies` by the range of the version that you build it with, such as `^1.3.0`.

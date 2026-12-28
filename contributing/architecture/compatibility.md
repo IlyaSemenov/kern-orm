@@ -90,6 +90,7 @@ In the declaration of a generic function, TypeScript spells out a conditional ty
 - The public entry points of `kern-db` and `kern-orm` export the types that users write, such as options, a `Db`, and the contracts of drivers and operators, and those that the extensions write, such as `ListQueryState`.
 - The parts of the state of a query are not a contract, except `result`, the record or value of a row.
   A function that takes the queries of others, such as of an extension, must name their state by `QueryStateOf`, `ListQueryState`, `RecordListQueryState`, or `FoundKey`, and a query of `transform` in a return type that it writes by `TransformedQueryOf`, so that a minor version can change the other parts.
+  It must type the names of the relations of a query with `RelationNameOf` and list them with `relationNamesOf`.
 - The members of the descriptors of tables and columns that an extension reads at runtime, which its Compatibility section lists, are a contract.
   `columns` of a table or view holds only columns of the database, which extensions read and declarations reuse as such, so anything else that queries read by a key, such as a [computed column](../../backlog/computed-columns.md), needs a member of its own.
 - `kern-db/builder` also exports the types that a query builder declares its own types with, such as the rows modes and the members of a derivable type; the ORM takes them from there.
