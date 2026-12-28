@@ -6,7 +6,6 @@ It was tested with Orchid ORM 1.79.3 (pqb 0.73.63).
 It imports Kern only through public `kern-db` entry points and keeps its version-specific transport, codecs, and Orchid state bridge outside the database and ORM packages.
 Its entry point exports only `createOrchidInterop`, `runInOrchidTransaction`, and their types; the driver, the executor, and `createOrchidDb` are internal.
 It imports Orchid only through the entry points of `orchid-orm`, and derives the types of Orchid's transaction state, which `orchid-orm` does not export, from its `Adapter` in `orchid-types.ts`, so that pqb comes in the version that the installed Orchid ORM requires.
-Remaining settings, codec refresh, and application acceptance work is tracked in [the interop backlog](../../backlog/orchid-transaction-interop.md).
 
 ## Setup and ownership
 

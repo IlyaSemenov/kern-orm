@@ -80,7 +80,7 @@
     When it throws as the callback is added, `afterCommit` throws and the level goes on, since the code that adds the callback learns of the failure and can reject.
   - The function that the owner gets runs the callback in the async context of its call without the level, since the owner may call it in the context where the callback was added, and never rejects.
   - `afterCommit` of the connection must take the function synchronously: the type of its result, `void | undefined`, rejects an async method, whose failure the level would not see, and a method that still returns a thenable fails as one that throws.
-  - `postgresJsConnection` has no `afterCommit`, since the client of a transaction of postgres.js does not tell when `sql.begin` commits, and neither has the connection of `runInOrchidTransaction` ([backlog](../../backlog/orchid-transaction-interop.md#callbacks-in-transactions-of-orchid)).
+  - `postgresJsConnection` has no `afterCommit`, since the client of a transaction of postgres.js does not tell when `sql.begin` commits, and neither has the connection of `runInOrchidTransaction` ([backlog](../../backlog/after-commit-callbacks-in-transactions-of-orchid.md)).
 
 ## External transactions
 

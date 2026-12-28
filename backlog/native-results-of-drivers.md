@@ -1,7 +1,7 @@
 # Native results of drivers
 
 Reading the values that a client decodes itself, rather than the text of every value, to make queries of kern-orm faster.
-Native values also let the Orchid adapter return the values of [Bun SQL](orchid-on-bun-sql.md#native-results-of-bun) and read [large results](orchid-transaction-interop.md#large-results) of postgres.js.
+Native values also let the Orchid adapter return the values of [Bun SQL](orchid-on-bun-sql.md#native-results-of-bun) and read [large results](#large-results-of-orchid-on-postgresjs) of postgres.js.
 
 Drivers return every value as text, and types decode it ([decision for Bun SQL](../contributing/decisions/drivers/bun-sql-results.md)).
 The work fits a minor version of 1.x while `execute` keeps returning text and the generated SQL gives the same values.
@@ -77,3 +77,10 @@ The operation must keep what `execute` guarantees:
 
 `execute` does not reject transaction control, such as `COMMIT`; the [adapters check it](../contributing/decisions/transactions/transaction-control-in-sql-text.md) in the SQL text of their users.
 The prototype also checked it in `executeBunSql`; decide whether the operation needs its own check when only the adapter calls it.
+
+## Large results of Orchid on postgres.js
+
+If large reads limit an application using the adapter, benchmark letting postgres.js decode its Orchid queries directly while Kern continues to return text for ordinary queries.
+The [benchmark](../benchmarks/suites/orchid-interop.md) measures the headroom and compares fusing text conversion with letting postgres.js build Orchid rows directly.
+Design this path together with the [operation of native values](#queries-that-need-native-values).
+Specify how the path preserves pooled and reserved routing, error classification, codec metadata, and the adapter's object and array result semantics before expanding the driver contract.

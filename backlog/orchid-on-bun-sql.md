@@ -64,7 +64,7 @@ The ratios include the building of rows of each prototype, not the decoding alon
 - An application on Bun SQL must not install or load postgres.js, so `postgres` becomes an optional peer dependency, and the Bun entry point must not import the root one, which loads it.
 - The package has a version of its own below 1.0, so its root entry point can move without a version of the core packages.
 - Raise the peer range of kern-db to the first minor version with the option or the operation that the entry point uses.
-- Decide the shape of the factory together with that of [several Orchid instances](orchid-transaction-interop.md#several-orchid-instances), so that both entry points take the same one.
+- Decide the shape of the factory together with that of [several Orchid instances](several-orchid-instances-over-one-pool.md), so that both entry points take the same one.
 
 ## Acceptance
 

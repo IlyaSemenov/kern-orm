@@ -16,3 +16,10 @@ The role and the settings of the statements of a transaction, by `SET LOCAL ROLE
 
 - Decide whether a nested transaction with its own settings restores the settings of the enclosing one when it ends, as for `searchPath`.
   Test it after an error and after a rolled back savepoint too.
+
+## Orchid adapter
+
+In `@kern-orm/orchid-interop`, pass `readOnly`, `deferrable`, `role`, and `setConfig` of `$transaction` of Orchid to these options.
+Support `role` and `setConfig` of `$withOptions` too, for the queries of its callback.
+Restore the role and the settings after a nested transaction.
+Options that stay unsupported must reject before running the callback or executing a query.

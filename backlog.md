@@ -25,7 +25,8 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 ### Orchid interoperability
 
-- [Orchid transaction interoperability](backlog/orchid-transaction-interop.md): shared transaction ownership, legacy codecs, and test isolation for gradual migration.
+- [Several Orchid instances over one pool](backlog/several-orchid-instances-over-one-pool.md): a factory that creates an Orchid instance for each set of tables, such as a registry of tenants and the tables of a tenant.
+- [Orchid adapter in an application](backlog/orchid-adapter-in-an-application.md): moving a part of an existing application to kern-orm, and the cases to cover there.
 - [Orchid on Bun SQL](backlog/orchid-on-bun-sql.md): the adapter over a pool of Bun SQL, whose transactions Kern owns.
 
 ### Speed of queries
@@ -37,7 +38,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 - [Other conditions of relations](backlog/other-conditions-of-relations.md): a condition on the source table of a relation, and any condition of the target by a callback.
 - [Rows of SQL fragments as sources](backlog/rows-of-sql-fragments-as-sources.md): `from`, `join`, and `cte` of a fragment with declared columns, such as `unnest` or `VALUES`.
-- [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction.
+- [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction, also in the Orchid adapter.
 - [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
 - [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
@@ -105,6 +106,10 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Other vector types of pgvector](backlog/other-vector-types-of-pgvector.md): `halfvec`, `sparsevec`, and the distances of `bit`.
 - [Native parameters of `postgresJsConnection`](backlog/native-parameters-of-postgres-js-connection.md): queries of Orchid with values in an external transaction.
 - [Copying rows from a stream](backlog/copying-rows-from-a-stream.md): `COPY ... FROM STDIN` in a transaction, such as for restoring a backup.
+- [Arrays of new types in the Orchid adapter](backlog/arrays-of-new-types-in-the-orchid-adapter.md): decoding arrays of a type that postgres.js did not see when it loaded the types, such as of an enum of the current transaction.
+- [Caught local failures in the Orchid adapter](backlog/caught-local-failures-in-the-orchid-adapter.md): whether a decoding or serialization error that the application caught prevents the commit.
+- [After-commit callbacks in transactions of Orchid](backlog/after-commit-callbacks-in-transactions-of-orchid.md): `afterCommit` in `runInOrchidTransaction`.
+- [Nested transactions in transactions of Orchid](backlog/nested-transactions-in-transactions-of-orchid.md): recovering from a failed statement in `runInOrchidTransaction`.
 - [Kern in transactions of Orchid on Bun SQL](backlog/kern-in-transactions-of-orchid-on-bun-sql.md): `runInOrchidTransaction` for a native instance of Orchid on Bun SQL.
 - [External connection of node-postgres](backlog/external-connection-of-node-postgres.md): `externalTransaction` over a client of node-postgres in a transaction.
 - [External transactions of Drizzle](backlog/drizzle-external-transactions.md): code of kern-db in a transaction that Drizzle owns.
