@@ -33,6 +33,8 @@
 - Other things being equal, write the happy path as an instruction of what to do, such as "Pass the options to `connect`", rather than as a description of the API, such as "`connect` takes options".
   This is a preference, not a rule: keep a description wherever it reads more clearly.
 - Do not restate in prose what users see in their editor's types or learn from a TypeScript or runtime error.
+- Do not describe behavior that follows from what the page already says, such as that a transaction shared by two libraries rolls back the changes of both.
+- Collapse a detail that users of the common case can skip without misusing the feature in a `::: details` box, whose title names the case.
 - Document every guarantee that users' applications rely on, such as the order in which callbacks run or what a failed request leaves unchanged.
   Mention another edge case only when users of the feature need it to use the package, not merely because rare code must change for it; record other edge cases in the [architecture](architecture.md) and cover them with tests.
 

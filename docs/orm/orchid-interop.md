@@ -52,8 +52,11 @@ Pass the connection options of postgres.js, such as `databaseURL` and `max`, in 
 
 To see the queries of both ORMs while you debug the application, pass `database: { log: true }`, and leave out `log` of `orchid`, which would log those of Orchid again.
 The [log](./logging) has the parameters of the queries, which may hold personal data and secrets, so use it in development only.
-In `onStatement`, `parameters` of an Orchid query are JavaScript values, such as `1` or a `Date`.
+
+::: details Parameters of queries in `onStatement`
+`parameters` of an Orchid query are JavaScript values, such as `1` or a `Date`.
 Those of a kern-orm query are PostgreSQL text, such as `"1"`.
+:::
 
 ## Share transactions
 
@@ -71,16 +74,23 @@ await orchid.$transaction(async () => {
 })
 ```
 
-The transaction rolls back the changes of both ORMs when the callback rejects.
 A transaction started inside another, with either ORM, is a [nested transaction](./transactions#nested-transactions).
 `$ensureTransaction` and `$isInTransaction` of Orchid see the transactions of kern-orm, as those of kern-orm see the transactions of Orchid.
 
 Pass `READ COMMITTED`, `REPEATABLE READ`, or `SERIALIZABLE` to `orchid.$transaction` to set the isolation level.
-When you pass a level, do not change it in the transaction from SQL text, such as with `SET TRANSACTION`: a nested transaction is checked against the level that you passed.
 
-Recover from a failed Orchid query in a transaction with `.catch()`, `.catchUniqueError()`, or `.recoverable()`, as before: such a query runs in a nested transaction, so a failure that PostgreSQL reports, such as of a unique constraint, rolls back only its own changes, and the transaction continues.
-A write of `.none()` [rolls back only its statement](#limitations).
+Recover from a failed Orchid query in a transaction with `.catch()`, `.catchUniqueError()`, or `.recoverable()`, as before.
 A [`ConnectionError`](./errors), such as of a value that postgres.js fails to serialize, still rolls back the whole transaction.
+
+::: details Isolation levels in SQL text
+When you pass an isolation level, do not change it in the transaction from SQL text, such as with `SET TRANSACTION`: a nested transaction is checked against the level that you passed.
+:::
+
+::: details Recoverable writes of `.none()`
+A recoverable write of `.none()`, such as `.none().orCreate(data).recoverable()`, rolls back only a failure of its statement, as in Orchid: when its `transform` throws, the created row stays.
+It cannot select relations.
+To roll back such a write as a whole, or to select relations in it, run it without recovery in a `db.$transaction()` of its own and catch the error outside that call.
+:::
 
 ## Run code after the commit
 
@@ -97,15 +107,19 @@ await db.$transaction(async () => {
 So do `afterCreateCommit`, `afterUpdateCommit`, `afterDeleteCommit`, and `afterSaveCommit` of tables and queries.
 In a transaction, the hooks follow the rules of [`db.$afterCommit`](./transactions#running-code-after-the-commit), which differ from those of Orchid:
 
-- The outermost transaction resolves after the hooks, so a slow hook delays its caller.
-  They run one after another in the order in which they were added, but the hooks of the same query start together.
-- The hooks of a nested transaction that rolled back do not run.
-- An error of a hook goes to [`onAfterCommitError`](./errors#failures-after-the-commit) of the `database` options, or to `console.error` without it, instead of causing an `unhandledRejection`.
-  The errors of the hooks of one query come as one `AfterCommitError` of Orchid, whose `result` is the records of that query.
+- The outermost transaction waits for the hooks, so a slow hook delays its caller.
+- An error of a hook goes to [`onAfterCommitError`](./errors#failures-after-the-commit) of the `database` options instead of causing an `unhandledRejection`.
 - `catchAfterCommitError` of a query receives the errors of the hooks of that query only, instead of `onAfterCommitError`.
-  The transaction waits for its callback too, whose own error goes to `onAfterCommitError` in an `AggregateError`.
 
-Outside a transaction, the hooks work as in Orchid: they run after the query, which does not wait for them, and `$afterCommit` runs its hook on the next microtask.
+Outside a transaction, the hooks work as in Orchid: the query does not wait for them, and an error without a handler causes an `unhandledRejection`.
+
+::: details Order and errors of the hooks in a transaction
+
+- The hooks run one after another in the order in which they were added, but those of the same query start together.
+- The errors of the hooks of one query come as one `AfterCommitError` of Orchid, whose `result` is the records of that query.
+- An error of a callback of `catchAfterCommitError` goes to `onAfterCommitError` in an `AggregateError`.
+
+:::
 
 ## Test
 
@@ -122,10 +136,7 @@ export const { database, orchid } = await createOrchidInterop(
 ```
 
 A test transaction of kern-orm covers the queries of both ORMs.
-Outside a transaction of the tested code, `$isInTransaction()` returns `false`, as in production.
-Orchid still starts its automatic transactions, such as for a create with an `afterCreate` hook or with nested creates.
-After-commit hooks run after the outermost transaction of the tested code.
-A query outside a transaction does not wait for its hooks, so wait for their work in the test: their queries reject once the test ends.
+A query outside a transaction does not wait for its after-commit hooks, so wait for their work in the test: their queries reject once the test ends.
 Replace the `testTransaction` of Orchid in your tests with the test helpers of kern-orm: the adapter does not support it.
 
 [Tests that commit](./testing#tests-that-commit) cover the queries of both ORMs too.
@@ -161,20 +172,20 @@ The instances of `createOrchidInterop` have these limitations:
   Both apply to the queries of both ORMs.
   The adapter has no equivalent of `role` and of other settings of `setConfig` for one transaction or one callback of `$withOptions`, such as for the role of the current tenant.
 - The connection options `schema`, `setConfig`, `connectRetry`, and `types`, and the transforms of results in `transform`, such as `postgres.camel`, are not supported.
-- A recoverable write of `.none()`, such as `.none().orCreate(data).recoverable()`, rolls back only a failure of its statement, as in Orchid: when its `transform` throws, the created row stays.
-  Such a write that selects relations rejects.
-  To roll back such a write as a whole, run it without recovery in a `db.$transaction()` of its own and catch the error outside that call.
 - Queries run without prepared statements, as the queries of kern-orm do: the `autoPreparedStatements` option of Orchid has no effect.
-- Orchid's `testTransaction` is not supported; [`runInOrchidTransaction`](#run-kern-orm-code-in-transactions-of-orchid) runs code of kern-orm in it for an instance of Orchid that `createOrchidInterop` did not create.
 - Queries of `orchid` with values do not run in a [transaction of another library](./interop#transactions-of-another-library) on a connection of `postgresJsConnection`, which sends only the text parameters of kern-orm: PostgreSQL rejects such a query for its missing parameters.
 - A query of SQL text, such as `orchid.$query`, runs one statement.
   Run a script of several statements with `database.script()`.
 - The adapter rejects direct transaction and savepoint commands in a query of SQL text, such as `BEGIN`, `COMMIT`, and `ROLLBACK TO SAVEPOINT`: start transactions with `orchid.$transaction` or `db.$transaction`.
-  In a transaction, PostgreSQL also keeps procedures and `DO` blocks from committing or rolling it back.
-- postgres.js loads the types defined in the database once, when a query first meets one of them.
-  A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the `orchid` of a new `createOrchidInterop` reads it as an array.
-  In `prepare` of `wrapTestWithCommits`, an array of an enum that it creates can come as its text too; the tests read it as an array.
-  `fetch_types: false` in `connection` turns off the loading of these types, so a result column of an array of any type defined in the database comes as its text.
+
+::: details Arrays of types defined in the database
+postgres.js loads the types defined in the database once, when a query first meets one of them.
+A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the `orchid` of a new `createOrchidInterop` reads it as an array.
+
+In `prepare` of `wrapTestWithCommits`, an array of an enum that it creates can come as its text too; the tests read it as an array.
+
+`fetch_types: false` in `connection` turns off the loading of these types, so a result column of an array of any type defined in the database comes as its text.
+:::
 
 ## Run kern-orm code in transactions of Orchid
 
@@ -214,12 +225,13 @@ When you call `runInOrchidTransaction` in the callback of a transaction of Orchi
 Limitations:
 
 - `$transaction` of Orchid does not wait for the callbacks of [`db.$afterCommit`](./transactions#running-code-after-the-commit).
-- A query of kern-orm that PostgreSQL rejects in the transaction or savepoint of Orchid that `runInOrchidTransaction` joined cannot be recovered from: postgres.js rolls that transaction or savepoint back when it ends, so `runInOrchidTransaction` rejects, also when the callback caught the error or a `db.$transaction` rolled the query back.
-- In a nested transaction of Orchid started in the callback, await every query of kern-orm before its callback returns.
-  When an awaited query fails, the nested transaction rolls back and rejects, and the enclosing transaction can continue if you catch that rejection.
-  A query that fails after the callback returned breaks the enclosing transaction: `runInOrchidTransaction` can still resolve, but the enclosing transaction rolls back at its end and rejects.
+- In a test transaction of Orchid, `db.$afterCommit` throws unless a `$transaction` of Orchid runs `runInOrchidTransaction`.
+- A query of kern-orm that PostgreSQL rejects cannot be recovered from by catching its error or with a nested `db.$transaction`: `runInOrchidTransaction` rejects, and the transaction of Orchid rolls back.
+  To recover, run the query in a nested transaction of Orchid and catch the rejection of that transaction.
 
-::: details `db.$afterCommit` in nested transactions of both ORMs
-When you start a transaction of Orchid inside a nested `db.$transaction`, add the callbacks of `db.$afterCommit` after the transaction of Orchid resolves.
-A callback added inside it runs even if the transaction of Orchid rolls back.
+::: details Nested transactions of Orchid in `runInOrchidTransaction`
+
+- Await every query of kern-orm before the callback of the nested transaction returns: a query that fails later also rolls back the enclosing transaction.
+- Inside a nested `db.$transaction`, add the callbacks of `db.$afterCommit` after the transaction of Orchid resolves: a callback added in the transaction of Orchid runs even if that transaction rolls back.
+
 :::
