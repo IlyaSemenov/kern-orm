@@ -6,7 +6,8 @@ import { createDatabase, identifier } from "kern-db"
 import { postgresJsDriver } from "kern-db/postgres-js"
 import * as t from "kern-db/types"
 import type { Adapter } from "orchid-orm"
-import { orchidORM } from "orchid-orm/postgres-js"
+import { testTransaction } from "orchid-orm"
+import { createDb, orchidORM } from "orchid-orm/postgres-js"
 import postgres from "postgres"
 
 import { runInOrchidTransaction } from "./orchid-transaction"
@@ -130,6 +131,19 @@ describe.skipIf(!DATABASE_URL)("runInOrchidTransaction with a commit of Orchid",
     expect(called).toBe(false)
   })
 
+  test("runs statements, but no callbacks of afterCommit, for an object that only wraps $getAdapter", async () => {
+    const source = { $getAdapter: () => orchid.$getAdapter() }
+
+    await orchid.$transaction(() =>
+      runInOrchidTransaction(source, database, async () => {
+        await insert(18)
+        expect(() => database.afterCommit(() => {})).toThrow("has no afterCommit")
+      }),
+    )
+
+    expect(await readCommitted(18, 18)).toEqual([18])
+  })
+
   test("commits the statements of the database of the callback form with the transaction of Orchid", async () => {
     let external: Database | undefined
     const result = await orchid.$transaction(() =>
@@ -240,5 +254,136 @@ describe.skipIf(!DATABASE_URL)("runInOrchidTransaction with a commit of Orchid",
     })
 
     expect(await readCommitted(7, 10)).toEqual([8, 10])
+  })
+
+  describe("runs the callbacks of afterCommit", () => {
+    test("one after another in the order in which they were added, also in several calls, once the outermost transaction commits", async () => {
+      const calls: string[] = []
+      const finished = Promise.withResolvers<void>()
+      const add = (name: string) =>
+        database.afterCommit(async () => {
+          calls.push(`${name} starts`)
+          const ids = await readCommitted(14, 15)
+          calls.push(`${name} ends: ${ids.join()}, ${orchid.$isInTransaction()}`)
+        })
+
+      await orchid.$transaction(async () => {
+        await orchid.$transaction(() =>
+          runInOrchidTransaction(orchid, database, async () => {
+            await insert(14)
+            add("nested in Orchid")
+            await database.transaction(async () => add("nested in Kern"))
+          }),
+        )
+        await runInOrchidTransaction(orchid, database, async () => {
+          await insert(15)
+          add("another call")
+          database.afterCommit(finished.resolve)
+        })
+        expect(calls).toEqual([])
+      })
+      await finished.promise
+
+      expect(calls).toEqual([
+        "nested in Orchid starts",
+        "nested in Orchid ends: 14,15, false",
+        "nested in Kern starts",
+        "nested in Kern ends: 14,15, false",
+        "another call starts",
+        "another call ends: 14,15, false",
+      ])
+    })
+
+    test("of a transaction without waiting for those of another one", async () => {
+      const running = Promise.withResolvers<void>()
+      const ran = Promise.withResolvers<void>()
+
+      const parallel = orchid.$transaction(() =>
+        runInOrchidTransaction(orchid, database, async () => {
+          database.afterCommit(ran.resolve)
+          await running.promise
+        }),
+      )
+      await orchid.$transaction(() =>
+        runInOrchidTransaction(orchid, database, async () => {
+          // It ends only once the callback of the other transaction, which commits after it starts, has run.
+          database.afterCommit(() => {
+            running.resolve()
+            return ran.promise
+          })
+        }),
+      )
+
+      await parallel
+      await ran.promise
+    })
+
+    test("without those of a transaction that rolls back, nested in Orchid or in Kern", async () => {
+      const calls: string[] = []
+      const finished = Promise.withResolvers<void>()
+      const add = (name: string) => database.afterCommit(() => void calls.push(name))
+      const failure = new Error("failure")
+      const addAndFail = async () => {
+        add("dropped")
+        throw failure
+      }
+
+      const outermost = orchid.$transaction(() =>
+        runInOrchidTransaction(orchid, database, addAndFail),
+      )
+      await expect(outermost).rejects.toBe(failure)
+      await orchid.$transaction(() =>
+        runInOrchidTransaction(orchid, database, async () => {
+          add("before")
+          await expect(orchid.$transaction(addAndFail)).rejects.toBe(failure)
+          await expect(database.transaction(addAndFail)).rejects.toBe(failure)
+          add("after")
+          database.afterCommit(finished.resolve)
+        }),
+      )
+      await finished.promise
+
+      expect(calls).toEqual(["before", "after"])
+    })
+
+    test("in a test transaction after the outermost transaction of the tested code, and rejects those added outside one", async () => {
+      const db = createDb({ databaseURL: DATABASE_URL })
+      await testTransaction.start(db)
+      try {
+        const calls: number[][] = []
+        const finished = Promise.withResolvers<void>()
+
+        const addOutside = () =>
+          runInOrchidTransaction(db, database, async () => {
+            expect(() => database.afterCommit(() => {})).toThrow("has no afterCommit")
+          })
+        await addOutside()
+        const started = Promise.withResolvers<void>()
+        const added = Promise.withResolvers<void>()
+        const parallel = db.transaction(() => {
+          started.resolve()
+          return added.promise
+        })
+        await started.promise
+        await addOutside().finally(added.resolve)
+        await parallel
+
+        await runInOrchidTransaction(db, database, () => insert(16))
+        await db.transaction(() =>
+          runInOrchidTransaction(db, database, async () => {
+            await insert(17)
+            database.afterCommit(async () => {
+              calls.push(await readCommitted(16, 17))
+              finished.resolve()
+            })
+          }),
+        )
+        await finished.promise
+
+        expect(calls).toEqual([[]])
+      } finally {
+        await testTransaction.close(db)
+      }
+    })
   })
 })

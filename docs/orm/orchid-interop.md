@@ -213,8 +213,13 @@ When you call `runInOrchidTransaction` in the callback of a transaction of Orchi
 
 Limitations:
 
-- [`db.$afterCommit`](./transactions#running-code-after-the-commit) throws in the callback.
+- `$transaction` of Orchid does not wait for the callbacks of [`db.$afterCommit`](./transactions#running-code-after-the-commit).
 - A query of kern-orm that PostgreSQL rejects in the transaction or savepoint of Orchid that `runInOrchidTransaction` joined cannot be recovered from: postgres.js rolls that transaction or savepoint back when it ends, so `runInOrchidTransaction` rejects, also when the callback caught the error or a `db.$transaction` rolled the query back.
 - In a nested transaction of Orchid started in the callback, await every query of kern-orm before its callback returns.
   When an awaited query fails, the nested transaction rolls back and rejects, and the enclosing transaction can continue if you catch that rejection.
   A query that fails after the callback returned breaks the enclosing transaction: `runInOrchidTransaction` can still resolve, but the enclosing transaction rolls back at its end and rejects.
+
+::: details `db.$afterCommit` in nested transactions of both ORMs
+When you start a transaction of Orchid inside a nested `db.$transaction`, add the callbacks of `db.$afterCommit` after the transaction of Orchid resolves.
+A callback added inside it runs even if the transaction of Orchid rolls back.
+:::

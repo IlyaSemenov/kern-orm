@@ -108,7 +108,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Copying rows from a stream](backlog/copying-rows-from-a-stream.md): `COPY ... FROM STDIN` in a transaction, such as for restoring a backup.
 - [Arrays of new types in the Orchid adapter](backlog/arrays-of-new-types-in-the-orchid-adapter.md): decoding arrays of a type that postgres.js did not see when it loaded the types, such as of an enum of the current transaction.
 - [Caught local failures in the Orchid adapter](backlog/caught-local-failures-in-the-orchid-adapter.md): whether a decoding or serialization error that the application caught prevents the commit.
-- [After-commit callbacks in transactions of Orchid](backlog/after-commit-callbacks-in-transactions-of-orchid.md): `afterCommit` in `runInOrchidTransaction`.
 - [Nested transactions in transactions of Orchid](backlog/nested-transactions-in-transactions-of-orchid.md): recovering from a failed statement in `runInOrchidTransaction`.
 - [Kern in transactions of Orchid on Bun SQL](backlog/kern-in-transactions-of-orchid-on-bun-sql.md): `runInOrchidTransaction` for a native instance of Orchid on Bun SQL.
 - [External connection of node-postgres](backlog/external-connection-of-node-postgres.md): `externalTransaction` over a client of node-postgres in a transaction.

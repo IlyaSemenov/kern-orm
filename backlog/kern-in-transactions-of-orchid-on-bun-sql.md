@@ -16,4 +16,4 @@ Design the ownership of the connection before promising this scope, since a queu
 - A write that Orchid sends outside the callback while it runs falls into the savepoint, and is lost without an error of its own when the callback fails.
 - A savepoint of Orchid that overlaps with the callback, rather than contains it or runs inside it, can roll back the savepoint of the callback or abort the transaction.
 - A call in a nested `$transaction` of Orchid inside the callback was rejected as overlapping, although it is nested correctly.
-- `afterCommit` of the database has the same open questions as [on postgres.js](after-commit-callbacks-in-transactions-of-orchid.md).
+- `afterCommit` of the connection can add the callbacks to the hooks of Orchid, as [on postgres.js](../contributing/architecture/orchid-interop.md#external-transactions-of-a-native-instance).

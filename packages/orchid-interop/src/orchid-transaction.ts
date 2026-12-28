@@ -3,8 +3,10 @@
 import type { Database, ExternalConnection } from "kern-db"
 import { runInExternalTransaction } from "kern-db"
 import { postgresJsConnection } from "kern-db/postgres-js"
-import type { Adapter } from "orchid-orm"
+import type { Adapter, Query } from "orchid-orm"
 import type { TransactionSql } from "postgres"
+
+import type { CommitScope } from "./orchid-types"
 
 /** Orchid ORM instance whose current transaction `runInOrchidTransaction` joins, such as of `createDb` or `orchidORM` of `orchid-orm/postgres-js`. */
 export interface OrchidTransactionSource {
@@ -33,6 +35,9 @@ export function runInOrchidTransaction<T>(
  * So that the code after the call does not continue in such a scope, `runInOrchidTransaction` rejects after a callback that resolved although such a statement failed, once the statements that the callback sent have settled; a callback that rejects keeps its error.
  * A failed statement that the callback of a nested `$transaction` of Orchid awaited, when that transaction started in `callback`, rolls back and rejects the nested transaction, and the enclosing scope can continue when `callback` catches that rejection.
  * A statement that fails after the callback of the nested `$transaction` resolved fails the enclosing scope, which then rolls back at its end, although `runInOrchidTransaction` may resolve.
+ * The callbacks of `afterCommit` of `database` run once the outermost transaction of Orchid has committed, which resolves without waiting for them.
+ * A callback added in a `$transaction` of Orchid that rolls back inside a nested transaction of `database` still runs if that nested transaction succeeds.
+ * In a test transaction of Orchid with no `$transaction` around the call, `afterCommit` throws, since the code under test has no transaction that commits.
  * It rejects outside a transaction of Orchid with `TypeError`, and for an instance of `createOrchidInterop`, another driver of Orchid, or a version of Orchid whose private transaction state it does not recognize, with an `Error` that names the tested versions.
  */
 export function runInOrchidTransaction<T>(
@@ -77,9 +82,16 @@ export async function runInOrchidTransaction<T>(
     }
   }
 
+  const commitScope = readCommitScope(orchid)
   const result = await runExternal({
     execute: statement => runStatement(connection => connection.execute(statement)),
     executeScript: text => runStatement(connection => connection.executeScript(text)),
+    // A test transaction alone commits nothing; without the method, `afterCommit` of the database throws where the code calls it.
+    ...(commitScope && {
+      afterCommit: (callback: () => Promise<void>) =>
+        // A `$transaction` of Orchid that runs in the callback has a scope of its own.
+        addCommitCallback(readCommitScope(orchid) ?? commitScope, callback),
+    }),
   })
   // The external transaction stops accepting statements when its callback settles, so no statement joins `pending` after it, but it does not wait for those already sent, such as of a promise that the callback did not await.
   await Promise.allSettled(pending)
@@ -90,6 +102,41 @@ export async function runInOrchidTransaction<T>(
     )
   }
   return result
+}
+
+/** Last callback that runs or waits after the commit of a transaction of Orchid, by the list of hooks of the transaction, which its nested ones share. */
+const lastCallbacks = new WeakMap<object, Promise<void>>()
+
+/**
+ * Adds a hook to the transaction or savepoint of Orchid of `scope` that runs `callback`, which never rejects, after those of the earlier hooks that this function added to the same outermost transaction.
+ *
+ * Each callback has a hook of its own, since Orchid drops a hook by the scope that added it; Orchid starts the remaining hooks at once, in the order in which they were added.
+ */
+function addCommitCallback(scope: CommitScope, callback: () => Promise<void>): void {
+  const { hooks } = scope
+  hooks.push({
+    scope,
+    hook: () => {
+      const last = (lastCallbacks.get(hooks) ?? Promise.resolve()).then(callback)
+      lastCallbacks.set(hooks, last)
+      return last
+    },
+  })
+}
+
+/**
+ * Returns the after-commit scope of the innermost transaction of `orchid` that runs the code, read from a private field of Orchid, or `undefined` in a test transaction alone and for an object that only wraps `$getAdapter` of an instance.
+ *
+ * `$isInTransaction` of Orchid does not serve for it: in a test transaction, it also tells of a transaction that runs beside the code.
+ */
+function readCommitScope(orchid: OrchidTransactionSource): CommitScope | undefined {
+  // An instance of `orchidORM` keeps its query builder in `$qb`, and that of `createDb` is one itself.
+  const { $qb } = orchid as { $qb?: Query }
+  const query: Partial<Query> = $qb ?? (orchid as unknown as Query)
+  let scope = query.internal?.asyncStorage.afterCommitScope.getStore()
+  // Code that a nested transaction started may outlive it, and belongs to the transaction around it, as in Orchid.
+  while (scope?.ended) scope = scope.parent
+  return scope
 }
 
 /** Returns the postgres.js client of the innermost scope of the current transaction of Orchid, read from private fields of Orchid that have no public accessor. */
