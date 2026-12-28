@@ -82,6 +82,31 @@ Recover from a failed Orchid query in a transaction with `.catch()`, `.catchUniq
 A write of `.none()` [rolls back only its statement](#limitations).
 A [`ConnectionError`](./errors), such as of a value that postgres.js fails to serialize, still rolls back the whole transaction.
 
+## Run code after the commit
+
+After-commit hooks of Orchid run once the outermost transaction commits, whichever ORM started it:
+
+```ts
+await db.$transaction(async () => {
+  const user = await orchid.user.create({ email })
+  orchid.$afterCommit(() => sendWelcomeEmail(user.id))
+  await db.profile.insert({ userId: user.id, name })
+})
+```
+
+So do `afterCreateCommit`, `afterUpdateCommit`, `afterDeleteCommit`, and `afterSaveCommit` of tables and queries.
+In a transaction, the hooks follow the rules of [`db.$afterCommit`](./transactions#running-code-after-the-commit), which differ from those of Orchid:
+
+- The outermost transaction resolves after the hooks, so a slow hook delays its caller.
+  They run one after another in the order in which they were added, but the hooks of the same query start together.
+- The hooks of a nested transaction that rolled back do not run.
+- An error of a hook goes to [`onAfterCommitError`](./errors#failures-after-the-commit) of the `database` options, or to `console.error` without it, instead of causing an `unhandledRejection`.
+  The errors of the hooks of one query come as one `AfterCommitError` of Orchid, whose `result` is the records of that query.
+- `catchAfterCommitError` of a query receives the errors of the hooks of that query only, instead of `onAfterCommitError`.
+  The transaction waits for its callback too, whose own error goes to `onAfterCommitError` in an `AggregateError`.
+
+Outside a transaction, the hooks work as in Orchid: they run after the query, which does not wait for them, and `$afterCommit` runs its hook on the next microtask.
+
 ## Test
 
 Pass `database: { test: true }` to `createOrchidInterop` in tests, and create the [test helpers](./testing) of kern-orm with the `database` it returns:
@@ -99,6 +124,8 @@ export const { database, orchid } = await createOrchidInterop(
 A test transaction of kern-orm covers the queries of both ORMs.
 Outside a transaction of the tested code, `$isInTransaction()` returns `false`, as in production.
 Orchid still starts its automatic transactions, such as for a create with an `afterCreate` hook or with nested creates.
+After-commit hooks run after the outermost transaction of the tested code.
+A query outside a transaction does not wait for its hooks, so wait for their work in the test: their queries reject once the test ends.
 Replace the `testTransaction` of Orchid in your tests with the test helpers of kern-orm: the adapter does not support it.
 
 [Tests that commit](./testing#tests-that-commit) cover the queries of both ORMs too.
@@ -128,9 +155,6 @@ Errors of the connection and of the lifetime of a transaction are the [errors of
 
 The instances of `createOrchidInterop` have these limitations:
 
-- After-commit hooks of Orchid are not supported: `$afterCommit`, and `afterCreateCommit`, `afterUpdateCommit`, `afterDeleteCommit`, and `afterSaveCommit` of tables and queries.
-  `createOrchidInterop` rejects a table that declares one.
-  To run code after the commit, call [`db.$afterCommit`](./transactions#running-code-after-the-commit), also in a transaction that Orchid started.
 - The isolation level `READ UNCOMMITTED`, the transaction options `readOnly` and `deferrable`, and the `role` and `setConfig` options of Orchid are not supported.
   The postgres.js options in `connection` set the initial value of a setting on every connection of the pool, such as `connection: { connection: { statement_timeout: 5000 } }`, and `user` sets the role that the pool logs in with.
   To set `search_path` or `lock_timeout` for one transaction, pass [`searchPath`](./transactions#search-path) or [`lockTimeout`](./transactions#lock-timeout) to `db.$transaction`.

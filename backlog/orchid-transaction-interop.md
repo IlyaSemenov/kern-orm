@@ -1,8 +1,6 @@
 # Orchid transaction interoperability
 
-`@kern-orm/orchid-interop` supports shared queries and callback transactions through either ORM, nested savepoints, recoverable queries, transaction detection, and Kern's test helpers.
-Its [architecture](../contributing/architecture/orchid-interop.md) defines the supported versions and boundaries.
-Migrations and table-definition generation are separate work.
+Remaining work on `@kern-orm/orchid-interop` ([architecture](../contributing/architecture/orchid-interop.md)).
 
 ## Application acceptance
 
@@ -33,15 +31,6 @@ Add a factory that opens the pool and initializes the codecs once and returns th
 - In a prototype, instances with the same table keys shared transactions of either ORM, nested rollbacks, concurrent tenants by `searchPath`, and test transactions.
 - Decide what `$close` of such an instance does: in the prototype it does nothing, and only the database closes the pool, while `$close` of the instance of `createOrchidInterop` closes it.
 - Name the factory, and decide whether `createOrchidInterop` stays beside it, together with the shape of the factory [on Bun SQL](orchid-on-bun-sql.md#package).
-
-## After-commit hooks
-
-Run the hooks that Orchid registers inside a Kern transaction, `$afterCommit` and those of tables and queries, through [`afterCommit` of the database](../contributing/architecture/transactions.md#callbacks-after-the-commit), which runs them after the outermost commit and drops them with their savepoint.
-The adapter rejects them until then ([#4](https://github.com/IlyaSemenov/kern-orm/issues/4)).
-The work does not depend on the client, so it also serves [Orchid on Bun SQL](orchid-on-bun-sql.md).
-
-- Outside a transaction, `afterCommit` throws, while Orchid runs `$afterCommit` on the next microtask, and the hooks of a query after its statement.
-- Decide whether `catchAfterCommitError` is supported: it gets the result of the transaction and the results of all hooks, while `afterCommit` runs each callback on its own.
 
 ## Callbacks in transactions of Orchid
 

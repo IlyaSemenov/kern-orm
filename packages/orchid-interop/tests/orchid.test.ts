@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 
 import type { OrchidInterop } from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
@@ -7,7 +7,12 @@ import { identifier } from "kern-db"
 import { createTestHelpers, waitForLockedStatement } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
-import { createBaseTable, QueryError, testTransaction as orchidTestTransaction } from "orchid-orm"
+import {
+  AfterCommitError,
+  createBaseTable,
+  QueryError,
+  testTransaction as orchidTestTransaction,
+} from "orchid-orm"
 
 const BaseTable = createBaseTable()
 class ItemTable extends BaseTable {
@@ -58,15 +63,15 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     await interop?.database.close()
   })
 
-  async function withTable(callback: () => Promise<void>) {
-    await interop.database.session(async () => {
-      await interop.database.script(
+  async function withTable(callback: () => Promise<void>, database = interop.database) {
+    await database.session(async () => {
+      await database.script(
         'CREATE TEMP TABLE kern_orchid_item (id integer PRIMARY KEY, name text NOT NULL); CREATE TEMP TABLE kern_orchid_child (id integer PRIMARY KEY, "itemId" integer REFERENCES kern_orchid_item)',
       )
       try {
         await callback()
       } finally {
-        await interop.database.script("DROP TABLE kern_orchid_child; DROP TABLE kern_orchid_item")
+        await database.script("DROP TABLE kern_orchid_child; DROP TABLE kern_orchid_item")
       }
     })
   }
@@ -359,6 +364,359 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
       }))
   })
 
+  describe("after-commit hooks", () => {
+    const calls: string[] = []
+    const errors: unknown[] = []
+    let onChildren = () => {}
+    class HookedItemTable extends BaseTable {
+      override readonly table = "kern_orchid_item"
+      override columns = this.setColumns(t => ({
+        id: t.integer().primaryKey(),
+        name: t.text(),
+      }))
+      relations = {
+        children: this.hasMany(() => HookedChildTable, { columns: ["id"], references: ["itemId"] }),
+      }
+      init() {
+        this.afterCreateCommit(["name"], records => {
+          calls.push(`table: ${records.map(({ name }) => name).join()}`)
+        })
+      }
+    }
+    class HookedChildTable extends BaseTable {
+      override readonly table = "kern_orchid_child"
+      override columns = this.setColumns(t => ({
+        id: t.integer().primaryKey(),
+        itemId: t.integer(),
+      }))
+      init() {
+        this.afterCreateCommit(["id"], records => {
+          calls.push(`child table: ${records.map(({ id }) => id).join()}`)
+          onChildren()
+        })
+      }
+    }
+    const hookedTables = { item: HookedItemTable, child: HookedChildTable }
+    let hooked: OrchidInterop<typeof hookedTables>
+    beforeAll(async () => {
+      hooked = await createOrchidInterop(
+        {
+          connection: { databaseURL: DATABASE_URL },
+          database: { onAfterCommitError: error => void errors.push(error) },
+        },
+        hookedTables,
+      )
+    })
+    beforeEach(() => {
+      calls.length = 0
+      errors.length = 0
+      onChildren = () => {}
+    })
+    afterAll(async () => {
+      await hooked?.database.close()
+    })
+
+    const withHookedTable = (callback: () => Promise<void>) => withTable(callback, hooked.database)
+
+    test.each(["Kern", "Orchid"])(
+      "run in the order in which they were added once a transaction of %s commits, before it resolves",
+      owner =>
+        withHookedTable(async () => {
+          const { database, orchid } = hooked
+          const run = async () => {
+            orchid.$afterCommit(async () => {
+              calls.push(
+                `$afterCommit: ${database.isInTransaction()}, ${await orchid.item.count()}`,
+              )
+            })
+            await orchid.item
+              .afterSaveCommit(["id"], ([record]) => void calls.push(`query: ${record!.id}`))
+              .insert({ id: 1, name: "a" })
+            await orchid.item
+              .find(1)
+              .afterUpdateCommit(["name"], ([record]) => void calls.push(`update: ${record!.name}`))
+              .update({ name: "b" })
+            await orchid.item
+              .find(1)
+              .afterDeleteCommit(["name"], ([record]) => void calls.push(`delete: ${record!.name}`))
+              .delete()
+            expect(calls).toEqual([])
+          }
+
+          await (owner === "Kern" ? database.transaction(run) : orchid.$transaction(run))
+
+          expect(calls).toEqual([
+            "$afterCommit: false, 0",
+            "table: a",
+            "query: 1",
+            "update: b",
+            "delete: b",
+          ])
+        }),
+    )
+
+    test("a transaction of Orchid runs the callbacks of afterCommit of the database after its commit, without those of a nested one that rolls back", () =>
+      withTable(async () => {
+        const { database, orchid } = interop
+        const calls: string[] = []
+        const add = (name: string) =>
+          database.afterCommit(async () => {
+            calls.push(`${name}: ${await orchid.item.count()}`)
+          })
+        const failure = new Error("failure")
+
+        await orchid.$transaction(async () => {
+          await orchid.item.insert({ id: 1, name: "committed" })
+          add("transaction")
+          const nested = orchid.$transaction(async () => {
+            add("nested")
+            throw failure
+          })
+          await expect(nested).rejects.toBe(failure)
+          expect(calls).toEqual([])
+        })
+
+        expect(calls).toEqual(["transaction: 1"])
+      }))
+
+    test("follow the transaction, not $withOptions, which surrounds it or runs in it", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+
+        await orchid.$withOptions({ log: false }, async () => {
+          await orchid.$transaction(() =>
+            orchid.$withOptions({ log: false }, async () => {
+              orchid.$afterCommit(() => void calls.push("in the transaction"))
+              await orchid.item.insert({ id: 1, name: "a" })
+              await Promise.resolve()
+              expect(calls).toEqual([])
+            }),
+          )
+          expect(calls).toEqual(["in the transaction", "table: a"])
+
+          orchid.$afterCommit(() => void calls.push("after the transaction"))
+          await Promise.resolve()
+          expect(calls).toEqual(["in the transaction", "table: a", "after the transaction"])
+        })
+      }))
+
+    test("of the tables of a nested write run together, with one AfterCommitError", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+        const bothStarted = Promise.withResolvers<void>()
+        const caught: AfterCommitError[] = []
+
+        await orchid.$transaction(async () => {
+          await orchid.item
+            .afterCreateCommit([], async function notify() {
+              // The hook of the child table resolves it, which would never start if it waited for this hook.
+              await bothStarted.promise
+              throw new Error("hook")
+            })
+            .catchAfterCommitError(error => void caught.push(error))
+            .create({
+              id: 1,
+              name: "parent",
+              children: { create: [{ id: 10 }, { id: 11 }] },
+            })
+          onChildren = bothStarted.resolve
+          expect(calls).toEqual([])
+        })
+
+        expect(calls).toEqual(["table: parent", "child table: 10,11"])
+        expect(caught).toHaveLength(1)
+        expect(caught[0]!.hookResults.map(({ status }) => status).sort()).toEqual([
+          "fulfilled",
+          "fulfilled",
+          "rejected",
+        ])
+      }))
+
+    test("of a query that starts a transaction for its other hooks run before the query resolves", () =>
+      withHookedTable(async () => {
+        const { database, orchid } = hooked
+
+        await orchid.item
+          .afterCreate([], () => void calls.push(`afterCreate: ${database.isInTransaction()}`))
+          .insert({ id: 1, name: "a" })
+
+        expect(calls).toEqual(["afterCreate: true", "table: a"])
+      }))
+
+    test("do not run when their transaction, a nested one, or their recovered query rolls back", () =>
+      withHookedTable(async () => {
+        const { database, orchid } = hooked
+        const failure = new Error("failure")
+        const fail = async (id: number) => {
+          orchid.$afterCommit(() => void calls.push("$afterCommit"))
+          await orchid.item.insert({ id, name: "dropped" })
+          throw failure
+        }
+
+        await expect(orchid.$transaction(() => fail(1))).rejects.toBe(failure)
+        await orchid.$transaction(async () => {
+          await expect(orchid.$transaction(() => fail(1))).rejects.toBe(failure)
+          await expect(database.transaction(() => fail(1))).rejects.toBe(failure)
+          await expect(
+            Promise.resolve(
+              orchid.item
+                .create({ id: 1, name: "recovered" })
+                .transform(() => {
+                  throw failure
+                })
+                .recoverable(),
+            ),
+          ).rejects.toBe(failure)
+          await orchid.item.insert({ id: 1, name: "kept" })
+        })
+
+        expect(calls).toEqual(["table: kept"])
+      }))
+
+    test("of a recoverable write of none() run when its row is kept, also when its transform throws", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+        const failure = new Error("transform")
+        const create = (id: number, name: string) =>
+          orchid.item.findBy({ id }).none().orCreate({ id, name }).recoverable()
+
+        await orchid.$transaction(async () => {
+          await create(1, "created")
+          await expect(Promise.resolve(create(1, "duplicate"))).rejects.toMatchObject({
+            code: "23505",
+          })
+          await expect(
+            Promise.resolve(
+              create(2, "transformed").transform(() => {
+                throw failure
+              }),
+            ),
+          ).rejects.toBe(failure)
+          expect(calls).toEqual([])
+        })
+
+        expect(await orchid.item.order("id").pluck("id")).toEqual([1, 2])
+        expect(calls).toEqual(["table: created", "table: transformed"])
+      }))
+
+    test("run outside a transaction as in Orchid: after the statement, without the query waiting for them", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+        const queryResolved = Promise.withResolvers<void>()
+        const caught = Promise.withResolvers<AfterCommitError>()
+
+        orchid.$afterCommit(() => void calls.push("$afterCommit"))
+        expect(calls).toEqual([])
+        await orchid.item
+          .afterCreateCommit([], async () => {
+            await queryResolved.promise
+            throw new Error("hook")
+          })
+          .catchAfterCommitError(caught.resolve)
+          .insert({ id: 1, name: "a" })
+        queryResolved.resolve()
+
+        expect(await caught.promise).toBeInstanceOf(AfterCommitError)
+        expect(calls).toEqual(["$afterCommit", "table: a"])
+        expect(errors).toEqual([])
+      }))
+
+    test("pass their errors to onAfterCommitError without rejecting the transaction", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+        const standaloneError = new Error("standalone")
+        const queryError = new Error("query")
+
+        expect(
+          await orchid.$transaction(async () => {
+            orchid.$afterCommit(() => {
+              throw standaloneError
+            })
+            await orchid.item
+              .afterCreateCommit(["id"], function notify() {
+                throw queryError
+              })
+              .insert({ id: 1, name: "a" })
+            return "committed"
+          }),
+        ).toBe("committed")
+
+        expect(calls).toEqual(["table: a"])
+        expect(errors).toEqual([standaloneError, expect.any(AfterCommitError)])
+        expect(errors[1]).toMatchObject({
+          result: [{ id: 1, name: "a" }],
+          hookResults: expect.arrayContaining([
+            { status: "fulfilled", value: undefined, name: "" },
+            { status: "rejected", reason: queryError, name: "notify" },
+          ]),
+        })
+      }))
+
+    test("pass their errors to every catchAfterCommitError of their query, and the errors of those to onAfterCommitError", () =>
+      withHookedTable(async () => {
+        const { orchid } = hooked
+        const hookError = new Error("hook")
+        const handlerError = new Error("handler")
+        const slowHandlerError = new Error("slow handler")
+        const caught: AfterCommitError[] = []
+
+        await orchid.$transaction(async () => {
+          orchid.$afterCommit(() => {
+            throw hookError
+          })
+          await orchid.item
+            .afterCreateCommit([], async () => {
+              throw hookError
+            })
+            .catchAfterCommitError(() => {
+              throw handlerError
+            })
+            .catchAfterCommitError(async error => {
+              // The transaction waits for the handler, although the first one has already failed.
+              await orchid.item.count()
+              caught.push(error)
+              throw slowHandlerError
+            })
+            .insert({ id: 1, name: "a" })
+        })
+
+        expect(caught).toHaveLength(1)
+        expect(caught[0]!.hookResults.map(({ status }) => status).sort()).toEqual([
+          "fulfilled",
+          "rejected",
+        ])
+        expect(errors).toEqual([hookError, expect.any(AggregateError)])
+        expect((errors[1] as AggregateError).errors).toEqual([handlerError, slowHandlerError])
+      }))
+
+    test("run in a test transaction after the outermost transaction of the tested code", async () => {
+      const { database, orchid } = await createOrchidInterop(
+        { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
+        hookedTables,
+      )
+      try {
+        const { testTransaction } = createTestHelpers(database, { before() {}, after() {} })
+        await testTransaction(async () => {
+          await database.script(
+            "CREATE TEMP TABLE kern_orchid_item (id integer PRIMARY KEY, name text NOT NULL)",
+          )
+          await orchid.$transaction(async () => {
+            await orchid.$transaction(async () => {
+              await orchid.item.insert({ id: 1, name: "a" })
+              orchid.$afterCommit(async () => {
+                calls.push(`$afterCommit: ${await orchid.item.count()}`)
+              })
+            })
+            expect(calls).toEqual([])
+          })
+          expect(calls).toEqual(["table: a", "$afterCommit: 1"])
+        })
+      } finally {
+        await database.close()
+      }
+    })
+  })
+
   test("returned thenables after await retain the transaction in Bun and Node", () =>
     withTable(async () => {
       const { database, orchid } = interop
@@ -626,19 +984,6 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     }
   })
 
-  test("rejects table-declared commit hooks when constructing the adapter", async () => {
-    class HookTable extends BaseTable {
-      override readonly table = "hooked"
-      override columns = this.setColumns(t => ({ id: t.integer().primaryKey() }))
-      init() {
-        this.afterCreateCommit([], () => {})
-      }
-    }
-    await expect(
-      createOrchidInterop({ connection: { databaseURL: DATABASE_URL } }, { hooked: HookTable }),
-    ).rejects.toThrow("afterCreateCommit")
-  })
-
   test("rejects the db option of Orchid, which would run the queries on another pool", async () => {
     const orchid = { log: false, db: interop.orchid.$qb }
     await expect(
@@ -731,35 +1076,9 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     ).toEqual([rollback, rollback])
   })
 
-  test("a transaction of Orchid runs the callbacks of afterCommit of the database after its commit, without those of a nested one that rolls back", () =>
-    withTable(async () => {
-      const { database, orchid } = interop
-      const calls: string[] = []
-      const add = (name: string) =>
-        database.afterCommit(async () => {
-          calls.push(`${name}: ${await orchid.item.count()}`)
-        })
-      const failure = new Error("failure")
-
-      await orchid.$transaction(async () => {
-        await orchid.item.insert({ id: 1, name: "committed" })
-        add("transaction")
-        const nested = orchid.$transaction(async () => {
-          add("nested")
-          throw failure
-        })
-        await expect(nested).rejects.toBe(failure)
-        expect(calls).toEqual([])
-      })
-
-      expect(calls).toEqual(["transaction: 1"])
-    }))
-
-  test("rejects unsupported hooks and transaction options before writing", () =>
+  test("rejects unsupported transaction options before writing", () =>
     withTable(async () => {
       const { orchid } = interop
-      expect(() => orchid.$afterCommit(() => {})).toThrow("afterCommit")
-      expect(() => orchid.item.afterCreateCommit([], () => {})).toThrow("afterCreateCommit")
       for (const options of [
         { readOnly: true },
         { deferrable: false },

@@ -6,14 +6,8 @@ import { orchidORMWithAdapter } from "orchid-orm"
 import type { Sql } from "postgres"
 
 import { assertSessionOptions, createAdapter, rejectUnsupported } from "./adapter"
+import { createCommitScope } from "./commit-hooks"
 import type { AsyncState, TransactionAdapter } from "./orchid-types"
-
-const commitHooks = [
-  "afterCreateCommit",
-  "afterUpdateCommit",
-  "afterDeleteCommit",
-  "afterSaveCommit",
-] as const
 
 /**
  * Creates an Orchid instance whose statements and callback transactions run through the supplied Kern database.
@@ -45,8 +39,11 @@ function installStorage(query: Query, database: Database, adapter: TransactionAd
   const storage = query.internal.asyncStorage
   const getStore = storage.getStore.bind(storage)
   const run = storage.run.bind(storage)
-  // No shared mutable hook queue or nesting counter: Kern is authoritative in every async context.
-  const transaction: AsyncState = Object.freeze({ transactionAdapter: adapter, transactionId: 0 })
+  // The state has no nesting counter: Kern is authoritative in every async context.
+  const transaction: AsyncState = Object.freeze({
+    transactionAdapter: adapter,
+    transactionId: 0,
+  })
   storage.getStore = () => {
     const state = getStore()
     // A test transaction is not a transaction of the tested code: Orchid starts its automatic transactions in it, as in production.
@@ -63,6 +60,9 @@ function installStorage(query: Query, database: Database, adapter: TransactionAd
     }
     return run(state, callback)
   }
+  // Orchid keeps its after-commit scope apart from the state, and where it finds none, runs a hook in a microtask rather than after a commit.
+  const commitScope = createCommitScope(database)
+  storage.afterCommitScope.getStore = () => (database.isInTransaction() ? commitScope : undefined)
   // Orchid's test helper installs an independent fallback context, which would bypass Kern's test lifetime.
   Object.defineProperty(storage, "fallback", {
     get: () => undefined,
@@ -74,12 +74,7 @@ function installStorage(query: Query, database: Database, adapter: TransactionAd
 
 /** Installs per-instance behavior inherited by Orchid's cloned and related queries. */
 function installQuery(base: Query, database: Database): void {
-  for (const hook of commitHooks) {
-    if (base.q[hook]?.length) rejectUnsupported(`${hook} hooks`)
-    Object.defineProperty(base, hook, { value: () => rejectUnsupported(`${hook} hooks`) })
-  }
   Object.defineProperties(base, {
-    afterCommit: { value: () => rejectUnsupported("afterCommit hooks") },
     ensureTransaction: {
       value: (callback: () => Promise<unknown>) => database.ensureTransaction(callback),
     },

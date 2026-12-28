@@ -6,7 +6,7 @@ It was tested with Orchid ORM 1.79.3 (pqb 0.73.63).
 It imports Kern only through public `kern-db` entry points and keeps its version-specific transport, codecs, and Orchid state bridge outside the database and ORM packages.
 Its entry point exports only `createOrchidInterop`, `runInOrchidTransaction`, and their types; the driver, the executor, and `createOrchidDb` are internal.
 It imports Orchid only through the entry points of `orchid-orm`, and derives the types of Orchid's transaction state, which `orchid-orm` does not export, from its `Adapter` in `orchid-types.ts`, so that pqb comes in the version that the installed Orchid ORM requires.
-Remaining hooks, settings, codec refresh, and application acceptance work is tracked in [the interop backlog](../../backlog/orchid-transaction-interop.md).
+Remaining settings, codec refresh, and application acceptance work is tracked in [the interop backlog](../../backlog/orchid-transaction-interop.md).
 
 ## Setup and ownership
 
@@ -45,7 +45,14 @@ The query `then` accessor captures execution context before thenable assimilatio
 Its setter keeps the `then` that pqb gives a query of `.none()` as pqb assigns it, since pqb compares that function by identity.
 Queries constructed in one context and first executed in another use the latter; this is not transaction stamping at query construction.
 
-Commit hooks reject at table initialization or registration.
+Inside a transaction, the storage gives Orchid the after-commit scope of `commit-hooks.ts`.
+The list of the scope passes every hook that Orchid pushes, of `$afterCommit`, a table, or a query, to [`afterCommit`](transactions.md#callbacks-after-the-commit) of the database ([decision](../decisions/transactions/orchid-adapter.md)).
+Kern therefore drops the hooks of a level that rolled back, and awaits the rest before the outermost transaction resolves.
+The hooks of one query are one callback, also those of the tables of its nested writes, which Orchid pushes right after its own with the same array of records; to join them, the list keeps the hooks of the last query until the next microtask.
+The callback runs the hooks at once, and passes their errors in an `AfterCommitError` to the handlers of `catchAfterCommitError` of the query, or to `onAfterCommitError` of the database when the query has no handler.
+It waits for all handlers, and passes their errors to `onAfterCommitError` in an `AggregateError`.
+Where Orchid sees no transaction, also in a test transaction alone, it runs the hooks itself, without the adapter.
+
 A query marked for recovery by `catch`, `catchUniqueError`, or `recoverable` runs as a clone without the mark, in a nested Kern transaction inside a transaction block and directly outside one, so Orchid does not reach its own savepoint protocol.
 A recoverable write of `.none()`, such as `.none().orCreate(data).recoverable()`, bypasses the accessor and recovers through `savepoint` of the adapter, which runs its callback in a nested Kern transaction.
 The callback is the call of `query` or `arrays` of the adapter, including the decoding of the result by the executor; pqb applies `transform` after the savepoint is released, so a failure of `transform` keeps the row, as in Orchid.
@@ -96,6 +103,6 @@ Called without a database, it runs the callback by `runInExternalTransaction` of
 ## Tests
 
 The tests of the executor beside its module compare it with the native execution of Orchid; the tests of `getNativeParameters` belong to kern-db.
-Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, queries in `prepare` and in tests of `wrapTestWithCommits`, late work, transaction control in SQL text, and unsupported features.
+Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, after-commit hooks, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, queries in `prepare` and in tests of `wrapTestWithCommits`, late work, transaction control in SQL text, and unsupported features.
 The tests of `runInOrchidTransaction` beside its module check its errors with fake adapters, and what a real commit of native Orchid keeps, read from another connection; `tests/external-transaction.test.ts` applies a history of `kern-migrations`, a development dependency, in Orchid's `testTransaction`, with the database of the call and with a database of the test, with a nested test level, a failing migration, and the rollback of the outer level.
 The package test installs the packed adapter, type-checks a consumer, and runs shared transactions and a transaction started by a native instance of Orchid on Node.js.

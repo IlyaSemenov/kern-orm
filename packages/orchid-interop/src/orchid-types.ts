@@ -10,3 +10,6 @@ export type AsyncState = Parameters<AsyncStateStorage["run"]>[0]
 
 /** Adapter of Orchid's current transaction. */
 export type TransactionAdapter = Parameters<Parameters<Adapter["transaction"]>[2]>[0]
+
+/** After-commit scope of Orchid: the list to which it adds the after-commit hooks of a transaction. */
+export type CommitScope = NonNullable<ReturnType<AsyncStateStorage["afterCommitScope"]["getStore"]>>

@@ -1,7 +1,7 @@
 # Orchid on Bun SQL
 
 An entry point of `@kern-orm/orchid-interop` for an application of Orchid ORM on Bun SQL, where Kern owns the pool and the transactions, as `createOrchidInterop` does on postgres.js ([#3](https://github.com/IlyaSemenov/kern-orm/issues/3)).
-The [application that asked for it](https://github.com/romeerez/orchid-orm/issues/954#issuecomment-8045311334) already uses `prepare: false`, reads every result as text through a patch of Orchid of its own, and needs [after-commit hooks](orchid-transaction-interop.md#after-commit-hooks) too.
+The [application that asked for it](https://github.com/romeerez/orchid-orm/issues/954#issuecomment-8045311334) already uses `prepare: false` and reads every result as text through a patch of Orchid of its own.
 
 Two prototypes, on Bun 1.5.0, PostgreSQL 19, Orchid ORM 1.78.61, and pqb 0.73.50, passed the acceptance tests of the adapter on Bun SQL.
 Both reuse the bridge of the adapter and need no breaking change of kern-db, so the work fits a minor version of 1.x.
