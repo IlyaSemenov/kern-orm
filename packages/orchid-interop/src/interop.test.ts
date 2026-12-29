@@ -6,7 +6,11 @@ import type { Sql } from "postgres"
 import { createOrchidInterop } from "./interop"
 
 test.each([
-  { option: "schema", value: "public", message: "connection.schema; use orchid.schema" },
+  {
+    option: "schema",
+    value: "public",
+    message: "connection.schema; use the schema option of the Orchid instance",
+  },
   {
     option: "setConfig",
     value: { statement_timeout: "1000" },
@@ -24,7 +28,7 @@ test.each([
     let rejection: Promise<unknown>
     try {
       // createOrchidInterop checks the options and configures the client before its first await.
-      rejection = createOrchidInterop({ connection: { [option]: value } }, {})
+      rejection = createOrchidInterop({ connection: { [option]: value } })
     } finally {
       PostgresJsAdapter.configure = configure
     }
@@ -48,7 +52,7 @@ test("keeps the error of a failed initialization when closing the pool fails too
   let rejection: Promise<unknown>
   try {
     // createOrchidInterop configures the client before its first await.
-    rejection = createOrchidInterop({ connection: {} }, {}).then(
+    rejection = createOrchidInterop({ connection: {} }).then(
       () => undefined,
       (error: unknown) => error,
     )

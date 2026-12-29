@@ -21,10 +21,10 @@ import { createOrchidInterop } from "@kern-orm/orchid-interop"
 import { UserTable } from "./legacy/user.table"
 import { schema } from "./schema"
 
-export const { database, orchid } = await createOrchidInterop(
-  { connection: { databaseURL: process.env.DATABASE_URL! } },
-  { user: UserTable },
-)
+export const { database, createOrchid } = await createOrchidInterop({
+  connection: { databaseURL: process.env.DATABASE_URL! },
+})
+export const orchid = createOrchid({ user: UserTable })
 export const db = bindSchema(schema, database)
 
 await db.$transaction(async () => {

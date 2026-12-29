@@ -41,13 +41,11 @@ const { DATABASE_URL } = process.env
 
 /** Connects every library to one pool, whose statements fail rather than wait for a lock of a transaction that they should have run in. */
 async function connect({ test }: { test: boolean }) {
-  const { database, orchid } = await createOrchidInterop(
-    {
-      connection: { databaseURL: DATABASE_URL, connection: { lock_timeout: 2000 } },
-      database: { test },
-    },
-    { item: OrchidItemTable },
-  )
+  const { database, createOrchid } = await createOrchidInterop({
+    connection: { databaseURL: DATABASE_URL, connection: { lock_timeout: 2000 } },
+    database: { test },
+  })
+  const orchid = createOrchid({ item: OrchidItemTable })
   const knex = createKnexInterop(database, { types: pg.types })
   return { database, orchid, knex, db: bindSchema(schema, database) }
 }

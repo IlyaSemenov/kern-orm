@@ -95,10 +95,11 @@ async function createClients(side: Side, test: boolean) {
       },
     }
   }
-  const { database, orchid: db } = await createOrchidInterop(
-    { connection: connection(side), database: { test } },
-    tables,
-  )
+  const { database, createOrchid } = await createOrchidInterop({
+    connection: connection(side),
+    database: { test },
+  })
+  const db = createOrchid(tables)
   const helpers = test ? createTestHelpers(database, { before() {}, after() {} }) : undefined
   return { db, close: () => database.close(), test: helpers?.testTransaction }
 }

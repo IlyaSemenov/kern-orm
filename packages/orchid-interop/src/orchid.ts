@@ -12,7 +12,7 @@ import type { AsyncState, TransactionAdapter } from "./orchid-types"
 /**
  * Creates an Orchid instance whose statements and callback transactions run through the supplied Kern database.
  * The postgres.js client must be that of the driver of the database, configured by Orchid; it supplies codecs and connection metadata only.
- * Closing the Orchid instance closes the shared Kern database.
+ * `$close` of the instance rejects, since other instances may use the same database.
  */
 export function createOrchidDb<T extends OrmTableThunks, V extends OrmTableThunks = {}>(
   database: Database,

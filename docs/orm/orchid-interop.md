@@ -25,7 +25,7 @@ TypeScript still checks the code of your application.
 
 ## Create the database
 
-Replace the call of `orchidORM` with `createOrchidInterop`, pass it the same tables, and bind your kern-orm schema to the `database` it returns:
+Replace the call of `orchidORM` with `createOrchidInterop`, pass the same tables to the `createOrchid` it returns, and bind your kern-orm schema to the `database`:
 
 ```ts [src/db.ts]
 import { bindSchema } from "kern-orm"
@@ -34,29 +34,44 @@ import { createOrchidInterop } from "@kern-orm/orchid-interop"
 import { UserTable } from "./legacy/user.table"
 import { schema } from "./schema"
 
-export const { database, orchid } = await createOrchidInterop(
-  {
-    connection: { databaseURL: process.env.DATABASE_URL! },
-  },
-  { user: UserTable },
-)
+export const { database, createOrchid } = await createOrchidInterop({
+  connection: { databaseURL: process.env.DATABASE_URL! },
+})
+export const orchid = createOrchid({ user: UserTable })
 export const db = bindSchema(schema, database)
 ```
 
 Import `db` in new and converted code, and `orchid` in the rest.
 
-Pass the connection options of postgres.js, such as `databaseURL` and `max`, in `connection`, the options of `createDatabase`, such as `log`, in `database`, and the other options of `orchidORM`, such as `schema`, in `orchid`.
+Pass the connection options of postgres.js, such as `databaseURL` and `max`, in `connection`, the options of `createDatabase`, such as `log`, in `database`, and the other options of `orchidORM`, such as `schema`, as the second argument of `createOrchid`.
 `createOrchidInterop` connects to the database, so it returns a promise; await it in the module, as above, which requires ES modules.
 
-`database` and `orchid` share one connection pool; close either of them when the application stops.
+`database` and `orchid` share one connection pool.
+When the application stops, close `database`: `$close` of `orchid` rejects.
 
-To see the queries of both ORMs while you debug the application, pass `database: { log: true }`, and leave out `log` of `orchid`, which would log those of Orchid again.
+To see the queries of both ORMs while you debug the application, pass `database: { log: true }`, and leave out `log` of `createOrchid`, which would log those of Orchid again.
 The [log](./logging) has the parameters of the queries, which may hold personal data and secrets, so use it in development only.
 
 ::: details Parameters of queries in `onStatement`
 `parameters` of an Orchid query are JavaScript values, such as `1` or a `Date`.
 Those of a kern-orm query are PostgreSQL text, such as `"1"`.
 :::
+
+## Connect several Orchid instances
+
+If your application has several Orchid instances, such as one for the registry of tenants and one for the tables of a tenant, create each of them with the same `createOrchid`.
+For example, add the registry to the module above:
+
+```ts [src/db.ts]
+import { TenantTable } from "./legacy/tenant.table"
+
+export const registry = createOrchid({ tenant: TenantTable }, { schema: "registry" })
+```
+
+All instances share transactions with each other and with `db`.
+
+The `schema` and `log` options of `$withOptions` and `$transaction` apply only to the instance you call.
+To choose the schema for `db` and all instances in a transaction, pass [`searchPath`](./transactions#search-path) to `db.$transaction`: it applies to the tables without a schema of their own, such as those of `orchid`, but not of `registry`.
 
 ## Share transactions
 
@@ -126,13 +141,10 @@ Outside a transaction, the hooks work as in Orchid: the query does not wait for 
 Pass `database: { test: true }` to `createOrchidInterop` in tests, and create the [test helpers](./testing) of kern-orm with the `database` it returns:
 
 ```ts
-export const { database, orchid } = await createOrchidInterop(
-  {
-    connection: { databaseURL: process.env.DATABASE_URL! },
-    database: { test: process.env.NODE_ENV === "test" },
-  },
-  { user: UserTable },
-)
+export const { database, createOrchid } = await createOrchidInterop({
+  connection: { databaseURL: process.env.DATABASE_URL! },
+  database: { test: process.env.NODE_ENV === "test" },
+})
 ```
 
 A test transaction of kern-orm covers the queries of both ORMs.
@@ -143,7 +155,7 @@ Replace the `testTransaction` of Orchid in your tests with the test helpers of k
 Take `connectToDatabase` from the result of `createOrchidInterop` and pass it as `connect`:
 
 ```ts
-export const { database, orchid, connectToDatabase } = await createOrchidInterop(/* ... */)
+export const { database, createOrchid, connectToDatabase } = await createOrchidInterop(/* ... */)
 
 export const testWithCommits = wrapTestWithCommits(runnerTest, {
   connect: connectToDatabase,
@@ -164,7 +176,7 @@ Errors of the connection and of the lifetime of a transaction are the [errors of
 
 ## Limitations
 
-The instances of `createOrchidInterop` have these limitations:
+The Orchid instances of `createOrchidInterop` have these limitations:
 
 - The isolation level `READ UNCOMMITTED`, the transaction options `readOnly` and `deferrable`, and the `role` and `setConfig` options of Orchid are not supported.
   The postgres.js options in `connection` set the initial value of a setting on every connection of the pool, such as `connection: { connection: { statement_timeout: 5000 } }`, and `user` sets the role that the pool logs in with.
@@ -180,7 +192,7 @@ The instances of `createOrchidInterop` have these limitations:
 
 ::: details Arrays of types defined in the database
 postgres.js loads the types defined in the database once, when a query first meets one of them.
-A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the `orchid` of a new `createOrchidInterop` reads it as an array.
+A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the Orchid instances of a new call of `createOrchidInterop` read it as an array.
 
 In `prepare` of `wrapTestWithCommits`, an array of an enum that it creates can come as its text too; the tests read it as an array.
 

@@ -9,10 +9,11 @@ It imports Orchid only through the entry points of `orchid-orm`, and derives the
 
 ## Setup and ownership
 
-`createOrchidInterop(options, tables)` configures one postgres.js client through Orchid's `PostgresJsAdapter`, creates a Kern database with the postgres.js driver of kern-db over that client, and returns that database and an Orchid instance.
+`createOrchidInterop(options)` configures one postgres.js client through Orchid's `PostgresJsAdapter`, creates a Kern database with the postgres.js driver of kern-db over that client, and returns that database and `createOrchid(tables, options)`, which creates an Orchid instance over it.
 It connects before it returns, so that the initialization fails when the database is unreachable.
 A failed initialization closes the client; when closing fails too, it rejects with a `SuppressedError` whose `error` is the error of closing and `suppressed` the error of the initialization, as [transactions](transactions.md) keep an earlier error.
-Closing either returned instance closes the shared database and its pool.
+Each instance has its own bridge and async storage, so its `schema` and `log` scopes do not reach the others, while the database, which owns the transactions and the after-commit callbacks, is common to all.
+Only the database closes the pool: `$close` of an instance rejects, since other instances may use the pool.
 `connectToDatabase` of the result configures another client with the same options for a database of the given name, and creates the same driver over it, for the [copies of the database](testing.md#copies-of-the-database).
 It sets the name in the startup parameters too, which postgres.js prefers to its `database` option.
 `createOrchidDb` attaches the Orchid instance to the database and the client that supplies the codecs, which must use the driver of `createOrchidPostgresJsDriver` over that client.
@@ -82,7 +83,7 @@ It reads the catalog on another connection, so it misses a type that the current
 
 ## External transactions of a native instance
 
-`runInOrchidTransaction` of `orchid-transaction.ts` serves a native Orchid instance of `createDb` or `orchidORM` of `orchid-orm/postgres-js`, which keeps its pool and owns its transactions, unlike `createOrchidInterop`, where Kern owns them and Orchid's `testTransaction` is rejected.
+`runInOrchidTransaction` of `orchid-transaction.ts` serves a native Orchid instance of `createDb` or `orchidORM` of `orchid-orm/postgres-js`, which keeps its pool and owns its transactions, unlike the instances of `createOrchidInterop`, where Kern owns them and Orchid's `testTransaction` is rejected.
 It runs a callback in an [external transaction](transactions.md#external-transactions) of a Kern database over the innermost running scope of Orchid's current transaction, test transactions included, and never runs Orchid's statements, which keep running through Orchid.
 Called without a database, it runs the callback by `runInExternalTransaction` of kern-db, which passes it a database without a pool, so that an application without a Kern database needs no driver; the number of arguments tells the form, since a callable object could fit either type of the second.
 
@@ -106,7 +107,7 @@ Called without a database, it runs the callback by `runInExternalTransaction` of
 ## Tests
 
 The tests of the executor beside its module compare it with the native execution of Orchid; the tests of `getNativeParameters` belong to kern-db.
-Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, after-commit hooks, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, queries in `prepare` and in tests of `wrapTestWithCommits`, late work, transaction control in SQL text, and unsupported features.
+Acceptance tests in `tests/` use real Orchid tables and Kern queries through the entry point for CRUD, relation reads, nested writes, automatic hook transactions, both transaction entry points, nested rollback, recoverable queries, after-commit hooks, concurrency, schema scopes of concurrent and nested transactions, the options of a transaction for a query that its callback returns directly, isolation, test levels, queries in `prepare` and in tests of `wrapTestWithCommits`, late work, several instances over one database, transaction control in SQL text, and unsupported features.
 The tests of `runInOrchidTransaction` beside its module check its errors with fake adapters, what a real commit of native Orchid keeps, read from another connection, and the callbacks of `afterCommit`, also in Orchid's `testTransaction`.
 `tests/external-transaction.test.ts` applies a history of `kern-migrations`, a development dependency, in Orchid's `testTransaction`, with the database of the call and with a database of the test, with a nested test level, a failing migration, and the rollback of the outer level.
 The package test installs the packed adapter, type-checks a consumer, and runs shared transactions and a transaction started by a native instance of Orchid on Node.js.

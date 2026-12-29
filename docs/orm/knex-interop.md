@@ -131,10 +131,10 @@ import { Model } from "objection"
 import { FormTable } from "./legacy/form.table"
 import { schema } from "./schema"
 
-export const { database, orchid } = await createOrchidInterop(
-  { connection: { databaseURL: process.env.DATABASE_URL! } },
-  { form: FormTable },
-)
+export const { database, createOrchid } = await createOrchidInterop({
+  connection: { databaseURL: process.env.DATABASE_URL! },
+})
+export const orchid = createOrchid({ form: FormTable })
 export const db = bindSchema(schema, database)
 
 export const knex = createKnexInterop(database)

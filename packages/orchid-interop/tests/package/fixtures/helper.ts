@@ -11,11 +11,12 @@ export class ItemTable extends BaseTable {
   }))
 }
 
-export const connect = () =>
-  createOrchidInterop(
-    { connection: { databaseURL: process.env.DATABASE_URL! } },
-    { item: ItemTable },
-  )
+export const connect = async () => {
+  const { database, createOrchid } = await createOrchidInterop({
+    connection: { databaseURL: process.env.DATABASE_URL! },
+  })
+  return { database, orchid: createOrchid({ item: ItemTable }) }
+}
 
 // The package test ignores the errors in the declarations of Orchid ORM, but not those of the code that uses them.
 export async function query(interop: Awaited<ReturnType<typeof connect>>) {

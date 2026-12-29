@@ -29,5 +29,5 @@ try {
   console.log(JSON.stringify({ ...shared, joined }))
 } finally {
   await native.$close()
-  await orchid.$close()
+  await database.close()
 }

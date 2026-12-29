@@ -25,7 +25,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 ### Orchid interoperability
 
-- [Several Orchid instances over one pool](backlog/several-orchid-instances-over-one-pool.md): a factory that creates an Orchid instance for each set of tables, such as a registry of tenants and the tables of a tenant.
 - [Orchid adapter in an application](backlog/orchid-adapter-in-an-application.md): moving a part of an existing application to kern-orm, and the cases to cover there.
 - [Orchid on Bun SQL](backlog/orchid-on-bun-sql.md): the adapter over a pool of Bun SQL, whose transactions Kern owns.
 

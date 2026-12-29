@@ -1,12 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 
-import type { OrchidInterop } from "@kern-orm/orchid-interop"
+import type {
+  OrchidInstanceOptions,
+  OrchidInterop,
+  OrchidInteropOptions,
+} from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
 import type { StatementEvent } from "kern-db"
 import { identifier } from "kern-db"
 import { createTestHelpers, waitForLockedStatement } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
+import type { OrchidORM, OrmTableThunks } from "orchid-orm"
 import {
   AfterCommitError,
   createBaseTable,
@@ -45,29 +50,42 @@ const schema = defineSchema({
 
 const { DATABASE_URL } = process.env
 
+/** Shared database with one Orchid instance. */
+type Connected<T extends OrmTableThunks> = OrchidInterop & { orchid: OrchidORM<T> }
+
+/** Connects a database with one Orchid instance for `tables`. */
+async function connect<T extends OrmTableThunks>(
+  tables: T,
+  options?: Partial<OrchidInteropOptions>,
+  orchidOptions?: OrchidInstanceOptions,
+): Promise<Connected<T>> {
+  const interop = await createOrchidInterop({
+    connection: { databaseURL: DATABASE_URL },
+    ...options,
+  })
+  return { ...interop, orchid: interop.createOrchid(tables, orchidOptions) }
+}
+
 describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
-  let interop: OrchidInterop<typeof tables>
+  let interop: Connected<typeof tables>
   const logged: string[] = []
   const events: StatementEvent[] = []
   beforeAll(async () => {
-    interop = await createOrchidInterop(
-      {
-        connection: { databaseURL: DATABASE_URL },
-        database: { onStatement: event => void events.push(event) },
-        orchid: { logger: { log: message => void logged.push(message), warn() {}, error() {} } },
-      },
+    interop = await connect(
       tables,
+      { database: { onStatement: event => void events.push(event) } },
+      { logger: { log: message => void logged.push(message), warn() {}, error() {} } },
     )
   })
   afterAll(async () => {
     await interop?.database.close()
   })
 
+  const createTables =
+    'CREATE TEMP TABLE kern_orchid_item (id integer PRIMARY KEY, name text NOT NULL); CREATE TEMP TABLE kern_orchid_child (id integer PRIMARY KEY, "itemId" integer REFERENCES kern_orchid_item)'
   async function withTable(callback: () => Promise<void>, database = interop.database) {
     await database.session(async () => {
-      await database.script(
-        'CREATE TEMP TABLE kern_orchid_item (id integer PRIMARY KEY, name text NOT NULL); CREATE TEMP TABLE kern_orchid_child (id integer PRIMARY KEY, "itemId" integer REFERENCES kern_orchid_item)',
-      )
+      await database.script(createTables)
       try {
         await callback()
       } finally {
@@ -397,15 +415,11 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
       }
     }
     const hookedTables = { item: HookedItemTable, child: HookedChildTable }
-    let hooked: OrchidInterop<typeof hookedTables>
+    let hooked: Connected<typeof hookedTables>
     beforeAll(async () => {
-      hooked = await createOrchidInterop(
-        {
-          connection: { databaseURL: DATABASE_URL },
-          database: { onAfterCommitError: error => void errors.push(error) },
-        },
-        hookedTables,
-      )
+      hooked = await connect(hookedTables, {
+        database: { onAfterCommitError: error => void errors.push(error) },
+      })
     })
     beforeEach(() => {
       calls.length = 0
@@ -690,10 +704,7 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
       }))
 
     test("run in a test transaction after the outermost transaction of the tested code", async () => {
-      const { database, orchid } = await createOrchidInterop(
-        { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
-        hookedTables,
-      )
+      const { database, orchid } = await connect(hookedTables, { database: { test: true } })
       try {
         const { testTransaction } = createTestHelpers(database, { before() {}, after() {} })
         await testTransaction(async () => {
@@ -786,10 +797,7 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     }))
 
   test("Kern test transactions isolate Orchid and preserve production ensureTransaction semantics", async () => {
-    const { database, orchid } = await createOrchidInterop(
-      { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
-      tables,
-    )
+    const { database, orchid } = await connect(tables, { database: { test: true } })
     try {
       const { testTransaction } = createTestHelpers(database, { before() {}, after() {} })
       await testTransaction(async () => {
@@ -816,16 +824,11 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
   })
 
   test("failed automatic Orchid writes roll back inside a Kern test transaction", async () => {
-    const { database, orchid } = await createOrchidInterop(
-      { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
-      tables,
-    )
+    const { database, orchid } = await connect(tables, { database: { test: true } })
     try {
       const { testTransaction } = createTestHelpers(database, { before() {}, after() {} })
       await testTransaction(async () => {
-        await database.script(
-          'CREATE TEMP TABLE kern_orchid_item (id integer PRIMARY KEY, name text NOT NULL); CREATE TEMP TABLE kern_orchid_child (id integer PRIMARY KEY, "itemId" integer REFERENCES kern_orchid_item)',
-        )
+        await database.script(createTables)
         await expect(
           Promise.resolve(
             orchid.item
@@ -862,7 +865,7 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     const ticket1 = { id: 1, document: { tags: ["a"] }, states: ["open" as const] }
     const ticket2 = { id: 2, document: { tags: [] }, states: ["closed" as const, "open" as const] }
 
-    let testInterop: OrchidInterop<{ ticket: typeof TicketTable }>
+    let testInterop: Connected<{ ticket: typeof TicketTable }>
     let prepared: unknown
     /** Runs a test that commits, after `beforeAll` creates its database. */
     let runTest: (callback: () => Promise<void>) => Promise<void>
@@ -880,10 +883,7 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     }
 
     beforeAll(async () => {
-      testInterop = await createOrchidInterop(
-        { connection: { databaseURL: DATABASE_URL }, database: { test: true } },
-        { ticket: TicketTable },
-      )
+      testInterop = await connect({ ticket: TicketTable }, { database: { test: true } })
       const { database, orchid } = testInterop
       runTest = createTestRunner(testInterop, async () => {
         await database.script(`
@@ -952,10 +952,10 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
         const url = new URL(DATABASE_URL!)
         if (source === "the URL") url.searchParams.set("database", database)
         const connection = source === "the URL" ? {} : { database }
-        const named = await createOrchidInterop(
-          { connection: { databaseURL: url.href, connection }, database: { test: true } },
-          tables,
-        )
+        const named = await connect(tables, {
+          connection: { databaseURL: url.href, connection },
+          database: { test: true },
+        })
         try {
           const runNamedTest = createTestRunner(named, async () => {})
           await runNamedTest(async () => {
@@ -971,11 +971,162 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     )
   })
 
-  test("Orchid testTransaction rejects before opening its fallback transaction", async () => {
-    const { database, orchid } = await createOrchidInterop(
-      { connection: { databaseURL: DATABASE_URL } },
-      tables,
+  describe("several instances over one database", () => {
+    // Both instances name their table `item`, as a registry of tenants and the tables of a tenant can.
+    class ParentTable extends BaseTable {
+      override readonly table = "kern_orchid_item"
+      override columns = this.setColumns(t => ({
+        id: t.integer().primaryKey(),
+        name: t.text(),
+      }))
+    }
+    class PartTable extends BaseTable {
+      override readonly table = "kern_orchid_child"
+      override columns = this.setColumns(t => ({
+        id: t.integer().primaryKey(),
+        itemId: t.integer(),
+      }))
+    }
+    const logs = { parents: [] as string[], parts: [] as string[] }
+    const createOptions = (name: keyof typeof logs): OrchidInstanceOptions => ({
+      logger: { log: message => void logs[name].push(message), warn() {}, error() {} },
+    })
+    const createInstances = ({ createOrchid }: OrchidInterop) => ({
+      parents: createOrchid({ item: ParentTable }, createOptions("parents")),
+      parts: createOrchid({ item: PartTable }, createOptions("parts")),
+    })
+
+    let instances: ReturnType<typeof createInstances>
+    beforeAll(() => {
+      instances = createInstances(interop)
+    })
+
+    test.each(["Kern", "one instance"])(
+      "share a transaction of %s, its nested transactions, and its commit",
+      owner =>
+        withTable(async () => {
+          const { parents, parts } = instances
+          const db = bindSchema(schema, interop.database)
+          const calls: string[] = []
+          const failure = new Error("roll back the nested transaction")
+          const run = async () => {
+            await parents.item.insert({ id: 1, name: "parent" })
+            await parts.item.insert({ id: 10, itemId: 1 })
+            parts.$afterCommit(() => void calls.push("hook"))
+            await expect(
+              parts.$transaction(async () => {
+                await parents.item.insert({ id: 2, name: "nested" })
+                parents.$afterCommit(() => void calls.push("hook of the nested transaction"))
+                throw failure
+              }),
+            ).rejects.toBe(failure)
+            expect(await db.item.select("id")).toEqual([{ id: 1 }])
+            expect([parents.$isInTransaction(), parts.$isInTransaction()]).toEqual([true, true])
+            calls.push("end")
+          }
+          await (owner === "Kern" ? interop.database.transaction(run) : parents.$transaction(run))
+          expect(calls).toEqual(["end", "hook"])
+          expect(await parents.item.pluck("id")).toEqual([1])
+          expect(await parts.item.pluck("id")).toEqual([10])
+        }),
     )
+
+    test("roll back together", () =>
+      withTable(async () => {
+        const { parents, parts } = instances
+        const failure = new Error("roll back")
+        await expect(
+          parts.$transaction(async () => {
+            await parents.item.insert({ id: 1, name: "parent" })
+            await parts.item.insert({ id: 10, itemId: 1 })
+            throw failure
+          }),
+        ).rejects.toBe(failure)
+        expect([await parents.item.count(), await parts.item.count()]).toEqual([0, 0])
+      }))
+
+    test("keep the schema and log of $withOptions and $transaction to the instance that sets them", async () => {
+      const { parents, parts } = instances
+      const options = { schema: "other", log: true }
+      const check = async () => {
+        logs.parents.length = logs.parts.length = 0
+        expect(JSON.stringify(parents.item.toSQL())).toContain("other")
+        expect(JSON.stringify(parts.item.toSQL())).not.toContain("other")
+        await parents.$query`SELECT 1`
+        await parts.$query`SELECT 1`
+        expect([logs.parents.length, logs.parts.length]).toEqual([1, 0])
+      }
+      await parents.$withOptions(options, check)
+      await parents.$transaction(options, check)
+    })
+
+    // Orchid ORM 1.79.2 inserted the row into the schema of the query that ran in the hook: https://github.com/romeerez/orchid-orm/issues/923
+    test("keep the schema of a query whose hook runs a query of another instance", async () => {
+      const { parents, parts } = instances
+      // A suffix of the run keeps concurrent runs of the test from waiting for the names of each other's schemas.
+      const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12)
+      const target = `kern_orchid_target_${suffix}`
+      const other = `kern_orchid_other_${suffix}`
+      const countItems = (name: string) =>
+        interop.database.query`SELECT FROM ${identifier(name)}.kern_orchid_item`
+      const rollback = new Error("roll back the schemas")
+      await expect(
+        parents.$transaction({ schema: target }, async () => {
+          for (const name of [target, other]) {
+            await interop.database.query`CREATE SCHEMA ${identifier(name)}`
+            await interop.database
+              .query`CREATE TABLE ${identifier(name)}.kern_orchid_item (id integer, name text)`
+          }
+          // Only the other schema has the table that the hook reads.
+          await interop.database
+            .query`CREATE TABLE ${identifier(other)}.kern_orchid_child (id integer, "itemId" integer)`
+          let partCount: number | undefined
+          await parents.item
+            .beforeCreate(async () => {
+              partCount = await parts.$withOptions({ schema: other }, async () =>
+                parts.item.count(),
+              )
+            })
+            .insert({ id: 1, name: "row" })
+          expect(partCount).toBe(0)
+          expect([await countItems(target), await countItems(other)]).toEqual([1, 0])
+          throw rollback
+        }),
+      ).rejects.toBe(rollback)
+    })
+
+    test("run in a test transaction of the database", async () => {
+      const testInterop = await createOrchidInterop({
+        connection: { databaseURL: DATABASE_URL },
+        database: { test: true },
+      })
+      try {
+        const { parents, parts } = createInstances(testInterop)
+        const { testTransaction } = createTestHelpers(testInterop.database, {
+          before() {},
+          after() {},
+        })
+        await testTransaction(async () => {
+          await testInterop.database.script(createTables)
+          await parents.item.insert({ id: 1, name: "parent" })
+          await parts.$transaction(async () => parts.item.insert({ id: 10, itemId: 1 }))
+          expect(await parts.item.count()).toBe(1)
+          expect(parents.$isInTransaction()).toBe(false)
+        })
+      } finally {
+        await testInterop.database.close()
+      }
+    })
+
+    test("reject $close, which would close the database of the others", async () => {
+      const { parents, parts } = instances
+      await expect(parents.$close()).rejects.toThrow("use database.close")
+      expect((await parts.$query`SELECT 1 AS one`).rows).toEqual([{ one: 1 }])
+    })
+  })
+
+  test("Orchid testTransaction rejects before opening its fallback transaction", async () => {
+    const { database, orchid } = await connect(tables)
     try {
       await expect(orchidTestTransaction.start(orchid)).rejects.toThrow("use Kern test helpers")
       expect(database.isInTransaction()).toBe(false)
@@ -984,12 +1135,10 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     }
   })
 
-  test("rejects the db option of Orchid, which would run the queries on another pool", async () => {
-    const orchid = { log: false, db: interop.orchid.$qb }
-    await expect(
-      // @ts-expect-error Orchid prefers db to the adapter.
-      createOrchidInterop({ connection: { databaseURL: DATABASE_URL }, orchid }, tables),
-    ).rejects.toThrow("db option")
+  test("rejects the db option of Orchid, which would run the queries on another pool", () => {
+    const options = { log: false, db: interop.orchid.$qb }
+    // @ts-expect-error Orchid prefers db to the adapter.
+    expect(() => interop.createOrchid(tables, options)).toThrow("db option")
   })
 
   test("concurrent transactions keep separate connections and context", async () => {

@@ -125,7 +125,7 @@ export function createAdapter(database: Database, client: Sql): TransactionAdapt
       rejectUnsupported(
         "recoverable writes of .none() that select relations; run the write without recovery in a transaction of its own and catch the error outside it",
       ),
-    close: () => database.close(),
+    close: async () => rejectUnsupported("closing an Orchid instance; use database.close"),
     getDatabase: () => client.options.database ?? adapter.getUser(),
     getUser: () =>
       typeof client.options.user === "string"
