@@ -1,5 +1,11 @@
 # kern-orm
 
+## 1.1.0
+
+### Minor Changes
+
+- da564ea: Add `relationNamesOf`, which lists the relations of the table of a query, and `RelationNameOf`, which types their names in functions that take queries of any table.
+
 ## 1.0.0
 
 ### Major Changes

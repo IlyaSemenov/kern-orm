@@ -120,7 +120,7 @@
     },
     "packages/orchid-interop": {
       "name": "@kern-orm/orchid-interop",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
         "kern-db": "workspace:*",
@@ -137,7 +137,7 @@
     },
     "packages/orm": {
       "name": "kern-orm",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "fehler": "^2.4.0",
         "kern-db": "^1.0.0",

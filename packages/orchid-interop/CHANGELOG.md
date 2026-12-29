@@ -1,5 +1,15 @@
 # @kern-orm/orchid-interop
 
+## 0.6.0
+
+### Minor Changes
+
+- c2285a0: Require Orchid ORM 1.79.3 or later, where `$transaction` rejects when PostgreSQL did not commit, such as after a failed statement in `runInOrchidTransaction`, and concurrent queries keep the schemas of their own `$withOptions`.
+- f1ca8d2: Support `db.$afterCommit()` and `database.afterCommit()` in `runInOrchidTransaction`: the callbacks run once the outermost transaction of Orchid ORM commits.
+- 81901b5: Support the after-commit hooks of Orchid ORM in `createOrchidInterop`: `orchid.$afterCommit()` and hooks of tables and queries such as `afterCreateCommit`.
+- 4e4c5b7: Support several Orchid ORM instances over one pool: `createOrchidInterop()` returns `createOrchid(tables, options)` instead of `orchid` and takes neither the tables nor the `orchid` options.
+  Close `database` instead of the Orchid instance, whose `$close()` rejects.
+
 ## 0.5.0
 
 ### Minor Changes
