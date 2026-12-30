@@ -1,5 +1,11 @@
 # @kern-orm/orchid-interop
 
+## 0.8.0
+
+### Minor Changes
+
+- 3c8a1cf: Support the `readOnly` and `deferrable` options of `orchid.$transaction()`, and require `kern-db` 1.1.0 or later.
+
 ## 0.7.0
 
 ### Minor Changes

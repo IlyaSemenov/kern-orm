@@ -1,5 +1,19 @@
 # kern-orm
 
+## 1.3.0
+
+### Minor Changes
+
+- e0e7951: Add `onConflict(...columns).doSelect()` after `insert` and `insertMany` to return the existing record unchanged when a record with the same key exists.
+  On PostgreSQL versions older than 19, it requires `postgresVersion` in `createDatabase()` and supports only `insert`.
+- 142f61a: Add the type `RelatedQueryOf` for functions that take a query of any table and a callback that changes the query of its relation.
+- 431abbf: Support `upsert({})` on PostgreSQL 17 and 18 when `postgresVersion` is set in `createDatabase()`.
+
+### Patch Changes
+
+- cf6cad6: Explain in grouping errors that a nested query that repeats an expression of `groupBy` requires PostgreSQL 19.
+- Updated dependencies: kern-db@1.2.0
+
 ## 1.2.0
 
 ### Minor Changes

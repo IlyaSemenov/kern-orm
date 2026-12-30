@@ -1,5 +1,11 @@
 # @kern-orm/knex-interop
 
+## 0.3.0
+
+### Minor Changes
+
+- 3c8a1cf: Support the `readOnly` option of `knex.transaction()`, and require `kern-db` 1.1.0 or later.
+
 ## 0.2.1
 
 ### Patch Changes

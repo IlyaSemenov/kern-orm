@@ -1,5 +1,18 @@
 # kern-migrations
 
+## 1.2.0
+
+### Minor Changes
+
+- 8ac9cc9: Add `new <name> --from-dump <file>` to `runMigrationCli()`, which creates a migration from the output of `pg_dump --schema-only`.
+- 7a7eedf: Reject unknown options of migration helpers, such as `uniqe` instead of `unique` in `createIndex`.
+  If a released migration fails to load, keep the SQL that it ran: remove the misspelled option rather than correct it, and change the schema in a new migration.
+- 0ee7d1f: Reject unknown options, and require `searchPath` to be an array of schema names.
+
+### Patch Changes
+
+- 1a6dd14: Fix the unclear error when passing an object of migrations directly to `migrate` or another function that expects a migration history.
+
 ## 1.1.0
 
 ### Minor Changes

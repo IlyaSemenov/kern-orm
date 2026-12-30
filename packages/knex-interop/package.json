@@ -1,6 +1,6 @@
 {
   "name": "@kern-orm/knex-interop",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Run Knex, Objection.js, and kern-orm queries in the same transactions while moving an application to kern-orm",
   "keywords": [
     "kern-db",
