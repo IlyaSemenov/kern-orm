@@ -49,7 +49,7 @@ function runScenario(
         },
       )
     }
-    // The driver contract records nothing.
+    // Some scenarios record nothing.
     const entries = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []
     const lines: string[] = []
     const byProcess = new Map<number, string[]>()
@@ -387,6 +387,30 @@ describeOnNode("node:test", () => {
 
       expect(readTapOutcomes(report)).toEqual(getTimeoutOutcomes("testTimeoutFailure"))
       expect(processes).toEqual([timeoutLines])
+    },
+    60_000,
+  )
+
+  it.skipIf(!DATABASE_URL)(
+    "runs each handler of an in-process server in the context of the test or fixture seed that sent the request",
+    () => {
+      const { report } = runNodeTest("node", ["--test", "in-process-server.ts"], { failing: true })
+
+      expect(readTapOutcomes(report)).toEqual([
+        "in a fixture > shares uncommitted changes with a handler in both directions: passed",
+        "in a fixture > rolls back the changes of the handlers of the previous test: passed",
+        "in a fixture > runs a transaction of a handler: passed",
+        "in a fixture > runs a query of a handler that has read the body of its request: passed",
+        "in a fixture > runs a request sent inside a transaction in that transaction: passed",
+        "in a fixture > refuses a request without the ID of a context: passed",
+        "in a fixture > keeps the headers of a request: passed",
+        "in a fixture > passes without awaiting a request that the server holds: passed",
+        "in a fixture > keeps the request of the previous test out of its own transaction: passed",
+        "in a fixture > times out: testTimeoutFailure",
+        "in a fixture > keeps the requests of the timed-out test out of its own transaction: passed",
+        "without a fixture > runs the requests of concurrent test transactions each in its own: passed",
+        "without a fixture > runs a request of a test that commits in the database of the test: passed",
+      ])
     },
     60_000,
   )

@@ -2501,13 +2501,13 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
-          id: "browser-tests",
-          title: "Browser tests in test transactions",
+          id: "server-tests",
+          title: "Requests to a running server in test transactions",
           description:
-            "Run the requests of each browser test to a running server in a transaction that rolls back after the test.",
-          research: research("testing.md#requests-of-browser-tests-to-a-running-server"),
+            "Run the requests that each test sends to a server in another process, such as those of a browser, in a transaction that rolls back after the test.",
+          research: research("testing.md#requests-of-tests-to-a-running-server"),
           cells: {
-            kern: { status: "supported", href: "/orm/testing#browser-tests" },
+            kern: { status: "supported", href: "/orm/testing#server-in-another-process" },
           },
         },
         {

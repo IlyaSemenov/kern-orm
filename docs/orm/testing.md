@@ -217,11 +217,124 @@ Without a signal, as with `testTransaction` under `bun:test`, the transaction of
 A query that the test has already sent runs to its end before the rollback.
 To limit how long such a query delays the next test, set `statement_timeout` for the connections of the test database.
 
-## Browser tests
+## In-process server
 
-To run browser tests, such as with Playwright, against a running server, run the requests of each test in a test transaction that the server opens when the test starts and rolls back when it ends.
+To test an HTTP server that runs in the process of the tests, run the handler of each request in the async context of the test that sent it.
+Then the handler works in the test transaction: it sees the uncommitted changes of the test, the test sees those of the handler, and all of them roll back with the test.
 
-Start the server for browser tests with a database created with `test: true`, prepare the database in a fixture with `openTestFixture`, and add routes that open and close the test transaction of a test, and a middleware that runs every request of a test in its test transaction, such as with Hono:
+Send the requests with a function that captures its context and passes the ID of the context in a header:
+
+```ts
+// test/request.ts
+import { AsyncLocalStorage } from "node:async_hooks"
+
+/** Async contexts of the code that waits for responses, by the IDs in the headers of its requests. */
+export const contexts = new Map<string, <T>(callback: () => T) => T>()
+
+export async function sendRequest(
+  input: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const id = crypto.randomUUID()
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  )
+  headers.set("x-test-context", id)
+  contexts.set(id, AsyncLocalStorage.snapshot())
+  try {
+    return await fetch(input, { ...init, headers })
+  } finally {
+    contexts.delete(id)
+  }
+}
+```
+
+Capture the context for each request, as here, rather than once for a client that several tests share.
+
+In the server for the tests, run the application in the context of the request, and refuse a request without one:
+
+::: code-group
+
+```ts [Node.js]
+// test/server.ts
+import { once } from "node:events"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { after } from "node:test"
+
+import { app } from "#app"
+import { contexts } from "./request"
+
+const server = createServer((request, response) => {
+  const runInContext = contexts.get(String(request.headers["x-test-context"]))
+  if (!runInContext) {
+    response.writeHead(409).end("The request was not sent by a running test")
+    return
+  }
+  // The listener that the application passes to `createServer` in production, which also answers failures.
+  runInContext(() => app(request, response))
+})
+await once(server.listen(0, "127.0.0.1"), "listening")
+after(() => {
+  server.close()
+})
+
+export const serverUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+```
+
+```ts [Bun]
+// test/server.ts
+import { app } from "#app"
+import { contexts } from "./request"
+
+const server = Bun.serve({
+  port: 0,
+  fetch(request) {
+    const runInContext = contexts.get(request.headers.get("x-test-context") ?? "")
+    if (!runInContext) {
+      return new Response("The request was not sent by a running test", { status: 409 })
+    }
+    return runInContext(() => app.fetch(request))
+  },
+})
+
+export const serverUrl = server.url
+```
+
+:::
+
+Then send the requests of the tests, and of the seeds of [fixtures](#fixtures), with `sendRequest`:
+
+```ts
+import assert from "node:assert/strict"
+
+import { test } from "./helpers"
+import { sendRequest } from "./request"
+import { serverUrl } from "./server"
+
+test("lists the forms", async () => {
+  await createForm({ name: "Survey" })
+  const response = await sendRequest(new URL("/forms", serverUrl))
+  assert.deepEqual(await response.json(), [{ name: "Survey" }])
+})
+```
+
+Each request belongs to the test that sent it, so this also works for test transactions that run at once without a fixture, and for [tests that commit](#tests-that-commit):
+
+- The server refuses a request without the header, so give a client of another library, such as an SDK, `sendRequest` as its `fetch`.
+- A request that a test does not await, or sends after it times out, never runs in the transaction of another test.
+  Its handler may still start after its test ends, but its queries fail.
+- Send requests outside the transactions of the test: a request sent inside `db.$transaction` runs in that transaction, unlike in production.
+- On Node.js, a request event listener, such as a listener for `end`, may run outside the test context.
+  If your application makes its queries there, wrap the listener in `AsyncLocalStorage.bind` where you add it, or read the body with `for await` instead.
+
+If the server runs in another process, see [Server in another process](#server-in-another-process).
+
+## Server in another process
+
+To test a server that runs in a separate process, such as in browser tests, run the requests of each test in a test transaction that the server opens when the test starts and rolls back when it ends.
+
+Start the server for the tests with a database created with `test: true`, prepare the database in a fixture with `openTestFixture`, and add routes that open and close the test transaction of a test, and a middleware that runs every request of a test in its test transaction, such as with Hono:
 
 ```ts
 import { Hono } from "hono"
@@ -265,7 +378,8 @@ app.use(async (c, next) => {
 })
 ```
 
-In the browser tests, open the test transaction before each test, send its ID with every request of the browser, and close it after closing the browser, such as with an automatic fixture of Playwright:
+In the tests, open the test transaction before each test, send its ID with every request, and close it after the test.
+With Playwright, an automatic fixture can do this, also for the requests of the browser:
 
 ```ts
 import { test as base } from "@playwright/test"
@@ -297,7 +411,8 @@ test("lists the forms", async ({ page, request, testId }) => {
 ```
 
 The ID ties a request to its test, so a request that comes late, after its test has ended or the next test has rolled back its test transaction, never runs in the test transaction of the next test, and the server answers it with 409.
-When the pages send requests to the server from another origin, allow the header in the CORS settings of the server.
+The server keeps the open test transactions in memory, so run it as a single process, or send all requests of a test to the same one.
+When the pages of a browser test send requests to the server from another origin, allow the header in the CORS settings of the server.
 
 The requests of a test see the changes of its earlier requests, and the changes of all of them roll back when the test ends:
 
@@ -305,7 +420,7 @@ The requests of a test see the changes of its earlier requests, and the changes 
   A transaction of a request that waits for another request of the same test, such as for a request to the same server, waits until the test ends.
 - A query of a request that keeps running after its test has ended fails.
 
-While a fixture is open, browser tests run one at a time: opening a test transaction rolls back the one still open, such as of a test that crashed.
+While a fixture is open, tests run one at a time: opening a test transaction rolls back the one still open, such as of a test that crashed.
 Without a fixture, each test transaction runs on a connection of its own, so tests can run in parallel workers, each creating its own data in its test transaction, on a database that has its migrations applied.
 
 Closing the database rolls back the fixture and the open test transactions.

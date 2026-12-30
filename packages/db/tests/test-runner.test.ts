@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url"
 
 import type { RecordedRelease, RecordedStatement } from "@kern-orm/test-harness/recording-driver"
 
-/** Runs `bun test` with `args` in the runner directory and returns the result its tests print, with the names of the failed tests and whether it reported an error outside of tests. */
-function runBunTest(args: string[]) {
+const { DATABASE_URL } = process.env
+
+/** Runs `bun test` with `args` in the runner directory and returns its output and errors, the number of the tests that passed, the names of the failed ones, and whether it reported an error outside of tests. */
+function runBun(args: string[]) {
   const { stdout, stderr, error } = spawnSync("bun", ["test", ...args], {
     cwd: fileURLToPath(new URL("runner", import.meta.url)),
     encoding: "utf8",
@@ -15,8 +17,6 @@ function runBunTest(args: string[]) {
     timeout: 30_000,
   })
   expect(error).toBeUndefined()
-  const line = stdout.split("\n").find(text => text.startsWith("RESULT "))
-  expect(line).toBeDefined()
   const failed: string[] = []
   for (const text of stderr.split("\n")) {
     const match = /^\(fail\) (.+) \[[\d.]+m?s\]$/.exec(text)
@@ -24,13 +24,22 @@ function runBunTest(args: string[]) {
       failed.push(match[1]!)
     }
   }
+  const passed = Number(/^ (\d+) pass$/m.exec(stderr)?.[1])
+  return { stdout, stderr, passed, failed, unhandledError: stderr.includes("Unhandled error") }
+}
+
+/** Runs `bun test` as `runBun` does, and also returns the result that its tests print. */
+function runBunTest(args: string[]) {
+  const { stdout, failed, unhandledError } = runBun(args)
+  const line = stdout.split("\n").find(text => text.startsWith("RESULT "))
+  expect(line).toBeDefined()
   const result = JSON.parse(line!.slice("RESULT ".length)) as {
     statements: RecordedStatement[]
     releases?: RecordedRelease[]
     lateResults?: string[]
     copies?: string[][]
   }
-  return { ...result, failed, unhandledError: stderr.includes("Unhandled error") }
+  return { ...result, failed, unhandledError }
 }
 
 describe("test transactions", () => {
@@ -242,4 +251,19 @@ describe("test fixtures", () => {
     ])
     expect(releases).toEqual([{ connection: 1 }])
   })
+})
+
+describe("in-process server", () => {
+  it.skipIf(!DATABASE_URL)(
+    "runs each handler in the context of the test or fixture seed that sent the request",
+    () => {
+      const { stderr, passed, failed, unhandledError } = runBun(["./in-process-server.ts"])
+
+      expect(failed).toEqual(["in a fixture > times out"])
+      expect(stderr).toContain("this test timed out after 200ms")
+      expect(passed).toBe(12)
+      expect(unhandledError).toBe(false)
+    },
+    60_000,
+  )
 })

@@ -79,6 +79,8 @@ The test of each package checks what its build, manifest, and entry points can b
   It rejects a [session](transactions.md#sessions) there too, since none of its statements can run outside a transaction.
   Only in a test that commits do they run, in a [copy of the database](#copies-of-the-database).
 - Late code of a timed-out test never runs in the transaction of another test, but it keeps running in its own level until that level ends, is aborted, or, in a fixture, is preempted.
+- The level of a test, and the copy of a [test that commits](#copies-of-the-database), must be found by the async context alone, so that `AsyncLocalStorage.snapshot()` restores the context of a test in a request handler: the guides run the handlers of a server in the process of the tests this way ([decision](../decisions/testing/in-process-server.md)).
+  `packages/db/tests/runner/server-tests.ts` checks that recipe with `bun:test` and `node:test`; change the recipe and its tests together.
 - A test transaction takes the abort signal of its test, such as `t.signal` of `node:test` or the signal of the test context of Vitest.
   `bun:test` has no signal for each test: `wrapTest` aborts its own signal in `onTestFinished` of the hooks, which `bun:test` runs after each attempt of a test, also once it times out, and resolves the test instead of rejecting once the runner has finished it, since `bun:test` reports a later rejection as an error between tests.
   Without that hook, `wrapTest` passes the signal of the test context, the first argument of a test function with an `AbortSignal` as its `signal`, except for a test reached through `each`, whose arguments are a row of its table; without either, a test relies on preemption.
