@@ -60,13 +60,13 @@ it.each([
   ["redo", redo],
   ["getMigrationStatus", getMigrationStatus],
 ] as const)(
-  "%s rejects a value that is not a target, such as a client of PostgreSQL, with TypeError before checking its options",
+  "%s rejects a value that is not a target, such as a client of PostgreSQL, with TypeError before checking its other arguments",
   async (_, call) => {
     // postgres.js connects only at the first query, which the call never sends.
     const sql = postgres("postgres://localhost/none")
 
     await expect(
-      call(sql as never, defineMigrations({ "0001_create_form": createForm }), {
+      call(sql as never, { "0001_create_form": createForm } as never, {
         count: 0,
         schemaName: "",
       }),
@@ -78,7 +78,7 @@ it.each([
   },
 )
 
-describe("options", () => {
+describe("arguments after the target", () => {
   /** Driver that rejects every statement, so that a call that sends one rejects with its error. */
   const driver: Driver = {
     execute: () => Promise.reject(new Error("No statement runs")),
@@ -90,6 +90,22 @@ describe("options", () => {
     },
   }
   const history = defineMigrations({ "0001_create_form": createForm })
+
+  it.each([
+    ["migrate", migrate],
+    ["rollback", rollback],
+    ["redo", redo],
+    ["getMigrationStatus", getMigrationStatus],
+  ] as const)(
+    "%s rejects an object of migrations in place of a history with TypeError before any statement",
+    async (_, call) => {
+      await expect(call(driver, { "0001_create_form": createForm } as never)).rejects.toEqual(
+        new TypeError(
+          "The history of migrations must be the result of defineMigrations(migrations)",
+        ),
+      )
+    },
+  )
 
   it.each([
     ["migrate", migrate],

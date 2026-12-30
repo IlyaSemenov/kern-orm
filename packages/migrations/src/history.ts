@@ -63,6 +63,25 @@ export interface MigrationHistory {
   load(key: string): Promise<readonly MigrationStep[]>
 }
 
+/**
+ * Throws `TypeError` for a value that is not a history, such as an object of migrations that was not passed to `defineMigrations`.
+ *
+ * It checks the members common to all versions of `MigrationHistory`, since a library may supply a history from another copy of the package.
+ */
+export function checkMigrationHistory(history: unknown): asserts history is MigrationHistory {
+  const value = history as Partial<MigrationHistory> | null | undefined
+  if (
+    !Array.isArray(value?.keys) ||
+    typeof value.tableName !== "string" ||
+    !Array.isArray(value.searchPath) ||
+    typeof value.load !== "function"
+  ) {
+    throw new TypeError(
+      "The history of migrations must be the result of defineMigrations(migrations)",
+    )
+  }
+}
+
 /** Migration of a history. */
 interface HistoryEntry {
   readonly key: string

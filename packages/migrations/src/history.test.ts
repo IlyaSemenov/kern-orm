@@ -3,7 +3,12 @@ import { describe, expect, it } from "bun:test"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 
 import { MigrationError } from "./error"
-import { defineMigrations, listHistoryKeys, listKeysAfterBaseline } from "./history"
+import {
+  checkMigrationHistory,
+  defineMigrations,
+  listHistoryKeys,
+  listKeysAfterBaseline,
+} from "./history"
 import type { MigrationStep } from "./migration"
 
 const load = async () => ({ default: { up: "SELECT 1", irreversible: true } })
@@ -441,6 +446,31 @@ describe("load", () => {
   it("rejects a key that the history lacks", async () => {
     await expect(defineMigrations({}).load("0001_create_form")).rejects.toThrow(
       "The history has no migration 0001_create_form",
+    )
+  })
+})
+
+describe("checkMigrationHistory", () => {
+  it("accepts histories returned by defineMigrations, including empty ones", () => {
+    expect(() =>
+      checkMigrationHistory(defineMigrations({ "0001_create_form": load })),
+    ).not.toThrow()
+    expect(() => checkMigrationHistory(defineMigrations({}))).not.toThrow()
+  })
+
+  it.each([
+    ["an object of migrations", { "0001_create_form": load }],
+    ["an array of keys", ["0001_create_form"]],
+    ["a promise of a history", Promise.resolve(defineMigrations({}))],
+    ["null", null],
+    ["undefined", undefined],
+    ["a history without keys", { ...defineMigrations({}), keys: undefined }],
+    ["a history without tableName", { ...defineMigrations({}), tableName: undefined }],
+    ["a history without searchPath", { ...defineMigrations({}), searchPath: undefined }],
+    ["a history without load", { ...defineMigrations({}), load: undefined }],
+  ])("throws TypeError for %s", (_, value) => {
+    expect(getThrownError(() => checkMigrationHistory(value))).toEqual(
+      new TypeError("The history of migrations must be the result of defineMigrations(migrations)"),
     )
   })
 })

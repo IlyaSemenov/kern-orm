@@ -48,11 +48,33 @@ it("rejects a value that is not a target, such as a client of PostgreSQL, with T
   const message =
     "The target of migrations must be a Db of kern-orm, or a Database or a driver of kern-db"
 
+  await expect(
+    verifyMigrations(sql as never, { "0001_create_form": createForm } as never),
+  ).rejects.toEqual(new TypeError(message))
   await expect(verifyMigrations(sql as never, defineMigrations({}))).rejects.toEqual(
     new TypeError(message),
   )
   await expect(verifyMigrations(sql as never, history)).rejects.toEqual(new TypeError(message))
   expect(loaded).toBe(false)
+})
+
+it("rejects an object of migrations in place of a history with TypeError before any statement", async () => {
+  const rejectStatement = () => Promise.reject(new Error("No statement runs"))
+  const driver: Driver = {
+    execute: rejectStatement,
+    executeScript: rejectStatement,
+    acquire: rejectStatement,
+    close: async () => {},
+    listen() {
+      throw new Error("No statement runs")
+    },
+  }
+
+  await expect(
+    verifyMigrations(driver, { "0001_create_form": createForm } as never),
+  ).rejects.toEqual(
+    new TypeError("The history of migrations must be the result of defineMigrations(migrations)"),
+  )
 })
 
 describePostgres("verifyMigrations", context => {

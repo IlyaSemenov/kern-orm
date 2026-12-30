@@ -8,7 +8,12 @@ import type { Database } from "kern-db"
 
 import { getErrorMessage } from "../error"
 import type { MigrationHistory } from "../history"
-import { compareMigrationNumbers, getMigrationNumber, listHistoryKeys } from "../history"
+import {
+  checkMigrationHistory,
+  compareMigrationNumbers,
+  getMigrationNumber,
+  listHistoryKeys,
+} from "../history"
 import type { MigrationStatus } from "../migrate"
 import { getMigrationStatus, migrate, redo, rollback } from "../migrate"
 import type { MigrationTarget } from "../target"
@@ -103,6 +108,8 @@ export async function runCli(
         return 0
       }
       case "new": {
+        // Commands that use the database check the history in the functions they call.
+        checkMigrationHistory(history)
         if (options.directory === undefined) {
           throw new Error("The command new requires the directory option of runMigrationCli")
         }

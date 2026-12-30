@@ -4,7 +4,12 @@ import { sqlText } from "kern-db"
 import { adoptSchema } from "./adoption"
 import type { MigrationDirection } from "./error"
 import type { MigrationHistory } from "./history"
-import { countReplacedModules, getMigrationNumber, listHistoryKeys } from "./history"
+import {
+  checkMigrationHistory,
+  countReplacedModules,
+  getMigrationNumber,
+  listHistoryKeys,
+} from "./history"
 import type { MigrationStep } from "./migration"
 import {
   isOutsideTransaction,
@@ -79,6 +84,7 @@ export async function migrate(
   options: MigrateOptions = {},
 ): Promise<string[]> {
   checkTargetArguments(target, options)
+  checkMigrationHistory(history)
   const count =
     options.count === undefined ? Number.POSITIVE_INFINITY : getCount(options.count, false)
   const opened = await openTarget(target, history, options)
@@ -105,6 +111,7 @@ export async function rollback(
   options: RollbackOptions = {},
 ): Promise<string[]> {
   checkTargetArguments(target, options)
+  checkMigrationHistory(history)
   const count = getCount(options.count, true)
   const opened = await openTarget(target, history, options)
   const action = "roll back the migrations of"
@@ -130,6 +137,7 @@ export async function redo(
   options: RedoOptions = {},
 ): Promise<string[]> {
   checkTargetArguments(target, options)
+  checkMigrationHistory(history)
   const count = getCount(options.count, false)
   const opened = await openTarget(target, history, options)
   const action = "redo the migrations of"
@@ -160,6 +168,7 @@ export async function getMigrationStatus(
   options: MigrationTargetOptions = {},
 ): Promise<MigrationStatus> {
   checkTargetArguments(target, options)
+  checkMigrationHistory(history)
   const opened = await openTarget(target, history, options)
   const { versions } = opened
   const keys = listHistoryKeys(history)

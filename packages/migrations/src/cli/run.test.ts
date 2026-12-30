@@ -490,6 +490,24 @@ describe("runCli without a database", () => {
         errors: [new Error("The command new requires the directory option of runMigrationCli")],
       })
     })
+
+    it("prints the TypeError of an object of migrations in place of a history and writes nothing", async () => {
+      const result = await run(db, ["new", "create_tag"], {
+        directory: root,
+        history: { "0001_create_form": { up: "SELECT 1", down: null } } as never,
+      })
+
+      expect(result).toEqual({
+        exitCode: 1,
+        log: [],
+        errors: [
+          new TypeError(
+            "The history of migrations must be the result of defineMigrations(migrations)",
+          ),
+        ],
+      })
+      expect(await readdir(root)).toEqual([])
+    })
   })
 })
 

@@ -5,7 +5,7 @@ import type { Database } from "kern-db"
 import type { MigrationDirection } from "../error"
 import { getErrorMessage, MigrationError, nameMigration } from "../error"
 import type { MigrationHistory } from "../history"
-import { listKeysAfterBaseline } from "../history"
+import { checkMigrationHistory, listKeysAfterBaseline } from "../history"
 import { sessionTransactionOptions } from "../migrate"
 import type { MigrationDatabase, MigrationStep } from "../migration"
 import {
@@ -81,6 +81,7 @@ export async function verifyMigrations(
   options: VerifyMigrationsOptions = {},
 ): Promise<void> {
   checkMigrationTarget(target)
+  checkMigrationHistory(history)
   const { baseline } = history
   // A history without migrations comes from a pattern or a directory that matches no file, more likely than from a project without migrations.
   if (history.keys.length === 0 && baseline === undefined) {
