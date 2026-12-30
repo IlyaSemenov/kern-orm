@@ -46,6 +46,7 @@ import type { Sequences } from "../schema/sequence"
 import type { AnyDeclaredSource, AnyRowSource, AnyTable, ColumnShape } from "../table/table"
 import { checkSchemaName } from "../utils/schema-name"
 
+import { executeStatement } from "./error-hint"
 import type { KeepInsertNode, KeepInsertRun } from "./keep"
 import { isKeepInsert, prepareKeepInsert } from "./keep"
 
@@ -392,7 +393,7 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
       const compiled = compileNode(node)
       const database = resolveStatementDatabase(compiled)
       // Also a query whose statement is skipped is compiled and checked before, so that its row lock still requires a transaction.
-      const result = canSkipStatement(node) ? noRows : await database.execute(compiled)
+      const result = canSkipStatement(node) ? noRows : await executeStatement(database, compiled)
       return decodeStatement(compiled, result) as QueryResult<StateOf<Q>>
     },
     $select: selection => startRecordQuery(selection, db),
@@ -467,7 +468,7 @@ async function recoverStatement(
   let statementError: QueryError | undefined
   const run = async () => {
     try {
-      return await (insert === undefined ? database.execute(compiled) : insert.execute())
+      return await (insert === undefined ? executeStatement(database, compiled) : insert.execute())
     } catch (error) {
       if (error instanceof QueryError) {
         statementError = error

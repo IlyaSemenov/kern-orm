@@ -84,7 +84,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Distinct rows](architecture/queries/distinct.md)
     - `kern-orm`: `distinct` and `distinctOn` of `query/select.ts` and the keys of `distinctOn` in `query/group.ts`.
   - [Aggregates](architecture/queries/aggregates.md)
-    - `kern-orm`: `query/aggregate.ts`, `query/exists.ts`, and `query/group.ts`.
+    - `kern-orm`: `query/aggregate.ts`, `query/exists.ts`, `query/group.ts`, and `execution/error-hint.ts`.
   - [Row locks](architecture/queries/locks.md)
     - `kern-orm`: `query/lock.ts`.
   - [Helpers](architecture/queries/helpers.md)

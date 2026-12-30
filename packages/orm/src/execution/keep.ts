@@ -12,6 +12,8 @@ import type { MutationNode, QueryNode, RecordQueryNode, SelectedNode } from "../
 import { createQueryNode } from "../query/node"
 import { requireColumn } from "../table/table"
 
+import { addErrorHint, executeStatement } from "./error-hint"
+
 /** Oldest major version of PostgreSQL that has `ON CONFLICT DO SELECT`. */
 const doSelectVersion = 19
 
@@ -59,7 +61,7 @@ export function prepareKeepInsert(
       needsTransaction: false,
       execute: async () => {
         try {
-          return await database.execute(compiled)
+          return await executeStatement(database, compiled)
         } catch (error) {
           throw explainDoSelectError(error, compiled.text)
         }
@@ -83,8 +85,8 @@ export function prepareKeepInsert(
     needsTransaction: true,
     // The select is a statement of its own, so that in read committed its snapshot has the row of a transaction that the insert waited for.
     execute: async () => {
-      const inserted = await database.execute(compiled)
-      return inserted.count > 0 ? inserted : database.execute(existing)
+      const inserted = await executeStatement(database, compiled)
+      return inserted.count > 0 ? inserted : executeStatement(database, existing)
     },
   }
 }
@@ -160,8 +162,8 @@ function explainDoSelectError(error: unknown, text: string): unknown {
   if (characters.slice(position - 4, position + 5).join("") !== "DO SELECT") {
     return error
   }
-  return new QueryError(
-    `${error.message}; keeping an existing record in one statement requires PostgreSQL ${doSelectVersion}, so state the version of an older server in postgresVersion of createDatabase`,
-    { code: error.code, constraint: error.constraint, cause: error.cause },
+  return addErrorHint(
+    error,
+    `keeping an existing record in one statement requires PostgreSQL ${doSelectVersion}, so state the version of an older server in postgresVersion of createDatabase`,
   )
 }

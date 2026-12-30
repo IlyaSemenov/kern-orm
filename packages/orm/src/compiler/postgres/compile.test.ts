@@ -679,6 +679,7 @@ describe("derived sources", () => {
       value: false,
       counted: undefined,
       locksRows: false,
+      nestsInExpressionGroups: false,
     })
   })
 

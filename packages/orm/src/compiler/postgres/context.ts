@@ -41,6 +41,10 @@ export class CompileContext implements ParameterBinder {
   readonly schemaPrefix: string | undefined
   /** Whether a select statement of the compilation locks rows. */
   locksRows = false
+  /** Whether a query of groups by an expression is being compiled, so that a select statement is nested in it. */
+  inExpressionGroups = false
+  /** Whether a query of groups by an expression has a nested query. */
+  nestsInExpressionGroups = false
   /** Whether the statement is an insert of `DO UPDATE` or `DO SELECT`, which names the row proposed for insertion `excluded`. */
   namesExcludedRow = false
   /** Whether a query or a mutation is being compiled, so that a query is nested in it rather than an outermost one of SQL text. */

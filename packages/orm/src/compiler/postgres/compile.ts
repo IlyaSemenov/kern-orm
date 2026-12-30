@@ -55,6 +55,8 @@ export interface CompileOptions {
 export interface CompiledQuery extends SqlStatement, StatementPlan {
   /** Whether a select statement locks rows at any depth, so that it is of use only in a transaction, which holds the locks after it. */
   readonly locksRows: boolean
+  /** Whether a query of groups by an expression, at any depth, has a nested query, which PostgreSQL before 19 rejects when it repeats that expression. */
+  readonly nestsInExpressionGroups: boolean
 }
 
 const noFields: readonly ProjectionNode[] = /* @__PURE__ */ Object.freeze([])
@@ -87,8 +89,9 @@ export function compileStatement(
         rows: node.rows,
         value: node.value,
         counted: undefined,
-        // The fields above compile the statement first, which finds its locks.
+        // The fields above compile the statement first, which finds its locks and nested queries.
         locksRows: context.locksRows,
+        nestsInExpressionGroups: context.nestsInExpressionGroups,
       }
     default: {
       const { returning } = node
@@ -105,6 +108,7 @@ export function compileStatement(
           returning === undefined ? "number" : returning.length === 0 ? "records" : undefined,
         // A lock in a query of its values or filters holds the row for the change of the statement, whereas an update without assignments changes no row and is a select statement; the text above finds its locks.
         locksRows: node.kind === "update" && node.set.length === 0 && context.locksRows,
+        nestsInExpressionGroups: context.nestsInExpressionGroups,
       }
     }
   }
@@ -336,6 +340,12 @@ function compileSelect(
   }
 
   const { groupBy, having } = node
+  const { inExpressionGroups } = context
+  if (inExpressionGroups) {
+    context.nestsInExpressionGroups = true
+  } else if (groupBy?.some(key => key.kind !== "column")) {
+    context.inExpressionGroups = true
+  }
   // PostgreSQL accepts an empty select list and returns rows without columns, unless the query is distinct.
   let text = "SELECT"
   if (node.distinct) {
@@ -388,6 +398,7 @@ function compileSelect(
       text += ` ${lock.onLocked}`
     }
   }
+  context.inExpressionGroups = inExpressionGroups
   return text
 }
 

@@ -77,6 +77,8 @@
 - A sort key of a selected field is the position of its projection, such as `ORDER BY 2 DESC`; a sort key that is not selected is its expression, or a sort key projection of a derived source when the query is packed or reads its page from one ([SQL generation](../sql.md#statements)).
 - A nested query correlated on a key column is valid, such as a query of a relation by a grouped column of its parent, and one correlated on another column fails in PostgreSQL.
   A nested query that holds a copy of a key of an expression, with the same parameters if any, is valid since PostgreSQL 19; earlier versions match an expression with the keys only in the query of groups itself.
+  `execution/error-hint.ts` adds this limit of versions to the error `42803` of a statement whose query of groups by an expression has a nested query.
+  The hint does not tell the cause: PostgreSQL 19 gives the same code for other mistakes, such as a column that is not grouped, and equal SQL text does not tell a copy of the key, such as `a + 1` in `a + 1 * 2`.
   A selected field of a query other than an aggregate or `exists`, such as of `get`, is the JSON of nested rows, which PostgreSQL has no equality of, so its reference throws, and such a query is a key as a scalar subquery of its value: returned from the callback, or selected through `expr`.
   A selected field of an aggregate or of `exists` without `map` or `transform` is a scalar, whose reference is a key as it is; with them, it is nested rows too.
 - The compiler binds the parameter of a cast once in a statement ([SQL generation](../sql.md#statements)), so the copies of a key built from one `param(type, value)` compile to equal text, which PostgreSQL takes for the key in `HAVING` and `ORDER BY`.
