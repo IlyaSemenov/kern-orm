@@ -3,6 +3,7 @@ import { expect, it } from "bun:test"
 import { getRejection } from "@kern-orm/test-harness/errors"
 
 import { describePostgres } from "../../testing/postgres"
+import { createRejectingDriver } from "../../testing/rejecting-driver"
 import { describeHelperSchema, helperSchema, inHelperSchema } from "../helpers/testing"
 
 import type { DatabaseStructure } from "./structure"
@@ -214,6 +215,18 @@ describePostgres("describeSchema", ({ database, testTransaction }) => {
     ])
   })
 })
+
+it.each([
+  ["an unknown option", { ownr: "app" }, 'describeStructure has no option "ownr"'],
+  ["an empty owner", { owner: "" }, "owner must be a string that is not empty"],
+] as const)(
+  "describeStructure rejects %s with TypeError before any statement",
+  async (_, options, message) => {
+    await expect(describeStructure(createRejectingDriver(), options as object)).rejects.toEqual(
+      new TypeError(message),
+    )
+  },
+)
 
 describePostgres("describeStructure", ({ database, testTransaction }) => {
   const ownerRole = "migrations_structure_owner"

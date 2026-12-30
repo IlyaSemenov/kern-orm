@@ -2,6 +2,7 @@
 
 import type { Database, SqlStatement, TransactionOptions } from "kern-db"
 
+import { checkNameOption } from "../options"
 import type { MigrationTarget, MigrationTargetOptions } from "../target"
 import { checkTargetArguments, getTargetDatabase, isMigrationTargetDb } from "../target"
 
@@ -495,11 +496,9 @@ export async function describeStructure(
   target: MigrationTarget,
   options: DescribeStructureOptions = {},
 ): Promise<DatabaseStructure> {
-  checkTargetArguments(target, options)
+  checkTargetArguments("describeStructure", target, options, { owner: true, schemaName: true })
   const { owner } = options
-  if (owner !== undefined && (typeof owner !== "string" || owner === "")) {
-    throw new TypeError("owner must be a string that is not empty")
-  }
+  checkNameOption("owner", owner)
   const database = getTargetDatabase(target)
   // The function of `schemaName` of a Db is called once, so that the call describes one schema.
   const schemaName =

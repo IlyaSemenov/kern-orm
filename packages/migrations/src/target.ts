@@ -13,6 +13,8 @@ import {
 
 import type { MigrationHistory } from "./history"
 import { compareMigrationNumbers, getMigrationNumber } from "./history"
+import type { KnownOptions } from "./options"
+import { checkNameOption, checkOptions } from "./options"
 import { quoteDollar } from "./sql"
 
 /**
@@ -89,16 +91,20 @@ export interface MigrationTargetOptions {
   schemaName?: string
 }
 
-/** Throws `TypeError` for a value that is not a target of migrations, and then for options of the call whose `schemaName` is set but is not a non-empty string. */
-export function checkTargetArguments(
+/**
+ * Checks the target of migrations first, and then the names of the options and `schemaName`, throwing `TypeError` for an invalid argument.
+ *
+ * The error of an unknown option names the function by `caller`, such as `migrate`.
+ */
+export function checkTargetArguments<Options extends MigrationTargetOptions>(
+  caller: string,
   target: unknown,
-  options: MigrationTargetOptions,
+  options: Options,
+  known: KnownOptions<NoInfer<Options>>,
 ): asserts target is MigrationTarget {
   checkMigrationTarget(target)
-  const { schemaName } = options
-  if (schemaName !== undefined && (typeof schemaName !== "string" || schemaName === "")) {
-    throw new TypeError("schemaName must be a string that is not empty")
-  }
+  checkOptions(caller, options, known)
+  checkNameOption("schemaName", options.schemaName)
 }
 
 /** Target whose PostgreSQL schema a call resolved at its start. */

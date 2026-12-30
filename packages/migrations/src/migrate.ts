@@ -83,7 +83,7 @@ export async function migrate(
   history: MigrationHistory,
   options: MigrateOptions = {},
 ): Promise<string[]> {
-  checkTargetArguments(target, options)
+  checkTargetArguments("migrate", target, options, { count: true, schemaName: true })
   checkMigrationHistory(history)
   const count =
     options.count === undefined ? Number.POSITIVE_INFINITY : getCount(options.count, false)
@@ -110,7 +110,7 @@ export async function rollback(
   history: MigrationHistory,
   options: RollbackOptions = {},
 ): Promise<string[]> {
-  checkTargetArguments(target, options)
+  checkTargetArguments("rollback", target, options, { count: true, schemaName: true })
   checkMigrationHistory(history)
   const count = getCount(options.count, true)
   const opened = await openTarget(target, history, options)
@@ -136,7 +136,7 @@ export async function redo(
   history: MigrationHistory,
   options: RedoOptions = {},
 ): Promise<string[]> {
-  checkTargetArguments(target, options)
+  checkTargetArguments("redo", target, options, { count: true, schemaName: true })
   checkMigrationHistory(history)
   const count = getCount(options.count, false)
   const opened = await openTarget(target, history, options)
@@ -167,7 +167,7 @@ export async function getMigrationStatus(
   history: MigrationHistory,
   options: MigrationTargetOptions = {},
 ): Promise<MigrationStatus> {
-  checkTargetArguments(target, options)
+  checkTargetArguments("getMigrationStatus", target, options, { schemaName: true })
   checkMigrationHistory(history)
   const opened = await openTarget(target, history, options)
   const { versions } = opened

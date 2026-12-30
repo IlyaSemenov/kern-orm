@@ -43,6 +43,22 @@ describe("defineMigrations", () => {
     ).toMatchObject({ tableName: "migration", searchPath: ["extensions"] })
   })
 
+  it("rejects an unknown option, such as a misspelled tableName, which would keep the keys in the default table", () => {
+    expect(
+      getThrownError(() => defineMigrations({}, { tablename: "migration" } as object)),
+    ).toEqual(new TypeError('defineMigrations has no option "tablename"'))
+  })
+
+  it.each([
+    ["one string", "extensions"],
+    ["an empty name", [""]],
+    ["a value other than a name", [5]],
+  ])("rejects searchPath of %s", (_, searchPath) => {
+    expect(getThrownError(() => defineMigrations({}, { searchPath: searchPath as never }))).toEqual(
+      new TypeError("searchPath must be an array of non-empty schema names"),
+    )
+  })
+
   it.each([
     "create_form",
     "0001",
@@ -282,6 +298,14 @@ describe("baseline", () => {
       )
     },
   )
+
+  it("names the misspelled option replace of a baseline before checking for replaces", () => {
+    const options = { migration: baseline, replace: ["0001_create_form"] }
+
+    expect(getThrownError(() => defineMigrations({}, { baseline: options as never }))).toEqual(
+      new TypeError('baseline has no option "replace"'),
+    )
+  })
 
   it("rejects a baseline with changes outside a transaction when it is called, since it records the replaced keys in its transaction", () => {
     expect(

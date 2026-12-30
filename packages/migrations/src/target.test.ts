@@ -2,10 +2,11 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
-import type { Driver } from "kern-db"
 import { createDatabase } from "kern-db"
 import { bindSchema, defineSchema } from "kern-orm"
 import postgres from "postgres"
+
+import { createRejectingDriver } from "../testing/rejecting-driver"
 
 import {
   checkTargetArguments,
@@ -14,16 +15,7 @@ import {
   isMigrationTargetDb,
 } from "./target"
 
-/** Driver that rejects every statement, which the tests below never run. */
-const driver: Driver = {
-  execute: () => Promise.reject(new Error("No statement runs")),
-  executeScript: () => Promise.reject(new Error("No statement runs")),
-  acquire: () => Promise.reject(new Error("No statement runs")),
-  close: async () => {},
-  listen() {
-    throw new Error("No statement runs")
-  },
-}
+const driver = createRejectingDriver()
 const database = createDatabase({ driver })
 
 describe("isMigrationTarget", () => {
@@ -116,23 +108,37 @@ describe("getTargetDatabase", () => {
 })
 
 describe("checkTargetArguments", () => {
+  const known = { schemaName: true } as const
+
   it("accepts a target with options without schemaName or with a schema name", () => {
-    expect(() => checkTargetArguments(database, {})).not.toThrow()
-    expect(() => checkTargetArguments(database, { schemaName: undefined })).not.toThrow()
-    expect(() => checkTargetArguments(database, { schemaName: "tenant_acme" })).not.toThrow()
+    for (const options of [{}, { schemaName: undefined }, { schemaName: "tenant_acme" }]) {
+      expect(() => checkTargetArguments("migrate", database, options, known)).not.toThrow()
+    }
   })
 
   it("throws TypeError for a value that is not a target before checking the options", () => {
-    expect(getThrownError(() => checkTargetArguments({}, { schemaName: "" }))).toEqual(
+    expect(
+      getThrownError(() => checkTargetArguments("migrate", {}, { schemaName: "" }, known)),
+    ).toEqual(
       new TypeError(
         "The target of migrations must be a Db of kern-orm, or a Database or a driver of kern-db",
       ),
     )
   })
 
+  it("throws TypeError for an unknown option, naming the function", () => {
+    expect(
+      getThrownError(() =>
+        checkTargetArguments("migrate", database, { schema: "tenant_acme" } as object, known),
+      ),
+    ).toEqual(new TypeError('migrate has no option "schema"'))
+  })
+
   it.each([5, null, ""])("throws TypeError for schemaName %p", schemaName => {
     expect(
-      getThrownError(() => checkTargetArguments(database, { schemaName: schemaName as never })),
+      getThrownError(() =>
+        checkTargetArguments("migrate", database, { schemaName: schemaName as never }, known),
+      ),
     ).toEqual(new TypeError("schemaName must be a string that is not empty"))
   })
 })

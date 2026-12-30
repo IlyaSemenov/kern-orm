@@ -5,6 +5,7 @@
   A project adds commands of its own by handling its arguments before the call and passing the rest in `args`.
 - It does not close the database or the driver of the target: they belong to the code that created them.
   It never rejects: it prints an error to stderr and sets `process.exitCode` to 1 instead.
+  - It checks the names of the options before it parses any command, also `--help`, since a misspelled `args` would run the command of `process.argv`.
   - A usage error prints its message with a hint to `--help`; arguments without a command print the usage to stderr.
   - An error of a command prints whole with `console.error`, with its stack, `cause`, and the fields of a PostgreSQL error, such as `detail`.
 - `migrate`, `rollback`, and `redo` print a line for each key that the call resolves to, also for each key of a baseline, and `status` a line for each key of the status: the keys of `applied` and `pending` of [`getMigrationStatus`](applying.md) in the order of their numbers, and then those of `unknown` ([decision](../../decisions/migrations/replaced-keys-on-the-command-line.md)).

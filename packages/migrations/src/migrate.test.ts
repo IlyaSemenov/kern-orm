@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
-import type { Database, Driver, IsolationLevel } from "kern-db"
+import type { Database, IsolationLevel } from "kern-db"
 import type { OpenedTestFixture } from "kern-db/testing"
 import { openTestFixture } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
@@ -9,6 +9,7 @@ import postgres from "postgres"
 
 import { countLockWaiters, settleWithin, waitFor } from "../testing/concurrency"
 import { describePooledPostgres, describePostgres } from "../testing/postgres"
+import { createRejectingDriver } from "../testing/rejecting-driver"
 
 import { MigrationError } from "./error"
 import { createExtension } from "./helpers/extensions"
@@ -79,16 +80,7 @@ it.each([
 )
 
 describe("arguments after the target", () => {
-  /** Driver that rejects every statement, so that a call that sends one rejects with its error. */
-  const driver: Driver = {
-    execute: () => Promise.reject(new Error("No statement runs")),
-    executeScript: () => Promise.reject(new Error("No statement runs")),
-    acquire: () => Promise.reject(new Error("No statement runs")),
-    close: async () => {},
-    listen() {
-      throw new Error("No statement runs")
-    },
-  }
+  const driver = createRejectingDriver()
   const history = defineMigrations({ "0001_create_form": createForm })
 
   it.each([
@@ -120,6 +112,20 @@ describe("arguments after the target", () => {
           new TypeError("schemaName must be a string that is not empty"),
         )
       }
+    },
+  )
+
+  it.each([
+    ["migrate", migrate],
+    ["rollback", rollback],
+    ["redo", redo],
+    ["getMigrationStatus", getMigrationStatus],
+  ] as const)(
+    "%s rejects an unknown option, such as a misspelled schemaName, with TypeError before any statement",
+    async (name, call) => {
+      await expect(call(driver, history, { schema: "tenant_acme" } as object)).rejects.toEqual(
+        new TypeError(`${name} has no option "schema"`),
+      )
     },
   )
 

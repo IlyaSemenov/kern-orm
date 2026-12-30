@@ -213,6 +213,14 @@ describe("checkStructure", () => {
     )
   })
 
+  it("rejects an unknown option, such as a misspelled acceptDifference, before comparing the structures", () => {
+    const options = { acceptDifferences: () => true } as object
+
+    expect(getThrownError(() => checkStructure(createStructure(), expected, options))).toEqual(
+      new TypeError('checkStructure has no option "acceptDifferences"'),
+    )
+  })
+
   describe("acceptDifference", () => {
     const backup = createTable("form_backup", "id")
     const actual = createStructure(

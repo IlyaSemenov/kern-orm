@@ -16,6 +16,7 @@ import {
 } from "../history"
 import type { MigrationStatus } from "../migrate"
 import { getMigrationStatus, migrate, redo, rollback } from "../migrate"
+import { checkOptions } from "../options"
 import type { MigrationTarget } from "../target"
 import { getTargetDatabase, isMigrationTargetDb } from "../target"
 
@@ -70,6 +71,13 @@ export async function runCli(
   output: CliOutput,
 ): Promise<number> {
   try {
+    // Check the option names before choosing the arguments, since a misspelled `args` would select the command of the process.
+    checkOptions("runMigrationCli", options, {
+      args: true,
+      directory: true,
+      listModule: true,
+      template: true,
+    })
     const command = parseCliArgs(options.args ?? process.argv.slice(2))
     switch (command.name) {
       case "help":
@@ -117,6 +125,9 @@ export async function runCli(
           typeof options.listModule === "string" || options.listModule instanceof URL
             ? { path: options.listModule }
             : options.listModule
+        if (listModule !== undefined) {
+          checkOptions("listModule", listModule, { extensions: true, path: true })
+        }
         const { dump } = command
         const sql =
           dump === undefined

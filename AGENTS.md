@@ -14,6 +14,7 @@ Before starting a task, find the documents that cover it in the [project documen
 
 - Treat `package.json` exports and supported runtimes as public contracts.
 - Before adding a directory, a package, or an entry point, or changing what an entry point exports, read the [workspace conventions](contributing/conventions/workspaces.md).
+- Before adding a public function or method, or changing the arguments that one takes, read the [conventions of argument checks](contributing/conventions/argument-checks.md).
 - With every change, look for refactorings that reduce the complexity of the code it touches, such as duplicated logic or a concept spread over several modules.
   Make those that ease the change, and propose the others in the final report, listed apart from its fixes.
 - Before adding a helper, search for an existing one that does the same.

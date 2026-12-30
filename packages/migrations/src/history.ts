@@ -2,6 +2,7 @@ import { getErrorMessage, MigrationError, nameMigration } from "./error"
 import { getMigrationTestKey } from "./files"
 import type { Migration, MigrationStep } from "./migration"
 import { toMigrationSteps } from "./migration"
+import { checkOptions } from "./options"
 
 /** Loader of a migration module, such as `() => import("./migrations/0001_create_form.ts")`, or one that `import.meta.glob` returns. */
 export type MigrationLoader = () => Promise<unknown>
@@ -153,6 +154,8 @@ export function defineMigrations(
   migrations: Readonly<Record<string, MigrationLoader | Migration>>,
   options: MigrationHistoryOptions = {},
 ): MigrationHistory {
+  checkOptions("defineMigrations", options, { baseline: true, searchPath: true, tableName: true })
+  checkSearchPath(options.searchPath)
   const entries: HistoryEntry[] = []
   for (const [name, value] of Object.entries(migrations)) {
     const isPath = name.includes("/")
@@ -201,6 +204,19 @@ export function defineMigrations(
   }
 }
 
+/** Throws `TypeError` unless `searchPath` is `undefined` or an array of non-empty schema names; the characters of a string would be taken for schemas. */
+function checkSearchPath(searchPath: unknown): void {
+  if (
+    searchPath !== undefined &&
+    !(
+      Array.isArray(searchPath) &&
+      searchPath.every(schemaName => typeof schemaName === "string" && schemaName !== "")
+    )
+  ) {
+    throw new TypeError("searchPath must be an array of non-empty schema names")
+  }
+}
+
 /**
  * Returns the baseline of a history of `entries`, which are in the order of their numbers, checking its options.
  *
@@ -210,7 +226,8 @@ function toBaseline(
   options: MigrationBaselineOptions,
   entries: readonly HistoryEntry[],
 ): MigrationBaseline {
-  const replaces: unknown = options?.replaces
+  checkOptions("baseline", options, { migration: true, replaces: true })
+  const replaces: unknown = options.replaces
   if (!Array.isArray(replaces) || replaces.length === 0) {
     throw new Error(
       "The baseline of a history requires replaces: the keys of the migrations that it replaces, in order",

@@ -10,6 +10,7 @@ import * as t from "kern-orm/types"
 import postgres from "postgres"
 
 import { describePostgres } from "../../testing/postgres"
+import { createRejectingDriver } from "../../testing/rejecting-driver"
 import { MigrationError } from "../error"
 import type { MigrationHistory } from "../history"
 import { defineMigrations } from "../history"
@@ -327,18 +328,7 @@ describePostgres("runCli", ({ database, driver, testTransaction, recordStatement
 })
 
 describe("runCli without a database", () => {
-  // A database that rejects every statement, which the commands below never run.
-  const db = createDatabase({
-    driver: {
-      execute: rejectStatement,
-      executeScript: rejectStatement,
-      acquire: rejectStatement,
-      close: async () => {},
-      listen() {
-        throw new Error("The test must not query the database")
-      },
-    },
-  })
+  const db = createDatabase({ driver: createRejectingDriver() })
 
   it("prints the TypeError of a value that is not a target, such as a client of PostgreSQL, and exits with 1", async () => {
     // postgres.js connects only at the first query, which the command never sends.
@@ -352,6 +342,14 @@ describe("runCli without a database", () => {
           "The target of migrations must be a Db of kern-orm, or a Database or a driver of kern-db",
         ),
       ],
+    })
+  })
+
+  it("prints the TypeError of an unknown option, such as a misspelled args, before parsing the command, and exits with 1", async () => {
+    expect(await run(db, ["--help"], { arg: ["migrate"] } as object)).toEqual({
+      exitCode: 1,
+      log: [],
+      errors: [new TypeError('runMigrationCli has no option "arg"')],
     })
   })
 
@@ -491,6 +489,17 @@ describe("runCli without a database", () => {
       })
     })
 
+    it("reports an unknown listModule option and writes nothing", async () => {
+      const listModule = { path: join(root, "migrations.ts"), extension: false } as never
+
+      expect(await run(db, ["new", "create_tag"], { directory: root, listModule })).toEqual({
+        exitCode: 1,
+        log: [],
+        errors: [new TypeError('listModule has no option "extension"')],
+      })
+      expect(await readdir(root)).toEqual([])
+    })
+
     it("prints the TypeError of an object of migrations in place of a history and writes nothing", async () => {
       const result = await run(db, ["new", "create_tag"], {
         directory: root,
@@ -510,8 +519,3 @@ describe("runCli without a database", () => {
     })
   })
 })
-
-/** Rejects a statement of a database that a test must not query. */
-async function rejectStatement(): Promise<never> {
-  throw new Error("The test must not query the database")
-}

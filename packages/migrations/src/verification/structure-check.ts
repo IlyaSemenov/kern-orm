@@ -2,6 +2,8 @@
 
 import { brandErrorClass } from "fehler"
 
+import { checkOptions } from "../options"
+
 import type { DatabaseStructure, StructureObject, StructureObjectKind } from "./structure"
 
 /** What every difference between two structures tells of its object. */
@@ -78,6 +80,7 @@ export function checkStructure(
   expected: DatabaseStructure,
   options: CheckStructureOptions = {},
 ): void {
+  checkOptions("checkStructure", options, { acceptDifference: true })
   if (actual.schemaName !== expected.schemaName) {
     throw new Error(
       `Cannot compare the structures of schemas ${actual.schemaName} and ${expected.schemaName}: definitions name their schemas`,

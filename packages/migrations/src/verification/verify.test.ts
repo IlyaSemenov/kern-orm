@@ -9,6 +9,7 @@ import { bindSchema, defineSchema } from "kern-orm"
 import postgres from "postgres"
 
 import { describePostgres } from "../../testing/postgres"
+import { createRejectingDriver } from "../../testing/rejecting-driver"
 import { MigrationError } from "../error"
 import { createExtension } from "../helpers/extensions"
 import { createIndex, dropIndex } from "../helpers/indexes"
@@ -59,22 +60,19 @@ it("rejects a value that is not a target, such as a client of PostgreSQL, with T
 })
 
 it("rejects an object of migrations in place of a history with TypeError before any statement", async () => {
-  const rejectStatement = () => Promise.reject(new Error("No statement runs"))
-  const driver: Driver = {
-    execute: rejectStatement,
-    executeScript: rejectStatement,
-    acquire: rejectStatement,
-    close: async () => {},
-    listen() {
-      throw new Error("No statement runs")
-    },
-  }
-
   await expect(
-    verifyMigrations(driver, { "0001_create_form": createForm } as never),
+    verifyMigrations(createRejectingDriver(), { "0001_create_form": createForm } as never),
   ).rejects.toEqual(
     new TypeError("The history of migrations must be the result of defineMigrations(migrations)"),
   )
+})
+
+it("rejects an unknown option, such as a misspelled tests, with TypeError before any statement", async () => {
+  const history = defineMigrations({ "0001_create_form": createForm })
+
+  await expect(
+    verifyMigrations(createRejectingDriver(), history, { test: {} } as object),
+  ).rejects.toEqual(new TypeError('verifyMigrations has no option "test"'))
 })
 
 describePostgres("verifyMigrations", context => {

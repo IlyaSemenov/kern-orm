@@ -87,10 +87,13 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - `getTargetDatabase`, public for packages that run statements of their own on a target, returns the database of a `Db`, a `Database` itself, or a new database over a `Driver` on each call, which its caller must not close.
 - `migrate`, `rollback`, `redo`, `getMigrationStatus`, `verifyMigrations`, and `describeStructure` check their target before their other arguments, and reject a value that is not a target, such as a client of PostgreSQL, with `TypeError`.
   The command line parses its arguments first and checks the target only for the commands that use the database.
-- After the target, before any statement, `migrate`, `rollback`, `redo`, `getMigrationStatus`, and `verifyMigrations` reject with `TypeError` a value that is not a history, such as an object of migrations that was not passed to `defineMigrations`, by `checkMigrationHistory` (`src/history.ts`); the command `new`, which has no target to check, rejects it too, before it writes a file.
-  The check is structural because a library may supply a history from another copy or an earlier version of the package.
-- Also after the target and before any statement, `migrate`, `rollback`, `redo`, `getMigrationStatus`, and `describeStructure` reject with `TypeError` a `schemaName` that is not a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it.
-  `migrate`, `rollback`, and `redo` reject the same way a `count` that is not a positive integer, except `"all"` for `rollback`.
+- After the target, these functions check their other arguments before they send any statement, by the [conventions of argument checks](../conventions/argument-checks.md).
+  The following checks throw `TypeError`:
+  - `checkOptions` (`src/options.ts`) rejects an unknown option, such as a misspelled `schemaName`, which would otherwise run the call on another schema.
+    `defineMigrations`, `baseline` of its options, `checkStructure`, `runMigrationCli`, and its `listModule` reject one too.
+  - `schemaName` must be a non-empty string, so that a package that passes an option of its own as `schemaName` needs no check of it, and `count` a positive integer, or `"all"` for `rollback`.
+  - `checkMigrationHistory` (`src/history.ts`) rejects a value that is not a history, such as an object of migrations that was not passed to `defineMigrations`; the command `new`, which has no target to check, rejects it too, before it writes a file.
+    The check is structural because a library may supply a history from another copy or an earlier version of the package.
 - `isMigrationTarget` recognizes a target using `isDatabase` and `isDriver` of `kern-db`, and a `Db` by a `$database` that `isDatabase` accepts and the presence of `$schemaName`, which it does not read.
   A call takes a target that `isDatabase` or `isDriver` accepts for a database or a driver before it looks for a `Db`, since the contracts of a database and a driver do not reserve the members of a `Db`.
 - The `schemaName` option of a call overrides the PostgreSQL schema of the target, such as the schema of a tenant that is being created, which no context names yet.

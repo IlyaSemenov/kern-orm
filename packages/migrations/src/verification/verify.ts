@@ -16,6 +16,7 @@ import {
   toMigrationDatabase,
   toMigrationSteps,
 } from "../migration"
+import { checkOptions } from "../options"
 import type { MigrationTarget } from "../target"
 import { checkMigrationTarget, getTargetDatabase } from "../target"
 
@@ -81,6 +82,7 @@ export async function verifyMigrations(
   options: VerifyMigrationsOptions = {},
 ): Promise<void> {
   checkMigrationTarget(target)
+  checkOptions("verifyMigrations", options, { tests: true, outsideTransaction: true })
   checkMigrationHistory(history)
   const { baseline } = history
   // A history without migrations comes from a pattern or a directory that matches no file, more likely than from a project without migrations.
