@@ -23,14 +23,14 @@ async function executeExpressionGroups(
   try {
     return await database.execute(compiled)
   } catch (error) {
-    if (!(error instanceof QueryError) || error.code !== "42803") {
-      throw error
+    if (error instanceof QueryError && error.code === "42803") {
+      // Only a fact about versions, since every version gives this code for other mistakes too, such as a column that is not grouped, and only the parser of PostgreSQL can tell whether an expression repeats a key.
+      throw addErrorHint(
+        error,
+        "PostgreSQL versions older than 19 reject a nested query that repeats an expression of groupBy",
+      )
     }
-    // Only a fact about versions, since every version gives this code for other mistakes too, such as a column that is not grouped, and only the parser of PostgreSQL can tell whether an expression repeats a key.
-    throw addErrorHint(
-      error,
-      "PostgreSQL versions older than 19 reject a nested query that repeats an expression of groupBy",
-    )
+    throw error
   }
 }
 

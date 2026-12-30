@@ -153,17 +153,29 @@ function findParameter(node: ExpressionNode): ParamNode | undefined {
  * It tells the error by the position in the error of the client, since the language of the server translates the message, and SQL text of the application can have syntax errors of its own.
  */
 function explainDoSelectError(error: unknown, text: string): unknown {
-  if (!(error instanceof QueryError) || error.code !== "42601") {
-    return error
+  if (
+    error instanceof QueryError &&
+    error.code === "42601" &&
+    isErrorAt(error, text, "DO SELECT")
+  ) {
+    return addErrorHint(
+      error,
+      `keeping an existing record in one statement requires PostgreSQL ${doSelectVersion}, so state the version of an older server in postgresVersion of createDatabase`,
+    )
   }
+  return error
+}
+
+/** Tells whether the position that the error of the client gives, if any, is in an occurrence of `phrase` in `text`, the SQL of the statement. */
+function isErrorAt(error: QueryError, text: string, phrase: string): boolean {
   const position = Number((error.cause as { position?: unknown } | null | undefined)?.position)
-  // PostgreSQL counts characters from 1, where JavaScript counts UTF-16 units.
-  const characters = Array.from(text)
-  if (characters.slice(position - 4, position + 5).join("") !== "DO SELECT") {
-    return error
+  if (!(position > 0)) {
+    return false
   }
-  return addErrorHint(
-    error,
-    `keeping an existing record in one statement requires PostgreSQL ${doSelectVersion}, so state the version of an older server in postgresVersion of createDatabase`,
-  )
+  // PostgreSQL counts characters from 1, where JavaScript counts UTF-16 units.
+  const index = Array.from(text)
+    .slice(0, position - 1)
+    .join("").length
+  const start = text.lastIndexOf(phrase, index)
+  return start !== -1 && index < start + phrase.length
 }
