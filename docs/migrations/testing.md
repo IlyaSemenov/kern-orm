@@ -47,13 +47,13 @@ Since the migrations apply to another schema, create extensions in a schema of t
 Its [migration tests](#check-how-a-migration-changes-data) can have `assertUp` or `assertUpError`, but not `assertDown`.
 With [`outsideTransaction: true`](#verify-changes-outside-a-transaction), it also checks only the changes of `up`.
 
-When a migration adds a value to an enum type that an earlier migration created, and later migrations use the value, such as in a default, call `verifyMigrations` in a [test that commits](../database/testing#tests-that-commit): in a test transaction, PostgreSQL rejects the value.
+When a migration adds a value to an enum type that an earlier migration created, and later migrations use the value, such as in a default, call `verifyMigrations` in a [test that commits](../database/tests-that-commit): in a test transaction, PostgreSQL rejects the value.
 `assertUp` of the migration that adds the value cannot use it either.
 
 ## Verify changes outside a transaction
 
 In a test transaction, `verifyMigrations` runs `up` and `down` rather than the changes of [`outsideTransaction`](./outside-transaction#your-own-changes-outside-a-transaction).
-To also check the changes that production runs instead, call it with `outsideTransaction: true` in a [test that commits](../database/testing#tests-that-commit):
+To also check the changes that production runs instead, call it with `outsideTransaction: true` in a [test that commits](../database/tests-that-commit):
 
 ```ts
 testWithCommits("migrations", { timeout: 60_000 }, () =>

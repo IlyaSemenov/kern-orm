@@ -218,7 +218,7 @@ A test transaction of kern-orm covers the queries of both ORMs.
 A query outside a transaction does not wait for its after-commit hooks, so wait for their work in the test: their queries reject once the test ends.
 Replace the `testTransaction` of Orchid in your tests with the test helpers of kern-orm: the adapter does not support it.
 
-[Tests that commit](./testing#tests-that-commit) cover the queries of both ORMs too.
+[Tests that commit](./tests-that-commit) cover the queries of both ORMs too.
 Take `connectToDatabase` from the result of `createOrchidInterop` and pass it as `connect`:
 
 ```ts

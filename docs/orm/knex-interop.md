@@ -159,7 +159,7 @@ export const database = createDatabase({
 
 A test transaction covers the queries and transactions of Knex and Objection too, without a `trx` that the tests pass around.
 
-[Tests that commit](./testing#tests-that-commit) cover them too: in such a test, they run in the database of the test, so you can check what concurrent transactions of Objection and kern-orm do to each other.
+[Tests that commit](./tests-that-commit) cover them too: in such a test, they run in the database of the test, so you can check what concurrent transactions of Objection and kern-orm do to each other.
 
 ## Values and errors
 

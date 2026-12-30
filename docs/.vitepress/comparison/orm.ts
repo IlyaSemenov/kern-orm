@@ -2507,7 +2507,10 @@ export const ormMatrix = defineMatrix({
             "Run the requests that each test sends to a server in another process, such as those of a browser, in a transaction that rolls back after the test.",
           research: research("testing.md#requests-of-tests-to-a-running-server"),
           cells: {
-            kern: { status: "supported", href: "/orm/testing#server-in-another-process" },
+            kern: {
+              status: "supported",
+              href: "/orm/testing-http-server#server-in-another-process",
+            },
           },
         },
         {
@@ -2516,7 +2519,10 @@ export const ormMatrix = defineMatrix({
           description:
             "Check in a test that a query waits for a lock that another transaction holds.",
           cells: {
-            kern: { status: "supported", href: "/orm/testing#queries-that-wait-for-a-lock" },
+            kern: {
+              status: "supported",
+              href: "/orm/tests-that-commit#queries-that-wait-for-a-lock",
+            },
           },
         },
         {

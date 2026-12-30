@@ -106,7 +106,14 @@ export default defineConfig({
             { text: "Sessions", link: "/orm/sessions" },
             { text: "Query Comments", link: "/orm/query-comments" },
             { text: "Logging", link: "/orm/logging" },
-            { text: "Testing", link: "/orm/testing" },
+            {
+              text: "Testing",
+              link: "/orm/testing",
+              items: [
+                { text: "Tests That Commit", link: "/orm/tests-that-commit" },
+                { text: "Testing an HTTP Server", link: "/orm/testing-http-server" },
+              ],
+            },
             { text: "Errors", link: "/orm/errors" },
           ],
         },
@@ -158,7 +165,14 @@ export default defineConfig({
             { text: "Locks", link: "/database/locks" },
             { text: "Sessions", link: "/database/sessions" },
             { text: "Logging", link: "/database/logging" },
-            { text: "Testing", link: "/database/testing" },
+            {
+              text: "Testing",
+              link: "/database/testing",
+              items: [
+                { text: "Tests That Commit", link: "/database/tests-that-commit" },
+                { text: "Testing an HTTP Server", link: "/database/testing-http-server" },
+              ],
+            },
             { text: "Errors", link: "/database/errors" },
             { text: "Interop with Other Libraries", link: "/database/interop" },
           ],
