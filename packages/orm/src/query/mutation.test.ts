@@ -6,6 +6,7 @@ import { createDatabase, isUniqueViolation, NotFoundError } from "kern-db"
 import {
   connectToDatabase,
   describePostgres,
+  serverVersion,
   startWaiting,
   whileHolding,
 } from "../../testing/postgres"
@@ -1723,7 +1724,7 @@ describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTes
     })
   })
 
-  it("returns existing records unchanged alongside inserted records by doSelect", async () => {
+  it("returns the existing record unchanged or the inserted one by doSelect", async () => {
     await testTransaction(async () => {
       // An update, also one that sets the same values, writes a new version of the row at another place.
       const place = db.tag.find(1).get(() => sql(t.text)`ctid::text`)
@@ -1738,20 +1739,33 @@ describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTes
       expect(
         await db.tag.insert({ id: 1, name: "x" }).onConflict("id").doSelect().get("name"),
       ).toBe("urgent")
-      const many = db.tag
-        .insertMany([
-          { id: 4, name: "urgent" },
-          { id: 5, name: "new" },
-          { id: 6, name: "urgent" },
-        ])
-        .onConflict("name")
-        .doSelect()
-      expect((await many.pluck("id")).toSorted()).toEqual([1, 1, 5])
-      expect(await many).toBe(3)
       expect(await place).toBe(before)
-      expect(await db.tag.orderBy("id").pluck("name")).toEqual(["urgent", "later", "new"])
+      expect(await db.tag.orderBy("id").pluck("name")).toEqual(["urgent", "later"])
     })
   })
+
+  it.skipIf(serverVersion < 19)(
+    "returns existing records unchanged alongside inserted records of insertMany by doSelect",
+    async () => {
+      await testTransaction(async () => {
+        const place = db.tag.find(1).get(() => sql(t.text)`ctid::text`)
+        const before = await place
+        const many = db.tag
+          .insertMany([
+            { id: 4, name: "urgent" },
+            { id: 5, name: "new" },
+            { id: 6, name: "urgent" },
+          ])
+          .onConflict("name")
+          .doSelect()
+
+        expect((await many.pluck("id")).toSorted()).toEqual([1, 1, 5])
+        expect(await many).toBe(3)
+        expect(await place).toBe(before)
+        expect(await db.tag.orderBy("id").pluck("name")).toEqual(["urgent", "new"])
+      })
+    },
+  )
 
   it("updates the existing records by merge and update, returning the inserted and the updated rows", async () => {
     const result = await testTransaction(async () => ({
@@ -1981,16 +1995,6 @@ describePostgres("soft delete in PostgreSQL", ({ database, testTransaction, useT
         .onConflict("id")
         .doSelect()
       expect(await found.get("title")).toBe("deleted")
-      expect(
-        await db.post
-          .insertMany([
-            { id: 1, title: "x" },
-            { id: 2, title: "x" },
-          ])
-          .onConflict("id")
-          .doSelect()
-          .pluck("id"),
-      ).toEqual([1])
       const saved = await db.post
         .insertMany([
           { id: 1, title: "x" },
@@ -2006,6 +2010,24 @@ describePostgres("soft delete in PostgreSQL", ({ database, testTransaction, useT
       await db.post.use(includeDeleted).find(2).upsert({ title: "y", deletedAt: null })
       expect(await posts.pluck("title")).toEqual(["x", "y", "x"])
     }))
+
+  it.skipIf(serverVersion < 19)(
+    "leaves a deleted record that insertMany with doSelect conflicts with unchanged, returning the others",
+    () =>
+      testTransaction(async () => {
+        expect(
+          await db.post
+            .insertMany([
+              { id: 1, title: "x" },
+              { id: 2, title: "x" },
+            ])
+            .onConflict("id")
+            .doSelect()
+            .pluck("id"),
+        ).toEqual([1])
+        expect(await posts.use(onlyDeleted).pluck("title")).toEqual(["deleted"])
+      }),
+  )
 })
 
 describePostgres("upsert in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {

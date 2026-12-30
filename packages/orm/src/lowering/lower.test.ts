@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
 import { createDatabase, NotFoundError } from "kern-db"
 
-import { describePostgres } from "../../testing/postgres"
+import { describePostgres, serverVersion } from "../../testing/postgres"
 import type { RawSqlNode } from "../ast/nodes"
 import { compileStatement, compileTextStatement } from "../compiler/postgres/compile"
 import { bindSchema } from "../execution/db"
@@ -573,9 +573,10 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
       )
     })
 
-    it("reads a key with a parameter of param created once in having, also beside an aggregate under OR, in a nested query, and sorts by it without selecting it", async () => {
-      const three = param(t.integer, 3)
-      const bucket = (form: { id: AnyExpression<number> }) => sql(t.integer)`${form.id} % ${three}`
+    const three = param(t.integer, 3)
+    const bucket = (form: { id: AnyExpression<number> }) => sql(t.integer)`${form.id} % ${three}`
+
+    it("reads a key with a parameter of param created once in having, also beside an aggregate under OR, and sorts by it without selecting it", async () => {
       const totals = db.form
         .groupBy(bucket)
         .having(form => or(bucket(form).eq(1), count().lt(7)))
@@ -583,23 +584,30 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         .select(() => ({
           total: count(),
         }))
-      const copies = db.form
-        .groupBy(bucket)
-        .orderBy(form => desc(bucket(form)))
-        .select(form => ({
-          copy: db.form.where({ id: 1 }).get(() => bucket(form)),
-        }))
 
       expect(await testTransaction(async () => await totals)).toStrictEqual([
         { total: 7 },
         { total: 6 },
       ])
-      expect(await testTransaction(async () => await copies)).toStrictEqual([
-        { copy: 2 },
-        { copy: 1 },
-        { copy: 0 },
-      ])
     })
+
+    it.skipIf(serverVersion < 19)(
+      "reads a key with a parameter of param created once in a nested query",
+      async () => {
+        const copies = db.form
+          .groupBy(bucket)
+          .orderBy(form => desc(bucket(form)))
+          .select(form => ({
+            copy: db.form.where({ id: 1 }).get(() => bucket(form)),
+          }))
+
+        expect(await testTransaction(async () => await copies)).toStrictEqual([
+          { copy: 2 },
+          { copy: 1 },
+          { copy: 0 },
+        ])
+      },
+    )
 
     it("binds a parameter without a cast at each place of a query of groups, whose type each place deduces", async () => {
       const value = sql`${"01"}`

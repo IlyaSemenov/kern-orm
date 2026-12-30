@@ -83,3 +83,47 @@ jobs:
 
       - name: Build docs
         run: bun run docs:build
+
+  test-older-postgres:
+    name: Test on PostgreSQL ${{ matrix.postgres }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [17, 18]
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost
+      POSTGRES_VERSION: ${{ matrix.postgres }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+
+      - name: Install deps
+        run: bun install --frozen-lockfile
+
+      # Only one runtime, to save CI time: the main job runs the tests on the others.
+      - name: Test under Bun
+        run: bun run test

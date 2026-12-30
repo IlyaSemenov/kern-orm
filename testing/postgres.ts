@@ -9,7 +9,10 @@ import type { TestHelpers } from "kern-db/testing"
 import { createTestHelpers } from "kern-db/testing"
 import postgres from "postgres"
 
-const { DATABASE_URL } = process.env
+const { DATABASE_URL, POSTGRES_VERSION } = process.env
+
+/** Major version of the test server, from `POSTGRES_VERSION`, or 19; a test that needs a newer version is skipped by it, such as with `it.skipIf(serverVersion < 18)`. */
+export const serverVersion = Number(POSTGRES_VERSION || 19)
 
 /** Connects to database `name` of the test server, as `connect` of `wrapTestWithCommits`. */
 export function connectToDatabase(name: string): Driver {
@@ -38,7 +41,10 @@ export function describePooledPostgres(
   body: (context: PooledPostgresContext) => void,
 ): void {
   describe.skipIf(!DATABASE_URL)(name, () => {
-    const database = createDatabase({ driver: postgresJsDriver(postgres(DATABASE_URL!)) })
+    const database = createDatabase({
+      driver: postgresJsDriver(postgres(DATABASE_URL!)),
+      postgresVersion: serverVersion,
+    })
     afterAll(() => database.close())
     body({ database })
   })
@@ -48,12 +54,12 @@ export function describePooledPostgres(
  * Declares a `describe` block of tests that run in PostgreSQL, skipped when `DATABASE_URL` is not set.
  *
  * `body` registers the tests, which use the database of the block through `context`.
- * Set `postgresVersion` to test SQL for an older PostgreSQL version on the current server.
+ * The database states the version of the server; set `postgresVersion` to test SQL for an older one on any server.
  */
 export function describePostgres(
   name: string,
   body: (context: PostgresTestContext) => void,
-  { postgresVersion }: Pick<DatabaseOptions, "postgresVersion"> = {},
+  { postgresVersion = serverVersion }: Pick<DatabaseOptions, "postgresVersion"> = {},
 ): void {
   describe.skipIf(!DATABASE_URL)(name, () => {
     const database = createDatabase({

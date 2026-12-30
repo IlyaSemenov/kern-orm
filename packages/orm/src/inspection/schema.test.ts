@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 
-import { describePostgres } from "../../testing/postgres"
+import { describePostgres, serverVersion } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { equalityOperators } from "../expression/operators/equality"
 import { one } from "../schema/relation"
@@ -393,18 +393,12 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("finds mismatches of nullability, also of a NOT VALID not-null constraint", () =>
+  it("finds mismatches of nullability", () =>
     testTransaction(async () => {
-      await database.script(`
-        CREATE TABLE item (title text, note text NOT NULL, code text, comment text);
-        ALTER TABLE item ADD CONSTRAINT item_code_not_null NOT NULL code NOT VALID;
-        ALTER TABLE item ADD CONSTRAINT item_comment_not_null NOT NULL comment NOT VALID;
-      `)
+      await database.script(`CREATE TABLE item (title text, note text NOT NULL)`)
       const item = declareTable("item", {
         title: t.text,
         note: t.text.nullable(),
-        code: t.text,
-        comment: t.text.nullable(),
       })
 
       expect(await findSchemaMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
@@ -418,19 +412,38 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
           message: 'Column "note" is NOT NULL, but the table declares it as nullable',
           affectsReads: false,
         },
-        {
-          key: "item",
-          message:
-            'Column "code" has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable',
-          affectsReads: true,
-        },
-        {
-          key: "item",
-          message: 'Column "comment" is NOT NULL, but the table declares it as nullable',
-          affectsReads: false,
-        },
       ])
     }))
+
+  it.skipIf(serverVersion < 18)(
+    "finds mismatches of nullability of a NOT VALID not-null constraint",
+    () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE item (code text, comment text);
+          ALTER TABLE item ADD CONSTRAINT item_code_not_null NOT NULL code NOT VALID;
+          ALTER TABLE item ADD CONSTRAINT item_comment_not_null NOT NULL comment NOT VALID;
+        `)
+        const item = declareTable("item", {
+          code: t.text,
+          comment: t.text.nullable(),
+        })
+
+        expect(await findSchemaMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
+          {
+            key: "item",
+            message:
+              'Column "code" has a NOT VALID not-null constraint, so existing rows may hold NULL, but the table declares it as not nullable',
+            affectsReads: true,
+          },
+          {
+            key: "item",
+            message: 'Column "comment" is NOT NULL, but the table declares it as nullable',
+            affectsReads: false,
+          },
+        ])
+      }),
+  )
 
   it("finds a column marked with hasDefault() without a default, an identity, or a generated value", () =>
     testTransaction(async () => {
@@ -493,10 +506,8 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
           title text NOT NULL,
           note text,
           created_at timestamptz NOT NULL DEFAULT now(),
-          code text NOT NULL,
-          legacy text
+          code text NOT NULL
         );
-        ALTER TABLE item ADD CONSTRAINT item_legacy_not_null NOT NULL legacy NOT VALID;
       `)
       const item = declareTable("item", {
         title: t.text,
@@ -509,14 +520,31 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
             'Column "code" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
           affectsReads: false,
         },
-        {
-          key: "item",
-          message:
-            'Column "legacy" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
-          affectsReads: false,
-        },
       ])
     }))
+
+  it.skipIf(serverVersion < 18)(
+    "finds a column with a NOT VALID not-null constraint that the table does not declare and that every insert must give",
+    () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE item (title text NOT NULL, legacy text);
+          ALTER TABLE item ADD CONSTRAINT item_legacy_not_null NOT NULL legacy NOT VALID;
+        `)
+        const item = declareTable("item", {
+          title: t.text,
+        })
+
+        expect(await findSchemaMismatches(bindSchema(defineSchema({ item }), database))).toEqual([
+          {
+            key: "item",
+            message:
+              'Column "legacy" is NOT NULL without a default, so every insert of the table, which does not declare it, fails',
+            affectsReads: false,
+          },
+        ])
+      }),
+  )
 
   it("checks each column key mapped to the same physical column", () =>
     testTransaction(async () => {
@@ -710,12 +738,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
           status_id integer NOT NULL,
           FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id)
         );
-        CREATE TABLE unvalidated (
-          project_id integer,
-          status_id integer NOT NULL,
-          FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id) DEFERRABLE
-        );
-        ALTER TABLE unvalidated ADD CONSTRAINT project_id_not_null NOT NULL project_id NOT VALID;
         CREATE TABLE deferred (
           project_id integer NOT NULL,
           status_id integer NOT NULL,
@@ -739,7 +761,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       const skipping = defineSnakeTable("skipping", {
         statusId: t.integer,
       })
-      const unvalidated = defineSnakeTable("unvalidated", columnsOfNullableProject)
       const deferred = defineSnakeTable("deferred", columns)
       const keys = { from: "statusId", to: "id", required: true } as const
       const relations = defineSchema({
@@ -747,7 +768,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         task,
         fullMatch,
         skipping,
-        unvalidated,
         deferred,
       }).$relations({
         task: {
@@ -759,9 +779,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         skipping: {
           status: one(status, keys),
         },
-        unvalidated: {
-          status: one(status, keys),
-        },
         deferred: {
           status: one(status, keys),
         },
@@ -769,21 +786,9 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
 
       expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
         {
-          key: "unvalidated",
-          message:
-            'Column "projectId" (project_id) is NOT NULL, but the table declares it as nullable',
-          affectsReads: false,
-        },
-        {
           key: "skipping",
           message:
             'Required relation skipping.status has no usable foreign key of its columns: "skipping_project_id_status_id_fkey" is not checked when "project_id" is NULL',
-          affectsReads: true,
-        },
-        {
-          key: "unvalidated",
-          message:
-            'Required relation unvalidated.status has no usable foreign key of its columns: "unvalidated_project_id_status_id_fkey" is deferrable and not checked when "projectId" (project_id) is NULL',
           affectsReads: true,
         },
         {
@@ -794,6 +799,50 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         },
       ])
     }))
+
+  it.skipIf(serverVersion < 18)(
+    "rejects a wider foreign key whose extra column has a NOT VALID not-null constraint",
+    () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE status (project_id integer NOT NULL, id integer PRIMARY KEY, UNIQUE (project_id, id));
+          CREATE TABLE unvalidated (
+            project_id integer,
+            status_id integer NOT NULL,
+            FOREIGN KEY (project_id, status_id) REFERENCES status (project_id, id) DEFERRABLE
+          );
+          ALTER TABLE unvalidated ADD CONSTRAINT project_id_not_null NOT NULL project_id NOT VALID;
+        `)
+        const status = defineSnakeTable("status", {
+          projectId: t.integer,
+          id: t.integer.primaryKey(),
+        })
+        const unvalidated = defineSnakeTable("unvalidated", {
+          projectId: t.integer.nullable(),
+          statusId: t.integer,
+        })
+        const relations = defineSchema({ status, unvalidated }).$relations({
+          unvalidated: {
+            status: one(status, { from: "statusId", to: "id", required: true }),
+          },
+        })
+
+        expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+          {
+            key: "unvalidated",
+            message:
+              'Column "projectId" (project_id) is NOT NULL, but the table declares it as nullable',
+            affectsReads: false,
+          },
+          {
+            key: "unvalidated",
+            message:
+              'Required relation unvalidated.status has no usable foreign key of its columns: "unvalidated_project_id_status_id_fkey" is deferrable and not checked when "projectId" (project_id) is NULL',
+            affectsReads: true,
+          },
+        ])
+      }),
+  )
 
   it("tells a foreign key to a partitioned table from one to its partition", () =>
     testTransaction(async () => {
@@ -850,50 +899,53 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("accepts a temporal foreign key only when the relation does not compare the period", () =>
-    testTransaction(async () => {
-      await database.script(`
-        CREATE TABLE contract (
-          id int4range PRIMARY KEY,
-          validity daterange NOT NULL,
-          UNIQUE (id, validity WITHOUT OVERLAPS)
-        );
-        CREATE TABLE assignment (
-          contract_id int4range NOT NULL,
-          validity daterange NOT NULL,
-          FOREIGN KEY (contract_id, PERIOD validity) REFERENCES contract (id, PERIOD validity)
-        );
-      `)
-      const id = defineType({ sqlType: "int4range" }).withOperators(equalityOperators)
-      const validity = defineType({ sqlType: "daterange" }).withOperators(equalityOperators)
-      const contract = defineSnakeTable("contract", {
-        id: id.primaryKey(),
-        validity,
-      })
-      const assignment = defineSnakeTable("assignment", {
-        contractId: id,
-        validity,
-      })
-      const relations = defineSchema({ contract, assignment }).$relations({
-        assignment: {
-          contract: one(contract, { from: "contractId", to: "id", required: true }),
-          contractOfPeriod: one(contract, {
-            from: ["contractId", "validity"],
-            to: ["id", "validity"],
-            required: true,
-          }),
-        },
-      })
+  it.skipIf(serverVersion < 18)(
+    "accepts a temporal foreign key only when the relation does not compare the period",
+    () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE contract (
+            id int4range PRIMARY KEY,
+            validity daterange NOT NULL,
+            UNIQUE (id, validity WITHOUT OVERLAPS)
+          );
+          CREATE TABLE assignment (
+            contract_id int4range NOT NULL,
+            validity daterange NOT NULL,
+            FOREIGN KEY (contract_id, PERIOD validity) REFERENCES contract (id, PERIOD validity)
+          );
+        `)
+        const id = defineType({ sqlType: "int4range" }).withOperators(equalityOperators)
+        const validity = defineType({ sqlType: "daterange" }).withOperators(equalityOperators)
+        const contract = defineSnakeTable("contract", {
+          id: id.primaryKey(),
+          validity,
+        })
+        const assignment = defineSnakeTable("assignment", {
+          contractId: id,
+          validity,
+        })
+        const relations = defineSchema({ contract, assignment }).$relations({
+          assignment: {
+            contract: one(contract, { from: "contractId", to: "id", required: true }),
+            contractOfPeriod: one(contract, {
+              from: ["contractId", "validity"],
+              to: ["id", "validity"],
+              required: true,
+            }),
+          },
+        })
 
-      expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
-        {
-          key: "assignment",
-          message:
-            'Required relation assignment.contractOfPeriod has no usable foreign key of its columns: "assignment_contract_id_validity_fkey" is of a period',
-          affectsReads: true,
-        },
-      ])
-    }))
+        expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+          {
+            key: "assignment",
+            message:
+              'Required relation assignment.contractOfPeriod has no usable foreign key of its columns: "assignment_contract_id_validity_fkey" is of a period',
+            affectsReads: true,
+          },
+        ])
+      }),
+  )
 
   it("finds a required relation to a table with soft delete without a foreign key", () =>
     testTransaction(async () => {
@@ -927,14 +979,13 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("finds a required relation whose foreign key is deferrable, not valid, or not enforced", () =>
+  it("finds a required relation whose foreign key is deferrable or not valid", () =>
     testTransaction(async () => {
       await database.script(`
         CREATE TABLE parent (id integer PRIMARY KEY);
         CREATE TABLE deferred (parent_id integer NOT NULL REFERENCES parent DEFERRABLE);
         CREATE TABLE unvalidated (parent_id integer NOT NULL);
         ALTER TABLE unvalidated ADD CONSTRAINT unvalidated_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES parent NOT VALID;
-        CREATE TABLE unenforced (parent_id integer NOT NULL REFERENCES parent NOT ENFORCED);
         CREATE TABLE several (parent_id integer NOT NULL CONSTRAINT several_b REFERENCES parent DEFERRABLE);
         ALTER TABLE several ADD CONSTRAINT several_a FOREIGN KEY (parent_id) REFERENCES parent NOT VALID;
       `)
@@ -947,9 +998,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       const unvalidated = defineSnakeTable("unvalidated", {
         parentId: t.integer,
       })
-      const unenforced = defineSnakeTable("unenforced", {
-        parentId: t.integer,
-      })
       const several = defineSnakeTable("several", {
         parentId: t.integer,
       })
@@ -958,16 +1006,12 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         parent,
         deferred,
         unvalidated,
-        unenforced,
         several,
       }).$relations({
         deferred: {
           parent: one(parent, keys),
         },
         unvalidated: {
-          parent: one(parent, keys),
-        },
-        unenforced: {
           parent: one(parent, keys),
         },
         several: {
@@ -989,12 +1033,6 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
           affectsReads: true,
         },
         {
-          key: "unenforced",
-          message:
-            'Required relation unenforced.parent has no usable foreign key of its columns: "unenforced_parent_id_fkey" is not valid and not enforced',
-          affectsReads: true,
-        },
-        {
           key: "several",
           message:
             'Required relation several.parent has no usable foreign key of its columns: "several_b" is deferrable',
@@ -1002,6 +1040,35 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
         },
       ])
     }))
+
+  it.skipIf(serverVersion < 18)("finds a required relation whose foreign key is not enforced", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE parent (id integer PRIMARY KEY);
+        CREATE TABLE unenforced (parent_id integer NOT NULL REFERENCES parent NOT ENFORCED);
+      `)
+      const parent = declareTable("parent", {
+        id: t.integer.primaryKey(),
+      })
+      const unenforced = defineSnakeTable("unenforced", {
+        parentId: t.integer,
+      })
+      const relations = defineSchema({ parent, unenforced }).$relations({
+        unenforced: {
+          parent: one(parent, { from: "parentId", to: "id", required: true }),
+        },
+      })
+
+      expect(await findSchemaMismatches(bindSchema(relations, database))).toEqual([
+        {
+          key: "unenforced",
+          message:
+            'Required relation unenforced.parent has no usable foreign key of its columns: "unenforced_parent_id_fkey" is not valid and not enforced',
+          affectsReads: true,
+        },
+      ])
+    }),
+  )
 
   it("requires an ordinary or materialized view to exist for declareView", () =>
     testTransaction(async () => {

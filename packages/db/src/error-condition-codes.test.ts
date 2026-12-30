@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 
-import { describePostgres } from "@kern-orm/test-harness/postgres"
+import { describePostgres, serverVersion } from "@kern-orm/test-harness/postgres"
 
 import { conditionsByCode } from "./error-condition-codes"
 import * as t from "./types"
@@ -30,10 +30,13 @@ it("maps each shared condition name to both codes", () => {
 })
 
 describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
-  it("names each code by a condition that catches it in PL/pgSQL", async () => {
-    // Each block raises a code and returns it unless the condition of the table catches it; the outer handler names `query_canceled` and `assert_failure`, which `OTHERS` leaves out.
-    const blocks = Object.entries(conditionsByCode).map(
-      ([code, condition]) => `
+  // PL/pgSQL of PostgreSQL 17 lacks some of the conditions.
+  it.skipIf(serverVersion < 18)(
+    "names each code by a condition that catches it in PL/pgSQL",
+    async () => {
+      // Each block raises a code and returns it unless the condition of the table catches it; the outer handler names `query_canceled` and `assert_failure`, which `OTHERS` leaves out.
+      const blocks = Object.entries(conditionsByCode).map(
+        ([code, condition]) => `
         BEGIN
           BEGIN
             RAISE SQLSTATE '${code}';
@@ -43,17 +46,18 @@ describePostgres("in PostgreSQL", ({ database, testTransaction }) => {
         EXCEPTION WHEN query_canceled OR assert_failure OR OTHERS THEN
           RETURN NEXT '${code}';
         END;`,
-    )
+      )
 
-    const uncaught = await testTransaction(async () => {
-      await database.script(`
-        CREATE FUNCTION pg_temp.uncaught_codes() RETURNS SETOF text LANGUAGE plpgsql AS $$
-        BEGIN${blocks.join("")}
-        END $$
-      `)
-      return await database.query`SELECT pg_temp.uncaught_codes()`.pluck(t.text)
-    })
+      const uncaught = await testTransaction(async () => {
+        await database.script(`
+          CREATE FUNCTION pg_temp.uncaught_codes() RETURNS SETOF text LANGUAGE plpgsql AS $$
+          BEGIN${blocks.join("")}
+          END $$
+        `)
+        return await database.query`SELECT pg_temp.uncaught_codes()`.pluck(t.text)
+      })
 
-    expect(uncaught).toEqual([])
-  })
+      expect(uncaught).toEqual([])
+    },
+  )
 })
