@@ -2,6 +2,7 @@ import type { SqlFragment } from "kern-db"
 import { identifier, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
@@ -40,7 +41,7 @@ export interface ReplaceViewOptions {
  * `query` is the SQL query of the view, such as `"SELECT id, name FROM form WHERE published"`.
  *
  * Export the definition from the module of the migration that creates or replaces the view, so that a later migration that replaces or drops the view imports its last definition.
- * It throws for an empty name and for an invalid value of an option.
+ * It throws for an empty name and for unknown options or invalid option values.
  */
 export function defineView(
   name: string,
@@ -56,7 +57,7 @@ export function defineView(
  * Builds a step that creates a view, and drops it on rollback.
  *
  * Rollback fails when other views depend on the view.
- * It throws for an empty name and for an invalid value of an option.
+ * It throws for an empty name and for unknown options or invalid option values.
  */
 export function createView(definition: ViewDefinition): MigrationStep {
   return {
@@ -85,13 +86,14 @@ export function dropView(definition: ViewDefinition): MigrationStep {
  * When the view was created of `*` and the table has gained columns since, pass as `from` a definition whose query lists the columns of the view.
  *
  * Each direction sets the options of the view to those of its definition, since `CREATE OR REPLACE VIEW` replaces the options that the view has, so `from` must give every option that the view has.
- * It throws for an unknown `rollback`, for definitions of different names, and for an invalid value of an option.
+ * It throws for an unknown `rollback`, for definitions of different names, and for unknown options or invalid option values.
  */
 export function replaceView(
   from: ViewDefinition,
   to: ViewDefinition,
   options: ReplaceViewOptions = {},
 ): MigrationStep {
+  checkOptions("replaceView", options, { rollback: true })
   const { rollback = "replace" } = options
   if (rollback !== "replace" && rollback !== "recreate") {
     throw new Error(`Cannot replace view ${from.name}: unknown rollback ${String(rollback)}`)
@@ -126,9 +128,14 @@ const booleanParameters = [
 /**
  * Builds the `WITH` list of the options of view `name`, with the space before it, or an empty string when it gives none.
  *
- * It throws for an invalid value of an option, such as from JavaScript, which would otherwise fail only when the step runs, such as on rollback of `dropView`.
+ * It throws for unknown options and invalid option values, including those of a definition written as an object rather than with `defineView`.
  */
 function formatViewParameters(name: string, options: ViewOptions): string {
+  checkOptions(`view ${name}`, options, {
+    checkOption: true,
+    securityBarrier: true,
+    securityInvoker: true,
+  })
   const parameters: string[] = []
   const { checkOption } = options
   if (checkOption !== undefined) {

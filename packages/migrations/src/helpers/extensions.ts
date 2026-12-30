@@ -1,6 +1,7 @@
 import { identifier, literal, sql, sqlText } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { quoteDollar } from "../sql"
 
 /** Options of `createExtension`. */
@@ -16,6 +17,7 @@ export interface ExtensionOptions {
  * Migrations of different targets that create a missing extension at once wait for each other instead of failing on the duplicate.
  */
 export function createExtension(name: string, options: ExtensionOptions = {}): MigrationStep {
+  checkOptions("createExtension", options, { schema: true })
   const exists = sql`EXISTS (SELECT FROM pg_catalog.pg_extension WHERE extname = ${literal(name)})`
   const schema =
     options.schema === undefined ? sql`` : sql` WITH SCHEMA ${identifier(options.schema)}`

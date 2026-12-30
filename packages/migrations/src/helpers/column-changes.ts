@@ -1,6 +1,7 @@
 import type { SqlFragment } from "kern-db"
 import { identifier, sql, unsafeSql } from "kern-db"
 
+import { checkOptions } from "../options"
 import { endLineComment, type SqlInput, toSqlText } from "../sql"
 
 /** State of a column that `changeColumn` and `changeColumns` change from or to: the properties that change, each of `type`, `notNull`, and `default` that one state gives also given in the other. */
@@ -22,8 +23,22 @@ export interface RenderedColumnState {
   default?: string | null
 }
 
-/** Renders the SQL fields of a column state into strings. */
-export function renderColumnState(state: ColumnState): RenderedColumnState {
+/**
+ * Renders the SQL fields of a column state into strings.
+ *
+ * It throws `TypeError` for an unknown property.
+ */
+export function renderColumnState(
+  table: string,
+  column: string,
+  state: ColumnState,
+): RenderedColumnState {
+  checkOptions(`the change of column ${column} of table ${table}`, state, {
+    type: true,
+    using: true,
+    notNull: true,
+    default: true,
+  })
   const rendered: RenderedColumnState = {}
   if (state.type !== undefined) {
     rendered.type = toSqlText(state.type)

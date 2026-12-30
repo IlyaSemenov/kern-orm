@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import type { Database } from "kern-db"
 import { literal, sql } from "kern-db"
 import * as t from "kern-db/types"
@@ -121,6 +122,12 @@ describe("createIndex", () => {
       "Cannot create an index of table form without columns",
     )
   })
+
+  it("rejects a misspelled unique option", () => {
+    expect(getThrownError(() => createIndex("form", ["id"], { uniqe: true } as never))).toEqual(
+      new TypeError('createIndex has no option "uniqe"'),
+    )
+  })
 })
 
 describe("dropIndex", () => {
@@ -169,6 +176,12 @@ describe("createSingletonIndex", () => {
     expect(createSingletonIndex(`${longest}l`, { name: "license_one_row" }).up).toBe(
       `CREATE UNIQUE INDEX "license_one_row" ON "${longest}l" ((true))`,
     )
+  })
+
+  it("rejects concurrently, which only regular indexes support", () => {
+    expect(
+      getThrownError(() => createSingletonIndex("license", { concurrently: true } as never)),
+    ).toEqual(new TypeError('createSingletonIndex has no option "concurrently"'))
   })
 })
 

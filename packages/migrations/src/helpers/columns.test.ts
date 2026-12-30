@@ -270,6 +270,18 @@ describe("changeColumn", () => {
       "Cannot change column slug of table form: the states change nothing",
     ])
   })
+
+  it("rejects an unknown property in either state", () => {
+    const unknown = { type: "integer", usign: "slug::integer" }
+
+    expect([
+      getThrownError(() => changeColumn("form", "slug", { type: "text" }, unknown)),
+      getThrownError(() => changeColumn("form", "slug", unknown, { type: "text" })),
+    ]).toEqual([
+      new TypeError('the change of column slug of table form has no option "usign"'),
+      new TypeError('the change of column slug of table form has no option "usign"'),
+    ])
+  })
 })
 
 describe("changeColumns", () => {

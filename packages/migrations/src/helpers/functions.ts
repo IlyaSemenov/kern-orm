@@ -2,6 +2,7 @@ import type { SqlFragment } from "kern-db"
 import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { endLineComment, isSqlInput, quoteDollar, type SqlInput, toSqlText } from "../sql"
 
 import { combineSteps, invertStep } from "./step"
@@ -444,6 +445,14 @@ function checkParameters(name: string, parameters: FunctionParameters): CheckedP
     const mode = modeInput === undefined ? "in" : modeInput
     if (!isSqlInput(typeInput)) {
       throw describe("type must be a string or a SQL fragment")
+    }
+    // Checking the type first rejects a fragment of another copy of `kern-db` as SQL rather than for its properties.
+    if (!isSqlInput(value)) {
+      checkOptions(`parameter ${parameter} of function ${name}`, value, {
+        type: true,
+        mode: true,
+        default: true,
+      })
     }
     if (!parameterModes.includes(mode)) {
       throw describe("mode must be in, out, inout, or variadic")

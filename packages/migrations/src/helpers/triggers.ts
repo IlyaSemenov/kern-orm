@@ -2,6 +2,7 @@ import type { Database, SqlFragment } from "kern-db"
 import { identifier, joinSql, literal, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { endLineComment, isSqlInput, type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
@@ -285,6 +286,7 @@ export function buildTriggerModesSql(
   modes: Readonly<Record<string, TriggerMode>>,
   options: TriggerModesOptions = {},
 ): string {
+  checkOptions("buildTriggerModesSql", options, { schema: true })
   const describe = (problem: string) =>
     new Error(`Cannot set the modes of the triggers of table ${table}: ${problem}`)
   const { schema } = options
@@ -353,6 +355,7 @@ export async function readTriggerModes(
   table: string,
   options: TriggerModesOptions = {},
 ): Promise<Record<string, TriggerMode>> {
+  checkOptions("readTriggerModes", options, { schema: true })
   const { schema } = options
   // `execute` gives the values as text and runs on a database of any copy of `kern-db`, as the statements of the migrator do.
   const { rows } = await database.execute({

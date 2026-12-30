@@ -2,6 +2,7 @@ import type { SqlFragment } from "kern-db"
 import { identifier, joinSql, sql, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { endLineComment, isSqlInput, type SqlInput, toSqlText } from "../sql"
 
 import {
@@ -31,6 +32,7 @@ export function createTable(
   columns: Readonly<Record<string, SqlInput>>,
   options: TableOptions = {},
 ): MigrationStep {
+  checkOptions("createTable", options, { constraints: true, singleton: true })
   const lines: SqlFragment[] = []
   for (const [column, definition] of Object.entries(columns)) {
     lines.push(sql`${identifier(column)} ${unsafeSql(toSqlText(definition))}`)
@@ -142,8 +144,8 @@ export function alterTable(table: string, changes: TableChanges): MigrationStep 
       if (changes.addColumns !== undefined && Object.hasOwn(changes.addColumns, column)) {
         throw new Error(`Cannot alter table ${table}: column ${column} is both changed and added`)
       }
-      const from = renderColumnState(change[0])
-      const to = renderColumnState(change[1])
+      const from = renderColumnState(table, column, change[0])
+      const to = renderColumnState(table, column, change[1])
       checkColumnChange(table, column, from, to)
       pushColumnActions(up, column, from, to)
       pushColumnActions(down, column, to, from)

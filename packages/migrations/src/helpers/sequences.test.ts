@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
+
 import { describePostgres } from "../../testing/postgres"
 
 import { changeSequence, createSequence, dropSequence, renameSequence } from "./sequences"
@@ -39,6 +41,12 @@ describe("createSequence", () => {
     )
     expect(() => createSequence("claim_seq", { maxValue: 2 ** 53 })).toThrow(
       "maxValue must be a safe integer or a bigint",
+    )
+  })
+
+  it("rejects an unknown option", () => {
+    expect(getThrownError(() => createSequence("claim_seq", { startWith: 100 } as never))).toEqual(
+      new TypeError('createSequence has no option "startWith"'),
     )
   })
 })
@@ -144,6 +152,19 @@ describe("changeSequence", () => {
     expect(() => changeSequence("claim_seq", { start: 1 }, { start: 1.5 })).toThrow(
       "Cannot change sequence claim_seq: start must be a safe integer or a bigint, got 1.5",
     )
+  })
+
+  it("rejects an unknown option in either state", () => {
+    const state = { start: 1 }
+    const unknown = { start: 2, cahce: 10 }
+
+    expect([
+      getThrownError(() => changeSequence("claim_seq", state, unknown)),
+      getThrownError(() => changeSequence("claim_seq", unknown, state)),
+    ]).toEqual([
+      new TypeError('changeSequence has no option "cahce"'),
+      new TypeError('changeSequence has no option "cahce"'),
+    ])
   })
 })
 

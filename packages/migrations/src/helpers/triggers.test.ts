@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
-import { literal, sql } from "kern-db"
+import { createDatabase, literal, sql } from "kern-db"
 import { waitForLockedStatement } from "kern-db/testing"
 
 import { describePooledPostgres, describePostgres } from "../../testing/postgres"
+import { createRejectingDriver } from "../../testing/rejecting-driver"
 import { defineMigrations } from "../history"
 import { migrate, rollback } from "../migrate"
 import { verifyMigrations } from "../verification/verify"
@@ -288,6 +289,24 @@ describe("buildTriggerModesSql", () => {
         "Cannot set the modes of the triggers of table Job: mode toString of trigger t must be enabled, replica, always, or disabled",
       ),
     )
+  })
+
+  it("throws for schemaName in place of schema", () => {
+    expect(
+      getThrownError(() =>
+        buildTriggerModesSql("Job", { t: "enabled" }, { schemaName: "Job Schema" } as never),
+      ),
+    ).toEqual(new TypeError('buildTriggerModesSql has no option "schemaName"'))
+  })
+})
+
+describe("readTriggerModes", () => {
+  it("rejects schemaName in place of schema without a statement", async () => {
+    const database = createDatabase({ driver: createRejectingDriver() })
+
+    await expect(
+      readTriggerModes(database, "Job", { schemaName: "Job Schema" } as never),
+    ).rejects.toEqual(new TypeError('readTriggerModes has no option "schemaName"'))
   })
 })
 

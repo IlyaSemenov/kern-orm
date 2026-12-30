@@ -105,6 +105,11 @@ describe("defineFunction", () => {
     )
     expect(
       getThrownError(() =>
+        defineFunction("f", { a: { type: "integer", defualt: "0" } as never }, addDefinition),
+      ),
+    ).toEqual(new TypeError('parameter a of function f has no option "defualt"'))
+    expect(
+      getThrownError(() =>
         defineFunction("f", { a: { mode: "out", type: "integer", default: "0" } }, addDefinition),
       ),
     ).toEqual(new Error("Invalid parameter a of function f: an out parameter takes no default"))

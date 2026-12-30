@@ -1,5 +1,6 @@
 import type { Migration, MigrationStep, SchemaAdoption } from "../migration"
 import { findStepProblem } from "../migration"
+import { checkOptions } from "../options"
 
 import { combineValidSteps, requireCombinableSteps } from "./step"
 
@@ -26,6 +27,7 @@ export interface AdoptOrCreateOptions {
  * The step must be the only one of its migration, and `migration` has no step with changes outside a transaction.
  */
 export function adoptOrCreate(options: AdoptOrCreateOptions): MigrationStep {
+  checkOptions("adoptOrCreate", options, { migration: true, adopt: true })
   const { migration, adopt } = options
   const steps: readonly MigrationStep[] = Array.isArray(migration)
     ? migration

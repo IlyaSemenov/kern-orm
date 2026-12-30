@@ -26,6 +26,7 @@
   The changes outside a transaction of [`concurrently`](helpers/indexes.md) check the catalog instead, since they must be safe to run again, so the `up` and `down` that a transaction runs catch such a mismatch.
 - A helper checks its arguments when it is called, such as when the module of its migration loads, so that a mistake it finds fails the migration before anything runs; PostgreSQL checks the SQL text that it takes when the step runs.
   `identifier` rejects an empty name, so that a name left blank fails before the migration runs.
+  By the [conventions of argument checks](../../conventions/argument-checks.md), helpers reject unknown options, including unknown properties of column definitions, of states of columns and sequences, and of parameters of functions.
 - A helper that drops an object is `invertStep` of the helper that creates it, with the same arguments, which give the definition that its `down` creates again.
   Dropping a table or a column also drops its indexes and constraints, and the definition restores only what it describes, so a migration must drop standalone indexes and constraints with their own steps before, or a constraint in `dropConstraints` of the same `alterTable`, and describe each constraint once.
 

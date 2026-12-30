@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import * as t from "kern-db/types"
 
 import { countLockWaiters, waitFor } from "../../testing/concurrency"
@@ -49,6 +50,12 @@ $$`,
   it("quotes its body with a dollar tag that the names do not contain", () => {
     expect(createExtension("citext", { schema: "a$$b" }).up).toStartWith("DO $_$\n")
     expect(createExtension("citext", { schema: "a$$b$_$c" }).up).toStartWith("DO $__$\n")
+  })
+
+  it("rejects schemaName in place of schema", () => {
+    expect(
+      getThrownError(() => createExtension("citext", { schemaName: "extensions" } as never)),
+    ).toEqual(new TypeError('createExtension has no option "schemaName"'))
   })
 })
 

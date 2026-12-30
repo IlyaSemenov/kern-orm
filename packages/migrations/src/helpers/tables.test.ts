@@ -61,6 +61,12 @@ describe("createTable", () => {
       down: 'DROP INDEX "license_singleton_idx"\n;\nDROP TABLE "license"',
     })
   })
+
+  it("rejects an unknown option", () => {
+    expect(
+      getThrownError(() => createTable("form", formColumns, { constraint: {} } as never)),
+    ).toEqual(new TypeError('createTable has no option "constraint"'))
+  })
 })
 
 describe("dropTable", () => {

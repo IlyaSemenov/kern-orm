@@ -44,6 +44,14 @@ describe("defineView", () => {
     )
   })
 
+  it("throws for a misspelled securityInvoker option", () => {
+    expect(
+      getThrownError(() =>
+        defineView("public_form", "SELECT id FROM form", { securityInvoke: true } as never),
+      ),
+    ).toEqual(new TypeError('view public_form has no option "securityInvoke"'))
+  })
+
   it("throws for an invalid value of an option", () => {
     expect(
       getThrownError(() =>
@@ -82,10 +90,19 @@ describe("createView", () => {
     )
   })
 
-  it("throws for an empty name or an invalid value of an option of a definition written as an object", () => {
+  it("throws for an empty name or invalid options of a definition written as an object", () => {
     expect(
       getThrownError(() => createView({ name: "", query: "SELECT id FROM form", options: {} })),
     ).toEqual(new TypeError("identifier() takes names as non-empty strings"))
+    expect(
+      getThrownError(() =>
+        createView({
+          name: "public_form",
+          query: "SELECT id FROM form",
+          options: { securityInvoke: true } as never,
+        }),
+      ),
+    ).toEqual(new TypeError('view public_form has no option "securityInvoke"'))
     expect(
       getThrownError(() =>
         createView({
@@ -183,7 +200,10 @@ describe("replaceView", () => {
     expect(getThrownError(() => replaceView(invalid, publicForm))).toEqual(error)
   })
 
-  it("throws for an unknown rollback", () => {
+  it("throws for unknown options and an unknown rollback", () => {
+    expect(
+      getThrownError(() => replaceView(publicForm, publicForm, { rolback: "recreate" } as never)),
+    ).toEqual(new TypeError('replaceView has no option "rolback"'))
     expect(
       getThrownError(() => replaceView(publicForm, publicForm, { rollback: "drop" as never })),
     ).toEqual(new Error("Cannot replace view public_form: unknown rollback drop"))

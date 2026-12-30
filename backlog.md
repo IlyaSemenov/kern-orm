@@ -6,7 +6,6 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 ## Next
 
-- [Unknown options of helpers of migrations](backlog/unknown-options-of-helpers-of-migrations.md): rejecting a misspelled option at runtime, such as `uniqe` of `createIndex`, which creates an index that is not unique.
 - [Default scopes](backlog/default-scopes.md): a condition that a table declares and applies to its queries by default, such as that a record belongs to the current tenant or is not archived.
 - [Partial unique keys](backlog/partial-unique-keys.md): keys that hold among some records, such as those that are not deleted, for `findBy`, relations `one`, and `onConflict`.
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides, also `one`.

@@ -76,4 +76,16 @@ describe("adoptOrCreate", () => {
       ).toEqual(new Error(`The step of adoptOrCreate ${problem}`))
     }
   })
+
+  it("rejects require outside the adopt object", () => {
+    expect(
+      getThrownError(() =>
+        adoptOrCreate({
+          migration: createForm,
+          adopt: { when: "SELECT true" },
+          require: "SELECT false",
+        } as never),
+      ),
+    ).toEqual(new TypeError('adoptOrCreate has no option "require"'))
+  })
 })

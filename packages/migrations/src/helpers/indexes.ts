@@ -4,6 +4,7 @@ import { identifier, sql, sqlText, unsafeSql } from "kern-db"
 import { maxIdentifierBytes } from "kern-db/builder"
 
 import type { MigrationChange, MigrationDatabase, MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 import { endLineComment, type SqlInput, toSqlText } from "../sql"
 
 import { invertStep } from "./step"
@@ -47,6 +48,16 @@ export function createIndex(
   columns: readonly SqlInput[],
   options: IndexOptions = {},
 ): MigrationStep {
+  checkOptions("createIndex", options, {
+    name: true,
+    unique: true,
+    nullsNotDistinct: true,
+    using: true,
+    include: true,
+    with: true,
+    where: true,
+    concurrently: true,
+  })
   if (columns.length === 0) {
     throw new Error(`Cannot create an index of table ${table} without columns`)
   }
@@ -125,6 +136,7 @@ export function createSingletonIndex(
   table: string,
   options: SingletonIndexOptions = {},
 ): MigrationStep {
+  checkOptions("createSingletonIndex", options, { name: true })
   let name = options.name
   if (name === undefined) {
     name = `${table}_singleton_idx`

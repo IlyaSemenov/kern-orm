@@ -1,6 +1,7 @@
 import { identifier, sqlText, unsafeSql } from "kern-db"
 
 import type { MigrationStep } from "../migration"
+import { checkOptions } from "../options"
 
 import { invertStep } from "./step"
 
@@ -38,6 +39,7 @@ const numericClauses = [
  * It throws for a numeric option that is a `number` but not a safe integer.
  */
 export function createSequence(name: string, options: SequenceOptions = {}): MigrationStep {
+  checkSequenceOptions("createSequence", options)
   const describe = describeProblem("create", name)
   const quotedName = identifier(name)
   let clauses = ""
@@ -111,6 +113,8 @@ export function changeSequence(
   from: SequenceState,
   to: SequenceState,
 ): MigrationStep {
+  checkSequenceOptions("changeSequence", from)
+  checkSequenceOptions("changeSequence", to)
   const describe = describeProblem("change", name)
   for (const property of listedProperties) {
     if ((from[property] === undefined) !== (to[property] === undefined)) {
@@ -177,6 +181,19 @@ function getAlterActions(
     actions += to.cycle ? " CYCLE" : " NO CYCLE"
   }
   return actions
+}
+
+/** Checks the names of the options or of a state of a sequence, and names the calling helper `caller` in the error of an unknown one. */
+function checkSequenceOptions(caller: string, options: SequenceState): void {
+  checkOptions(caller, options, {
+    type: true,
+    increment: true,
+    minValue: true,
+    maxValue: true,
+    start: true,
+    cache: true,
+    cycle: true,
+  })
 }
 
 /** Tells whether an increment makes a sequence descending. */
