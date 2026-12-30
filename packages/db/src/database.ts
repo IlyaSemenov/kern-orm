@@ -360,7 +360,7 @@ export function createDatabase({
 }: DatabaseOptions): Database {
   if (!(Number.isInteger(postgresVersion) && postgresVersion >= minPostgresVersion)) {
     throw new TypeError(
-      `postgresVersion of createDatabase takes a major version of PostgreSQL from ${minPostgresVersion}, such as 18, not ${String(postgresVersion)}`,
+      `postgresVersion takes a major version of PostgreSQL from ${minPostgresVersion}, such as 18, not ${String(postgresVersion)}`,
     )
   }
   const coordinator = new TransactionCoordinator(driver, options)
@@ -412,12 +412,14 @@ export function createDatabase({
  *
  * The database has no connections of its own: the statements of the callback run in the external transaction, others reject, and the database closes when the call settles.
  * Schemas bound to another database do not join the transaction; bind them to the database of the callback, or call `externalTransaction` of that other database instead.
+ * Set `postgresVersion` for a server older than PostgreSQL 19, as in `createDatabase`.
  */
 export async function runInExternalTransaction<T>(
   connection: ExternalConnection,
   callback: (database: Database) => PromiseLike<T>,
+  { postgresVersion }: Pick<DatabaseOptions, "postgresVersion"> = {},
 ): Promise<T> {
-  const database = createDatabase({ driver: externalTransactionDriver })
+  const database = createDatabase({ driver: externalTransactionDriver, postgresVersion })
   try {
     // Restores the async context of the caller, in which the storage of the coordinator of each call would otherwise leave a key on Node.js: contributing/decisions/transactions/external-transactions.md
     return await AsyncLocalStorage.snapshot()(() =>

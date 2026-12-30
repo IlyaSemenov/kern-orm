@@ -72,7 +72,7 @@ describe("postgresVersion", () => {
 
     for (const postgresVersion of [16, 17.5, 170_005.5, Number.NaN, "17" as unknown as number]) {
       expect(() => createDatabase({ driver, postgresVersion })).toThrow(
-        "postgresVersion of createDatabase takes a major version of PostgreSQL from 17",
+        "postgresVersion takes a major version of PostgreSQL from 17",
       )
     }
   })
@@ -420,6 +420,17 @@ describe("runInExternalTransaction", () => {
     expect(statements).toEqual([{ connection: 1, text: "SELECT 1", parameters: [] }])
     expect(scripts).toEqual([{ connection: 1, script: "script" }])
     expect(releases).toEqual([])
+  })
+
+  it("passes the callback a database with the given postgresVersion, 19 by default", async () => {
+    const { driver } = createRecordingDriver()
+    const connection = await driver.acquire()
+    const readVersion = (database: Database) => Promise.resolve(database.postgresVersion)
+
+    expect(await runInExternalTransaction(connection, readVersion, { postgresVersion: 17 })).toBe(
+      17,
+    )
+    expect(await runInExternalTransaction(connection, readVersion)).toBe(19)
   })
 
   it("rejects a statement of the database outside the async context of the callback while it runs, and as of a closed database after it", async () => {

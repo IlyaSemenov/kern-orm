@@ -88,6 +88,8 @@ await sql.begin(tx =>
 
 The database runs its statements only in that transaction, as in the callback of `database.externalTransaction`, and has no connections of its own: its statements reject after the callback.
 
+If the callback uses kern-orm on a PostgreSQL version older than 19, pass [`postgresVersion`](../orm/postgresql-versions) in the third argument, such as `{ postgresVersion: 17 }`.
+
 ## ORMs and query builders
 
 To share a transaction of an ORM or a query builder that runs on postgres.js, pass `postgresJsConnection` the postgres.js client of that transaction, which the library must give you.
