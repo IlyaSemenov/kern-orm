@@ -1,5 +1,11 @@
 # kern-db
 
+## 1.1.0
+
+### Minor Changes
+
+- 263e1f3: Add the `readOnly` and `deferrable` options of `database.transaction()`, such as `database.transaction(callback, { readOnly: true })` to prevent accidental writes when generating a report.
+
 ## 1.0.0
 
 ### Major Changes

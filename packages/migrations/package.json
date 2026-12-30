@@ -1,6 +1,6 @@
 {
   "name": "kern-migrations",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Migrations of PostgreSQL schemas for kern-db and kern-orm",
   "keywords": [
     "kern-db",

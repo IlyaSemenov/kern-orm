@@ -1,5 +1,11 @@
 # @kern-orm/knex-interop
 
+## 0.2.1
+
+### Patch Changes
+
+- 2602ad1: Fix a `ConnectionError` on postgres.js when a binding serializes to `undefined` through `toJSON()` and should be sent as SQL `NULL`.
+
 ## 0.2.0
 
 ### Minor Changes

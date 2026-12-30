@@ -1,5 +1,15 @@
 # kern-orm
 
+## 1.2.0
+
+### Minor Changes
+
+- 263e1f3: Add the `readOnly` and `deferrable` options of `db.$transaction()`, such as `db.$transaction(callback, { readOnly: true })` to prevent accidental writes when generating a report.
+
+### Patch Changes
+
+- Updated dependencies: kern-db@1.1.0
+
 ## 1.1.0
 
 ### Minor Changes

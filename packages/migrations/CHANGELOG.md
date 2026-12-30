@@ -1,5 +1,11 @@
 # kern-migrations
 
+## 1.1.0
+
+### Minor Changes
+
+- 5265aca: Allow `migrate`, `rollback`, and `redo` in a test transaction or a test fixture at `repeatable read` or `serializable`.
+
 ## 1.0.0
 
 ### Major Changes
