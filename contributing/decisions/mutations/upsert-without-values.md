@@ -28,6 +28,8 @@ UNION ALL
 SELECT "theme" FROM "form_settings" WHERE "form_id" = $1 AND NOT EXISTS (SELECT FROM "inserted")
 ```
 
+`doSelect` of `onConflict` is the same insert with values that only a new record takes.
+
 It is one statement that, in `READ COMMITTED`, gives the record also when a concurrent transaction inserts it, and does not write the existing row or fire its `UPDATE` triggers; in stricter isolation levels, such a conflict rejects with a serialization failure, as with `DO UPDATE`.
 
 - An update of the key to itself also runs on PostgreSQL 18 and gives the record as reliably, but writes a new version of the existing row and fires `UPDATE` triggers, such as of `updated_at`, for a request that changes nothing.
@@ -50,7 +52,8 @@ WHERE "form_settings"."form_id" = $1
 
 In `READ COMMITTED`, the select has a snapshot of its own, so it reads the record of a concurrent transaction that the insert waited for; in stricter isolation levels, the insert rejects with a serialization failure, as `DO SELECT` does.
 Both were checked on PostgreSQL 17.12, 18.7, and 19.0.
-It costs a second roundtrip for an existing record, and `BEGIN` and `COMMIT` outside a transaction, and takes only values for the key, which the select repeats.
+It costs a second roundtrip for an existing record, and `BEGIN` and `COMMIT` outside a transaction, and takes only values for the key, which the select repeats, and one record.
+A select by the set of the keys of several records returns each existing record once, so `insertMany` would also require preserving repeated keys and combining the existing records with the inserted ones, to give what `DO SELECT` does.
 
 - An error that names the required version costs nothing to maintain, but leaves each call site of an application on PostgreSQL 17 to write the two queries.
 - The one statement of `DO NOTHING` and the select, run again when it gives no row, saves a roundtrip for most existing records, but cannot tell a missed record from a deleted one of a table with soft delete, so it repeats the insert with its triggers for such a record.

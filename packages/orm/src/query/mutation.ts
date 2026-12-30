@@ -486,7 +486,7 @@ export class MutationQuery<
 
   // Rest columns take one key in any order, as the object of `findBy` does; each is checked, so that the error names the keys of the table.
   /**
-   * Chooses the key, primary or unique, of `columns` on which a row of the insert may conflict with an existing record; without columns, `doNothing` skips a row that conflicts on any key, and `merge` and `update` update the row of a singleton table.
+   * Chooses the key, primary or unique, of `columns` on which a row of the insert may conflict with an existing record; without columns, `doNothing` skips a row that conflicts on any key, `doSelect` returns the row of a singleton table, and `merge` and `update` update it.
    *
    * Call it right after `insert` or `insertMany`, choose the action on its result, such as `doNothing()`, and select the fields that the mutation returns after the action.
    */
@@ -599,7 +599,7 @@ export class MutationQuery<
 export type AnyMutationQuery = MutationQuery<any, QueryBinding>
 
 /**
- * Conflict target of an insert of state `S` on the key of columns `K`, or without columns for `never`, with methods that choose the action and return the mutation: without columns, `doNothing` takes any key, and `merge` and `update` the row of a singleton table.
+ * Conflict target of an insert of state `S` on the key of columns `K`, or without columns for `never`, with methods that choose the action and return the mutation: without columns, `doNothing` takes any key, and `doSelect`, `merge`, and `update` the row of a singleton table.
  *
  * It is no query: awaiting it is a type error and rejects, so that an insert without an action does not resolve without running.
  */
@@ -634,6 +634,31 @@ export class ConflictTarget<
       insert as AnyMutationQuery,
       Object.freeze({ target: this.target, action: skipAction }),
       rows === "one" ? "optional" : rows,
+    )
+  }
+
+  /**
+   * Keeps the existing record of each row that conflicts unchanged, as `ON CONFLICT DO SELECT`, and returns the mutation of the inserted and the existing rows, such as to get a record or create it.
+   *
+   * It resolves to the number of the inserted and the existing rows, `1` after `insert`, and the fields selected after it are those of both.
+   * It does not lock the existing record or fire its `UPDATE` triggers.
+   * After `onConflict()` without columns, it returns the row of a singleton table.
+   * Without `includeDeleted` before the insert, it does not return a deleted record of a table with soft delete: `insert` rejects with `NotFoundError`, and `insertMany` skips the row.
+   * On PostgreSQL versions older than 19, it requires `postgresVersion` of `createDatabase`, applies only after `insert`, and takes only plain values for the key; a second statement reads the existing record.
+   */
+  doSelect<S extends InsertMutationState, Binding extends QueryBinding, K extends string>(
+    this: ConflictTarget<S, Binding, K> & ConflictKeyCheck<S, K>,
+  ): MutationQuery<ChangeMutationState<S, { changed: S["changed"] }>, Binding>
+  doSelect(): unknown {
+    const { insert } = this
+    const { rows, scope } = this.insertNode()
+    return addConflict(
+      insert as AnyMutationQuery,
+      Object.freeze({
+        target: toExplicitTarget(insert.table, this.target, "doSelect"),
+        action: scope === undefined ? keepAction : Object.freeze({ kind: "keep", where: scope }),
+      }),
+      rows,
     )
   }
 
@@ -796,22 +821,22 @@ export interface ConflictActionRequired {
 }
 
 // The state rather than its table, which only a target of no columns reads.
-/** Check of the columns `K` of a conflict target of an insert of state `S` that rejects `merge` and `update` of a conflict on any key, which PostgreSQL does not update, unless the table is a singleton table, whose row they update. */
+/** Check of the columns `K` of a conflict target of an insert of state `S` that rejects `doSelect`, `merge`, and `update` of a conflict on any key, for which PostgreSQL gives no existing row, unless the table is a singleton table, whose row they take. */
 type ConflictKeyCheck<S extends InsertMutationState, K extends string> = [K] extends [never]
   ? S["table"]["singleton"] extends true
     ? unknown
     : ConflictKeyRequired
   : unknown
 
-/** Type that a conflict target on any key is checked against by `merge` and `update`, naming the reason. */
+/** Type that a conflict target on any key is checked against by `doSelect`, `merge`, and `update`, naming the reason. */
 export interface ConflictKeyRequired {
-  readonly "merge and update need the columns of a key in onConflict": never
+  readonly "doSelect, merge, and update need the columns of a key in onConflict": never
 }
 
 /** Action of `doNothing`. */
 const skipAction: ConflictActionNode = /* @__PURE__ */ Object.freeze({ kind: "skip" })
 
-/** Action of `upsert` without values that keeps any existing row. */
+/** Action of `doSelect` that keeps any existing row. */
 const keepAction: ConflictActionNode = /* @__PURE__ */ Object.freeze({ kind: "keep" })
 
 /**
@@ -831,7 +856,7 @@ function toExplicitTarget(
     return "singleton"
   }
   throw new Error(
-    `${method} needs the columns of a key in onConflict, since PostgreSQL updates a record only on a conflict of a named key`,
+    `${method} needs the columns of a key in onConflict, since PostgreSQL returns or updates the existing record only on a conflict of a named key`,
   )
 }
 
@@ -908,19 +933,9 @@ export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutatio
   const insert = createInsertInto(query, [record], "one", "upsert")
   // `find` and `findBy` take only the values of the columns of a key, and the query of a singleton table has none, whose conflict is on its row.
   const target = key.length === 0 ? key : findKey(table, key)!
-  if (hasValues) {
-    return new ConflictTarget(insert, target).merge()
-  }
+  const conflict = new ConflictTarget(insert, target)
   // Without a column to set, the existing row stays untouched, also by `UPDATE` triggers and defaults of updates, as by an update without values.
-  const { scope } = query.node.filters
-  return addConflict(
-    insert,
-    Object.freeze({
-      target: toExplicitTarget(table, target, "upsert"),
-      action: scope === undefined ? keepAction : Object.freeze({ kind: "keep", where: scope }),
-    }),
-    "one",
-  )
+  return hasValues ? conflict.merge() : conflict.doSelect()
 }
 
 // `ON CONFLICT` finds no conflict of `NULL`, so each upsert of it would insert another record.

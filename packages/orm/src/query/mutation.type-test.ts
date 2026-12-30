@@ -698,6 +698,22 @@ describe("conflicts", () => {
     ).resolves.toEqualTypeOf<number>()
   })
 
+  test("return the inserted or the existing row of each record by doSelect", () => {
+    const kept = votes.vote.insert(record).onConflict("userId", "postId").doSelect()
+
+    expectTypeOf(kept).resolves.toEqualTypeOf<number>()
+    expectTypeOf(kept.get("id")).resolves.toEqualTypeOf<string>()
+    expectTypeOf(kept.select("id", "votes")).resolves.toEqualTypeOf<{
+      id: string
+      votes: number
+    }>()
+    expectTypeOf(
+      votes.vote.insertMany([record]).onConflict("id").doSelect().pluck("id"),
+    ).resolves.toEqualTypeOf<string[]>()
+    // @ts-expect-error The values of the insert are the only ones.
+    votes.vote.insert(record).onConflict("id").doSelect("votes")
+  })
+
   test("update the existing records by merge and update, returning a row of each record", () => {
     expectTypeOf(
       votes.vote.insert(record).onConflict("postId", "userId").merge("votes").get("id"),
@@ -731,7 +747,9 @@ describe("conflicts", () => {
     byId.update((_, excluded) => ({ votes: excluded.userId }))
   })
 
-  test("reject merge and update of a conflict on any key", () => {
+  test("reject doSelect, merge, and update of a conflict on any key", () => {
+    // @ts-expect-error A conflict on any key.
+    votes.vote.insert(record).onConflict().doSelect()
     // @ts-expect-error A conflict on any key.
     votes.vote.insert(record).onConflict().merge("votes")
     // @ts-expect-error A conflict on any key.

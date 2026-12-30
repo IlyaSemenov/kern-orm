@@ -1,6 +1,6 @@
 # Older versions of PostgreSQL
 
-kern-orm supports PostgreSQL 17 and 18 when the application states the version in [`postgresVersion` of `createDatabase`](../contributing/architecture/mutations.md#existing-rows-before-postgresql-19), with limits on the key of an `upsert` without values, and CI tests only on PostgreSQL 19.
+kern-orm supports PostgreSQL 17 and 18 when the application states the version in [`postgresVersion` of `createDatabase`](../contributing/architecture/mutations.md#existing-rows-before-postgresql-19), with [limits](../docs/orm/postgresql-versions.md#queries-that-require-postgresql-19) on `upsert` without values and `doSelect`, and CI tests only on PostgreSQL 19.
 
 What remains:
 

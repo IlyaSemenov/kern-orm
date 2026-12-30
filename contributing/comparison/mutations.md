@@ -65,6 +65,12 @@ A mutation reads the related records that it selects in its own statement, atomi
 
 - Orchid ORM, same: `onConflict` with `merge` and `set` is `DO UPDATE` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/create.md#onconflict)).
 
+## Inserts that return the existing record
+
+`onConflict` of an insert with `doSelect` returns the inserted record, or the existing one unchanged, in one statement of `ON CONFLICT ... DO SELECT`, or before PostgreSQL 19 by a select after `DO NOTHING`, so that concurrent inserts of one record do not reject with a unique violation.
+
+- Orchid ORM, fails: `orCreate` after `find` or `findBy` runs a `SELECT`, and without a row a second statement that looks for the record again and inserts it, which misses an insert that a concurrent transaction has not committed yet, and rejects with a unique violation once it commits ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/create.md#orcreate), [the second statement](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L186-L253)).
+
 ## Upserts of the record of a key
 
 `upsert` of a query of `find` or `findBy` inserts the record of the key with its values, or sets the values of the existing record, in one statement of `ON CONFLICT ... DO UPDATE`, so that concurrent upserts of a missing record do not reject with a unique violation.

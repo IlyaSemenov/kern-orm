@@ -226,6 +226,19 @@ describe("conflicts", () => {
     )
   })
 
+  it("keep the existing record by doSelect in the rows mode of the insert, which DO SELECT returns as an inserted one", () => {
+    const kept = from(vote).insert(record).onConflict("userId", "formId").doSelect()
+    const keep =
+      'INSERT INTO "vote" AS "vote" ("form_id", "user_id", "votes") VALUES ($1, $2, $3) ON CONFLICT ("form_id", "user_id") DO SELECT'
+
+    expect(kept.toSQL()).toEqual({ text: `${keep} RETURNING 1`, parameters: ["1", "2", "3"] })
+    expect(kept.select("id", "votes").toSQL().text).toBe(
+      `${keep} RETURNING "vote"."id" AS "id", "vote"."votes" AS "votes"`,
+    )
+    expect(kept.node).toMatchObject({ rows: "one", value: false })
+    expect(from(vote).insertMany([record]).onConflict("id").doSelect().node.rows).toBe("many")
+  })
+
   it("update the existing record with the inserted values of the columns of merge, or of every column apart from the key", () => {
     const merged = from(vote)
       .insertMany([record, { formId: 2, userId: 2, votes: 1 }])
@@ -312,6 +325,9 @@ describe("conflicts", () => {
     expect(inserted.doNothing().toSQL().text).toBe(
       'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO NOTHING',
     )
+    expect(inserted.doSelect().toSQL().text).toBe(
+      'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO SELECT RETURNING 1',
+    )
     expect(inserted.merge("votes").toSQL().text).toBe(
       'INSERT INTO "vote" AS "vote" SELECT WHERE FALSE ON CONFLICT ("id") DO UPDATE SET "votes" = "excluded"."votes"',
     )
@@ -330,12 +346,16 @@ describe("conflicts", () => {
     )
   })
 
-  it("rejects merge and update of a conflict on any key", () => {
+  it("rejects doSelect, merge, and update of a conflict on any key", () => {
     const anyKey = from(vote).insert(record).onConflict()
 
     // @ts-expect-error A conflict on any key.
+    expect(() => anyKey.doSelect()).toThrow(
+      "doSelect needs the columns of a key in onConflict, since PostgreSQL returns or updates the existing record only on a conflict of a named key",
+    )
+    // @ts-expect-error A conflict on any key.
     expect(() => anyKey.merge()).toThrow(
-      "merge needs the columns of a key in onConflict, since PostgreSQL updates a record only on a conflict of a named key",
+      "merge needs the columns of a key in onConflict, since PostgreSQL returns or updates the existing record only on a conflict of a named key",
     )
     // @ts-expect-error A conflict on any key, also without records.
     expect(() => from(vote).insertMany([]).onConflict().merge()).toThrow(
@@ -347,9 +367,12 @@ describe("conflicts", () => {
     )
   })
 
-  it("update the row of a singleton table without columns, and skip a row that conflicts on any key", () => {
+  it("return or update the row of a singleton table without columns, and skip a row that conflicts on any key", () => {
     const inserted = from(license).insert({ token: "Token" })
 
+    expect(inserted.onConflict().doSelect().toSQL().text).toBe(
+      'INSERT INTO "license" AS "license" ("token") VALUES ($1) ON CONFLICT ((true)) DO SELECT RETURNING 1',
+    )
     expect(inserted.onConflict().merge().toSQL().text).toBe(
       'INSERT INTO "license" AS "license" ("token") VALUES ($1) ON CONFLICT ((true)) DO UPDATE SET "token" = "excluded"."token"',
     )
@@ -977,7 +1000,7 @@ describe("mutations of a table with soft delete", () => {
     )
   })
 
-  it("the update of a conflict and upsert change only a record that is not deleted, unless includeDeleted allows it", () => {
+  it("a conflict and upsert return or change only a record that is not deleted, unless includeDeleted allows it", () => {
     const insert = 'INSERT INTO "post" AS "post" ("id", "title") VALUES ($1, $2)'
     const merge = `${insert} ON CONFLICT ("id") DO UPDATE SET "title" = "excluded"."title"`
     const record = { id: 1, title: "x" }
@@ -1001,6 +1024,12 @@ describe("mutations of a table with soft delete", () => {
         },
         { softDelete: "deletedAt" },
       ),
+    )
+    expect(posts.insert(record).onConflict("id").doSelect().toSQL().text).toBe(
+      `${insert} ON CONFLICT ("id") DO SELECT WHERE ${live} RETURNING 1`,
+    )
+    expect(posts.use(includeDeleted).insert(record).onConflict("id").doSelect().toSQL().text).toBe(
+      `${insert} ON CONFLICT ("id") DO SELECT RETURNING 1`,
     )
     const keep =
       'INSERT INTO "settings" AS "settings" ("id") VALUES ($1) ON CONFLICT ("id") DO SELECT'
@@ -1694,6 +1723,36 @@ describePostgres("conflicts in PostgreSQL", ({ database, testTransaction, useTes
     })
   })
 
+  it("returns existing records unchanged alongside inserted records by doSelect", async () => {
+    await testTransaction(async () => {
+      // An update, also one that sets the same values, writes a new version of the row at another place.
+      const place = db.tag.find(1).get(() => sql(t.text)`ctid::text`)
+      const before = await place
+      const getOrCreate = (name: string, id: number, uses: number) =>
+        db.tag.insert({ id, name, uses }).onConflict("name").doSelect()
+
+      expect(await getOrCreate("urgent", 2, 5).select()).toEqual({})
+      expect(await getOrCreate("urgent", 2, 5).select("id", "uses")).toEqual({ id: 1, uses: 0 })
+      expect(await getOrCreate("later", 2, 5).select("id", "uses")).toEqual({ id: 2, uses: 5 })
+      expect(await getOrCreate("later", 3, 0)).toBe(1)
+      expect(
+        await db.tag.insert({ id: 1, name: "x" }).onConflict("id").doSelect().get("name"),
+      ).toBe("urgent")
+      const many = db.tag
+        .insertMany([
+          { id: 4, name: "urgent" },
+          { id: 5, name: "new" },
+          { id: 6, name: "urgent" },
+        ])
+        .onConflict("name")
+        .doSelect()
+      expect((await many.pluck("id")).toSorted()).toEqual([1, 1, 5])
+      expect(await many).toBe(3)
+      expect(await place).toBe(before)
+      expect(await db.tag.orderBy("id").pluck("name")).toEqual(["urgent", "later", "new"])
+    })
+  })
+
   it("updates the existing records by merge and update, returning the inserted and the updated rows", async () => {
     const result = await testTransaction(async () => ({
       merged: await db.tag
@@ -1913,6 +1972,25 @@ describePostgres("soft delete in PostgreSQL", ({ database, testTransaction, useT
       await expect(
         db.$execute(db.post.insert({ id: 2, title: "x" }).onConflict("id").merge().select("id")),
       ).rejects.toThrow(NotFoundError)
+      await expect(
+        db.$execute(db.post.insert({ id: 2, title: "x" }).onConflict("id").doSelect()),
+      ).rejects.toThrow(NotFoundError)
+      const found = db.post
+        .use(includeDeleted)
+        .insert({ id: 2, title: "x" })
+        .onConflict("id")
+        .doSelect()
+      expect(await found.get("title")).toBe("deleted")
+      expect(
+        await db.post
+          .insertMany([
+            { id: 1, title: "x" },
+            { id: 2, title: "x" },
+          ])
+          .onConflict("id")
+          .doSelect()
+          .pluck("id"),
+      ).toEqual([1])
       const saved = await db.post
         .insertMany([
           { id: 1, title: "x" },
@@ -2206,16 +2284,18 @@ describePostgres(
   },
 )
 
-describePostgres("concurrent upserts in PostgreSQL", ({ database, wrapTestWithCommits }) => {
-  const settings = declareTable("settings", {
-    userId: t.integer.columnName("user_id").primaryKey(),
-    theme: t.text.hasDefault(),
-  })
-  const db = bindSchema(defineSchema({ vote, license, settings }), database)
-  const testWithCommits = wrapTestWithCommits(it, {
-    connect: connectToDatabase,
-    prepare: () =>
-      database.script(`
+describePostgres(
+  "concurrent upserts and conflicts in PostgreSQL",
+  ({ database, wrapTestWithCommits }) => {
+    const settings = declareTable("settings", {
+      userId: t.integer.columnName("user_id").primaryKey(),
+      theme: t.text.hasDefault(),
+    })
+    const db = bindSchema(defineSchema({ vote, license, settings }), database)
+    const testWithCommits = wrapTestWithCommits(it, {
+      connect: connectToDatabase,
+      prepare: () =>
+        database.script(`
         CREATE TABLE vote (
           id integer PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY,
           form_id integer NOT NULL,
@@ -2232,67 +2312,92 @@ describePostgres("concurrent upserts in PostgreSQL", ({ database, wrapTestWithCo
         CREATE UNIQUE INDEX license_singleton_idx ON license ((true));
         CREATE TABLE settings (user_id integer PRIMARY KEY, theme text NOT NULL DEFAULT 'light');
       `),
-  })
+    })
 
-  // Orchid ORM 1.78.47 runs an UPDATE and, without its row, a second statement that inserts the record, so of two concurrent upserts of a missing record one rejects with a unique violation: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280
-  testWithCommits(
-    "updates the record that a concurrent upsert inserted once its transaction commits",
-    async () => {
-      const upsert = (votes: number) =>
-        db.vote.findBy({ formId: 1, userId: 1 }).upsert({ votes }).get("votes")
+    // Orchid ORM 1.78.47 runs an UPDATE and, without its row, a second statement that inserts the record, so of two concurrent upserts of a missing record one rejects with a unique violation: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280
+    testWithCommits(
+      "updates the record that a concurrent upsert inserted once its transaction commits",
+      async () => {
+        const upsert = (votes: number) =>
+          db.vote.findBy({ formId: 1, userId: 1 }).upsert({ votes }).get("votes")
 
-      await whileHolding(
-        db,
-        () => upsert(1),
-        async (inserted, commit) => {
-          expect(inserted).toBe(1)
-          const { result } = await startWaiting(db, () => upsert(2))
-          await commit()
-          expect(await result).toBe(2)
-        },
-      )
-      expect(await db.vote.select("votes")).toEqual([{ votes: 2 }])
-    },
-  )
+        await whileHolding(
+          db,
+          () => upsert(1),
+          async (inserted, commit) => {
+            expect(inserted).toBe(1)
+            const { result } = await startWaiting(db, () => upsert(2))
+            await commit()
+            expect(await result).toBe(2)
+          },
+        )
+        expect(await db.vote.select("votes")).toEqual([{ votes: 2 }])
+      },
+    )
 
-  // Orchid ORM 1.78.47 turns an upsert without the values of the update into orCreate, which reads the record, and without it looks for it again and inserts it in a second statement, which misses an insert that another transaction has not committed and rejects with a unique violation once it commits: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/upsert.ts#L47-L66, https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L186-L253
-  testWithCommits(
-    "returns the record inserted by a concurrent transaction when the upsert has no values",
-    async () => {
-      await whileHolding(
-        db,
-        () => db.settings.find(1).upsert({ theme: "dark" }),
-        async (_, commit) => {
-          const { result } = await startWaiting(db, () =>
-            db.settings.find(1).upsert({}).get("theme"),
-          )
-          await commit()
-          expect(await result).toBe("dark")
-        },
-      )
-    },
-  )
+    // Orchid ORM 1.78.47 turns an upsert without the values of the update into orCreate, which reads the record, and without it looks for it again and inserts it in a second statement, which misses an insert that another transaction has not committed and rejects with a unique violation once it commits: https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/basic-features/mutate/upsert.ts#L47-L66, https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L186-L253
+    testWithCommits(
+      "returns the record inserted by a concurrent transaction when the upsert has no values",
+      async () => {
+        await whileHolding(
+          db,
+          () => db.settings.find(1).upsert({ theme: "dark" }),
+          async (_, commit) => {
+            const { result } = await startWaiting(db, () =>
+              db.settings.find(1).upsert({}).get("theme"),
+            )
+            await commit()
+            expect(await result).toBe("dark")
+          },
+        )
+      },
+    )
 
-  // Orchid ORM 1.78.47 upserts the row of a singleton table with all().take().upsert(), which runs an UPDATE and, without its row, a second statement that inserts it, so of two concurrent upserts of the missing row one rejects with a unique violation of the index of (true): https://github.com/romeerez/orchid-orm/issues/752, https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280
-  testWithCommits(
-    "updates the row of a singleton table that a concurrent upsert inserted once its transaction commits",
-    async () => {
-      const upsert = (token: string) => db.license.upsert({ token }).get("token")
+    // Orchid ORM 1.78.47 gives the existing record or inserts a missing one by orCreate, in the same two statements.
+    testWithCommits(
+      "doSelect returns the record inserted by a concurrent transaction",
+      async () => {
+        const join = (votes: number) =>
+          db.vote
+            .insert({ formId: 1, userId: 1, votes })
+            .onConflict("formId", "userId")
+            .doSelect()
+            .get("votes")
 
-      await whileHolding(
-        db,
-        () => upsert("first"),
-        async (inserted, commit) => {
-          expect(inserted).toBe("first")
-          const { result } = await startWaiting(db, () => upsert("second"))
-          await commit()
-          expect(await result).toBe("second")
-        },
-      )
-      expect(await db.license.required().select("token")).toEqual({ token: "second" })
-    },
-  )
-})
+        await whileHolding(
+          db,
+          () => join(1),
+          async (inserted, commit) => {
+            expect(inserted).toBe(1)
+            const { result } = await startWaiting(db, () => join(2))
+            await commit()
+            expect(await result).toBe(1)
+          },
+        )
+      },
+    )
+
+    // Orchid ORM 1.78.47 upserts the row of a singleton table with all().take().upsert(), which runs an UPDATE and, without its row, a second statement that inserts it, so of two concurrent upserts of the missing row one rejects with a unique violation of the index of (true): https://github.com/romeerez/orchid-orm/issues/752, https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/query/sql/to-sql.ts#L196-L280
+    testWithCommits(
+      "updates the row of a singleton table that a concurrent upsert inserted once its transaction commits",
+      async () => {
+        const upsert = (token: string) => db.license.upsert({ token }).get("token")
+
+        await whileHolding(
+          db,
+          () => upsert("first"),
+          async (inserted, commit) => {
+            expect(inserted).toBe("first")
+            const { result } = await startWaiting(db, () => upsert("second"))
+            await commit()
+            expect(await result).toBe("second")
+          },
+        )
+        expect(await db.license.required().select("token")).toEqual({ token: "second" })
+      },
+    )
+  },
+)
 
 describePostgres(
   "values of queries in PostgreSQL",

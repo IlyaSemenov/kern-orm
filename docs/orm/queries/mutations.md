@@ -136,7 +136,7 @@ PostgreSQL cannot limit the rows of an update or a delete, so choose them with f
 
 ## Results
 
-`insert`, `update`, and `delete` resolve to the number of the rows they change:
+`insert`, `update`, and `delete` resolve to the number of the rows they change, and [`doSelect`](#records-that-already-exist) also counts the existing records that it returns:
 
 ```ts
 const deleted = await db.form.where({ published: false }).delete()
@@ -233,8 +233,9 @@ const settings = await db.formSettings.findBy({ formId }).upsert({}).select("the
 Without a value to set, `upsert` inserts a missing record with its defaults and leaves an existing one unchanged.
 It then requires a table whose other columns are nullable or have defaults.
 Unlike an `upsert` with values, it does not lock an existing record.
+To pass values that an existing record does not take, call `onConflict` and `doSelect` after `insert` instead, as described below.
 
-On PostgreSQL 17 and 18, an `upsert` without values requires [`postgresVersion`](../postgresql-versions#keeping-an-existing-record) of `createDatabase`.
+On PostgreSQL versions older than 19, an `upsert` without values requires [`postgresVersion`](../postgresql-versions#upsert-without-values-and-doselect) of `createDatabase`.
 
 Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
 
@@ -266,7 +267,25 @@ const addedUserIds = await db.membership
   .pluck("userId")
 ```
 
-To update the existing record instead, call `merge` with the columns to take from the inserted record, such as to save the fields of a form editor, inserting the new fields and updating the others by their IDs:
+To get the existing record instead, such as to let a user join a group once and keep the position they already have, call `doSelect` with the fields to return after it:
+
+```ts
+const memberPosition = await db.membership
+  .insert({ userId, groupId, position })
+  .onConflict("userId", "groupId")
+  .doSelect()
+  .get("position")
+```
+
+`doSelect` leaves an existing record unchanged and does not lock it.
+PostgreSQL still checks the record that you pass and runs the `BEFORE INSERT` triggers of the table, even when the record already exists.
+
+Without selected fields, it resolves to the number of the inserted and the existing records, which is `1` after `insert`.
+After `insertMany`, each record that you pass gives a row, so an existing record appears once for each record that conflicts with it.
+
+On PostgreSQL versions older than 19, `doSelect` requires [`postgresVersion`](../postgresql-versions#upsert-without-values-and-doselect) of `createDatabase`, and `insertMany` does not support it.
+
+To update the existing record, call `merge` with the columns to take from the inserted record, such as to save the fields of a form editor, inserting the new fields and updating the others by their IDs:
 
 ```ts
 await db.field.insertMany(fields).onConflict("id").merge("label", "position")
@@ -287,7 +306,7 @@ await db.formView
 ```
 
 After `merge` and `update`, the number of the changed rows counts both the inserted and the updated records, and the fields that you select are returned for both.
-They do not change a deleted record of a table with [soft delete](../soft-delete#saving-a-deleted-record): `insert` rejects with `NotFoundError`, and `insertMany` skips the record.
+They do not change a deleted record of a table with [soft delete](../soft-delete#saving-a-deleted-record), and `doSelect` does not return it: `insert` rejects with `NotFoundError`, and `insertMany` skips the record.
 PostgreSQL rejects a statement that updates one existing record twice, so pass `insertMany` at most one record of each key.
 
 To tell users that a record with the same key exists instead, such as that the name of a form is taken, handle the violation of its key with [`recover` and `isUniqueViolation`](../errors#unique-violations).

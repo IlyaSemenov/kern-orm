@@ -41,7 +41,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
 - [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.
-- [Upsert](backlog/upsert.md): inserting a record or returning the existing one, telling an inserted row from an updated one, and a condition of the update.
+- [Upsert](backlog/upsert.md): telling an inserted row from an updated one, and a condition of the update.
 - [Concatenation of text](backlog/concatenation-of-text.md): `||`, and `concat` and `concat_ws`, which skip `NULL`, such as of a full name.
 - [Inserting the records of a query](backlog/inserting-the-records-of-a-query.md): `INSERT ... SELECT`.
 - [Queries repeated in a statement](backlog/queries-repeated-in-a-statement.md): a key of groups that holds a query, in `HAVING` and `ORDER BY`.

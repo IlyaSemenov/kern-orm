@@ -235,6 +235,11 @@ bench.baseline(async () => {
   await tenantDb.field
     .insert({ id: "baseline", formId: "baseline", position: 1, label: "baseline" })
     .onConflict("id")
+    .doSelect()
+    .get("id")
+  await tenantDb.field
+    .insert({ id: "baseline", formId: "baseline", position: 1, label: "baseline" })
+    .onConflict("id")
     .merge("label")
   await tenantDb.field
     .insert({ id: "baseline", formId: "baseline", position: 1, label: "baseline" })
@@ -752,6 +757,14 @@ bench("insert with onConflict", async () => {
     .doNothing()
     .get("id")
 }).types([761, "instantiations"])
+
+bench("insert with doSelect", async () => {
+  await tenantDb.form
+    .insert({ id: "x", name: "x", published: true })
+    .onConflict("id")
+    .doSelect()
+    .get("id")
+}).types([763, "instantiations"])
 
 bench("insert with merge", async () => {
   await tenantDb.form

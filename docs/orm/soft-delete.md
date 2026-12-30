@@ -117,7 +117,7 @@ A table with `softDelete` that a query [joins](./queries/joins#conditions) gives
 ## Saving a deleted record
 
 A deleted record keeps its keys, so an insert of another record with the same key fails on a duplicate key.
-`upsert`, and `merge` and `update` after `onConflict`, do not change a deleted record either: `upsert` and `insert` reject with `NotFoundError`, and `insertMany` skips the record and leaves it out of the result.
+`upsert`, and `doSelect`, `merge`, and `update` after `onConflict`, do not return or change a deleted record either: `upsert` and `insert` reject with `NotFoundError`, and `insertMany` skips the record and leaves it out of the result.
 
 To save the record even when it is deleted, call `use(includeDeleted)` first, and clear the column to restore it:
 

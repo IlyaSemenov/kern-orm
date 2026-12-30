@@ -1220,6 +1220,25 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "inserts-that-return-existing",
+          title: "Inserts that return the existing record",
+          description:
+            "Insert a record, or get the existing record of its key unchanged, with values that only a new record takes.",
+          research: research("mutations.md#inserts-that-return-the-existing-record"),
+          cells: {
+            kern: {
+              status: "supported",
+              note: "`onConflict` with `doSelect`.",
+              href: "/orm/queries/mutations#records-that-already-exist",
+            },
+            orchid: {
+              status: "supported",
+              note: "`orCreate`, which runs a `SELECT`, and an `INSERT` only when it finds no record, so of two concurrent calls for a missing record one may fail.",
+              href: `${orchid}/docs/src/guide/create.md#orcreate`,
+            },
+          },
+        },
+        {
           id: "defaults-in-code",
           title: "Defaults computed in code",
           description:

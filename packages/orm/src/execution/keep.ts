@@ -4,8 +4,8 @@ import type { Database, DriverResult } from "kern-db"
 import { QueryError } from "kern-db"
 
 import { combineNodes } from "../ast/boolean"
-import type { ExpressionNode, InsertNode, StatementNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import type { ExpressionNode, InsertNode, ParamNode, StatementNode } from "../ast/nodes"
+import { createNode, createNullTestNode } from "../ast/nodes"
 import type { CompiledQuery } from "../compiler/postgres/compile"
 import { castComparedNode } from "../expression/expression"
 import type { MutationNode, QueryNode, RecordQueryNode, SelectedNode } from "../query/node"
@@ -15,7 +15,7 @@ import { requireColumn } from "../table/table"
 /** Oldest major version of PostgreSQL that has `ON CONFLICT DO SELECT`. */
 const doSelectVersion = 19
 
-/** Insert whose action of `ON CONFLICT` keeps the existing row, such as of `upsert` without values. */
+/** Insert whose action of `ON CONFLICT` keeps the existing row, such as of `doSelect` or of `upsert` without values. */
 export type KeepInsertNode = InsertNode<SelectedNode> & {
   readonly conflict: { readonly action: { readonly kind: "keep" } }
   readonly comment: string | undefined
@@ -31,11 +31,11 @@ export interface KeepInsertRun {
   readonly execute: () => Promise<DriverResult>
 }
 
-/** Tells whether `node` is an insert that keeps the existing row. */
+/** Tells whether `node` is an insert of records that keeps the existing row; one without records has no statement to run, whatever its conflict. */
 export function isKeepInsert(
   node: QueryNode | RecordQueryNode | MutationNode,
 ): node is KeepInsertNode {
-  return node.kind === "insert" && node.conflict?.action.kind === "keep"
+  return node.kind === "insert" && node.conflict?.action.kind === "keep" && node.values.length > 0
 }
 
 /**
@@ -92,27 +92,37 @@ export function prepareKeepInsert(
 /**
  * Creates a query that selects the returned fields of `node` from the existing row, using the key values of the lowered insert.
  *
- * It rejects a value of the key other than a parameter, since the query could find another row by a value that it computes again.
+ * It rejects an insert of `insertMany`, whose result does not tell which records the insert skipped, and a value of the key other than a parameter, since the query could find another row by a value that it computes again.
  */
 function createExistingQuery(node: KeepInsertNode, { columns, values }: InsertNode): QueryNode {
   const { target, conflict, returning, rows, value, comment } = node
+  if (rows === "many") {
+    throw new Error(
+      `Keeping the existing records of insertMany requires PostgreSQL ${doSelectVersion}; on an older server, insert each record with insert`,
+    )
+  }
   const filters: ExpressionNode[] = []
   if (conflict.target !== "singleton") {
     for (const key of conflict.target) {
       const given = values[0]![columns.indexOf(key)]
-      if (given === undefined || !isParameter(given)) {
+      const parameter = given && findParameter(given)
+      if (given === undefined || parameter === undefined) {
         throw new Error(
           `Keeping an existing record requires PostgreSQL ${doSelectVersion}, unless the insert gives a plain value for each column of its key, not a query, an expression, or a default of the database for "${key}"`,
         )
       }
+      const column = createNode({ kind: "column", source: target, key })
       filters.push(
-        createNode({
-          kind: "comparison",
-          operator: "=",
-          left: createNode({ kind: "column", source: target, key }),
-          // The column of an insert types its value, whereas a comparison casts one of a composite type.
-          right: castComparedNode(given, requireColumn(target.table, key).type),
-        }),
+        // `NULL` conflicts on a key of `NULLS NOT DISTINCT`; `IS NULL` would also match a composite value whose fields are all `NULL`.
+        parameter.value === null
+          ? createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
+          : createNode({
+              kind: "comparison",
+              operator: "=",
+              left: column,
+              // The column of an insert types its value, whereas a comparison casts one of a composite type.
+              right: castComparedNode(given, requireColumn(target.table, key).type),
+            }),
       )
     }
   }
@@ -129,9 +139,10 @@ function createExistingQuery(node: KeepInsertNode, { columns, values }: InsertNo
   })
 }
 
-/** Tells whether `node` is a parameter, also with a cast of its value, such as of `param` of a type. */
-function isParameter(node: ExpressionNode): boolean {
-  return node.kind === "param" || (node.kind === "cast" && node.operand.kind === "param")
+/** Returns the parameter that `node` is, also with a cast of its value, such as of `param` of a type, or `undefined` for another expression. */
+function findParameter(node: ExpressionNode): ParamNode | undefined {
+  const operand = node.kind === "cast" ? node.operand : node
+  return operand.kind === "param" ? operand : undefined
 }
 
 /**

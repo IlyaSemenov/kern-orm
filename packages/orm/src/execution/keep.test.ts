@@ -114,6 +114,24 @@ describe("on a database of PostgreSQL 17", () => {
     })
   })
 
+  it("selects the existing record of doSelect without the values of the insert apart from its key", async () => {
+    const { db, statements } = connect([], [["dark"]])
+
+    const theme = await db.settings
+      .insert({ userId: 1, theme: "light", token: "new" })
+      .onConflict("userId")
+      .doSelect()
+      .get("theme")
+
+    expect(theme).toBe("dark")
+    expect(statements[2]).toMatchObject({
+      text: expect.stringContaining(
+        'WHERE "settings"."deleted_at" IS NULL AND "settings"."user_id" = $1',
+      ),
+      parameters: ["1"],
+    })
+  })
+
   it("selects the row of a singleton table without a key", async () => {
     const { db, statements } = connect([], [["trial"]])
 
@@ -166,6 +184,28 @@ describe("on a database of PostgreSQL 17", () => {
     })
   })
 
+  it("selects by the value that a default of kern-orm gives a column of the key, calling it once", async () => {
+    const { driver, statements } = createRecordingDriver({
+      respond: ({ text }) => ({ rows: text.startsWith("SELECT") ? [["1"]] : [] }),
+    })
+    let codes = 0
+    const invite = declareTable("invite", {
+      id: t.integer.primaryKey().hasDefault(),
+      code: t.text.unique().default(() => `code-${++codes}`),
+    })
+    const database = createDatabase({ driver, postgresVersion: 17 })
+    const db = bindSchema(defineSchema({ invite }), database)
+
+    expect(await db.invite.insert({}).onConflict("code").doSelect().get("id")).toBe(1)
+    expect(statements).toMatchObject([
+      { text: "BEGIN" },
+      { parameters: ["code-1"] },
+      { text: expect.stringContaining('WHERE "invite"."code" = $1'), parameters: ["code-1"] },
+      { text: "COMMIT" },
+    ])
+    expect(codes).toBe(1)
+  })
+
   it("locks the rows of a nested query by either statement", async () => {
     const { db, statements } = connect([], [['["1"]']])
 
@@ -193,6 +233,30 @@ describe("on a database of PostgreSQL 17", () => {
         'Keeping an existing record requires PostgreSQL 19, unless the insert gives a plain value for each column of its key, not a query, an expression, or a default of the database for "userId"',
       )
     }
+    expect(statements).toEqual([])
+  })
+
+  it("rejects a key that the insert leaves to the database, and records of insertMany", async () => {
+    const { db, statements } = connect([])
+    const record = { userId: 1 }
+
+    await expect(
+      Promise.resolve(db.license.insert({ token: "paid" }).onConflict("id").doSelect()),
+    ).rejects.toThrow('or a default of the database for "id"')
+    await expect(
+      Promise.resolve(db.settings.insertMany([record]).onConflict("userId").doSelect()),
+    ).rejects.toThrow(
+      "Keeping the existing records of insertMany requires PostgreSQL 19; on an older server, insert each record with insert",
+    )
+    expect(statements).toEqual([])
+  })
+
+  it("runs no statement for insertMany without records", async () => {
+    const { db, statements } = connect([])
+    const inserted = db.settings.insertMany([]).onConflict("userId").doSelect()
+
+    expect(await inserted).toBe(0)
+    expect(await inserted.pluck("userId")).toEqual([])
     expect(statements).toEqual([])
   })
 
@@ -293,6 +357,81 @@ describePostgres(
         expect(await db.license.upsert({}).get("token")).toBe("paid")
       }))
 
+    it("return the existing record of doSelect unchanged, and insert a missing one with its values", () =>
+      testTransaction(async () => {
+        const getOrCreate = (userId: number) =>
+          db.settings
+            .insert({ userId, theme: "blue", token: "new" })
+            .onConflict("userId")
+            .doSelect()
+
+        expect(await getOrCreate(1).select("theme", "token")).toEqual({
+          theme: "dark",
+          token: "kept",
+        })
+        expect(await getOrCreate(3).select("theme", "token")).toEqual({
+          theme: "blue",
+          token: "new",
+        })
+        expect(await getOrCreate(3)).toBe(1)
+        expect(
+          await getOrCreate(1).select(user => ({
+            devices: user.devices.orderBy("id").pluck("id"),
+          })),
+        ).toEqual({ devices: [10, 11] })
+        await expect(db.$execute(getOrCreate(2))).rejects.toEqual(missing)
+        expect(
+          await db.license.insert({ token: "first" }).onConflict().doSelect().get("token"),
+        ).toBe("first")
+        expect(
+          await db.license.insert({ token: "second" }).onConflict().doSelect().get("token"),
+        ).toBe("first")
+      }))
+
+    it("find the existing record by a key of several columns, whose NULL conflicts only with NULLS NOT DISTINCT", () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE member (
+            id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            channel_id integer NOT NULL,
+            user_id integer,
+            role text NOT NULL,
+            UNIQUE (channel_id, user_id)
+          );
+        `)
+        const member = declareTable(
+          "member",
+          {
+            id: t.integer.primaryKey().hasDefault(),
+            channelId: t.integer.columnName("channel_id"),
+            userId: t.integer.nullable().columnName("user_id"),
+            role: t.text,
+          },
+          { unique: [["channelId", "userId"]] },
+        )
+        const members = bindSchema(defineSchema({ member }), database).member
+        const join = (userId: number | null, role: string) =>
+          members
+            .insert({ channelId: 1, userId, role })
+            .onConflict("userId", "channelId")
+            .doSelect()
+            .get("role")
+
+        expect(await join(1, "owner")).toBe("owner")
+        expect(await join(2, "member")).toBe("member")
+        expect(await join(1, "member")).toBe("owner")
+        expect(await join(null, "bot")).toBe("bot")
+        expect(await join(null, "guest")).toBe("guest")
+
+        await database.script(`
+          DELETE FROM member;
+          ALTER TABLE member ADD UNIQUE NULLS NOT DISTINCT (channel_id, user_id);
+          ALTER TABLE member DROP CONSTRAINT member_channel_id_user_id_key;
+        `)
+        expect(await join(null, "bot")).toBe("bot")
+        expect(await join(null, "guest")).toBe("bot")
+      }))
+
     it("give the number, records without fields, relations, and converted results of either statement", () =>
       testTransaction(async () => {
         // Record 1 exists, and each call for a missing record takes an ID of its own.
@@ -332,6 +471,28 @@ describePostgres(
 
         expect(await formats.find("(210,297)").upsert({}).get("name")).toBe("A4")
         expect(await formats.find("(1,2)").upsert({}).get("name")).toBe("custom")
+      }))
+
+    it("distinguish a NULL composite key from a composite whose fields are all NULL", () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TYPE size AS (width integer, height integer);
+          CREATE TABLE format (size size UNIQUE NULLS NOT DISTINCT, name text NOT NULL);
+          INSERT INTO format VALUES (NULL, 'any'), ('(,)', 'empty');
+        `)
+        const format = declareTable("format", {
+          size: defineType({ sqlType: "size", composite: true })
+            .withOperators(t.text.operators)
+            .nullable()
+            .unique(),
+          name: t.text,
+        })
+        const formats = bindSchema(defineSchema({ format }), database).format
+        const getOrCreate = (size: string | null) =>
+          formats.insert({ size, name: "new" }).onConflict("size").doSelect().get("name")
+
+        expect(await getOrCreate(null)).toBe("any")
+        expect(await getOrCreate("(3,4)")).toBe("new")
       }))
 
     it("reject for a deleted record unless includeDeleted allows it", () =>
@@ -405,13 +566,18 @@ describePostgres(
     })
     const insertDark = () => db.settings.find(1).upsert({ theme: "dark" })
     const readTheme = () => db.settings.find(1).upsert({}).get("theme")
+    const insertLight = () =>
+      db.settings.insert({ userId: 1, theme: "light" }).onConflict("userId").doSelect().get("theme")
 
     testWithCommits("return the record that a concurrent transaction inserted", async () => {
-      await whileHolding(db, insertDark, async (_, commit) => {
-        const { result } = await startWaiting(db, readTheme)
-        await commit()
-        expect(await result).toBe("dark")
-      })
+      for (const read of [readTheme, insertLight]) {
+        await db.settings.all().delete({ hard: true })
+        await whileHolding(db, insertDark, async (_, commit) => {
+          const { result } = await startWaiting(db, read)
+          await commit()
+          expect(await result).toBe("dark")
+        })
+      }
     })
 
     testWithCommits(

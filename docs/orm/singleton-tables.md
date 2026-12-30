@@ -59,7 +59,7 @@ await db.license.upsert({ token, expiresAt })
 `upsert` inserts the row with the values, or sets the values of the existing row, in one statement, so that a concurrent request that inserts the row does not make it fail on a duplicate key.
 Pass the values that [`insert`](./queries/mutations#inserting) takes, since a missing row is inserted.
 A column that you omit, or give as `undefined`, gets its default in a new row and keeps its value in an existing one, unless it has a [default of updates](./tables#defaults-of-updates).
-Without a value to set, [`upsert`](./queries/mutations#records-that-already-exist) leaves an existing row unchanged, which on PostgreSQL 17 and 18 requires [`postgresVersion`](./postgresql-versions) of `createDatabase`.
+Without a value to set, [`upsert`](./queries/mutations#records-that-already-exist) leaves an existing row unchanged, which on PostgreSQL versions older than 19 requires [`postgresVersion`](./postgresql-versions) of `createDatabase`.
 
 Call `upsert` on the query of the table without clauses, such as `where`, and select the fields of the row after it:
 
@@ -69,7 +69,7 @@ const licenseId = await db.license.upsert({ token }).get("id")
 ```
 
 `insert` inserts the row and fails on a duplicate key when the row exists.
-To insert the row only when it is missing, call `onConflict()` and `doNothing` after it; to set other values on the existing row than on a new one, call `update` after `onConflict()`, as for [records that already exist](./queries/mutations#records-that-already-exist) of another table:
+To insert the row only when it is missing, call `onConflict()` and `doNothing` after it, or `doSelect` to also get the existing row; to set other values on the existing row than on a new one, call `update` after `onConflict()`, as for [records that already exist](./queries/mutations#records-that-already-exist) of another table:
 
 ```ts
 await db.license.insert({ token }).onConflict().doNothing()
