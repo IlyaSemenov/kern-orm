@@ -38,6 +38,7 @@ Kern sends every `BEGIN`, `COMMIT`, and savepoint; Knex keeps the `trx`, its eve
 - `commit` and `rollback` of `trx` settle the promise of the callback of `Database.transaction`, and resolve only after the database has ended the transaction, as does `executionPromise`.
   `commit` wraps its value, so that a promise in it neither delays nor prevents `COMMIT`; only the result of the transaction and `executionPromise` wait for that promise.
 - `rollback()` without a value must reject the callback of Kern to roll back, so it rejects it with an error of its own, which the transaction recognizes by identity and resolves.
+- `readOnly: true` makes a transaction read-only, also a nested one, and `readOnly: false` is dropped, since it has no effect in Knex, while Kern rejects it inside a read-only transaction.
 - A transaction without a callback rejects before any SQL, and one whose callback returns no promise and has not called `commit` or `rollback` rolls back and rejects: code after the callback would run outside its async context, so its queries without `trx` would silently run outside the transaction.
   `rejectTransactionsWithoutCallback` replaces `_transaction` of the context of the instance, of its copies of `withUserParams`, and of each `trx`, since Knex starts such a transaction with a callback of its own.
   `transaction.start` of Objection resolves a promise with `trx` in such a callback, so `trx` is a thenable while its callback runs: the promise then rejects after the rollback instead of giving `trx` away.

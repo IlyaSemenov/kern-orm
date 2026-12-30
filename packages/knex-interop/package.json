@@ -52,7 +52,7 @@
     "postgres": "catalog:"
   },
   "peerDependencies": {
-    "kern-db": "^1.0.0",
+    "kern-db": "^1.1.0",
     "knex": "^2.5.1 || ^3.0.1",
     "pg": "^8.23.1"
   },

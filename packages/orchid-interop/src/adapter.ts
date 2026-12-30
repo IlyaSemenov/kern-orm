@@ -95,9 +95,6 @@ export function createAdapter(
       callback: (adapter: TransactionAdapter) => Promise<T>,
     ) {
       assertSessionOptions(options)
-      if (options?.readOnly !== undefined || options?.deferrable !== undefined) {
-        rejectUnsupported("readOnly or deferrable transaction options")
-      }
       const isolation = options?.level?.toLowerCase()
       if (
         isolation !== undefined &&
@@ -121,7 +118,11 @@ export function createAdapter(
             () => Promise.resolve(callback(adapter)),
           )
         },
-        { isolation: isolation as IsolationLevel | undefined },
+        {
+          isolation: isolation as IsolationLevel | undefined,
+          readOnly: options?.readOnly,
+          deferrable: options?.deferrable,
+        },
       )
     },
     // The bridge runs recoverable queries in a nested Kern transaction; only recoverable writes of .none(), which bypass the then accessor of the bridge, reach Orchid's savepoints.

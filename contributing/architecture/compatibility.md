@@ -24,7 +24,7 @@ Each companion package lists what it relies on, such as [drivers](drivers.md#com
 ## Rules of 1.x
 
 - `kern-db`, `kern-orm`, and `kern-migrations` follow the rules below and have independent versions.
-- `@kern-orm/pagination`, `@kern-orm/reorder`, `@kern-orm/orchid-interop`, and `@kern-orm/knex-interop` are before 1.0, use `minor` for a breaking change, and require the packages of 1.x by `^1.0.0`.
+- `@kern-orm/pagination`, `@kern-orm/reorder`, `@kern-orm/orchid-interop`, and `@kern-orm/knex-interop` are before 1.0, use `minor` for a breaking change, and require the packages of 1.x by a range of 1.x, such as `^1.0.0`.
   The declarations of `pagination` and `reorder` name only types of the root of `kern-orm`, so the range holds for every 1.x.
 - The contract is what the user documentation and the JSDoc of the public entry points describe.
   Anything else, such as `node` of a query, may change in any version, except what the rules below keep.

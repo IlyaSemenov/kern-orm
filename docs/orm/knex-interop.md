@@ -92,6 +92,9 @@ Await them before you run anything else: other queries started before they resol
 Pass `isolationLevel` with `read committed`, `repeatable read`, or `serializable` to set the isolation level of a transaction that is not nested.
 When you pass a level, do not change it in the transaction from SQL, such as with `SET TRANSACTION`: a nested transaction is checked against the level that you passed.
 
+Pass `readOnly: true` to make PostgreSQL reject the writes of a [read-only transaction](./transactions#read-only-transactions).
+It applies to a nested transaction too, while Knex ignores it there.
+
 ### Recovering from a failed query
 
 To continue a transaction after PostgreSQL rejects a query, such as for a unique name of a form, run the query in a nested transaction, as PostgreSQL requires:
@@ -188,7 +191,7 @@ An instance of `createKnexInterop` has these limitations:
 
 - A transaction needs a callback that returns a promise.
   `knex.transaction()` without a callback, a provider of `knex.transactionProvider()`, and `transaction.start` and `Model.startTransaction` of Objection reject, as does a callback that only chains `trx.commit` and `trx.rollback` to its queries without returning them.
-- The transaction options `readOnly` and `connection`, and the isolation levels `read uncommitted` and `snapshot`, are not supported.
+- The transaction option `connection` and the isolation levels `read uncommitted` and `snapshot`, are not supported.
   A nested transaction cannot change the isolation level: with another `isolationLevel` than that of its transaction it rejects, while Knex ignores the option.
 - Transaction and savepoint commands in `raw`, such as `BEGIN` and `ROLLBACK TO SAVEPOINT`, reject.
 - `raw` runs one statement.

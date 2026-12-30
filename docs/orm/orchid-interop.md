@@ -165,7 +165,8 @@ await orchid.$transaction(async () => {
 A transaction started inside another, with either ORM, is a [nested transaction](./transactions#nested-transactions).
 `$ensureTransaction` and `$isInTransaction` of Orchid see the transactions of kern-orm, as those of kern-orm see the transactions of Orchid.
 
-Pass `READ COMMITTED`, `REPEATABLE READ`, or `SERIALIZABLE` to `orchid.$transaction` to set the isolation level.
+Pass `READ COMMITTED`, `REPEATABLE READ`, or `SERIALIZABLE` to `orchid.$transaction` to set the isolation level, and `readOnly` and `deferrable` in its options to run a [read-only or deferrable transaction](./transactions#read-only-transactions).
+A nested transaction applies `readOnly` too, while Orchid ignores it there: with `readOnly: false` inside a read-only transaction, it rejects.
 
 Recover from a failed Orchid query in a transaction with `.catch()`, `.catchUniqueError()`, or `.recoverable()`, as before.
 A [`ConnectionError`](./errors), such as of a value that postgres.js fails to serialize with `postgresJsCodecs`, still rolls back the whole transaction.
@@ -246,7 +247,7 @@ Errors of the connection and of the lifetime of a transaction are the [errors of
 
 The Orchid instances of `createOrchidInterop` have these limitations:
 
-- The isolation level `READ UNCOMMITTED`, the transaction options `readOnly` and `deferrable`, and the `role` and `setConfig` options of Orchid are not supported.
+- The isolation level `READ UNCOMMITTED` and the `role` and `setConfig` options of Orchid are not supported.
   The postgres.js options in `connection` set the initial value of a setting on every connection of the pool, such as `connection: { connection: { statement_timeout: 5000 } }`, and `user` sets the role that the pool logs in with.
   To set `search_path` or `lock_timeout` for one transaction, pass [`searchPath`](./transactions#search-path) or [`lockTimeout`](./transactions#lock-timeout) to `db.$transaction`.
   Both apply to the queries of both ORMs.

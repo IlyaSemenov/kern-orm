@@ -107,7 +107,8 @@ export function createTransactionClass(
               return super._evaluateContainer(config, trx => this.#callContainer(container, trx))
             })
           },
-          { isolation },
+          // `readOnly: false` has no effect in Knex, while the database would reject it inside a read-only transaction.
+          { isolation, readOnly: config.readOnly || undefined },
         ),
       )
       this.#ended = ending.then(ignore, ignore)
@@ -247,9 +248,6 @@ export function rejectTransactionsWithoutCallback(knex: Pick<Transactor, "contex
 
 /** Returns the isolation level of the options of a transaction, and throws for an option that the database does not have. */
 function getIsolation(config: TransactionConfig): IsolationLevel | undefined {
-  if (config.readOnly) {
-    throw createUnsupportedError("the readOnly option of a transaction")
-  }
   if (config.connection) {
     throw createUnsupportedError("the connection option of a transaction")
   }

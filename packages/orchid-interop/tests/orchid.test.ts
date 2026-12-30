@@ -266,6 +266,62 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     })
   })
 
+  test("passes readOnly and deferrable, also of a nested transaction, after which the transaction writes", async () => {
+    const { database, orchid } = interop
+    const getModes = async () => ({
+      readOnly: await database.query`SELECT current_setting('transaction_read_only')`.get(t.text),
+      deferrable: await database.query`SELECT current_setting('transaction_deferrable')`.get(
+        t.text,
+      ),
+    })
+    // PostgreSQL lets a read-only transaction change the rows of a temporary table, so the write creates a table.
+    const write = () =>
+      orchid.$query`CREATE TEMP TABLE kern_orchid_mode (id integer) ON COMMIT DROP`
+
+    expect(
+      await orchid.$transaction(
+        { level: "SERIALIZABLE", readOnly: true, deferrable: true },
+        getModes,
+      ),
+    ).toEqual({ readOnly: "on", deferrable: "on" })
+    await expect(
+      orchid.$transaction({ readOnly: true }, async () => {
+        await write()
+      }),
+    ).rejects.toMatchObject({ code: "25006" })
+    await orchid.$transaction(async () => {
+      expect(await orchid.$transaction({ readOnly: true, deferrable: true }, getModes)).toEqual({
+        readOnly: "on",
+        deferrable: "off",
+      })
+      await expect(
+        orchid.$transaction({ readOnly: true }, async () => {
+          await write()
+        }),
+      ).rejects.toMatchObject({ code: "25006" })
+      await write()
+      expect((await getModes()).readOnly).toBe("off")
+    })
+  })
+
+  test("passes an explicit false of readOnly and deferrable, and rejects a nested one with readOnly: false in a read-only transaction", async () => {
+    const { orchid } = interop
+    events.length = 0
+    await orchid.$transaction({ readOnly: false, deferrable: false }, async () => {})
+    expect(events.map(({ text }) => text)).toEqual(["BEGIN READ WRITE NOT DEFERRABLE", "COMMIT"])
+
+    let called = false
+    await orchid.$transaction({ readOnly: true }, async () => {
+      await expect(
+        orchid.$transaction({ readOnly: false }, async () => {
+          called = true
+        }),
+      ).rejects.toMatchObject({ code: "25001" })
+      await orchid.$query`SELECT 1`
+    })
+    expect(called).toBe(false)
+  })
+
   test("preserves Orchid's query error fields", () =>
     withTable(async () => {
       const { orchid } = interop
@@ -1232,18 +1288,19 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
     withTable(async () => {
       const { orchid } = interop
       for (const options of [
-        { readOnly: true },
-        { deferrable: false },
         { role: "some_role" },
         { setConfig: { statement_timeout: "1000" } },
+        { readOnly: true, role: "some_role" },
       ]) {
         let called = false
+        events.length = 0
         await expect(
           orchid.$transaction(options, async () => {
             called = true
           }),
         ).rejects.toThrow("does not support")
         expect(called).toBe(false)
+        expect(events).toEqual([])
       }
       await expect(
         orchid.$withOptions({ role: "some_role" }, async () => orchid.item.count()),

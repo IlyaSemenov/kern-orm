@@ -50,10 +50,47 @@ describeVersions("transactions", ({ createKnex, objection }) => {
       },
     )
 
+    test("begins a read-only transaction, also at an isolation level, and makes a nested one read-only", async () => {
+      const { database, getTexts } = createRecorder()
+      const knex = createKnex(database)
+      await knex.transaction(trx => trx.raw("SELECT 1"), {
+        isolationLevel: "repeatable read",
+        readOnly: true,
+      })
+      await knex.transaction(trx =>
+        trx.transaction(nested => nested.raw("SELECT 2"), { readOnly: true }),
+      )
+      expect(getTexts()).toEqual([
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+        "SELECT 1",
+        "COMMIT",
+        "BEGIN",
+        "SAVEPOINT kern_1",
+        "SELECT set_config('transaction_read_only', 'on', true)",
+        "SELECT 2",
+        "RELEASE SAVEPOINT kern_1",
+        "COMMIT",
+      ])
+    })
+
+    test("ignores readOnly: false, as Knex", async () => {
+      const { database, getTexts } = createRecorder()
+      await createKnex(database).transaction(
+        trx => trx.transaction(nested => nested.raw("SELECT 1"), { readOnly: false }),
+        { readOnly: false },
+      )
+      expect(getTexts()).toEqual([
+        "BEGIN",
+        "SAVEPOINT kern_1",
+        "SELECT 1",
+        "RELEASE SAVEPOINT kern_1",
+        "COMMIT",
+      ])
+    })
+
     test.each([
       [{ isolationLevel: "snapshot" }, "the isolation level snapshot"],
       [{ isolationLevel: "read uncommitted" }, "the isolation level read uncommitted"],
-      [{ readOnly: true }, "the readOnly option of a transaction"],
       [{ connection: {} }, "the connection option of a transaction"],
     ])("rejects the options %j before any SQL", async (options, feature) => {
       const { database, getTexts } = createRecorder()
@@ -642,6 +679,24 @@ describeVersions("transactions", ({ createKnex, objection }) => {
           await trx("kern_knex_item").insert({ name: "a" })
         })
         expect(await readNames()).toEqual(["a"])
+      }))
+
+    test("rejects a write of a read-only transaction and of a nested one, after which the transaction writes", () =>
+      withTable(async () => {
+        // PostgreSQL lets a read-only transaction change the rows of a temporary table, so the write creates a table.
+        const write = (trx: Knex.Transaction) =>
+          trx.schema.createTable("kern_knex_created", table => void table.integer("id"))
+        await expect(
+          Promise.resolve(knex.transaction(write, { readOnly: true })),
+        ).rejects.toMatchObject({ code: "25006" })
+        await knex.transaction(async trx => {
+          await expect(
+            Promise.resolve(trx.transaction(write, { readOnly: true })),
+          ).rejects.toMatchObject({ code: "25006" })
+          await write(trx)
+          expect(await trx.schema.hasTable("kern_knex_created")).toBe(true)
+          await trx.schema.dropTable("kern_knex_created")
+        })
       }))
 
     // Knex resolves such a transaction, although PostgreSQL rolls it back.

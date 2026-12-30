@@ -33,7 +33,7 @@ The driver also supplies these values to the [events of statements](drivers.md#e
 It never borrows a native connection, issues transaction-control SQL, or calls Orchid's native transaction manager.
 Its `query` and `arrays` reject direct transaction and savepoint commands, such as `COMMIT` of `$query`, with `TypeError` before it runs, by `isTransactionControl` of `kern-db/builder`, so that it cannot end a transaction of Kern ([decision](../decisions/transactions/transaction-control-in-sql-text.md)).
 Statements that change settings of a transaction or a session, such as `SET TRANSACTION`, run as any other statement; changing an isolation level passed to a transaction from SQL text breaks the check of the isolation of a nested transaction, which compares the level that was passed.
-The callback transaction API maps supported isolation levels to Kern and rejects unsupported options before the callback.
+The callback transaction API maps supported isolation levels, `readOnly`, and `deferrable` to Kern, also of a nested transaction, and rejects unsupported options before the callback.
 It reads the `then` of a query that the callback returns without awaiting it while the `schema` and `log` options of the transaction are in the scope of Orchid, by resolving the result of the callback inside that scope.
 Kern decides the ownership, lifetime, and nesting of every transaction and savepoint ([decision](../decisions/transactions/orchid-adapter.md)).
 
