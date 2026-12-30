@@ -6,6 +6,8 @@ import { Adapter as PostgresJsAdapter } from "orchid-orm/postgres-js"
 import type { Sql } from "postgres"
 
 import { rejectUnsupported } from "./adapter"
+import type { OrchidCodecs } from "./codecs"
+import { readCodecs } from "./codecs"
 import { createOrchidDb } from "./orchid"
 import { createOrchidPostgresJsDriver } from "./postgres-js"
 
@@ -17,10 +19,19 @@ const unsupportedConnectionOptions = {
   types: "connection.types",
 } satisfies Partial<Record<keyof PostgresJsAdapterOptions, string>>
 
-/** Connection and database lifecycle options of the shared database. */
+/** Options of the shared database, its connection, and the codecs of Orchid queries. */
 export interface OrchidInteropOptions {
-  /** postgres.js connection options, configured with Orchid's codecs. */
+  /** postgres.js connection options. */
   connection: Omit<PostgresJsAdapterOptions, keyof typeof unsupportedConnectionOptions>
+  /**
+   * Codecs of the parameters and results of Orchid queries, by the driver that the application used Orchid with:
+   *
+   * - `orchid-orm/postgres-js`: `postgresJsCodecs()` of `@kern-orm/orchid-interop/codecs/postgres-js`;
+   * - `orchid-orm/node-postgres`: `nodePostgresCodecs()` of `@kern-orm/orchid-interop/codecs/node-postgres`.
+   *
+   * With the wrong codecs, queries can store and compare wrong JSON values without an error.
+   */
+  codecs: OrchidCodecs
   /** Kern lifecycle options, including `test: true` for its transaction test helpers. */
   database?: Omit<DatabaseOptions, "driver">
 }
@@ -44,7 +55,7 @@ export interface OrchidInterop {
   ) => OrchidORM<T, V>
   /**
    * Creates a driver connected to the database `name` with the options of `connection`, with a pool of its own, which closes with the driver.
-   * Pass it as `connect` to `wrapTestWithCommits`: Orchid queries with values run only on such a driver.
+   * Pass it as `connect` to `wrapTestWithCommits`: with `postgresJsCodecs`, Orchid queries with values run only on such a driver.
    */
   connectToDatabase: (name: string) => Driver
 }
@@ -62,6 +73,7 @@ export async function createOrchidInterop(options: OrchidInteropOptions): Promis
       )
     }
   }
+  const codecs = readCodecs(options.codecs)
   const { connection } = options
   const client = PostgresJsAdapter.configure(connection) as Sql
   let database: Database | undefined
@@ -83,7 +95,7 @@ export async function createOrchidInterop(options: OrchidInteropOptions): Promis
   }
   return {
     database,
-    createOrchid: (tables, options) => createOrchidDb(database, client, tables, options),
+    createOrchid: (tables, options) => createOrchidDb(database, client, codecs, tables, options),
     connectToDatabase(name) {
       const copy: PostgresJsAdapterOptions = {
         ...connection,

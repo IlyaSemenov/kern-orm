@@ -20,7 +20,7 @@ interface StatementEventFields {
   /** SQL text of the statement or the script. */
   readonly text: string
   /**
-   * Parameters as the driver sends them: PostgreSQL text and `null`, or the values that the client serializes, such as of a query of Orchid ORM through `@kern-orm/orchid-interop`.
+   * Parameters as the driver sends them: PostgreSQL text and `null`, or the values that the client serializes, such as of a query of Orchid ORM through `@kern-orm/orchid-interop` with `postgresJsCodecs`.
    *
    * They may hold personal data and secrets.
    */

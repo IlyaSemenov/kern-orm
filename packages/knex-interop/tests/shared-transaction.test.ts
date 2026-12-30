@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 
 import { createKnexInterop } from "@kern-orm/knex-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 import { getRejection } from "@kern-orm/test-harness/errors"
 import { isOutcomeUnknown, TransactionConnectionError } from "kern-db"
 import { createTestHelpers } from "kern-db/testing"
@@ -43,6 +44,7 @@ const { DATABASE_URL } = process.env
 async function connect({ test }: { test: boolean }) {
   const { database, createOrchid } = await createOrchidInterop({
     connection: { databaseURL: DATABASE_URL, connection: { lock_timeout: 2000 } },
+    codecs: postgresJsCodecs(),
     database: { test },
   })
   const orchid = createOrchid({ item: OrchidItemTable })

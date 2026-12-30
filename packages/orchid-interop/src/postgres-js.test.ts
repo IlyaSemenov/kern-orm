@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
-import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
+import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createDatabase, QueryError } from "kern-db"
 import { postgresJsConnection } from "kern-db/postgres-js"
 import * as t from "kern-db/types"
@@ -8,38 +8,37 @@ import { createBaseTable } from "orchid-orm"
 import { Adapter as PostgresJsAdapter, orchidORM } from "orchid-orm/postgres-js"
 import postgres from "postgres"
 
-import type { OrchidResult, PostgresJsExecutor } from "./postgres-js"
-import { createOrchidPostgresJsDriver, createPostgresJsExecutor } from "./postgres-js"
+import type { OrchidExecutor, OrchidResult } from "./executor"
+import { createExecutor } from "./executor"
+import { createOrchidPostgresJsDriver, createPostgresJsRunner } from "./postgres-js"
 
-describe("Orchid postgres.js executor", () => {
-  test.each([
-    { transform: { column: { from: (value: string) => value } } },
-    { transform: { row: { from: (value: unknown) => value } } },
-    { transform: { value: { from: (value: unknown) => value } } },
-  ])("rejects postgres.js result transforms: %j", async options => {
-    const database = createDatabase({ driver: createRecordingDriver().driver })
-    const unsupported = postgres(options)
+describe("createOrchidPostgresJsDriver", () => {
+  test("rejects the transform of result values", async () => {
+    const unsupported = postgres({ transform: { value: { from: (value: unknown) => value } } })
     try {
-      expect(() => createPostgresJsExecutor(database, unsupported)).toThrow(TypeError)
+      expect(getThrownError(() => createOrchidPostgresJsDriver(unsupported))).toEqual(
+        new TypeError(
+          "The Kern Orchid adapter does not support the postgres.js transform of result values",
+        ),
+      )
     } finally {
       await unsupported.end()
-      await database.close()
     }
   })
 })
 
 const { DATABASE_URL } = process.env
 
-describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
+describe.skipIf(!DATABASE_URL)("createPostgresJsRunner", () => {
   let client: postgres.Sql
   let database: ReturnType<typeof createDatabase>
-  let executor: PostgresJsExecutor
+  let executor: OrchidExecutor
 
   beforeAll(async () => {
     client = PostgresJsAdapter.configure({ databaseURL: DATABASE_URL }) as postgres.Sql
     // The driver serializes parameters with the codecs of the same client, as in createOrchidInterop.
     database = createDatabase({ driver: createOrchidPostgresJsDriver(client) })
-    executor = createPostgresJsExecutor(database, client)
+    executor = createExecutor(createPostgresJsRunner(database, client))
   })
   afterAll(() => database?.close())
 
@@ -199,7 +198,7 @@ describe.skipIf(!DATABASE_URL)("Orchid codecs over the interop driver", () => {
         driver: createOrchidPostgresJsDriver(configured),
       })
       try {
-        const dynamic = createPostgresJsExecutor(configuredDatabase, configured)
+        const dynamic = createExecutor(createPostgresJsRunner(configuredDatabase, configured))
         const text = `SELECT $1::${schema}.status[] AS statuses,
           $2::${schema}.amount[] AS amounts,
           ARRAY[ROW(1,'a,b')::${schema}.entry,NULL] AS entries`

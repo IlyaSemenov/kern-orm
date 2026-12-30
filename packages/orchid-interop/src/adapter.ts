@@ -5,8 +5,9 @@ import type { Adapter } from "orchid-orm"
 import { Adapter as PostgresJsAdapter } from "orchid-orm/postgres-js"
 import type { Sql } from "postgres"
 
+import type { CodecsDefinition } from "./codecs"
+import { createExecutor } from "./executor"
 import type { AsyncState, AsyncStateStorage, TransactionAdapter } from "./orchid-types"
-import { createPostgresJsExecutor } from "./postgres-js"
 
 type AdapterTransactionOptions = NonNullable<Parameters<Adapter["transaction"]>[1]>
 
@@ -31,14 +32,18 @@ export function assertNoTransactionControl(text: string): void {
   }
 }
 
-/** Creates Orchid's execution facade; every transaction belongs to the supplied Kern database. */
-export function createAdapter(database: Database, client: Sql): TransactionAdapter {
-  const executor = createPostgresJsExecutor(database, client)
+/** Creates Orchid's execution facade, which converts values with `codecs`; every transaction belongs to the supplied Kern database. */
+export function createAdapter(
+  database: Database,
+  client: Sql,
+  codecs: CodecsDefinition,
+): TransactionAdapter {
+  const executor = createExecutor(codecs.createRunner(database, client))
   const adapter: TransactionAdapter = {
     errorClass: QueryError,
     // Orchid reads this metadata when building columns; none of its native execution methods may run.
     driverAdapter: {
-      ...PostgresJsAdapter,
+      ...codecs.driverAdapter,
       configure: () => rejectUnsupported("creating another connection pool"),
       borrow: () => rejectUnsupported("borrowing native connections"),
       release: () => rejectUnsupported("releasing native connections"),
@@ -52,7 +57,8 @@ export function createAdapter(database: Database, client: Sql): TransactionAdapt
       return database.isInTransactionBlock()
     },
     assignError(to, from) {
-      // Kern retains the native error as cause; Orchid expects its own field names and error class.
+      // Kern retains the native error as cause; on the pool, it has the fields of postgres.js, whatever the codecs.
+      // Orchid expects its own field names and error class.
       const source = (from.cause ?? from) as Record<string, unknown>
       const target = to as unknown as Record<string, unknown>
       for (const key in PostgresJsAdapter.errorFields) {
@@ -75,7 +81,7 @@ export function createAdapter(database: Database, client: Sql): TransactionAdapt
     async query(text, values, state) {
       assertSessionOptions(state)
       assertNoTransactionControl(text)
-      // pqb types rowCount as number, but its postgres.js adapter returns null for DDL too.
+      // pqb types rowCount as number, but its own adapters return null for DDL too.
       return (await executor.query(text, values)) as never
     },
     async arrays(text, values, state) {

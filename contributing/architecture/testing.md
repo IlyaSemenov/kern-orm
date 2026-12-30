@@ -36,7 +36,7 @@ npm-consumer rejects a linked package whose version does not satisfy the range t
 The test of each package checks what its build, manifest, and entry points can break:
 
 - **Declarations**: the consumer emits the declarations of the fixtures, whose exports have inferred types, and checks the emitted declarations, so that a type that no entry point exports fails.
-  The consumer of `@kern-orm/orchid-interop` only type-checks its fixtures, since Orchid ORM declares types that the declaration of a table cannot name.
+  The consumers of `@kern-orm/orchid-interop` emit only the declarations of the codecs, and type-check the other fixtures, since Orchid ORM declares types that the declaration of a table cannot name.
   Library checking stays enabled; a test names the dependencies whose own declarations have errors, such as Orchid ORM, Knex, and `postgres`.
 - **Packages of tables and helpers**: a fixture of `kern-orm` is built into `node_modules` of the consumer as a package that exports tables, a schema, and helpers, so an application sees only its emitted declarations.
   The application includes the schema in two schemas with relations of their own over one database, and applies the helpers in queries, in relations, and around an update.

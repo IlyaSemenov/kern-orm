@@ -6,6 +6,7 @@ import type {
   OrchidInteropOptions,
 } from "@kern-orm/orchid-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 import type { StatementEvent } from "kern-db"
 import { identifier } from "kern-db"
 import { createTestHelpers, waitForLockedStatement } from "kern-db/testing"
@@ -61,6 +62,7 @@ async function connect<T extends OrmTableThunks>(
 ): Promise<Connected<T>> {
   const interop = await createOrchidInterop({
     connection: { databaseURL: DATABASE_URL },
+    codecs: postgresJsCodecs(),
     ...options,
   })
   return { ...interop, orchid: interop.createOrchid(tables, orchidOptions) }
@@ -1097,6 +1099,7 @@ describe.skipIf(!DATABASE_URL)("Orchid adapter", () => {
 
     test("run in a test transaction of the database", async () => {
       const testInterop = await createOrchidInterop({
+        codecs: postgresJsCodecs(),
         connection: { databaseURL: DATABASE_URL },
         database: { test: true },
       })

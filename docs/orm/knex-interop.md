@@ -120,11 +120,13 @@ Start them with `trx.transaction`: a nested transaction started with `knex.trans
 
 ## Share transactions with Orchid ORM
 
-When the application also uses Orchid ORM, create the database with [`createOrchidInterop`](./orchid-interop) and pass it to `createKnexInterop`:
+When the application also uses Orchid ORM, create the database with [`createOrchidInterop`](./orchid-interop) and pass it to `createKnexInterop`.
+Choose the [`codecs`](./orchid-interop#choose-the-codecs) by the driver that your application used Orchid with; this example is for `orchid-orm/node-postgres`:
 
 ```ts [src/db.ts]
 import { createKnexInterop } from "@kern-orm/knex-interop"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { nodePostgresCodecs } from "@kern-orm/orchid-interop/codecs/node-postgres"
 import { bindSchema } from "kern-orm"
 import { Model } from "objection"
 
@@ -133,6 +135,7 @@ import { schema } from "./schema"
 
 export const { database, createOrchid } = await createOrchidInterop({
   connection: { databaseURL: process.env.DATABASE_URL! },
+  codecs: nodePostgresCodecs(),
 })
 export const orchid = createOrchid({ form: FormTable })
 export const db = bindSchema(schema, database)

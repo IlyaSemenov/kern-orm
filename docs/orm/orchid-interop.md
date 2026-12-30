@@ -25,21 +25,44 @@ TypeScript still checks the code of your application.
 
 ## Create the database
 
-Replace the call of `orchidORM` with `createOrchidInterop`, pass the same tables to the `createOrchid` it returns, and bind your kern-orm schema to the `database`:
+Replace the call of `orchidORM` with `createOrchidInterop`, pass the same tables to the `createOrchid` it returns, and bind your kern-orm schema to the `database`.
+[Choose the codecs](#choose-the-codecs) by the entry point that your application imported `orchidORM` from:
 
-```ts [src/db.ts]
+::: code-group
+
+```ts [orchid-orm/postgres-js]
 import { bindSchema } from "kern-orm"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 
 import { UserTable } from "./legacy/user.table"
 import { schema } from "./schema"
 
 export const { database, createOrchid } = await createOrchidInterop({
   connection: { databaseURL: process.env.DATABASE_URL! },
+  codecs: postgresJsCodecs(),
 })
 export const orchid = createOrchid({ user: UserTable })
 export const db = bindSchema(schema, database)
 ```
+
+```ts [orchid-orm/node-postgres]
+import { bindSchema } from "kern-orm"
+import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { nodePostgresCodecs } from "@kern-orm/orchid-interop/codecs/node-postgres"
+
+import { UserTable } from "./legacy/user.table"
+import { schema } from "./schema"
+
+export const { database, createOrchid } = await createOrchidInterop({
+  connection: { databaseURL: process.env.DATABASE_URL! },
+  codecs: nodePostgresCodecs(),
+})
+export const orchid = createOrchid({ user: UserTable })
+export const db = bindSchema(schema, database)
+```
+
+:::
 
 Import `db` in new and converted code, and `orchid` in the rest.
 
@@ -53,9 +76,59 @@ To see the queries of both ORMs while you debug the application, pass `database:
 The [log](./logging) has the parameters of the queries, which may hold personal data and secrets, so use it in development only.
 
 ::: details Parameters of queries in `onStatement`
-`parameters` of an Orchid query are JavaScript values, such as `1` or a `Date`.
-Those of a kern-orm query are PostgreSQL text, such as `"1"`.
+`parameters` of a kern-orm query are PostgreSQL text, such as `"1"`.
+Those of an Orchid query are JavaScript values with `postgresJsCodecs`, such as `1` or a `Date`, and text with `nodePostgresCodecs`.
 :::
+
+## Choose the codecs
+
+postgres.js and node-postgres convert some parameters and results of queries differently.
+Pass the codecs of the driver that your application used Orchid with, and keep the `schemaConfig` of your tables, so that Orchid queries convert values as before:
+
+- `postgresJsCodecs()` after `orchid-orm/postgres-js`.
+- `nodePostgresCodecs()` after `orchid-orm/node-postgres`.
+  Keep `pg` installed, in version 8 (8.23.1 or newer).
+
+With either set of codecs, the queries run on postgres.js, so pass its options in `connection`, such as `connect_timeout` instead of `connectionTimeoutMillis` of node-postgres.
+
+::: danger Wrong codecs can go unnoticed
+postgres.js encodes a string that you pass for a `json` or `jsonb` parameter in SQL text, also when it is JSON already, while node-postgres sends it as it is:
+
+```ts
+const manager = JSON.stringify({ manager: true })
+
+await orchid.user.whereSql`roles @> ${manager}::jsonb`
+```
+
+For a user whose `roles` are `{"manager": true}`, the condition is true with `nodePostgresCodecs`, and false with `postgresJsCodecs`, which compares `roles` with the string `"{\"manager\":true}"`.
+In the same way, `jsonb_set(data, '{notes}', ${JSON.stringify(notes)})` stores the notes with `nodePostgresCodecs`, and a string of their JSON with `postgresJsCodecs`.
+PostgreSQL reports no error, so with the wrong codecs a check of access such as `NOT (roles @> ...)` can let in users that it must keep out.
+:::
+
+::: details Differences of `nodePostgresCodecs` from node-postgres
+
+- A binary parameter, such as a `Buffer`, is sent as the text of a `bytea`.
+  A `bytea` column stores its bytes, while a parameter of another type gets the text, such as `\x6162` in a `text` column, or rejects it.
+- A result of `orchid.$query` or `orchid.$queryArrays` has only `rowCount`, `rows`, and `fields`, whose items have only the `name` of a column.
+
+:::
+
+### Parsers of node-postgres
+
+With `nodePostgresCodecs`, the parsers that you set with `pg.types.setTypeParser` apply to Orchid queries as before.
+To use other parsers, or those of your copy of `pg` when the adapter resolves another one, pass an object with `getTypeParser` in `types`:
+
+```ts
+import { TypeOverrides } from "pg"
+
+const types = new TypeOverrides()
+// The OID of bigint.
+types.setTypeParser(20, BigInt)
+
+const codecs = nodePostgresCodecs({ types })
+```
+
+As in Orchid over node-postgres, no parser applies to `date`, `timestamp`, `timestamptz`, `point`, and `circle`, which Orchid reads as text.
 
 ## Connect several Orchid instances
 
@@ -95,7 +168,8 @@ A transaction started inside another, with either ORM, is a [nested transaction]
 Pass `READ COMMITTED`, `REPEATABLE READ`, or `SERIALIZABLE` to `orchid.$transaction` to set the isolation level.
 
 Recover from a failed Orchid query in a transaction with `.catch()`, `.catchUniqueError()`, or `.recoverable()`, as before.
-A [`ConnectionError`](./errors), such as of a value that postgres.js fails to serialize, still rolls back the whole transaction.
+A [`ConnectionError`](./errors), such as of a value that postgres.js fails to serialize with `postgresJsCodecs`, still rolls back the whole transaction.
+With `nodePostgresCodecs`, a value that `pg` fails to serialize rejects before the query is sent, so catching the error is enough to continue.
 
 ::: details Isolation levels in SQL text
 When you pass an isolation level, do not change it in the transaction from SQL text, such as with `SET TRANSACTION`: a nested transaction is checked against the level that you passed.
@@ -138,14 +212,7 @@ Outside a transaction, the hooks work as in Orchid: the query does not wait for 
 
 ## Test
 
-Pass `database: { test: true }` to `createOrchidInterop` in tests, and create the [test helpers](./testing) of kern-orm with the `database` it returns:
-
-```ts
-export const { database, createOrchid } = await createOrchidInterop({
-  connection: { databaseURL: process.env.DATABASE_URL! },
-  database: { test: process.env.NODE_ENV === "test" },
-})
-```
+Pass `database: { test: process.env.NODE_ENV === "test" }` to `createOrchidInterop`, and create the [test helpers](./testing) of kern-orm with the `database` it returns.
 
 A test transaction of kern-orm covers the queries of both ORMs.
 A query outside a transaction does not wait for its after-commit hooks, so wait for their work in the test: their queries reject once the test ends.
@@ -164,14 +231,15 @@ export const testWithCommits = wrapTestWithCommits(runnerTest, {
 ```
 
 It connects to the database of the test with the options of `connection`, on a pool of its own.
-With a driver that you create yourself, PostgreSQL rejects the Orchid queries that have values.
+Do not pass a driver that you create yourself: PostgreSQL can reject Orchid queries that have values on it, and their errors can lack fields.
 
 ## Values and errors
 
-Orchid queries return the same values as before, such as timestamps as strings, and kern-orm queries return the values of their [types](./types).
+With the [codecs of the driver](#choose-the-codecs) that your application used before, Orchid queries parse results as before, such as timestamps as strings.
+kern-orm queries return the values of their [types](./types), whatever the codecs.
 
 When PostgreSQL rejects a query of an Orchid table, it rejects with the `QueryError` of Orchid, with its `code`, `constraint`, and other fields, as before.
-When PostgreSQL rejects a query of SQL text, such as `orchid.$query`, it rejects with the [`QueryError` of kern-orm](./errors) instead of the error of postgres.js.
+When PostgreSQL rejects a query of SQL text, such as `orchid.$query`, it rejects with the [`QueryError` of kern-orm](./errors) instead of the error of the driver.
 Errors of the connection and of the lifetime of a transaction are the [errors of kern-orm](./errors).
 
 ## Limitations
@@ -185,12 +253,14 @@ The Orchid instances of `createOrchidInterop` have these limitations:
   The adapter has no equivalent of `role` and of other settings of `setConfig` for one transaction or one callback of `$withOptions`, such as for the role of the current tenant.
 - The connection options `schema`, `setConfig`, `connectRetry`, and `types`, and the transforms of results in `transform`, such as `postgres.camel`, are not supported.
 - Queries run without prepared statements, as the queries of kern-orm do: the `autoPreparedStatements` option of Orchid has no effect.
-- Queries of `orchid` with values do not run in a [transaction of another library](./interop#transactions-of-another-library) on a connection of `postgresJsConnection`, which sends only the text parameters of kern-orm: PostgreSQL rejects such a query for its missing parameters.
+- With `postgresJsCodecs`, queries of `orchid` with values do not run in a [transaction of another library](./interop#transactions-of-another-library) on a connection of `postgresJsConnection`, which sends only the text parameters of kern-orm: PostgreSQL rejects such a query for its missing parameters.
 - A query of SQL text, such as `orchid.$query`, runs one statement.
   Run a script of several statements with `database.script()`.
 - The adapter rejects direct transaction and savepoint commands in a query of SQL text, such as `BEGIN`, `COMMIT`, and `ROLLBACK TO SAVEPOINT`: start transactions with `orchid.$transaction` or `db.$transaction`.
 
 ::: details Arrays of types defined in the database
+This applies to Orchid queries with `postgresJsCodecs`.
+
 postgres.js loads the types defined in the database once, when a query first meets one of them.
 A result column of an array of a type that was not committed by then, such as of an enum that a migration creates while the application runs, comes to Orchid queries as its text; the Orchid instances of a new call of `createOrchidInterop` read it as an array.
 

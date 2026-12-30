@@ -29,6 +29,12 @@
       "kern-orm/db/types": ["./packages/orm/src/db/types.ts"],
       "@kern-orm/knex-interop": ["./packages/knex-interop/src/index.ts"],
       "@kern-orm/orchid-interop": ["./packages/orchid-interop/src/index.ts"],
+      "@kern-orm/orchid-interop/codecs/node-postgres": [
+        "./packages/orchid-interop/src/codecs/node-postgres.ts"
+      ],
+      "@kern-orm/orchid-interop/codecs/postgres-js": [
+        "./packages/orchid-interop/src/codecs/postgres-js.ts"
+      ],
       "@kern-orm/pagination": ["./packages/pagination/src/index.ts"],
       "@kern-orm/reorder": ["./packages/reorder/src/index.ts"],
       "@kern-orm/test-harness/errors": ["./testing/errors.ts"],

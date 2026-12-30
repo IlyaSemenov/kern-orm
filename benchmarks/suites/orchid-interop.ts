@@ -10,6 +10,7 @@ import { once } from "node:events"
 import { connect } from "node:net"
 
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 import { createTestHelpers } from "kern-db/testing"
 import { createBaseTable, testTransaction } from "orchid-orm"
 import { orchidORM } from "orchid-orm/postgres-js"
@@ -97,6 +98,7 @@ async function createClients(side: Side, test: boolean) {
   }
   const { database, createOrchid } = await createOrchidInterop({
     connection: connection(side),
+    codecs: postgresJsCodecs(),
     database: { test },
   })
   const db = createOrchid(tables)

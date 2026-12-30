@@ -14,15 +14,26 @@ To only run kern-db code in transactions of an existing Orchid instance, install
 
 ## Usage
 
+Choose the codecs by the entry point that your application imported `orchidORM` from:
+
+- `orchid-orm/postgres-js`: `postgresJsCodecs()` of `@kern-orm/orchid-interop/codecs/postgres-js`.
+- `orchid-orm/node-postgres`: `nodePostgresCodecs()` of `@kern-orm/orchid-interop/codecs/node-postgres`.
+
+With the wrong codecs, queries can store and compare wrong JSON values without an error.
+
+For example, in an application that used `orchid-orm/postgres-js`:
+
 ```ts
 import { bindSchema } from "kern-orm"
 import { createOrchidInterop } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 
 import { UserTable } from "./legacy/user.table"
 import { schema } from "./schema"
 
 export const { database, createOrchid } = await createOrchidInterop({
   connection: { databaseURL: process.env.DATABASE_URL! },
+  codecs: postgresJsCodecs(),
 })
 export const orchid = createOrchid({ user: UserTable })
 export const db = bindSchema(schema, database)

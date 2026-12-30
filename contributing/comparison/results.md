@@ -26,7 +26,7 @@ Kern decodes the text values returned by its drivers through its column types, r
 
 ## Parameter serialization
 
-Kern's text statement contract takes parameters already encoded as PostgreSQL text and lets the statement determine their types; `database.execute` passes the statement object to the driver unchanged, so the driver of the Orchid adapter takes the JavaScript values of Orchid from a field of its own and lets postgres.js serialize them.
+Kern's text statement contract takes parameters already encoded as PostgreSQL text and lets the statement determine their types; `database.execute` passes the statement object to the driver unchanged, so with `postgresJsCodecs`, the driver of the Orchid adapter takes the JavaScript values of Orchid from a field of its own and lets postgres.js serialize them.
 
 - Orchid ORM 1.78.60 with pqb 0.73.49 and postgres.js 4.1.0, differs: postgres.js resolves input types through PostgreSQL and chooses serializers by those types with its default `infer: false`.
   A JavaScript array can become JSON or a PostgreSQL array, and a JavaScript string is JSON-quoted for a JSON parameter but not for text.
@@ -36,6 +36,9 @@ Kern's text statement contract takes parameters already encoded as PostgreSQL te
   Its `types` configuration chooses serializers for the whole client ([query API](https://github.com/porsager/postgres/blob/v4.1.1/types/index.d.ts)).
 - node-postgres, differs: a submitted `Query` can control Parse, Describe, Bind and Sync within the client's queue.
   Its default query uses JavaScript-value serialization; a custom query implementation can wait for parameter descriptions before binding ([query lifecycle](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg/lib/query.js)).
+  `prepareValue` serializes by the JavaScript type alone: a string stays as it is, also for a JSON parameter, an array becomes a PostgreSQL array, and a `Buffer` goes in the binary format ([serialization source](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg/lib/utils.js)).
+- Orchid ORM 1.79.3 with pqb 0.73.63, differs: with `jsonEncodedByDriver: false` of its node-postgres adapter and `nodePostgresSchemaConfig`, it encodes the values of JSON operators and columns itself, while over postgres.js it leaves them to the client ([source](https://github.com/romeerez/orchid-orm/blob/pqb%400.73.63/packages/pqb/src/adapters/node-postgres.ts)).
+  In raw SQL, Orchid passes the text `{"a":1}` to a `::jsonb` parameter unchanged, so it is an object over node-postgres and a JSON string over postgres.js.
 
 ## Codec registration
 

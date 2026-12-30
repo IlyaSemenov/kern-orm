@@ -1,5 +1,6 @@
 import type { OrchidTransactionSource } from "@kern-orm/orchid-interop"
 import { createOrchidInterop, runInOrchidTransaction } from "@kern-orm/orchid-interop"
+import { postgresJsCodecs } from "@kern-orm/orchid-interop/codecs/postgres-js"
 import type { Database } from "kern-db"
 import { createBaseTable } from "orchid-orm"
 
@@ -14,6 +15,7 @@ export class ItemTable extends BaseTable {
 export const connect = async () => {
   const { database, createOrchid } = await createOrchidInterop({
     connection: { databaseURL: process.env.DATABASE_URL! },
+    codecs: postgresJsCodecs(),
   })
   return { database, orchid: createOrchid({ item: ItemTable }) }
 }

@@ -123,17 +123,23 @@
       "version": "0.6.0",
       "devDependencies": {
         "@kern-orm/test-harness": "workspace:*",
+        "@types/pg": "catalog:",
         "kern-db": "workspace:*",
         "kern-migrations": "workspace:*",
         "kern-orm": "workspace:*",
         "orchid-orm": "1.79.3",
+        "pg": "catalog:",
         "postgres": "catalog:",
       },
       "peerDependencies": {
         "kern-db": "^1.0.0",
         "orchid-orm": "^1.79.3",
+        "pg": "^8.23.1",
         "postgres": "^4.4.0",
       },
+      "optionalPeers": [
+        "pg",
+      ],
     },
     "packages/orm": {
       "name": "kern-orm",

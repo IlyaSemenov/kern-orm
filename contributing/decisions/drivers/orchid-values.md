@@ -1,6 +1,7 @@
 # Orchid values serialized by postgres.js
 
-The executor of the Orchid adapter passes the JavaScript values of an Orchid statement in a field of its own of the statement, which it reads with the [`getNativeParameters` option](native-parameters.md) of the postgres.js driver, and the driver sends them to postgres.js as Orchid itself does.
+With `postgresJsCodecs`, the Orchid adapter keeps the JavaScript values of a statement in a private field of the statement.
+It reads them with the [`getNativeParameters` option](native-parameters.md) of the postgres.js driver, which sends them to postgres.js as Orchid itself does.
 postgres.js describes the parameters on the connection that runs the statement and serializes each value with the serializer of the client for the type that PostgreSQL resolves.
 `database.execute` passes the statement object to the driver unchanged, which is the only contract that kern-db gives for it; `SqlStatement.parameters` stays PostgreSQL text.
 

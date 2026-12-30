@@ -6,23 +6,25 @@ import { orchidORMWithAdapter } from "orchid-orm"
 import type { Sql } from "postgres"
 
 import { assertSessionOptions, createAdapter, rejectUnsupported } from "./adapter"
+import type { CodecsDefinition } from "./codecs"
 import { createCommitScope } from "./commit-hooks"
 import type { AsyncState, TransactionAdapter } from "./orchid-types"
 
 /**
  * Creates an Orchid instance whose statements and callback transactions run through the supplied Kern database.
- * The postgres.js client must be that of the driver of the database, configured by Orchid; it supplies codecs and connection metadata only.
+ * The postgres.js client must be that of the driver of the database, configured by Orchid; it supplies the connection metadata, and `postgresJsCodecs` takes its parsers of results.
  * `$close` of the instance rejects, since other instances may use the same database.
  */
 export function createOrchidDb<T extends OrmTableThunks, V extends OrmTableThunks = {}>(
   database: Database,
   client: Sql,
+  codecs: CodecsDefinition,
   tables: T,
   options: OrchidORMSetupOptions<V> = {},
 ): OrchidORM<T, V> {
   // Orchid prefers the instance of db to the adapter, and would run the queries on its pool rather than through Kern.
   if ("db" in options) rejectUnsupported("the db option of Orchid")
-  const adapter = createAdapter(database, client)
+  const adapter = createAdapter(database, client, codecs)
   const orchid = orchidORMWithAdapter({ ...options, adapter }, tables)
   installStorage(orchid.$qb as unknown as Query, database, adapter)
   const bases = new Set<Query>([orchid.$qb as unknown as Query])

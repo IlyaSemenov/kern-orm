@@ -1,6 +1,6 @@
 # Native parameters of the postgres.js driver
 
-The Orchid adapter runs its statements on the built-in postgres.js driver of kern-db, through the `getNativeParameters` option of `postgresJsDriver`.
+With `postgresJsCodecs`, the Orchid adapter runs its statements on the built-in postgres.js driver of kern-db, through the `getNativeParameters` option of `postgresJsDriver`.
 The option returns, for a statement, the values that postgres.js serializes itself; the driver sends the text parameters of every other statement.
 The driver does not know Orchid: the adapter keeps the field of its statements and the function that reads it.
 

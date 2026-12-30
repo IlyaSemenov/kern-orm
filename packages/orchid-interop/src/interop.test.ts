@@ -3,7 +3,32 @@ import { expect, test } from "bun:test"
 import { Adapter as PostgresJsAdapter } from "orchid-orm/postgres-js"
 import type { Sql } from "postgres"
 
+import { postgresJsCodecs } from "./codecs/postgres-js"
 import { createOrchidInterop } from "./interop"
+
+/** Runs `run` while Orchid throws instead of opening a pool. */
+function runWithoutPool<T>(run: () => T): T {
+  const configure = PostgresJsAdapter.configure
+  PostgresJsAdapter.configure = () => {
+    throw new Error("configured a pool")
+  }
+  try {
+    return run()
+  } finally {
+    PostgresJsAdapter.configure = configure
+  }
+}
+
+test("rejects a call without codecs before it opens a pool", async () => {
+  const rejection = runWithoutPool(() =>
+    // @ts-expect-error the codecs are required
+    createOrchidInterop({ connection: {} }),
+  )
+  await expect(rejection).rejects.toBeInstanceOf(TypeError)
+  await expect(rejection).rejects.toThrow(
+    /postgresJsCodecs\(\) of @kern-orm\/orchid-interop\/codecs\/postgres-js .* nodePostgresCodecs\(\) of @kern-orm\/orchid-interop\/codecs\/node-postgres/,
+  )
+})
 
 test.each([
   {
@@ -21,17 +46,10 @@ test.each([
 ])(
   "rejects the connection option $option before it opens a pool",
   async ({ option, value, message }) => {
-    const configure = PostgresJsAdapter.configure
-    PostgresJsAdapter.configure = () => {
-      throw new Error("configured a pool")
-    }
-    let rejection: Promise<unknown>
-    try {
-      // createOrchidInterop checks the options and configures the client before its first await.
-      rejection = createOrchidInterop({ connection: { [option]: value } })
-    } finally {
-      PostgresJsAdapter.configure = configure
-    }
+    // createOrchidInterop checks the options and configures the client before its first await.
+    const rejection = runWithoutPool(() =>
+      createOrchidInterop({ connection: { [option]: value }, codecs: postgresJsCodecs() }),
+    )
     await expect(rejection).rejects.toEqual(
       new TypeError(`The Kern Orchid adapter does not support ${message}`),
     )
@@ -52,7 +70,7 @@ test("keeps the error of a failed initialization when closing the pool fails too
   let rejection: Promise<unknown>
   try {
     // createOrchidInterop configures the client before its first await.
-    rejection = createOrchidInterop({ connection: {} }).then(
+    rejection = createOrchidInterop({ connection: {}, codecs: postgresJsCodecs() }).then(
       () => undefined,
       (error: unknown) => error,
     )
