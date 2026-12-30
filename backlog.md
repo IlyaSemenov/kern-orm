@@ -10,7 +10,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Partial unique keys](backlog/partial-unique-keys.md): keys that hold among some records, such as those that are not deleted, for `findBy`, relations `one`, and `onConflict`.
 - [Relations through several tables](backlog/relations-through-several-tables.md): a relation across more than one table between its sides, also `one`.
 - [Selecting records that have nested records](backlog/records-that-have-nested-records.md): leaving out the records whose nested query gives nothing, without repeating its conditions.
-- [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): SQL for a version that the application states, such as 18.
+- [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): what still requires PostgreSQL 19, and whether CI tests older versions.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
 - [More JSON operators](backlog/json-operators.md): properties as numbers and dates, changes of a property, and JSON paths.

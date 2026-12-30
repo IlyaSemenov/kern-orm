@@ -115,6 +115,7 @@ export default defineConfig({
               ],
             },
             { text: "Errors", link: "/orm/errors" },
+            { text: "PostgreSQL Versions", link: "/orm/postgresql-versions" },
           ],
         },
         {

@@ -4,6 +4,8 @@
   `bindSchema` binds schemas to it, and all schemas bound to the same database share its transactions.
   It does not expose its coordinator, so that its type does not depend on the private members of a class of one copy of the module: `getCoordinator` finds the coordinator by the object of the database for the test helpers and the driver contract, and finds none for another object, such as a copy of a database.
   `isDatabase` recognizes a database of `createDatabase` of any copy of kern-db by a brand of `Symbol.for`, which `createDatabase` sets as a property that is not enumerable, so it rejects a copy of a database ([decision](../decisions/drivers/recognizing-drivers-and-databases.md)).
+  Its `postgresVersion` is the major version of the server that `createDatabase` is given, 19 by default, which `kern-db` itself does not use: a query builder chooses its statements by it.
+  It is never read from the server, so that a builder needs no connection to compile.
 - **Transaction coordinator** (`transaction/coordinator.ts`): the only place that decides which connection executes a statement or a script of `$script`, which it routes alike.
   In a test that commits, the database passes its operations to the coordinator of a [copy of the database](testing.md#copies-of-the-database).
 - **Transaction level** (`transaction/level/`): a transaction, a savepoint nested in it, or an [external transaction](#external-transactions); its [settings](#settings) are in `transaction/settings.ts`.

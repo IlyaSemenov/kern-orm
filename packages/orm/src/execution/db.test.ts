@@ -787,6 +787,26 @@ it("resolves a schema name function on each compilation of a bound query", () =>
   expect(query.toSQL().text).toContain('FROM "tenant_2"."post"')
 })
 
+it("calls the defaults of an insert before the function of the schema name", async () => {
+  const { driver } = createRecordingDriver()
+  const failure = new Error("No default")
+  const draft = declareTable("draft", {
+    id: t.uuid.default(() => {
+      throw failure
+    }),
+  })
+  const db = bindSchema(defineSchema({ draft }), createDatabase({ driver }), {
+    schemaName: () => {
+      throw new Error("No tenant")
+    },
+  })
+  const insert = db.draft.insert({})
+
+  expect(() => db.$compile(insert)).toThrow(failure)
+  await expect(db.$execute(insert)).rejects.toBe(failure)
+  await expect(insert.recover(() => true, String)).rejects.toBe(failure)
+})
+
 describe("tables and views whose declarations name a PostgreSQL schema", () => {
   const user = declareTable("user", {
     id: t.integer.primaryKey(),

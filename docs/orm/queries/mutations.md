@@ -231,8 +231,10 @@ const settings = await db.formSettings.findBy({ formId }).upsert({}).select("the
 ```
 
 Without a value to set, `upsert` inserts a missing record with its defaults and leaves an existing one unchanged.
-It then requires PostgreSQL 19, and a table whose other columns are nullable or have defaults.
+It then requires a table whose other columns are nullable or have defaults.
 Unlike an `upsert` with values, it does not lock an existing record.
+
+On PostgreSQL 17 and 18, an `upsert` without values requires [`postgresVersion`](../postgresql-versions#keeping-an-existing-record) of `createDatabase`.
 
 Call `upsert` right after `find` or `findBy`, without other clauses, such as `where` or `select`, and select the fields of the record after it, such as `upsert(values).get("id")`.
 

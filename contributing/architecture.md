@@ -93,7 +93,7 @@ A workspace imports another one only by its name, never a module of it by a rela
     - `kern-orm`: `execution/db.ts`, `query/can-skip-statement.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/binding.ts`.
     - `kern-db`: `sql/comment.ts`.
 - [Mutations](architecture/mutations.md)
-  - `kern-orm`: `query/mutation.ts` and `query/values.ts`.
+  - `kern-orm`: `query/mutation.ts`, `query/values.ts`, and `execution/keep.ts`.
 - [Queries of SQL text](architecture/sql-queries.md)
   - `kern-db`: `sql/query.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts`.
   - `kern-orm`: `$query`, `$queryOn`, and the scripts of `execution/db.ts`, and `query/columns-of.ts`.

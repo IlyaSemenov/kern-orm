@@ -5,9 +5,14 @@ For packages before 1.0, use a minor release to raise a minimum version.
 
 ## PostgreSQL
 
-- Pin the PostgreSQL major version of the CI service and state it in the install section of the Getting Started page of each package, such as [docs/orm/getting-started.md](../../docs/orm/getting-started.md).
+- State the minimum version of PostgreSQL, 17, in the install section of the Getting Started page of each package, such as [docs/orm/getting-started.md](../../docs/orm/getting-started.md), and keep it equal to the minimum of `postgresVersion` of `createDatabase`.
+  Where a package needs `postgresVersion` on an older server, such as kern-orm, state there the version that it writes SQL for by default, and that an older server requires the option.
+- Describe what kern-orm does differently on an older server, and what it does not support there, in [docs/orm/postgresql-versions.md](../../docs/orm/postgresql-versions.md), and link it from the pages of the affected methods.
+- Pin the PostgreSQL major version of the CI service.
 - Develop and run the tests locally on the same major version as CI, PostgreSQL 19; do not make tests pass on older versions, such as with branches by the version of the server.
-- When raising it, regenerate `packages/db/src/error-condition-codes.ts` from `src/backend/utils/errcodes.txt` of that version, as its header describes.
+- Choose a statement for an older version by `postgresVersion` of the `Database`, and test it on PostgreSQL 19, which must also support that SQL, with `postgresVersion` of `describePostgres`.
+  Before a release that changes such statements, also run their tests on servers of PostgreSQL 17 and 18.
+- When raising the version of CI, regenerate `packages/db/src/error-condition-codes.ts` from `src/backend/utils/errcodes.txt` of that version, as its header describes.
 
 ## Client libraries
 

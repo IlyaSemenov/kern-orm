@@ -114,6 +114,17 @@ Keep the value itself where the statement only computes with it, such as in a co
 To return a column inside JSON that the statement builds and decode it by its type, write it in the JSON as the text that the type decodes: `type.castToText(value)`, if the type has `castToText`.
 Otherwise, also for an expression other than a column, whose PostgreSQL type may differ from its type, write `CASE WHEN value IS NOT DISTINCT FROM NULL THEN NULL ELSE format('%s', read_value) END`, where `read_value` is the value by the read expression of its type, or `value` itself for a type without one; `format` alone turns `NULL` into an empty string.
 
+## Older versions of PostgreSQL
+
+When your builder writes different SQL for an older version of PostgreSQL, choose it by `database.postgresVersion`:
+
+```ts
+const hasDoSelect = database.postgresVersion >= 19
+```
+
+It is the major version that the application passes to `createDatabase`, such as `postgresVersion: 17`, or `19` when the application passes none.
+kern-db does not read the version from the server, so tell your users to pass the version of an older one.
+
 ## Fragments of your users
 
 Render a fragment of `sql`, `identifier`, or `param` with `renderFragment` and a `ParameterBinder` of your statement: it returns the SQL text of the fragment and adds its parameters through the binder in the order of the text, among the parameters of your statement.

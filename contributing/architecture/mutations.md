@@ -106,10 +106,10 @@
 
 - `upsert` of a query of `find` or `findBy` inserts the record of the values of the key with its values and, on a conflict on that key, sets the columns of its values of the existing record: it is the insert of the record with `onConflict` of the key and `merge` without columns, as `INSERT ... ON CONFLICT (key) DO UPDATE SET column = EXCLUDED.column`, one statement, so that concurrent upserts of a missing record do not reject with a unique violation.
   An update of other values than the inserted ones, such as an increment of a counter, is an insert with `onConflict` and `update`.
-- When the object of values is empty or every value is `undefined`, the existing record stays unchanged, as after an update without values: the statement is the insert with `ON CONFLICT (key) DO SELECT`, which returns the existing row without writing it, and requires PostgreSQL 19 ([decision](../decisions/mutations/upsert-without-values.md)).
+- When the object of values is empty or every value is `undefined`, the existing record stays unchanged, as after an update without values: the statement is the insert with `ON CONFLICT (key) DO SELECT`, which returns the existing row without writing it, and requires PostgreSQL 19; a database of an older version runs [two statements](#existing-rows-before-postgresql-19) instead ([decision](../decisions/mutations/upsert-without-values.md)).
   - It takes no lock on the existing row, unlike `DO UPDATE`, so another transaction may change the row before the transaction of the upsert ends.
   - It still attempts the insert, whose checks, sequences, and `BEFORE INSERT` triggers run as in any [conflict](#conflicts).
-  - It needs the privileges `INSERT` and `SELECT` but not `UPDATE`, and an existing row that a row security policy of `SELECT` hides rejects with the error of the policy rather than `NotFoundError`.
+  - It needs the privileges `INSERT` and `SELECT` but not `UPDATE`, and with `DO SELECT`, an existing row that a row security policy of `SELECT` hides rejects with the error of the policy rather than `NotFoundError`.
   - `DO SELECT` requires `RETURNING`, so without selected fields the statement returns the constant `1` for each row, and the result reads the number of the rows from the command tag, as of another mutation.
 - It applies only to a query that keeps the key of `find` or `findBy` of a query of a table without clauses, such as right after them or after a [`comment`](queries/execution.md#comments) or `includeDeleted`, by that key ([finding by a key](queries/filters.md#finding-by-a-key)), and to a [query of a singleton table](queries/filters.md#queries-of-a-singleton-table) without clauses, by the key without columns that it keeps, whose conflict is on the row of the table, as of `onConflict()` and `merge` of an insert into it.
   - Types reject it on a query whose state has no part `foundKey`, such as after `optional`, `select`, or `get`, but not after the methods that keep the state, such as `where`, `orderBy`, and the row locks; after `use`, the state is that of the query that its callback returns.
@@ -122,6 +122,22 @@
   PostgreSQL rejects `NULL` of another column.
 - It changes rows `one`, since the statement inserts, updates, or returns the record, so it resolves to `1`, and the fields selected after it are those of the record.
   When [soft delete](#soft-delete) skips the record, it rejects with `NotFoundError`.
+
+## Existing rows before PostgreSQL 19
+
+An insert that keeps the existing row, such as of an `upsert` without values, runs by `execution/keep.ts` when `$execute` and `recover` run it: as `ON CONFLICT DO SELECT`, or, on a `Database` whose `postgresVersion` is below 19, as two statements ([decision](../decisions/mutations/upsert-without-values.md)).
+
+- The first is the insert with `DO NOTHING`; when it returns no row, a select returns the same fields of the row by the values that the insert gives the key and by the default scope.
+  - In read committed, the select has a snapshot of its own, so it reads the row of a concurrent transaction that the insert waited for; in stricter levels, the insert rejects with a serialization failure, as `DO SELECT` does.
+  - Neither runs again: a row deleted between them rejects with `NotFoundError`, since another insert would repeat the effects of the first, such as of its triggers.
+- They run in `ensureTransaction` of the database, and in a transaction or a savepoint of `recover`, so that a failure of the select undoes the effects of the insert, such as of a `BEFORE INSERT` trigger.
+- Both compile before the first runs, with one call of each default of kern-orm and of the functions that give the database and the PostgreSQL schema.
+- The plan of the mutation decodes the result of either, and a row lock among the returned fields needs no transaction of the caller, as in another insert.
+- A value of the key must be a parameter: a query, an expression, or `DEFAULT` rejects before a statement runs, since the select could find another row by a value computed again.
+- The select compares the values as given, so it may find no row or another one where the insert changes them, such as by the precision of the column or a `BEFORE INSERT` trigger, which kern-orm cannot tell.
+- A row that a policy of `SELECT` hides rejects with `NotFoundError` rather than with the error of the policy, unless the policies reject the row proposed for insertion too.
+- `toSQL` and `$compile` give the statement of `DO SELECT` whatever the version, since no other single statement does the same.
+- The syntax error of an older server at `DO SELECT` gets a hint to set `postgresVersion`, when the error of the client gives its position, as those of the drivers of kern-db do.
 
 ## Results
 
@@ -136,13 +152,13 @@
   - PostgreSQL rejects `RETURNING` without fields, so a mutation of `select` without fields resolves to as many records without fields as the command tag reports.
 - An update returns the values of the rows after the update, and a delete the values of the deleted rows.
 - `insertMany` does not promise the order of the rows it returns, so matching them to its records requires a key ([decision](../decisions/mutations/order-of-inserted-rows.md)).
-- The fields of `RETURNING` may nest the rows of queries, such as of the relations of the changed rows, which lowering packs as scalar subqueries of `RETURNING`, as in a select list, so the mutation and the reads of its nested rows are one statement, atomic without a transaction or a savepoint of their own.
+- The fields of `RETURNING` may nest the rows of queries, such as of the relations of the changed rows, which lowering packs as scalar subqueries of `RETURNING`, as in a select list, so the mutation and the reads of its nested rows are one statement, atomic without a transaction or a savepoint of their own, apart from an insert of [two statements](#existing-rows-before-postgresql-19).
   - The nested queries read the snapshot of the statement ([PostgreSQL](https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-MODIFYING)): the database before the mutation, apart from the columns of the changed row, which are its values after an insert or an update.
     So a nested query of the table of the mutation, such as of the form of a changed field after an update of forms, reads its records before the change.
     The existing row of a conflict may be newer than the snapshot, so a nested query may miss a row that `RETURNING` gives, such as one that a concurrent transaction inserted.
     A nested query with a [row lock](queries/locks.md) reads a row that it waited for as it is after the wait.
 - A mutation checks its rows and decodes its result after the statement, so its rejection there, such as with `NotFoundError` of a nested `find`, with several rows of a mutation of one row, or with a value that fails to decode, comes after the change and does not undo it.
-  Undoing the change with the error requires a transaction around the mutation; awaiting a mutation adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries/execution.md#statement-recovery) ends before decoding.
+  Undoing the change with the error requires a transaction around the mutation; awaiting a mutation of one statement adds no transaction or savepoint of its own, which would cost two roundtrips for each mutation, and the nested transaction of [`recover`](queries/execution.md#statement-recovery) and the transaction that an insert of [two statements](#existing-rows-before-postgresql-19) opens outside another one end before decoding.
 - A selection rejects a mutation as a field, in types and at runtime: PostgreSQL takes a data-modifying statement only in `WITH`.
 - `map` and `transform` [convert the result in code](queries/results.md#converting-results) after these checks, and return a mutation, which stays no field of a selection and no operand of an expression.
   - `map` converts what the mutation returns, so it applies only to a mutation of a selection: types require `returning: true`, and it rejects at runtime a mutation that resolves to the number of the rows, whose `0` would read as a row to convert.
@@ -168,4 +184,4 @@
 ## Statements
 
 - A statement takes at most 65535 parameters, which the protocol of PostgreSQL counts in 16 bits; the compiler rejects a further parameter of any statement, so an insert of more values must be split into several statements, such as in a transaction.
-  A mutation is one statement, which the compiler never splits.
+  A mutation is one statement, which the compiler never splits; only an insert that keeps the existing row [before PostgreSQL 19](#existing-rows-before-postgresql-19) runs two.

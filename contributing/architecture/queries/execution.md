@@ -7,7 +7,7 @@
 - It compiles the query, resolves the database, and rejects a [row lock](locks.md) outside a transaction once, in the context of the caller, as `$execute` does, also for a query of `none`, which runs no statement.
 - In a transaction block, also of a test transaction alone, the statement runs alone in a nested level, so that the enclosing transaction continues after its error, by the rules of nested levels: in a transaction, the level rejects other statements of the enclosing one while it runs, so the caller must await `recover` before starting another query of the transaction; in a test transaction alone, they wait for their turns.
   A test transaction alone needs the nested level too, since its level would otherwise wrap the statement in a savepoint whose errors `recover` could not tell from those of the statement.
-  Outside a transaction block, the statement runs directly.
+  Outside a transaction block, the statement runs directly, and an insert of [two statements](../mutations.md#existing-rows-before-postgresql-19) in a transaction of its own.
 - `predicate` gets only the error of the statement, after the nested level ends, and `handler` runs in the enclosing transaction.
   An error that `predicate` does not accept rejects as it is, with the enclosing transaction still usable.
   A serialization failure, `40001`, and a deadlock, `40P01`, reject without `predicate`, so that the caller runs the transaction again; so do a `ConnectionError` and an error of the savepoint.
@@ -36,6 +36,7 @@
 
 ## Queries of a Db
 
+- A `Db` compiles a statement before it resolves its database, apart from an insert that keeps the existing row, whose statements [the version of the database chooses](../mutations.md#existing-rows-before-postgresql-19).
 - A `Db` rejects a query bound to another `Db`.
 - A `Db` compiles a statement with the tables of its schema, and the compiler rejects an occurrence of any other table at any depth of the statement, such as in a scalar subquery, `EXISTS`, a join, or a derived source, when it compiles the occurrence.
 - A `Db` compiles a query with the relation definitions of its schema, and lowering rejects a query of any other definition at any depth, by identity rather than by name, so a relation that another schema declares with the same name and keys is rejected, while a tenant schema adds relations of its own and keeps the shared ones.

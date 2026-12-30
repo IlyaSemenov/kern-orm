@@ -1360,7 +1360,7 @@ export class SelectQuery<
    * Inserts the record of the key of `find` or `findBy` with `values`, or updates `values` of the existing record of the key, in one statement, and resolves to the number of the rows, `1`.
    *
    * `values` takes what `insert` takes, apart from the columns of the key; a column omitted or given as `undefined` gets its default when the record is inserted, and keeps its value when the record is updated, unless it has a default of updates.
-   * Without a value other than `undefined`, it leaves the existing record unchanged, without locking it, which requires PostgreSQL 19.
+   * Without a value other than `undefined`, it leaves the existing record unchanged, without locking it; on PostgreSQL 17 and 18, this requires `postgresVersion` of `createDatabase`, and a second statement reads the existing record.
    * Call it right after `find` or `findBy` of a query of a table without other clauses, such as filters, or on a query of a singleton table without clauses, such as `db.settings.upsert(values)`, to insert or update its row.
    * For a nullable column of the key, it takes a value that is not stored as `NULL`, also by `param`, rather than a query or another expression, which may be `NULL`, since `NULL` matches no existing record.
    * It rejects with `NotFoundError` for a deleted record of a table with soft delete, unless `includeDeleted` is applied before it.

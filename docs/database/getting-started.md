@@ -30,7 +30,7 @@ Use TypeScript 6.0 or newer, and keep `strict`, or at least `strictNullChecks`, 
 
 kern-db supports postgres.js 4 (4.4.0 or newer).
 
-kern-db is tested on PostgreSQL 19.
+kern-db supports PostgreSQL 17 or newer.
 
 ## Connect
 

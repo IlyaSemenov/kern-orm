@@ -13,7 +13,7 @@ import { isDatabase, QueryError } from "kern-db"
 import type { InitialSqlQueryState } from "kern-db/builder"
 import { SqlQuery, startSqlQuery } from "kern-db/builder"
 
-import type { RawSqlNode } from "../ast/nodes"
+import type { RawSqlNode, StatementNode } from "../ast/nodes"
 import type { CompiledQuery } from "../compiler/postgres/compile"
 import { compileStatement, compileTextStatement } from "../compiler/postgres/compile"
 import { toRawSqlNode } from "../expression/sql"
@@ -45,6 +45,9 @@ import { defineEntries, schemaRelations } from "../schema/schema"
 import type { Sequences } from "../schema/sequence"
 import type { AnyDeclaredSource, AnyRowSource, AnyTable, ColumnShape } from "../table/table"
 import { checkSchemaName } from "../utils/schema-name"
+
+import type { KeepInsertNode, KeepInsertRun } from "./keep"
+import { isKeepInsert, prepareKeepInsert } from "./keep"
 
 /** Physical placement of the tables and sequences of a schema bound to a database. */
 export interface BindOptions {
@@ -275,7 +278,8 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
   }
   const { resolveDatabase, executor, track } = createDatabaseResolver(database)
 
-  function compile(query: DbQuery<T, R>): CompiledQuery {
+  /** Rejects a query of SQL text and a query bound to another `Db`. */
+  function checkQuery(query: DbQuery<T, R>): void {
     // A query of SQL text has no node: it compiles its statement from its own source.
     if (query instanceof SqlQuery) {
       throw new TypeError(
@@ -285,13 +289,23 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     if (query.db !== undefined && query.db !== db) {
       throw new Error("Cannot run a query bound to another Db")
     }
-    return compileStatement(
-      lowerStatement(query.node, definitions, db),
-      { schemaName: resolveSchemaName() },
-      objects,
-      db,
-      query.node.comment,
-    )
+  }
+
+  /** Compiles the statement of `node` as this `Db` runs it, with the tables of the PostgreSQL schema that it resolves after lowering. */
+  function compileNode(node: DbQuery<T, R>["node"]): CompiledQuery {
+    return compileLowered(lowerNode(node), resolveSchemaName(), node.comment)
+  }
+
+  function lowerNode(node: DbQuery<T, R>["node"]): StatementNode {
+    return lowerStatement(node, definitions, db)
+  }
+
+  function compileLowered(
+    statement: StatementNode,
+    schemaName: string | undefined,
+    comment: string | undefined,
+  ): CompiledQuery {
+    return compileStatement(statement, { schemaName }, objects, db, comment)
   }
 
   /** Compiles the statement of SQL text of `node` as this `Db` runs it: with the PostgreSQL schema that it resolves at this compilation, naming only its tables and sequences. */
@@ -326,15 +340,31 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
     return database
   }
 
+  /** Resolves the database and the PostgreSQL schema of `node`, an insert that keeps the existing row, once for all its statements, which the version of the database chooses. */
+  function prepareKeep(node: KeepInsertNode): { database: Database; insert: KeepInsertRun } {
+    const database = resolveDatabase()
+    const schemaName = resolveSchemaName()
+    const insert = prepareKeepInsert(node, database, lowerNode, statement =>
+      compileLowered(statement, schemaName, node.comment),
+    )
+    return { database, insert }
+  }
+
   const methods = {
     async [recoverKey](
       this: DbQuery<T, R>,
       predicate: (error: QueryError) => boolean,
       handler: (error: QueryError) => unknown,
     ) {
-      const compiled = compile(this)
+      checkQuery(this)
+      const { node } = this
+      if (isKeepInsert(node)) {
+        const { database, insert } = prepareKeep(node)
+        return recoverStatement(database, insert.compiled, predicate, handler, insert)
+      }
+      const compiled = compileNode(node)
       const database = resolveStatementDatabase(compiled)
-      if (canSkipStatement(this.node)) return decodeStatement(compiled, noRows)
+      if (canSkipStatement(node)) return decodeStatement(compiled, noRows)
       return recoverStatement(database, compiled, predicate, handler)
     },
     $schema: schema,
@@ -345,14 +375,24 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
       return resolveSchemaName()
     },
     $compile(query) {
-      const { text, parameters } = compile(query)
+      checkQuery(query)
+      const { text, parameters } = compileNode(query.node)
       return { text, parameters }
     },
     async $execute<Q extends DbQuery<T, R>>(query: Q) {
-      const compiled = compile(query)
+      checkQuery(query)
+      const { node } = query
+      if (isKeepInsert(node)) {
+        const { database, insert } = prepareKeep(node)
+        const result = await (insert.needsTransaction
+          ? database.ensureTransaction(insert.execute)
+          : insert.execute())
+        return decodeStatement(insert.compiled, result) as QueryResult<StateOf<Q>>
+      }
+      const compiled = compileNode(node)
       const database = resolveStatementDatabase(compiled)
       // Also a query whose statement is skipped is compiled and checked before, so that its row lock still requires a transaction.
-      const result = canSkipStatement(query.node) ? noRows : await database.execute(compiled)
+      const result = canSkipStatement(node) ? noRows : await database.execute(compiled)
       return decodeStatement(compiled, result) as QueryResult<StateOf<Q>>
     },
     $select: selection => startRecordQuery(selection, db),
@@ -412,21 +452,22 @@ export function bindSchema<T extends Tables, S extends Sequences, R extends Sche
 }
 
 /**
- * Executes `compiled` on `database` and resolves to the result of `handler` when its statement fails with a `QueryError` that `predicate` accepts.
+ * Executes `compiled` on `database`, by `insert` for an insert that keeps the existing row, and resolves to the result of `handler` when its statement fails with a `QueryError` that `predicate` accepts.
  *
- * The nested transaction holds only the statement, so that an error of decoding its result does not roll back its changes, as when the query is awaited.
+ * The nested transaction holds only the statement, or the statements of an insert that needs a transaction, so that an error of decoding its result does not roll back its changes, as when the query is awaited.
  */
 async function recoverStatement(
   database: Database,
   compiled: CompiledQuery,
   predicate: (error: QueryError) => boolean,
   handler: (error: QueryError) => unknown,
+  insert?: KeepInsertRun,
 ): Promise<unknown> {
   // Only an error of the statement reaches `predicate`, not one of the savepoint, such as of its rollback.
   let statementError: QueryError | undefined
   const run = async () => {
     try {
-      return await database.execute(compiled)
+      return await (insert === undefined ? database.execute(compiled) : insert.execute())
     } catch (error) {
       if (error instanceof QueryError) {
         statementError = error
@@ -437,7 +478,10 @@ async function recoverStatement(
   let result: DriverResult
   try {
     // Also a test transaction alone gets a nested transaction: its level would wrap the statement in a savepoint of its own, whose errors `run` would take for those of the statement.
-    result = database.isInTransactionBlock() ? await database.transaction(run) : await run()
+    result =
+      insert?.needsTransaction || database.isInTransactionBlock()
+        ? await database.transaction(run)
+        : await run()
   } catch (error) {
     if (
       statementError &&

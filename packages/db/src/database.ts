@@ -15,6 +15,8 @@ import { TransactionCoordinator } from "./transaction/coordinator"
  * Disposing it, such as with `await using`, closes it.
  */
 export interface Database extends AsyncDisposable {
+  /** Major version of PostgreSQL that `postgresVersion` of `createDatabase` states, `19` by default. */
+  readonly postgresVersion: number
   /**
    * Executes a script of statements without parameters, such as DDL separated by semicolons, in the ambient transaction or session, or on the pool outside of one; outside a transaction, PostgreSQL runs them in one implicit transaction.
    *
@@ -266,6 +268,12 @@ export interface PollLockOptions {
 export interface DatabaseOptions {
   driver: Driver
   /**
+   * Major version of the PostgreSQL server, `17` or later, by which a query builder such as kern-orm chooses SQL that the server supports.
+   *
+   * It is `19` by default; the database does not detect it.
+   */
+  postgresVersion?: number
+  /**
    * Rejects queries and transactions outside the test transactions and the seeds of test fixtures of `kern-db/testing`, so that every statement of the tests runs in a transaction that rolls back.
    *
    * Only the tests that commit, of `wrapTestWithCommits`, run without such a transaction, each in a temporary database of its own.
@@ -334,12 +342,32 @@ export function getCoordinator(database: Database): TransactionCoordinator {
   return coordinator
 }
 
-/** Creates a database over a driver. */
-export function createDatabase({ driver, ...options }: DatabaseOptions): Database {
+/** Oldest major version of PostgreSQL that `postgresVersion` of `createDatabase` takes. */
+const minPostgresVersion = 17
+
+/** Major version of PostgreSQL of a database whose `postgresVersion` is not given, the same in every 1.x (contributing/architecture/compatibility.md). */
+const defaultPostgresVersion = 19
+
+/**
+ * Creates a database over a driver.
+ *
+ * It throws for a `postgresVersion` that is not a major version from 17.
+ */
+export function createDatabase({
+  driver,
+  postgresVersion = defaultPostgresVersion,
+  ...options
+}: DatabaseOptions): Database {
+  if (!(Number.isInteger(postgresVersion) && postgresVersion >= minPostgresVersion)) {
+    throw new TypeError(
+      `postgresVersion of createDatabase takes a major version of PostgreSQL from ${minPostgresVersion}, such as 18, not ${String(postgresVersion)}`,
+    )
+  }
   const coordinator = new TransactionCoordinator(driver, options)
   // The copy of a test that commits runs the operations of the database there; only a database created for tests has copies, so others skip the lookup on every statement.
   const getCurrent = options.test ? () => coordinator.getCopy() ?? coordinator : () => coordinator
   const database: Database = {
+    postgresVersion,
     // An async function, so that a template that it rejects rejects the promise.
     async script(script: string | TemplateStringsArray, ...fragments: SqlFragment[]) {
       // Fragments after the text would otherwise be dropped without a word.

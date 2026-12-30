@@ -237,6 +237,8 @@ The first parameter of the callback holds the columns and the relations of the t
 
 Use a [SQL query](./sql-statements) for `ROLLUP`, `CUBE`, or `GROUPING SETS`; `groupBy` groups rows by columns or expressions.
 
+A nested query that uses an expression of the key too [requires PostgreSQL 19](../postgresql-versions#queries-that-require-postgresql-19).
+
 A string always names a column of the table, even when a selected field has the same key.
 
 To group by a value of a related record, select its expression, since a field of [related records](./relations) cannot be grouped by:

@@ -28,7 +28,8 @@ Use TypeScript 6.0 or newer, and keep `strict`, or at least `strictNullChecks`, 
 kern-orm supports postgres.js 4 (4.4.0 or newer).
 If your application has an older version, update it too: your package manager may not warn about it.
 
-kern-orm is tested on PostgreSQL 19.
+By default, kern-orm writes SQL for PostgreSQL 19.
+If your server runs PostgreSQL 17 or 18, [set `postgresVersion`](./postgresql-versions) when you create the database, or some queries may fail with a syntax error.
 
 ## Declare tables
 

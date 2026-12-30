@@ -59,6 +59,25 @@ async function whileHeld<T>(
 /** Longest time in milliseconds that a test holds a lock while it checks that another statement times out. */
 const lockWaitLimit = 2000
 
+describe("postgresVersion", () => {
+  it("states the major version of the server, 19 by default", () => {
+    const { driver } = createRecordingDriver()
+
+    expect(createDatabase({ driver, postgresVersion: 17 }).postgresVersion).toBe(17)
+    expect(createDatabase({ driver }).postgresVersion).toBe(19)
+  })
+
+  it("rejects a value that is not a major version from 17", () => {
+    const { driver } = createRecordingDriver()
+
+    for (const postgresVersion of [16, 17.5, 170_005.5, Number.NaN, "17" as unknown as number]) {
+      expect(() => createDatabase({ driver, postgresVersion })).toThrow(
+        "postgresVersion of createDatabase takes a major version of PostgreSQL from 17",
+      )
+    }
+  })
+})
+
 describe("isDatabase", () => {
   it("recognizes a database of createDatabase, also of another copy of kern-db by its brand", () => {
     const { driver } = createRecordingDriver()
