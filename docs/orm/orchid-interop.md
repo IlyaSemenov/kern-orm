@@ -302,6 +302,7 @@ await runInOrchidTransaction(qb, database => migrate(database, migrations))
 ```
 
 That database runs its queries only in the transaction of Orchid, and they reject after the callback.
+If the callback uses kern-orm on a PostgreSQL version older than 19, pass a database created with [`postgresVersion`](./postgresql-versions) instead.
 
 When you call `runInOrchidTransaction` in the callback of a transaction of Orchid, let its rejection reject that callback.
 
