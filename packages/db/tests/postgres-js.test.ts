@@ -538,6 +538,24 @@ describe.skipIf(!DATABASE_URL)("postgresJsConnection", () => {
       expect(await readCommitted()).toEqual([2, 3, 4])
     })
 
+    it("commits the writes after a read-only nested transaction of the database that succeeded or rolled back", async () => {
+      const insert = (id: number) => database.query`INSERT INTO ${table} VALUES (${id})`
+
+      await sql.begin(async tx => {
+        await database.externalTransaction(postgresJsConnection(tx), async () => {
+          await database.transaction(readCommitted, { readOnly: true })
+          await insert(1)
+          await expect(
+            database.transaction(() => insert(2), { readOnly: true }),
+          ).rejects.toMatchObject({ code: "25006" })
+          await insert(3)
+        })
+        await tx`INSERT INTO ${tx(name)} VALUES (4)`
+      })
+
+      expect(await readCommitted()).toEqual([1, 3, 4])
+    })
+
     it("rejects and commits nothing after a statement failed outside a nested transaction of the database, also when the callback caught its error", async () => {
       const transaction = sql.begin(tx =>
         database.externalTransaction(postgresJsConnection(tx), async () => {

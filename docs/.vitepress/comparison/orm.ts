@@ -1926,12 +1926,23 @@ export const ormMatrix = defineMatrix({
           id: "read-only-transactions",
           title: "Read-only transactions",
           description: "Run a transaction in the `READ ONLY` mode, which rejects writes.",
+          research: research("transactions.md#read-only-and-deferrable-transactions"),
           cells: {
-            kern: {
-              status: "unsupported",
-              note: "Run `SET TRANSACTION READ ONLY` with `db.$query` in the transaction.",
-              href: "/orm/queries/sql-statements",
-              plan: backlog("options-of-transactions.md#access-modes"),
+            kern: { status: "supported", href: "/orm/transactions#read-only-transactions" },
+            drizzle: {
+              status: "supported",
+              note: "`accessMode` of the config of `transaction`.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/session.ts#L112-L128`,
+            },
+            kysely: {
+              status: "supported",
+              note: "`setAccessMode` of the builder of a transaction.",
+              href: `${kysely}/src/kysely.ts#L883`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`readOnly` of a transaction that is not nested.",
+              href: `${orchid}/docs/src/guide/transactions.md#transaction-options`,
             },
           },
         },
@@ -1939,13 +1950,24 @@ export const ormMatrix = defineMatrix({
           id: "deferrable-transactions",
           title: "Deferrable transactions",
           description:
-            "Run a `SERIALIZABLE READ ONLY` transaction as `DEFERRABLE`, which waits for a snapshot that no serialization failure can cancel.",
+            "Run a `SERIALIZABLE READ ONLY` transaction as `DEFERRABLE`, which waits for a snapshot with which it can neither fail with a serialization failure nor cause one.",
+          research: research("transactions.md#read-only-and-deferrable-transactions"),
           cells: {
-            kern: {
+            kern: { status: "supported", href: "/orm/transactions#read-only-transactions" },
+            drizzle: {
+              status: "supported",
+              note: "`deferrable` of the config of `transaction`.",
+              href: `${drizzle}/drizzle-orm/src/pg-core/session.ts#L112-L128`,
+            },
+            kysely: {
               status: "unsupported",
-              note: 'Pass `isolation: "serializable"` without other options, and run `SET TRANSACTION READ ONLY DEFERRABLE` with `db.$query` first in the callback of a transaction that is not nested.',
-              href: "/orm/transactions#isolation-level",
-              plan: backlog("options-of-transactions.md#access-modes"),
+              note: "The builder of a transaction sets only its access mode and isolation level.",
+              href: `${kysely}/src/kysely.ts#L883-L897`,
+            },
+            orchid: {
+              status: "supported",
+              note: "`deferrable` of a transaction that is not nested.",
+              href: `${orchid}/docs/src/guide/transactions.md#transaction-options`,
             },
           },
         },

@@ -55,6 +55,16 @@ Settings of a level, such as its search path, are statements on its connection, 
   - a setting still in flight at the rollback of a test transaction was restored after it, which left it on the connection for later tests ([orchid-orm#813](https://github.com/romeerez/orchid-orm/pull/813));
   - a callback that rejected before its settings completed crashed Node with an unhandled rejection ([orchid-orm#804](https://github.com/romeerez/orchid-orm/pull/804)).
 
+## Read-only and deferrable transactions
+
+`readOnly` of `transaction` selects `READ ONLY` or `READ WRITE`, and `deferrable` selects `DEFERRABLE` or `NOT DEFERRABLE`.
+A nested transaction applies `readOnly` and ignores `deferrable`; with `readOnly: false` inside a read-only transaction, it rejects.
+
+- Drizzle ORM, differs: `accessMode` and `deferrable` of the config of `transaction` set the modes ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/session.ts#L112-L128)), and `transaction` of a `tx` takes no config ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/node-postgres/session.ts#L149-L170)).
+- knex, differs: `readOnly` begins a transaction with `READ ONLY` ([source](https://github.com/knex/knex/blob/3.3.0/lib/dialects/postgres/execution/pg-transaction.js#L4-L17)) and has no effect in a nested one, since `savepoint` does not read it ([source](https://github.com/knex/knex/blob/3.3.0/lib/execution/transaction.js#L118-L120)); it has no option for `DEFERRABLE`.
+- Kysely, differs: `setAccessMode` of the builder of a transaction sets `read only` or `read write` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/kysely.ts#L883)), without an option for `DEFERRABLE` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/driver/driver.ts)).
+- Orchid ORM, differs: `readOnly` and `deferrable` of `$transaction` set the modes ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/transactions.md#transaction-options)) and have no effect in a nested transaction, also of the tested code in `testTransaction` ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/adapters/adapter.ts#L921-L985)).
+
 ## A nested transaction whose callback throws
 
 A nested transaction whose callback throws, also synchronously, rolls back to its savepoint and keeps the enclosing transaction.

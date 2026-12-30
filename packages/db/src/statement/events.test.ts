@@ -211,6 +211,22 @@ describe("statements", () => {
     ])
   })
 
+  it("reports the statement of the access mode of a nested transaction as a query", async () => {
+    const { database, events } = createObservedDatabase()
+
+    await database.transaction(() =>
+      database.transaction(() => Promise.resolve(), { readOnly: true }),
+    )
+
+    expect(summarize(events)).toEqual([
+      "transaction: BEGIN",
+      "transaction: SAVEPOINT kern_1",
+      "query: SELECT set_config('transaction_read_only', 'on', true)",
+      "transaction: RELEASE SAVEPOINT kern_1",
+      "transaction: COMMIT",
+    ])
+  })
+
   it("reports the statements of a session, of its transactions, and of an open session", async () => {
     const { database, events } = createObservedDatabase()
 

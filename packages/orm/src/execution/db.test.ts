@@ -563,10 +563,14 @@ it("rejects a table of a Db and an expression in the templates of a script and a
 it("runs a transaction of the database with the options of $transaction", async () => {
   const { db, statements } = connectRecorded()
 
-  await db.$transaction(() => db.$script("SELECT 1"), { searchPath: ["tenant_1"] })
+  await db.$transaction(() => db.$script("SELECT 1"), {
+    isolation: "repeatable read",
+    readOnly: true,
+    searchPath: ["tenant_1"],
+  })
 
   expect(statements).toMatchObject([
-    { text: "BEGIN" },
+    { text: "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" },
     { text: "SELECT set_config($1, $2, true)", parameters: ["search_path", '"tenant_1"'] },
     { text: "COMMIT" },
   ])

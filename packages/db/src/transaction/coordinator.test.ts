@@ -1389,6 +1389,136 @@ describe("isolation levels", () => {
   })
 })
 
+describe("readOnly and deferrable", () => {
+  const setReadOnly = "SELECT set_config('transaction_read_only', 'on', true)"
+  const setReadWrite = "SELECT set_config('transaction_read_only', 'off', true)"
+
+  it.each([
+    [{ readOnly: true }, "BEGIN READ ONLY"],
+    [{ readOnly: false }, "BEGIN READ WRITE"],
+    [
+      { isolation: "repeatable read", readOnly: true },
+      "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+    ],
+    [
+      { isolation: "serializable", readOnly: true, deferrable: true },
+      "BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE",
+    ],
+    [{ deferrable: false }, "BEGIN NOT DEFERRABLE"],
+  ] as const)("begins a transaction with %j", async (options, begin) => {
+    const { driver, statements } = createRecordingDriver()
+    const coordinator = new TransactionCoordinator(driver)
+
+    await coordinator.transaction(() => Promise.resolve(), options)
+
+    expect(statements.map(({ text }) => text)).toEqual([begin, "COMMIT"])
+  })
+
+  it("begins a read-only transaction on the connection of a session", async () => {
+    const { driver, statements } = createRecordingDriver()
+    const coordinator = new TransactionCoordinator(driver)
+
+    await coordinator.session(() =>
+      coordinator.transaction(() => Promise.resolve(), { readOnly: true }),
+    )
+
+    expect(statements.map(({ text }) => text)).toEqual(["BEGIN READ ONLY", "COMMIT"])
+  })
+
+  it("makes a nested transaction read-only after its SAVEPOINT, before its settings, and leaves restoring the mode to PostgreSQL", async () => {
+    const { driver, statements } = createRecordingDriver({
+      respond: ({ text }) => (text === "SELECT current_setting($1)" ? { rows: [["public"]] } : {}),
+    })
+    const coordinator = new TransactionCoordinator(driver)
+
+    await coordinator.transaction(() =>
+      coordinator.transaction(run(coordinator, "nested"), {
+        readOnly: true,
+        searchPath: ["tenant"],
+      }),
+    )
+
+    expect(statements.map(({ text }) => text)).toEqual([
+      "BEGIN",
+      "SAVEPOINT kern_1",
+      setReadOnly,
+      "SELECT current_setting($1)",
+      "SELECT set_config($1, $2, true)",
+      "nested",
+      "SELECT set_config($1, $2, true)",
+      "RELEASE SAVEPOINT kern_1",
+      "COMMIT",
+    ])
+  })
+
+  it("rolls back to the savepoint of a nested transaction whose mode PostgreSQL rejects, without calling its callback, and continues the transaction", async () => {
+    const failure = new Error("read-only")
+    const { driver, statements } = createRecordingDriver({ respond: failOn(setReadWrite, failure) })
+    const coordinator = new TransactionCoordinator(driver)
+
+    let called = false
+    await coordinator.transaction(
+      async () => {
+        const nested = coordinator.transaction(
+          async () => {
+            called = true
+          },
+          { readOnly: false },
+        )
+        await expect(nested).rejects.toBe(failure)
+        await coordinator.execute(createStatement("after"))
+      },
+      { readOnly: true },
+    )
+
+    expect(called).toBe(false)
+    expect(statements.map(({ text }) => text)).toEqual([
+      "BEGIN READ ONLY",
+      "SAVEPOINT kern_1",
+      setReadWrite,
+      "ROLLBACK TO SAVEPOINT kern_1",
+      "RELEASE SAVEPOINT kern_1",
+      "after",
+      "COMMIT",
+    ])
+  })
+
+  it("ignores deferrable in a nested transaction", async () => {
+    const { driver, statements } = createRecordingDriver()
+    const coordinator = new TransactionCoordinator(driver)
+
+    await coordinator.transaction(() =>
+      coordinator.transaction(() => Promise.resolve(), { deferrable: true }),
+    )
+
+    expect(statements.map(({ text }) => text)).toEqual([
+      "BEGIN",
+      "SAVEPOINT kern_1",
+      "RELEASE SAVEPOINT kern_1",
+      "COMMIT",
+    ])
+  })
+
+  it("does not set the mode of a nested transaction whose transaction finished while its SAVEPOINT ran", async () => {
+    const savepoint = holdOn("SAVEPOINT kern_1")
+    const { driver, statements } = createRecordingDriver({ respond: savepoint.respond })
+    const coordinator = new TransactionCoordinator(driver)
+
+    let nested: Promise<unknown> | undefined
+    const transaction = coordinator.transaction(async () => {
+      nested = markHandled(coordinator.transaction(() => Promise.resolve(), { readOnly: true }))
+      await savepoint.reached
+    })
+    await savepoint.reached
+    await settleCallbacks()
+    savepoint.resume()
+
+    await expect(transaction).rejects.toThrow("a nested transaction was still running")
+    await expect(nested!).rejects.toThrow("its enclosing transaction ended first")
+    expect(statements.map(({ text }) => text)).not.toContain(setReadOnly)
+  })
+})
+
 describe("external transactions", () => {
   /** Coordinator over a recording driver with connection 1 of the driver as the connection of an external transaction, which its owner acquired. */
   async function createExternal(options?: Parameters<typeof createRecordingDriver>[0]) {

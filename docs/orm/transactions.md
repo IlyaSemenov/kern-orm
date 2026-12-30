@@ -122,6 +122,43 @@ At `repeatable read` and `serializable`, PostgreSQL rejects a transaction that c
 A nested transaction runs at the isolation level of its transaction, which PostgreSQL sets for the whole transaction, so a nested transaction with another `isolation` rejects without running its callback.
 When you pass `isolation`, do not change the level in the transaction from SQL, such as with `SET TRANSACTION`: a nested transaction is checked against the `isolation` that you passed.
 
+## Read-only transactions
+
+To prevent accidental writes in a transaction that only reads, such as for a report, pass `readOnly: true`.
+Add `isolation: "repeatable read"` for its queries to read from one snapshot, such as to compare the fields of two forms while other transactions change them:
+
+```ts
+const fields = await db.$transaction(
+  async () => ({
+    form1: await db.field
+      .where({ formId: formId1 })
+      .orderBy("position")
+      .select("position", "label"),
+    form2: await db.field
+      .where({ formId: formId2 })
+      .orderBy("position")
+      .select("position", "label"),
+  }),
+  { isolation: "repeatable read", readOnly: true },
+)
+```
+
+A write or a query that [locks rows](./locks#locking-rows) rejects with a [`read_only_sql_transaction` error](./errors).
+You can still change and lock the rows of existing temporary tables.
+
+Nested transactions of a read-only transaction are read-only too.
+A nested transaction can also be read-only on its own: once it ends, the enclosing transaction can write again.
+A nested transaction with `readOnly: false` inside a read-only transaction rejects without running its callback, since PostgreSQL does not let it write.
+
+::: details Long reports at `serializable`
+A `serializable` transaction that only reads can still fail with a `serialization_failure` error, or make a concurrent one fail.
+To avoid it for a long report, pass `deferrable: true` with `isolation: "serializable"` and `readOnly: true`: the transaction then waits for a snapshot for which such failures cannot happen.
+PostgreSQL may have to wait a long time for such a snapshot.
+
+PostgreSQL ignores `deferrable` for a transaction that is not both `serializable` and read-only.
+Nested transactions ignore it, including those in a [test transaction](./testing), since PostgreSQL sets it only for a whole transaction.
+:::
+
 ## Search path
 
 To run SQL whose unqualified names resolve in a PostgreSQL schema of your choice, such as SQL that creates tables in the schema of a new tenant, pass the schemas as `searchPath`:

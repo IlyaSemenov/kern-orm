@@ -37,7 +37,8 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 - [Other conditions of relations](backlog/other-conditions-of-relations.md): a condition on the source table of a relation, and any condition of the target by a callback.
 - [Rows of SQL fragments as sources](backlog/rows-of-sql-fragments-as-sources.md): `from`, `join`, and `cte` of a fragment with declared columns, such as `unnest` or `VALUES`.
-- [Options of transactions](backlog/options-of-transactions.md): read-only and deferrable transactions, and the role and settings of a transaction, also in the Orchid adapter.
+- [Read-only transactions of the adapters](backlog/read-only-transactions-of-adapters.md): `readOnly` and `deferrable` in the Orchid adapter and `readOnly` in the Knex adapter, once `kern-db` with these options is released.
+- [Options of transactions](backlog/options-of-transactions.md): the role and settings of a transaction, also in the Orchid adapter.
 - [Execution of queries](backlog/execution-of-queries.md): prepared statements, streaming of results, cancelling queries, and cached results.
 - [Operators of arrays and of full-text search](backlog/operators-of-arrays-and-text-search.md): `@>`, `<@`, and `&&` of arrays, and `tsvector`, `tsquery`, and `@@`.
 - [Arithmetic of dates and intervals](backlog/arithmetic-of-dates-and-intervals.md): `+` and `-` of dates, times, and intervals, whose operands and results differ in type.

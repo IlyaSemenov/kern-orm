@@ -213,6 +213,19 @@
   It compares the level of the options of its transaction when they give one, and otherwise reads it from the connection once per transaction, so SQL that changes the level of a transaction started with a level, such as `SET TRANSACTION`, must not run in it.
 - At `repeatable read` and `serializable`, the snapshot of a transaction with [settings](#settings) comes from the statement of its settings, so it is taken before the callback starts, and the callback cannot import a snapshot with `SET TRANSACTION SNAPSHOT`, which PostgreSQL accepts only before the first query of a transaction.
 
+## Read-only and deferrable transactions
+
+- `readOnly` of `transaction` of a `Database` and `$transaction` of a `Db` selects `READ ONLY` or `READ WRITE`, and `deferrable` selects `DEFERRABLE` or `NOT DEFERRABLE`.
+  A transaction that is not nested takes both in its `BEGIN`, also `false`, which overrides the defaults of the database.
+  The database passes any combination to PostgreSQL, which ignores `DEFERRABLE` for a transaction that is not `SERIALIZABLE READ ONLY`.
+- A nested level with `readOnly` sets `transaction_read_only` with `set_config` after its `SAVEPOINT` and before its [settings](#settings), on the savepoint of the client if there is one.
+  It must not use `SET TRANSACTION`, which takes no snapshot: PostgreSQL may track no conflicts of a `SERIALIZABLE` transaction that is read-only at its first snapshot, so the later writes of the enclosing level would not be serializable.
+  PostgreSQL restores the mode of the enclosing level at `RELEASE` and `ROLLBACK TO`, so the level sends nothing to restore it, unlike a setting.
+- PostgreSQL rejects the change to read-write in a read-only transaction, so a nested level with `readOnly: false` there rolls back to its savepoint and rejects without calling its callback, and the transaction continues.
+  The level does not track or read the mode, so the check holds however the transaction became read-only, such as by its owner or by SQL.
+- A nested level ignores `deferrable`, also in a test transaction ([decision](../decisions/transactions/deferrable-of-nested-transactions.md)).
+- A test transaction and a test fixture have neither option.
+
 ## Lifecycle
 
 - Objects with an explicit lifecycle, such as a database and a test fixture, are async disposable.

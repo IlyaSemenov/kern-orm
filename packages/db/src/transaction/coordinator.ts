@@ -179,7 +179,8 @@ export class TransactionCoordinator {
   /**
    * Runs `callback` in a transaction that commits when it resolves and rolls back when it rejects, with the settings of `options`.
    *
-   * Inside a transaction, it runs `callback` in a savepoint nested in it, which restores the settings it changed when it ends, and rejects without the savepoint when the isolation level of `options` differs from that of the transaction.
+   * Inside a transaction, it runs `callback` in a savepoint nested in it, which restores the settings it changed when it ends.
+   * It rejects before the savepoint when the isolation level of `options` differs from that of the transaction, and after rolling back to the savepoint, without calling `callback`, when `options` have `readOnly: false` in a read-only transaction.
    * Inside a session, it starts the transaction on the connection of the session.
    * A failed cleanup after an error rejects with a `SuppressedError` that keeps the original error in its `suppressed` chain.
    * A transaction that it starts rolls back instead of `COMMIT` after a `ConnectionError` on its connection that it learns of before it sends `COMMIT`, and when it rejects after a `ConnectionError`, also of `COMMIT`, it rejects with `TransactionConnectionError` of the phase of the failure, whose `cause` is the error it would reject with otherwise.
@@ -189,6 +190,8 @@ export class TransactionCoordinator {
     const levelOptions = options && {
       settings: getLevelSettings(options),
       isolation: options.isolation,
+      readOnly: options.readOnly,
+      deferrable: options.deferrable,
     }
     const parent = this.#storage.getStore()
     if (parent) {
@@ -689,10 +692,11 @@ export class TransactionCoordinator {
     level: TransactionLevel,
     callback: () => PromiseLike<T>,
     commits: boolean,
-    { signal, settings, isolation }: LevelOptions,
+    options: LevelOptions,
   ): Promise<Outcome<T>> {
+    const { signal, settings } = options
     try {
-      await level.connection.execute(getBeginStatement(isolation))
+      await level.connection.execute(getBeginStatement(options))
     } catch (error) {
       if (level.cleanup) {
         // Its session ended while BEGIN was running and started its cleanup.

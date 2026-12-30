@@ -183,6 +183,21 @@ export interface TransactionOptions {
    */
   isolation?: IsolationLevel
   /**
+   * Whether the transaction is read-only, so that PostgreSQL rejects its writes, except to the rows of existing temporary tables.
+   *
+   * It applies to the statements of the callback, including those of its nested transactions, until the transaction ends.
+   * A nested transaction can be read-only on its own: once it ends, the enclosing transaction can write again.
+   * Given `false` inside a read-only transaction, a nested transaction rejects without running its callback, since PostgreSQL does not let it write.
+   */
+  readOnly?: boolean
+  /**
+   * Whether a serializable read-only transaction waits for a snapshot with which it can neither fail with a serialization failure nor cause one, such as for a long report.
+   *
+   * PostgreSQL ignores it for any other transaction.
+   * A nested transaction ignores it too, since PostgreSQL sets it only for a whole transaction.
+   */
+  deferrable?: boolean
+  /**
    * PostgreSQL schemas where the unqualified names of the statements of the transaction resolve, in their order, such as the schema of a tenant followed by the schema of extensions.
    *
    * It applies to the statements of the callback, including those of its nested transactions, until the transaction ends; a nested transaction with its own `searchPath` then restores the search path of the enclosing transaction.

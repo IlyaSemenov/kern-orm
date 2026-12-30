@@ -314,7 +314,7 @@ export class TestFixtureStack {
   async #beginFixture(isolation: IsolationLevel | undefined): Promise<TransactionLevel> {
     const connection = await this.#driver.acquire()
     try {
-      await connection.execute(getBeginStatement(isolation))
+      await connection.execute(getBeginStatement({ isolation }))
     } catch (error) {
       await releaseConnection(connection, this.#onReleaseError)
       throw error

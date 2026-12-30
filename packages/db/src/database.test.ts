@@ -767,6 +767,222 @@ describePooledPostgres("isolation levels in PostgreSQL", ({ database }) => {
   )
 })
 
+/** Error of PostgreSQL for a write in a read-only transaction. */
+const readOnlyViolation = { code: "25006" }
+
+describePooledPostgres("readOnly and deferrable in PostgreSQL", ({ database }) => {
+  const getModes = async () => ({
+    readOnly: await database.query`SELECT current_setting('transaction_read_only')`.get(t.text),
+    deferrable: await database.query`SELECT current_setting('transaction_deferrable')`.get(t.text),
+  })
+  /** Creates a table in the current transaction, which PostgreSQL rejects in a read-only one also for a temporary table. */
+  const write = (name: string) =>
+    database.script`CREATE TEMP TABLE ${identifier(name)} (id integer) ON COMMIT DROP`
+  const isWritten = (name: string) =>
+    database.query`SELECT to_regclass(${`pg_temp.${name}`}::text) IS NOT NULL`.get(t.boolean)
+
+  it.each(["read committed", "repeatable read", "serializable"] as const)(
+    "rejects a write of a read-only transaction and of a nested one at isolation level %s",
+    async isolation => {
+      const rejections = {
+        transaction: await getRejection(
+          database.transaction(() => write("kern_mode"), { isolation, readOnly: true }),
+        ),
+        inherited: await getRejection(
+          database.transaction(() => database.transaction(() => write("kern_mode")), {
+            isolation,
+            readOnly: true,
+          }),
+        ),
+        nested: await getRejection(
+          database.transaction(
+            async () => {
+              // The mode of a nested transaction can change after the first query, which takes the snapshot.
+              await write("kern_mode_before")
+              await database.transaction(() => write("kern_mode"), { isolation, readOnly: true })
+            },
+            { isolation },
+          ),
+        ),
+      }
+
+      expect(rejections).toMatchObject({
+        transaction: readOnlyViolation,
+        inherited: readOnlyViolation,
+        nested: readOnlyViolation,
+      })
+    },
+  )
+
+  it("lets the transaction write after a read-only nested transaction succeeds, also with nested levels of its own", async () => {
+    const result = await database.transaction(async () => {
+      const nested = await database.transaction(
+        async () => {
+          const inner = await database.transaction(getModes, { readOnly: true })
+          return { inner, after: await getModes() }
+        },
+        { readOnly: true, searchPath: ["pg_temp"] },
+      )
+      await write("kern_mode")
+      return { nested, after: await getModes(), written: await isWritten("kern_mode") }
+    })
+
+    expect(result).toMatchObject({
+      nested: { inner: { readOnly: "on" }, after: { readOnly: "on" } },
+      after: { readOnly: "off" },
+      written: true,
+    })
+  })
+
+  it("lets the transaction write after a read-only nested transaction rolls back", async () => {
+    const written = await database.transaction(async () => {
+      await expect(
+        database.transaction(() => write("kern_mode"), { readOnly: true }),
+      ).rejects.toMatchObject(readOnlyViolation)
+      await write("kern_mode")
+      return await isWritten("kern_mode")
+    })
+
+    expect(written).toBe(true)
+  })
+
+  it("runs a nested transaction with readOnly: false in a transaction that can write", async () => {
+    const written = await database.transaction(async () => {
+      await getModes()
+      await database.transaction(() => write("kern_mode"), { readOnly: false })
+      return await isWritten("kern_mode")
+    })
+
+    expect(written).toBe(true)
+  })
+
+  it("rejects a nested transaction with readOnly: false in a read-only transaction without calling its callback, and continues the transaction", async () => {
+    let called = false
+    const modes = await database.transaction(
+      async () => {
+        const nested = database.transaction(
+          async () => {
+            called = true
+          },
+          { readOnly: false },
+        )
+        await expect(nested).rejects.toMatchObject({ code: "25001" })
+        return await getModes()
+      },
+      { readOnly: true },
+    )
+
+    expect(called).toBe(false)
+    expect(modes.readOnly).toBe("on")
+  })
+
+  it("runs a deferrable transaction, and ignores deferrable in a nested one", async () => {
+    const options = { isolation: "serializable", readOnly: true, deferrable: true } as const
+
+    const modes = {
+      transaction: await database.transaction(getModes, options),
+      nested: await database.transaction(() => database.transaction(getModes, options), {
+        isolation: "serializable",
+      }),
+    }
+
+    expect(modes).toEqual({
+      transaction: { readOnly: "on", deferrable: "on" },
+      nested: { readOnly: "on", deferrable: "off" },
+    })
+  })
+})
+
+describePostgres(
+  "readOnly of concurrent transactions in PostgreSQL",
+  ({ database, wrapTestWithCommits }) => {
+    const itCommits = wrapTestWithCommits(it, {
+      connect: connectToDatabase,
+      prepare: () => database.script`
+        CREATE TABLE kern_mode (id integer, value integer);
+        INSERT INTO kern_mode VALUES (1, 0), (2, 0)
+      `,
+    })
+
+    // PostgreSQL would track no conflicts of the transaction if it were read-only when it takes its snapshot.
+    itCommits(
+      "detects a conflict of serializable transactions when a read-only nested transaction runs the first query of one",
+      async () => {
+        const readSum = () =>
+          database.query`SELECT sum(value)::integer FROM kern_mode`.get(t.integer)
+        const update = (id: number) =>
+          database.query`UPDATE kern_mode SET value = 1 WHERE id = ${id}`
+        const read = Promise.withResolvers<void>()
+        const committed = Promise.withResolvers<void>()
+        const transaction = getRejection(
+          database.transaction(
+            async () => {
+              await database.transaction(readSum, { readOnly: true })
+              read.resolve()
+              await committed.promise
+              await update(1)
+            },
+            { isolation: "serializable" },
+          ),
+        )
+        try {
+          await Promise.race([read.promise, transaction])
+          // Each transaction reads the row that the other one changes, so only one of them can commit.
+          await database.transaction(
+            async () => {
+              await readSum()
+              await update(2)
+            },
+            { isolation: "serializable" },
+          )
+        } finally {
+          committed.resolve()
+          await Promise.allSettled([transaction])
+        }
+
+        expect(await transaction).toMatchObject({ code: "40001" })
+      },
+    )
+  },
+)
+
+describePostgres(
+  "readOnly and deferrable in a test transaction in PostgreSQL",
+  ({ database, testTransaction }) => {
+    it("rejects a write of a read-only transaction of the tested code, and lets the test and its later transactions write", async () => {
+      const ids = await testTransaction(async () => {
+        await database.script("CREATE TABLE kern_mode (id integer)")
+        const insert = (id: number) => database.query`INSERT INTO kern_mode VALUES (${id})`
+        const readIds = () => database.query`SELECT id FROM kern_mode ORDER BY id`.pluck(t.integer)
+
+        await expect(
+          database.transaction(() => insert(1), { readOnly: true }),
+        ).rejects.toMatchObject(readOnlyViolation)
+        await insert(2)
+        const read = await database.transaction(readIds, { readOnly: true })
+        await database.transaction(() => insert(3))
+        return { read, after: await readIds() }
+      })
+
+      expect(ids).toEqual({ read: [2], after: [2, 3] })
+    })
+
+    it("runs a transaction of the tested code that requests deferrable in a serializable test transaction", async () => {
+      const result = await testTransaction(
+        () =>
+          database.transaction(() => database.query`SELECT 1`.get(t.integer), {
+            isolation: "serializable",
+            readOnly: true,
+            deferrable: true,
+          }),
+        { isolation: "serializable" },
+      )
+
+      expect(result).toBe(1)
+    })
+  },
+)
+
 describePooledPostgres("external transactions in PostgreSQL", ({ database }) => {
   /**
    * Runs `callback` with a connection in a transaction that the test owns and rolls back, as another library holds its transaction.

@@ -151,7 +151,7 @@ export class OpenTestTransactions {
     }
     const level = createLevel(connection, undefined, false, isolation)
     try {
-      await connection.execute(getBeginStatement(isolation))
+      await connection.execute(getBeginStatement({ isolation }))
     } catch (error) {
       closeStarting(level)
       await releaseConnection(connection, this.#onReleaseError)

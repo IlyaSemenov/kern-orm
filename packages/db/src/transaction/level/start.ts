@@ -21,6 +21,10 @@ export interface LevelOptions {
   readonly settings?: readonly LevelSetting[]
   /** Isolation level of the transaction of the level. */
   readonly isolation?: IsolationLevel
+  /** Whether the level is read-only. */
+  readonly readOnly?: boolean
+  /** Whether the transaction of the level is deferrable; a nested level ignores it. */
+  readonly deferrable?: boolean
 }
 
 /** Options of a level started without options, shared so that such a start allocates none. */
@@ -36,17 +40,40 @@ const isolatedBeginStatements: Readonly<Record<IsolationLevel, SqlStatement>> = 
   ),
   serializable: /* @__PURE__ */ new TransactionStatement("BEGIN ISOLATION LEVEL SERIALIZABLE"),
 }
+// `SELECT` takes the snapshot of the transaction before it changes the mode, unlike `SET TRANSACTION READ ONLY`.
+// With a first snapshot taken in the read-only mode, PostgreSQL may skip the tracking of conflicts for the whole serializable transaction, also for the later writes of the enclosing level.
+const setReadOnlyStatement = /* @__PURE__ */ createStatement(
+  "SELECT set_config('transaction_read_only', 'on', true)",
+)
+const setReadWriteStatement = /* @__PURE__ */ createStatement(
+  "SELECT set_config('transaction_read_only', 'off', true)",
+)
 const readIsolationStatement = /* @__PURE__ */ createStatement(
   "SELECT current_setting('transaction_isolation')",
 )
 
 /**
- * Statement that starts the transaction of a level that is not a savepoint, a transaction of `transaction`, a test transaction, or the first test fixture, at `isolation` if given.
+ * Statement that starts the transaction of a level that is not a savepoint, a transaction of `transaction`, a test transaction, or the first test fixture, at `isolation` and in the modes of `readOnly` and `deferrable`, each if given.
  *
- * PostgreSQL takes the isolation level only before the first query of a transaction, so `BEGIN` sets it.
+ * `BEGIN` sets them, since PostgreSQL does not let a transaction change its isolation level, leave the read-only mode, or become deferrable after its first query.
  */
-export function getBeginStatement(isolation: IsolationLevel | undefined): SqlStatement {
-  return isolation ? isolatedBeginStatements[isolation] : beginStatement
+export function getBeginStatement({
+  isolation,
+  readOnly,
+  deferrable,
+}: Pick<LevelOptions, "isolation" | "readOnly" | "deferrable">): SqlStatement {
+  const statement = isolation ? isolatedBeginStatements[isolation] : beginStatement
+  if (readOnly === undefined && deferrable === undefined) {
+    return statement
+  }
+  let { text } = statement
+  if (readOnly !== undefined) {
+    text += readOnly ? " READ ONLY" : " READ WRITE"
+  }
+  if (deferrable !== undefined) {
+    text += deferrable ? " DEFERRABLE" : " NOT DEFERRABLE"
+  }
+  return new TransactionStatement(text)
 }
 
 /**
@@ -54,14 +81,16 @@ export function getBeginStatement(isolation: IsolationLevel | undefined): SqlSta
  *
  * `transaction` tells whether the level is a transaction of `transaction` rather than a level of the test helpers.
  * A level whose `isolation` differs from that of its transaction rejects without `SAVEPOINT`, since PostgreSQL sets the isolation level only for a whole transaction.
- * When opening the savepoint of the client or applying the settings fails, the level first rolls back to its `SAVEPOINT`.
+ * A level with `readOnly` sets its mode after its `SAVEPOINT`, and PostgreSQL rejects `readOnly: false` in a read-only transaction.
+ * It ignores `deferrable`, which PostgreSQL sets only for a whole transaction: contributing/decisions/transactions/deferrable-of-nested-transactions.md
+ * When opening the savepoint of the client, setting the mode, or applying the settings fails, the level first rolls back to its `SAVEPOINT`.
  * Aborted by `signal` while it checks `isolation`, it rejects with the reason without `SAVEPOINT`.
  * The failure suppresses the reason of `signal` when the signal aborted before it.
  */
 export async function startNestedLevel(
   parent: TransactionLevel,
   transaction: boolean,
-  { signal, settings, isolation }: LevelOptions = noLevelOptions,
+  { signal, settings, isolation, readOnly }: LevelOptions = noLevelOptions,
 ): Promise<TransactionLevel> {
   // Reserving the level before SAVEPOINT is sent keeps statements of the parent from running inside it.
   const level = createLevel(parent.connection, parent, transaction)
@@ -91,10 +120,13 @@ export async function startNestedLevel(
     throw suppressAbortReason(combineRejections({ error }, await level.cleanup)!.error, signal)
   }
   const { openSavepoint } = parent
-  if (openSavepoint || settings) {
+  if (openSavepoint || readOnly !== undefined || settings) {
     try {
       if (openSavepoint) {
         await openClientSavepoint(level, openSavepoint)
+      }
+      if (readOnly !== undefined) {
+        await setReadOnly(level, readOnly)
       }
       if (settings) {
         await applySettings(level, settings)
@@ -108,6 +140,18 @@ export async function startNestedLevel(
     }
   }
   return level
+}
+
+/**
+ * Sets the access mode of a nested `level` whose `SAVEPOINT` completed, unless its cleanup has started; PostgreSQL rejects `readOnly: false` in a read-only transaction.
+ *
+ * PostgreSQL restores the mode of the enclosing level by itself at `RELEASE` and `ROLLBACK TO`, so unlike a setting, the level does not restore it.
+ */
+async function setReadOnly(level: TransactionLevel, readOnly: boolean): Promise<void> {
+  // After the rollback that the cleanup has queued, the statement would change the mode of the enclosing level.
+  if (!level.cleanup) {
+    await level.connection.execute(readOnly ? setReadOnlyStatement : setReadWriteStatement)
+  }
 }
 
 /**
