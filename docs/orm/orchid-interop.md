@@ -71,6 +71,7 @@ Pass the connection options of postgres.js, such as `databaseURL` and `max`, in 
 
 `database` and `orchid` share one connection pool.
 When the application stops, close `database`: `$close` of `orchid` rejects.
+For scripts that import `database`, pass `unref_sockets: true` in `connection` to [let them exit](../database/drivers#let-scripts-exit).
 
 To see the queries of both ORMs while you debug the application, pass `database: { log: true }`, and leave out `log` of `createOrchid`, which would log those of Orchid again.
 The [log](./logging) has the parameters of the queries, which may hold personal data and secrets, so use it in development only.
