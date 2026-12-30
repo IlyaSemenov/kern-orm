@@ -78,7 +78,7 @@ describe("types", () => {
 
   // Parts of the state in a declaration of a consumer would have to stay the same in every later 1.x.
   test.each(["typescript", "typescript-6"])(
-    "names RelationNameOf rather than the parts of the state in the declarations emitted with %s",
+    "names RelationNameOf and RelatedQueryOf rather than the parts of the state in the declarations emitted with %s",
     async compiler => {
       const project = `relation-names-${compiler}.tsconfig.json`
       const outDir = `relation-names-${compiler}`
@@ -100,6 +100,9 @@ describe("types", () => {
 
       const declaration = await readFile(join(consumer.dir, outDir, "root-helper.d.ts"), "utf8")
       expect(declaration).toContain("includes: RelationNameOf<Q>[]): RelationNameOf<Q>[];")
+      expect(declaration).toContain(
+        "change: (related: RelatedQueryOf<Q, Name>) => AnySelectQuery): (related: RelatedQueryOf<Q, Name>) => AnySelectQuery;",
+      )
       expect(declaration).not.toContain('["schema"]')
     },
     60_000,

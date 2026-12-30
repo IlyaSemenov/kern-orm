@@ -11,7 +11,7 @@ import * as t from "../types"
 
 import type { QueryBinding } from "./binding"
 import { defineHelper } from "./helper"
-import type { RelationNameOf } from "./relation-names-of"
+import type { RelatedQueryOf, RelationNameOf } from "./relation-names-of"
 import { relationNamesOf } from "./relation-names-of"
 import type { AnySelectQuery, SelectQuery } from "./select"
 import { from } from "./select"
@@ -154,6 +154,86 @@ describe("RelationNameOf", () => {
     defineFields(db.post, { writer: "autor" })
     // @ts-expect-error The table has no relations.
     defineFields(db.author, { writer: "author" })
+  })
+})
+
+describe("RelatedQueryOf", () => {
+  test("gives the query that the callback of select receives, for a query of a Db and of a schema", () => {
+    db.post.select(post => {
+      expectTypeOf<RelatedQueryOf<typeof db.post, "author">>().toEqualTypeOf<typeof post.author>()
+      expectTypeOf<RelatedQueryOf<typeof blog.post, "author">>().toEqualTypeOf<typeof post.author>()
+      expectTypeOf<RelatedQueryOf<typeof db.post, "tags">>().toEqualTypeOf<typeof post.tags>()
+      return {
+        tags: post.tags.select("name"),
+      }
+    })
+  })
+
+  test("gives the same query after the methods of the query", () => {
+    const joined = db.post
+      .where({ id: 1 })
+      .join({ writer: db.author }, post => post.$joined.writer.id.eq(post.authorId))
+      .select("title")
+
+    expectTypeOf<RelatedQueryOf<typeof joined, "tags">>().toEqualTypeOf<
+      RelatedQueryOf<typeof db.post, "tags">
+    >()
+  })
+
+  test("types the callback of a generic function by the name of the relation", () => {
+    function selectRelated<
+      Q extends AnySelectQuery,
+      Name extends RelationNameOf<Q>,
+      R extends AnySelectQuery,
+    >(_query: Q, _name: Name, change: (related: RelatedQueryOf<Q, Name>) => R) {
+      return change
+    }
+
+    selectRelated(db.post, "author", author => author.where({ name: "Alice" }).select("name"))
+    selectRelated(db.post, "tags", tags => tags.where(tag => tag.$through.postId.gt(1)))
+    // @ts-expect-error The related table has no such column.
+    selectRelated(db.post, "author", author => author.select("title"))
+    // @ts-expect-error The table has no such relation.
+    selectRelated(db.post, "autor", related => related)
+  })
+
+  test("is a select query in a generic function", () => {
+    function toAnyQuery<Q extends AnySelectQuery, Name extends RelationNameOf<Q>>(
+      related: RelatedQueryOf<Q, Name>,
+    ): AnySelectQuery {
+      return related
+    }
+
+    expectTypeOf(toAnyQuery).returns.toEqualTypeOf<AnySelectQuery>()
+  })
+
+  test("distributes over unions of queries and of relation names", () => {
+    type PostOrTag = typeof db.post | typeof db.tag
+
+    expectTypeOf<RelatedQueryOf<PostOrTag, "author">>().toEqualTypeOf<
+      RelatedQueryOf<typeof db.post, "author">
+    >()
+    expectTypeOf<RelatedQueryOf<PostOrTag, "posts">>().toEqualTypeOf<
+      RelatedQueryOf<typeof db.tag, "posts">
+    >()
+    expectTypeOf<RelatedQueryOf<PostOrTag, "author" | "posts">>().toEqualTypeOf<
+      RelatedQueryOf<typeof db.post, "author"> | RelatedQueryOf<typeof db.tag, "posts">
+    >()
+  })
+
+  test("is AnySelectQuery for a query whose type does not specify its relations", () => {
+    expectTypeOf<RelatedQueryOf<AnySelectQuery, string>>().toEqualTypeOf<AnySelectQuery>()
+    expectTypeOf<RelatedQueryOf<AnySelectQuery, "author">>().toEqualTypeOf<AnySelectQuery>()
+    expectTypeOf<
+      RelatedQueryOf<SelectQuery<ListQueryState, QueryBinding>, string>
+    >().toEqualTypeOf<AnySelectQuery>()
+  })
+
+  test("rejects a name that is not a relation of the table", () => {
+    // @ts-expect-error The name is a column.
+    expectTypeOf<RelatedQueryOf<typeof db.post, "title">>().toEqualTypeOf<never>()
+    // @ts-expect-error The table has no relations.
+    expectTypeOf<RelatedQueryOf<typeof db.author, "posts">>().toEqualTypeOf<never>()
   })
 })
 

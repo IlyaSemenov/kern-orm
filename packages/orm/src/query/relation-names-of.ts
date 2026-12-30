@@ -1,7 +1,8 @@
-// Names of the relations of the table of a query, for code that takes queries of any table, such as an extension.
+// Relation names of a query and the types of the related queries, for code that takes queries of any table, such as an extension.
 
 import type { SchemaContext } from "../schema/relation"
 
+import type { TableRelationRefs } from "./column-refs"
 import type { AnySelectQuery } from "./select"
 import { checkSelectQuery } from "./select"
 import type { StateOf } from "./state"
@@ -15,6 +16,23 @@ import type { StateOf } from "./state"
  */
 export type RelationNameOf<Q extends AnySelectQuery> = Q extends unknown
   ? ContextRelationName<StateOf<Q>["schema"]>
+  : never
+
+// A conditional type itself and distributive, as `RelationNameOf` is.
+/**
+ * Query of relation `Name` that the callback of `select` of query `Q` receives, for functions that take a callback changing the related query.
+ *
+ * It is `AnySelectQuery` for a query whose type does not specify its relations, such as `AnySelectQuery`.
+ */
+export type RelatedQueryOf<
+  Q extends AnySelectQuery,
+  Name extends RelationNameOf<Q>,
+> = Q extends unknown
+  ? string extends RelationNameOf<Q>
+    ? AnySelectQuery
+    : Name extends keyof TableRelationRefs<StateOf<Q>["schema"]>
+      ? TableRelationRefs<StateOf<Q>["schema"]>[Name]
+      : never
   : never
 
 /** Name of a relation of the table of schema context `C`. */

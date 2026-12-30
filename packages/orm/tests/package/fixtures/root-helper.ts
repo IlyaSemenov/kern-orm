@@ -1,7 +1,14 @@
 // Exports values of inferred types from a module that imports only `kern-orm` and `kern-orm/types`, as a module of presets does.
 // The package test also emits its declarations in a program of its own, for a consumer that cannot resolve kern-db, where they name the types of kern-db through `kern-orm` and `kern-orm/internal`.
 
-import type { AnyDb, AnySelectQuery, Database, RecordOf, RelationNameOf } from "kern-orm"
+import type {
+  AnyDb,
+  AnySelectQuery,
+  Database,
+  RecordOf,
+  RelatedQueryOf,
+  RelationNameOf,
+} from "kern-orm"
 import {
   aliasOf,
   assumeNotNull,
@@ -82,6 +89,24 @@ export function defineResource<Q extends AnySelectQuery>(query: Q, includes: Rel
 /** Names that `defineResource` returns, whose inferred declaration names `RelationNameOf`; see the file header. */
 export function getIncludes<Q extends AnySelectQuery>(query: Q, includes: RelationNameOf<Q>[]) {
   return defineResource(query, includes).includes
+}
+
+/** Query, the name of its relation, and a callback that changes the related query. */
+export function defineRelation<Q extends AnySelectQuery, Name extends RelationNameOf<Q>>(
+  query: Q,
+  name: Name,
+  change: (related: RelatedQueryOf<Q, Name>) => AnySelectQuery,
+) {
+  return { query, name, change }
+}
+
+/** Callback that `defineRelation` returns, whose inferred declaration names `RelatedQueryOf`; see the file header. */
+export function getRelationChange<Q extends AnySelectQuery, Name extends RelationNameOf<Q>>(
+  query: Q,
+  name: Name,
+  change: (related: RelatedQueryOf<Q, Name>) => AnySelectQuery,
+) {
+  return defineRelation(query, name, change).change
 }
 
 const job = declareTable("job", {

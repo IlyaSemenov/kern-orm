@@ -31,7 +31,7 @@ export type ColumnRefs<T extends AnyRowSource> = ColumnShapeRefs<T["columns"]>
 export type RelationRefs<C extends SchemaContext> = TableRelationRefs<C> & C["refs"]
 
 /** Queries of the relations of the table of schema context `C`, or `unknown` without relations. */
-type TableRelationRefs<C extends SchemaContext> = string extends C["key"]
+export type TableRelationRefs<C extends SchemaContext> = string extends C["key"]
   ? unknown
   : C["key"] extends keyof C["relations"]
     ? RelationQueries<C["relations"], C["key"]>

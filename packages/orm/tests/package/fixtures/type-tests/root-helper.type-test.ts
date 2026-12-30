@@ -1,6 +1,6 @@
 import { expectTypeOf, test } from "bun:test"
 
-import type { Expression } from "kern-orm"
+import type { Expression, RelatedQueryOf } from "kern-orm"
 import { coalesce, declareTable, defineSchema, one, param, sql } from "kern-orm"
 import type { ExpressionValue, NonNullUntypedExpression } from "kern-orm/internal"
 import * as t from "kern-orm/types"
@@ -8,6 +8,7 @@ import * as t from "kern-orm/types"
 import {
   addToJobId,
   getIncludes,
+  getRelationChange,
   jobIdIn,
   knownEmail,
   matchesJobId,
@@ -56,7 +57,7 @@ test("an exported non-null expression keeps null that a value other than NULL is
   expectTypeOf(knownEmail.eq(null)).toEqualTypeOf<Expression<boolean>>()
 })
 
-test("a function that takes names of relations checks them against the query of each call", () => {
+test("a function that takes names of relations checks them and types the related query by the query of each call", () => {
   const form = declareTable("form", {
     id: t.integer.primaryKey(),
   })
@@ -75,4 +76,11 @@ test("a function that takes names of relations checks them against the query of 
   getIncludes(schema.field, ["from"])
   // @ts-expect-error The table has no relations.
   getIncludes(schema.form, ["field"])
+
+  getRelationChange(schema.field, "form", form => {
+    expectTypeOf(form).toEqualTypeOf<RelatedQueryOf<typeof schema.field, "form">>()
+    return form.select("id")
+  })
+  // @ts-expect-error The related table has no such column.
+  getRelationChange(schema.field, "form", form => form.select("missing"))
 })

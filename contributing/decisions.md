@@ -40,7 +40,7 @@ Query objects, their types, and the methods that choose rows.
   A callback in place of the object joins a query that can read the row.
 - [Rows after the values of sort keys](decisions/queries/rows-after-the-values-of-sort-keys.md): `after` and `before`, filters by an object of values under the keys of columns and selected fields, checked against the order at the call, rather than positional values, an order tracked by types, a condition built at lowering, or a method of pages with cursors; an explicit rank of `NULL` in `orderBy`, rather than one that `after` adds; sort keys of one direction compared as rows and the others as alternatives after a bound.
 - [Typing functions that take list queries](decisions/queries/functions-of-list-queries.md): the documented signature with `ListQueryState`, rather than a function such as `defineQueryTransform`, which loses the record or the binding of the query or takes the result as an interface that reads the row from `this`.
-- [Names of the relations of a query](decisions/queries/names-of-relations.md): `relationNamesOf` returns strings, and `RelationNameOf` types the names that callers give, rather than an array of the names in the type of the query.
+- [Names of the relations of a query](decisions/queries/names-of-relations.md): `relationNamesOf` returns strings, and `RelationNameOf` types the names that callers give, rather than an array of the names in the type of the query; `RelatedQueryOf` types the query of one relation, rather than a type of all the references of a callback.
 - [Pages of a list](decisions/queries/pages-of-a-list.md): PostgreSQL text alongside mapped items, value-based cursors, and lazy queries unless totals require execution.
 
 ## Filters and expressions

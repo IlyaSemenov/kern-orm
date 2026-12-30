@@ -40,3 +40,11 @@ A query typed as a union of queries may lack the relations of the other members,
 A function could return the relations by name with their targets and kinds, as `query.table.columns` gives the columns.
 It would make the descriptors of relations a public contract, while telling relations from columns needs only their names.
 Such a function can be added beside `relationNamesOf` once an extension needs the targets.
+
+## The query of a relation
+
+An extension that takes a callback with the query of a relation, such as to filter the related records of a field of GraphQL, types it with `RelatedQueryOf<Q, Name>`.
+
+A type of all the references that the callback of `select` receives would give this query by the name of the relation too.
+It would also make the shape of the references a contract of extensions, including `$through` and `$joined`, while such an extension needs only the query of one relation.
+It can be added once an extension passes on the references themselves.

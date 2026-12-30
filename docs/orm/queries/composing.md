@@ -177,6 +177,26 @@ const formResource = defineResource(db.form, ["fields"])
 TypeScript rejects a misspelled name in the call.
 To keep this check in a function that passes its query to `defineResource`, make that function generic over the query too: with a parameter of type `AnySelectQuery`, any string is accepted.
 
+To also take a callback that changes the query of the relation, such as to filter or sort the related records, type its parameter with `RelatedQueryOf`:
+
+```ts
+import type { AnySelectQuery, RelatedQueryOf, RelationNameOf } from "kern-orm"
+
+export function defineInclude<Q extends AnySelectQuery, Name extends RelationNameOf<Q>>(
+  query: Q,
+  name: Name,
+  modify: (related: RelatedQueryOf<Q, Name>) => AnySelectQuery,
+) {
+  return { query, name, modify }
+}
+
+const formFields = defineInclude(db.form, "fields", query =>
+  query.orderBy("label").select("id", "label"),
+)
+```
+
+The callback takes the same query that the callback of `select` receives as `form.fields`.
+
 The relations are those that the [schema](../schemas#relations) defines for the table, whatever the query selects or joins.
 A query of `from(form)` has none, since it starts from a table without a schema.
 
