@@ -78,24 +78,9 @@ aroundEach((runTest, { signal }) => testTransaction(runTest, { signal }))
 ```
 
 Transactions of the tested code run as [nested transactions](./transactions#nested-transactions) of the test transaction.
-When the tested code starts a transaction at an [isolation level](./transactions#isolation-level), the test transaction must run at the same level, since a nested transaction runs at the level of its transaction.
-Pass the level to `useTestFixture` when the test runs in a fixture, or declare the test with the `test` of the test runner and pass the level to `testTransaction`, which takes the body of the test:
-
-```ts
-import { test } from "node:test"
-
-test("assigns the next position", () =>
-  testTransaction(
-    async () => {
-      await addField(formId, "Name")
-      // ...
-    },
-    { isolation: "serializable" },
-  ))
-```
+If the tested code sets the isolation level of its transactions, see [Isolation levels](#isolation-levels).
 
 A statement of the tested code outside a transaction runs in a nested transaction of its own, so that a failed statement, such as one that violates a unique constraint, undoes only itself, as in production.
-A statement that sets the isolation level with `SET TRANSACTION` fails there, so pass the level as above.
 
 Statements and transactions that a test runs at once take turns on the connection of its test transaction: a statement waits while a transaction of the tested code runs, and a test that passes rolls back after the statements and transactions that it started without awaiting them.
 A transaction that waits for a statement started outside of it in the same test never ends on its own: it rolls back when the test times out, as [Tests that time out](#tests-that-time-out) describes, or, while a fixture is open, when the next test starts.
@@ -144,8 +129,6 @@ import { migrate } from "kern-migrations"
 useTestFixture(() => migrate(database, migrations))
 ```
 
-On a database whose transactions default to `repeatable read` or `serializable`, pass `{ isolation: "read committed" }` to such a fixture: `migrate` rejects in a transaction at a stricter level when it has migrations to apply.
-
 Run the statements of the preparation through the database, such as the SQL of migrations with [`database.script`](./sql#scripts), so that the fixture rolls them back: a tool that connects to PostgreSQL on its own commits its changes.
 
 Each test runner loads the setup module in its own way:
@@ -161,6 +144,41 @@ Each test runner loads the setup module in its own way:
 Test files that run in parallel processes, as `node:test` and Vitest run them by default, each have their own fixtures, and fixtures that create or alter the same tables, such as migrations, make them run one after another.
 
 While a fixture is open, tests run one at a time: a test transaction that starts while another one still runs, such as one that timed out, rolls the other one back.
+
+## Isolation levels
+
+If the tested code starts transactions at `repeatable read` or `serializable`, run its tests at the same [isolation level](./transactions#isolation-level).
+Pass the level to the outermost [fixture](#fixtures), such as the one that applies the migrations:
+
+```ts
+// test/setup.ts
+useTestFixture(() => migrate(database, migrations), { isolation: "repeatable read" })
+```
+
+Without a fixture, declare the test with the `test` of the test runner and pass the level to `testTransaction`:
+
+```ts
+import { test } from "node:test"
+
+test("assigns the next position", () =>
+  testTransaction(
+    async () => {
+      await addField(formId, "Name")
+      // ...
+    },
+    { isolation: "serializable" },
+  ))
+```
+
+::: details Code that uses several levels
+All tests in a fixture run at its level, and a transaction that requests another level rejects.
+Test such code with [tests that commit](#tests-that-commit), or in another run whose fixture has that level.
+:::
+
+::: details What such tests do not check
+- How concurrent transactions conflict, such as that the code runs a transaction again after a `serialization_failure` error: use [tests that commit](#tests-that-commit).
+- A nested transaction with `isolation` inside a transaction without it: it succeeds in the test, while in production it rejects unless the database defaults to that level.
+:::
 
 ## Without a test database
 

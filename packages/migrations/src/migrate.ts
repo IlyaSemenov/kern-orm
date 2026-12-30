@@ -67,6 +67,7 @@ export interface MigrationStatus {
  * A target that is up to date costs two statements outside a transaction; otherwise, it locks the target, so that processes that migrate it at once apply each migration once.
  * It rejects when the target has applied a migration that the history lacks before its last migration, or a migration after a pending one; applied migrations after the last one, such as of a newer version of the application, are allowed.
  * In a transaction at `repeatable read` or `serializable`, it rejects when it has migrations to apply, before it locks the target, since the snapshot of the transaction misses the migrations that another process applies meanwhile.
+ * This restriction does not apply directly in a test transaction or the seed of a test fixture, which always roll back.
  *
  * With a baseline, a target without applied migrations runs it and records the keys that it replaces, and a target that has the last of them needs nothing of it.
  * A target that has applied migrations but lacks replaced ones applies them when the history keeps their modules, and rejects otherwise.
@@ -93,6 +94,7 @@ export async function migrate(
  * It rejects when the target has applied a migration that the history lacks, since it cannot roll it back.
  * It also rejects when a migration to roll back has an irreversible step, before it changes anything.
  * In a transaction at `repeatable read` or `serializable`, it rejects when the target has applied migrations, before it locks the target.
+ * This restriction does not apply directly in a test transaction or the seed of a test fixture, which always roll back.
  *
  * With a baseline, a call that rolls back every migration rolls back the replaced ones together with `down` of the baseline, which requires all of them applied.
  * Another call rolls back a replaced migration with its own `down`, and rejects before it changes anything when it reaches one whose module the history lacks.
@@ -118,6 +120,7 @@ export async function rollback(
  * It rejects when the target has applied a migration that the history lacks, since it cannot roll it back.
  * It also rejects when a migration to roll back has an irreversible step, before it changes anything.
  * In a transaction at `repeatable read` or `serializable`, it rejects when the target has applied migrations, before it locks the target.
+ * This restriction does not apply directly in a test transaction or the seed of a test fixture, which always roll back.
  *
  * With a baseline, it rolls back the migrations as `rollback` does, and a call that rolls back every migration applies the baseline again.
  */
@@ -410,12 +413,13 @@ async function runLocked(
   }
   const { target } = opened
   const { database } = target
-  const inTransaction = database.isInTransactionBlock()
-  if (inTransaction && snapshotIsolationLevels.has(opened.isolation)) {
+  // A test transaction and the seed of a test fixture, which `isInTransaction` does not count, always roll back, so a call there cannot commit what it chose from a stale snapshot: contributing/decisions/migrations/strict-isolation-in-a-transaction.md.
+  if (database.isInTransaction() && snapshotIsolationLevels.has(opened.isolation)) {
     throw new Error(
       `Cannot ${action} schema "${target.schemaName}" in a transaction at isolation level ${opened.isolation}, whose snapshot misses the migrations that another process applies or rolls back meanwhile; run the call outside a transaction or in a transaction at read committed`,
     )
   }
+  const inTransaction = database.isInTransactionBlock()
   const run = async () => {
     // All migrator versions must lock the same quoted, qualified name for this target.
     const lockKey = sqlText(target.table)
@@ -442,7 +446,7 @@ async function runLocked(
 /**
  * Isolation levels whose transaction reads from one snapshot, which misses what other transactions commit after it.
  *
- * A call in a transaction block reads the versions under the lock from that snapshot, so it would apply again the migrations that another process has applied meanwhile, or roll back others than the last ones.
+ * A call in such a transaction reads the versions under the lock from that snapshot, so it would apply again the migrations that another process has applied meanwhile, or roll back others than the last ones.
  */
 const snapshotIsolationLevels: ReadonlySet<string> = new Set(["repeatable read", "serializable"])
 

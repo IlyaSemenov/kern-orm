@@ -43,9 +43,9 @@ export interface PooledPostgresContext extends PostgresContext {
   /**
    * Creates another database at `DATABASE_URL`, closed after the block, such as of another process that migrates at once; call it in the body of the block.
    *
-   * `isolation` sets `default_transaction_isolation` of its connections, such as `serializable`.
+   * `isolation` sets `default_transaction_isolation` of its connections, such as `serializable`, and `test` creates it with `test: true`, such as of another process that runs tests.
    */
-  connect(options?: { isolation?: IsolationLevel }): PostgresContext
+  connect(options?: { isolation?: IsolationLevel; test?: boolean }): PostgresContext
 }
 
 /**
@@ -73,7 +73,10 @@ export function describePooledPostgres(
   body: (context: PooledPostgresContext) => void,
 ): void {
   describe.skipIf(!DATABASE_URL)(name, () => {
-    body({ ...connect(false), connect: options => connect(false, options?.isolation) })
+    body({
+      ...connect(false),
+      connect: options => connect(options?.test ?? false, options?.isolation),
+    })
   })
 }
 

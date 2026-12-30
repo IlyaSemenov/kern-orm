@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test"
 
-import type { Database, Driver } from "kern-db"
+import type { Database, Driver, IsolationLevel } from "kern-db"
+import type { OpenedTestFixture } from "kern-db/testing"
+import { openTestFixture } from "kern-db/testing"
 import { bindSchema, declareTable, defineSchema } from "kern-orm"
 import * as t from "kern-orm/types"
 import postgres from "postgres"
@@ -544,6 +546,37 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
     expect(statements).toEqual(expect.arrayContaining([indexForm.up, indexForm.down]))
     expect(statements.filter(text => text.includes("CONCURRENTLY"))).toEqual([])
   })
+
+  it.each(["repeatable read", "serializable"] as const)(
+    "applies, rolls back, and redoes migrations in a test transaction at %s, and rejects in a transaction of the code under test",
+    async isolation => {
+      const history = defineMigrations({
+        "0001_create_form": createForm,
+        "0002_create_user": createUser,
+      })
+
+      const result = await testTransaction(
+        async () => ({
+          migrated: await migrate(db, history),
+          redone: await redo(db, history),
+          rolledBack: await rollback(db, history),
+          inTransaction: await database
+            .transaction(() => migrate(db, history))
+            .catch((error: unknown) => (error as Error).message),
+        }),
+        { isolation },
+      )
+
+      expect(result).toEqual({
+        migrated: ["0001_create_form", "0002_create_user"],
+        redone: ["0002_create_user"],
+        rolledBack: ["0002_create_user"],
+        inTransaction: expect.stringContaining(
+          `Cannot migrate schema "migrations_tenant" in a transaction at isolation level ${isolation},`,
+        ),
+      })
+    },
+  )
 
   it("rolls back every migration of the call when a step fails, and rejects with a MigrationError of its key and step", async () => {
     const history = defineMigrations({
@@ -1687,20 +1720,28 @@ describePooledPostgres(
     interface Scenario {
       readonly gate: Promise<void>
       openGate(): void
-      /** Registers an operation, such as `migrate`, which the scenario waits for before dropping the schemas. */
-      start<T>(operation: Promise<T>): Promise<T>
+      /**
+       * Registers an operation, such as `migrate`, which the scenario waits for before dropping the schemas.
+       *
+       * `close` closes the result of the operation, such as a test fixture, before the schemas are dropped, also when the scenario fails.
+       */
+      start<T>(operation: Promise<T>, close?: (result: T) => Promise<void>): Promise<T>
     }
 
     /** Runs `scenario`, then opens its gate, waits for the operations it started, and drops the schemas that the migrations committed. */
     async function runScenario(scenario: (context: Scenario) => Promise<void>): Promise<void> {
       const gate = Promise.withResolvers<void>()
       const operations: Promise<unknown>[] = []
+      const closings: (() => Promise<void>)[] = []
       try {
         await scenario({
           gate: gate.promise,
           openGate: gate.resolve,
-          start(operation) {
+          start(operation, close) {
             operations.push(operation)
+            if (close) {
+              closings.push(() => operation.then(close, () => {}))
+            }
             // Keeps a rejection before the scenario awaits the operation from being reported as unhandled.
             operation.catch(() => {})
             return operation
@@ -1709,6 +1750,10 @@ describePooledPostgres(
       } finally {
         gate.resolve()
         await Promise.allSettled(operations)
+        // An open fixture holds locks that the drop would wait for.
+        for (const close of closings) {
+          await close()
+        }
         // Keeps PostgreSQL from sending a notice of each table that the drop cascades to.
         await database.script(`
           SET LOCAL client_min_messages = warning;
@@ -2554,6 +2599,59 @@ describePooledPostgres(
         })
 
         expect(runs.count).toBe(1)
+      })
+
+      describe("in a test fixture at a stricter isolation level", () => {
+        const processes = [connect({ test: true }), connect({ test: true })]
+        const migrations = defineMigrations({
+          "0001_create_form": createForm,
+          "0002_create_user": createUser,
+        })
+
+        const lockKey = '"migrations_pool_1"."kern_migration"'
+        const openFixture = (database: Database, isolation: IsolationLevel) =>
+          openTestFixture(database, () => migrate(database, migrations, target), { isolation })
+        const closeFixture = (fixture: OpenedTestFixture) => fixture.close()
+
+        it.each(["repeatable read", "serializable"] as const)(
+          "applies migrations at %s after the fixture of another process rolls back",
+          async isolation => {
+            const [holder, waiter] = processes
+
+            await runScenario(async ({ start }) => {
+              await using held = await openFixture(holder!.database, isolation)
+              // Its first read takes the snapshot of the fixture before it waits for the lock.
+              const waiting = start(openFixture(waiter!.database, isolation), closeFixture)
+              await waitFor(async () => (await countLockWaiters(database, lockKey)) === 1)
+              await held.close()
+
+              expect((await waiting).data).toEqual(["0001_create_form", "0002_create_user"])
+            })
+          },
+        )
+
+        it("rejects after a concurrent commit of the migrations and succeeds in a new fixture", async () => {
+          const runs = { count: 0 }
+          const [waiter] = processes
+
+          await runScenario(async ({ gate, openGate, start }) => {
+            const waiting = defineMigrations({
+              "0001_create_form": { up: waitBefore(createForm.up, gate, runs), irreversible: true },
+              "0002_create_user": createUser,
+            })
+            // In a transaction, which holds the lock until it commits.
+            const committed = start(database.transaction(() => migrate(database, waiting, target)))
+            await waitFor(async () => runs.count === 1)
+            const rejected = start(openFixture(waiter!.database, "repeatable read"), closeFixture)
+            await waitFor(async () => (await countLockWaiters(database, lockKey)) === 1)
+            openGate()
+
+            expect(await committed).toEqual(["0001_create_form", "0002_create_user"])
+            await expect(rejected).rejects.toThrow('relation "form" already exists')
+            await using opened = await openFixture(waiter!.database, "repeatable read")
+            expect(opened.data).toEqual([])
+          })
+        })
       })
 
       describe("on databases whose transactions default to serializable", () => {
