@@ -28,6 +28,8 @@ export default defineMigration(
 )
 ```
 
+For a large schema, [create the first migration from a dump](./adopting-from-a-dump) instead of writing it by hand.
+
 Before you deploy it, apply all migrations of the previous migrator, and remove that migrator from your deployment.
 
 When `migrate` runs on a database for the first time, `adopt.when` decides:

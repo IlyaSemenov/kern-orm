@@ -9,8 +9,7 @@ Writing the [baseline](../contributing/architecture/migrations.md#histories) of 
   `squashmigrations` of Django writes the squashed migration from the operations of the migrations that it replaces ([source](https://github.com/django/django/blob/6.0.10/django/core/management/commands/squashmigrations.py#L134-L200)), and `migration:rollup` of MikroORM from the bodies of their `up` and `down` ([source](https://github.com/mikro-orm/mikro-orm/blob/v7.2.11/packages/core/src/utils/AbstractMigrator.ts#L148-L248)).
 - Decide whether the command writes the keys into a module that the project passes as `replaces`, as `new` writes the list module, or prints them for the options of `defineMigrations`.
 - Decide what the command does for a history that has a baseline, whose module it must not overwrite.
-- Decide whether anything writes the SQL of the baseline from a schema that the replaced migrations built.
-  The same question arises in [writing the first migration](adopting-a-schema-of-another-migrator.md#writing-the-first-migration) of an adopted schema from its dump.
+- Decide whether the command also writes the SQL of the baseline from a dump of a schema that the replaced migrations built, as [`new --from-dump`](../docs/migrations/adopting-from-a-dump.md) does for a migration of the history.
 
 Other projects:
 

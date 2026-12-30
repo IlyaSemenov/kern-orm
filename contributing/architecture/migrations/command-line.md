@@ -17,6 +17,16 @@
   - Its number follows the greatest number of the keys of the history, including the keys that a [baseline](../migrations.md#histories) replaces, and of the migration modules of the directory, with as many digits as the key of that number.
   - The migration modules of a directory are its files of `.ts`, `.mts`, `.js`, or `.mjs` whose name without the extension is a key, so that `index.ts` and migration tests `<key>.migration-test.ts` are not; two modules of one number are an error.
   - The default template is `createTable` for the first migration of the history and the directory, and `addColumn` for a later one, the most common changes; their names are blank, which fail to load until they are filled in, so that a migration left as created never applies.
+- `new <name> --from-dump <file>` creates the module from a fixed template instead of `template`, with a file `<key>.sql` beside it of the SQL that `convertDump` (`src/cli/dump.ts`) gives for a dump of `pg_dump --schema-only`.
+  - The module reads the file with `readFile`, since Node.js imports text only with an experimental flag, and its step is irreversible.
+  - `--schema` is then the schema of the dump, `public` by default; without `--from-dump`, `new` rejects it.
+  - `new` converts the dump before it writes anything, and tries to remove the SQL file and the module that it created when it cannot write either of them, so that it can run again; both stay when it cannot write the list module.
+  - `convertDump` is one pass of a regular expression rather than a parser of SQL.
+    It must remove the schema from every name that PostgreSQL resolves when the migration runs, since the [structure check](adopting.md) misses some that are left, such as in `REFERENCES public.form`, and must not change quoted text, since nothing compares comments.
+  - It keeps function bodies that are strings, which the structure check compares as text, so a body that names the schema reaches it from any other schema.
+  - It rejects a dump of another encoding than UTF-8, since decoding it would silently change comments, a dump that creates another schema, whose objects would stay in that schema, and a dump with statements that would drop objects or change rows, such as `setval`, which the rollback of the structure check does not undo.
+  - Limitations: it takes a table alias named as the schema for the schema, also removes the schema inside a quoted name in a string of an OID type, such as `'public."public.form_id_seq"'::regclass`, and drops the tablespaces and the table access methods, which `pg_dump` sets by `SET`.
+  - It turns `check_function_bodies` off, since `pg_dump` creates functions before the tables that they read, and back on for the later migrations of the transaction.
 - With `listModule`, `new` also writes a module whose default export is the loaders of the migration modules of the directory by key, for `defineMigrations` on runtimes without `import.meta.glob`, such as Node.js and Bun 1.4.
   - Its import specifiers are relative to the list module, which may be inside the directory or outside it.
     They keep the extensions of the module files, which Node.js requires, unless `extensions` is `false`, for projects that import without extensions through a bundler.

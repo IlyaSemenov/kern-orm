@@ -16,7 +16,12 @@ export type CliCommand =
       readonly schemaName: string | undefined
     }
   | { readonly name: "status"; readonly schemaName: string | undefined }
-  | { readonly name: "new"; readonly migrationName: string }
+  | {
+      readonly name: "new"
+      readonly migrationName: string
+      /** Dump of `--from-dump` that the migration runs: the path of its file, and the PostgreSQL schema that it has. */
+      readonly dump: { readonly path: string; readonly schemaName: string } | undefined
+    }
 
 /** Error of the arguments of the command line, which the command line reports with a hint to `--help`. */
 export class CliUsageError extends Error {
@@ -35,6 +40,8 @@ Commands:
 
 Options:
   -s, --schema <name>     PostgreSQL schema to migrate instead of that of the database
+      --from-dump <file>  With new, create the migration from a dump of pg_dump --schema-only;
+                          --schema is then the schema of the dump, public by default
   -h, --help              Show this help`
 
 /**
@@ -52,6 +59,13 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const schemaName = values.schema
   if (schemaName === "") {
     throw new CliUsageError("--schema requires the name of a PostgreSQL schema")
+  }
+  const dumpPath = values["from-dump"]
+  if (dumpPath === "") {
+    throw new CliUsageError("--from-dump requires the path of a dump")
+  }
+  if (dumpPath !== undefined && command !== undefined && command !== "new") {
+    throw new CliUsageError("Only new takes --from-dump")
   }
   switch (command) {
     case undefined:
@@ -79,10 +93,17 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
       }
       return { name: command, schemaName }
     case "new":
-      if (schemaName !== undefined) {
-        throw new CliUsageError("new takes no --schema")
+      if (schemaName !== undefined && dumpPath === undefined) {
+        throw new CliUsageError("new takes --schema only with --from-dump")
       }
-      return { name: command, migrationName: parseMigrationName(commandArgs) }
+      return {
+        name: command,
+        migrationName: parseMigrationName(commandArgs),
+        dump:
+          dumpPath === undefined
+            ? undefined
+            : { path: dumpPath, schemaName: schemaName ?? "public" },
+      }
     default:
       throw new CliUsageError(`Unknown command ${command}`)
   }
@@ -95,6 +116,7 @@ function parseOptions(args: readonly string[]) {
       args: [...args],
       options: {
         schema: { type: "string", short: "s" },
+        "from-dump": { type: "string" },
         help: { type: "boolean", short: "h" },
       },
       allowPositionals: true,

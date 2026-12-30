@@ -2,7 +2,7 @@
 
 ## Generating migrations and tables
 
-The migrator applies migrations of SQL text, and generates neither migrations from tables nor tables from the database.
+The migrator applies migrations of SQL text, and generates neither migrations from tables nor tables from the database; `new --from-dump` of its command line converts a dump of `pg_dump` into a migration.
 
 - Drizzle ORM, has: `drizzle-kit generate` generates migrations from tables, by their difference from the combined state of the snapshots of the migrations that no other migration follows ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/generate-postgres.ts#L43-L111)), and `drizzle-kit pull` generates table declarations from the database ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/pull-postgres.ts)).
 - Prisma ORM, has: `prisma migrate dev` generates SQL migrations from the models ([docs](https://www.prisma.io/docs/cli/v7/migrate/dev)).

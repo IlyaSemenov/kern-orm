@@ -5,7 +5,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { CreateMigrationOptions } from "./new"
-import { createMigration, getDefaultTemplate, listMigrationModules } from "./new"
+import {
+  createMigration,
+  getDefaultTemplate,
+  getSqlFileTemplate,
+  listMigrationModules,
+} from "./new"
 
 let root: string
 let directory: string
@@ -30,6 +35,15 @@ async function writeFiles(...names: string[]): Promise<void> {
 /** Options of `createMigration` in `directory`, without a list module. */
 function getOptions(options: Partial<CreateMigrationOptions> = {}): CreateMigrationOptions {
   return { directory, listModule: undefined, template: getDefaultTemplate, ...options }
+}
+
+/** Text of a file that fails after a part of it is written, as on a full disk. */
+function failWriting(): string {
+  async function* write() {
+    yield "SELECT"
+    throw new Error("The disk is full")
+  }
+  return write() as never
 }
 
 describe("createMigration", () => {
@@ -78,6 +92,75 @@ export default defineMigration([
     )
 
     expect(await readFile(path!, "utf8")).toBe("// 0001_create_form\n")
+  })
+
+  describe("SQL file", () => {
+    const options = { template: getSqlFileTemplate, sql: "SELECT 1;\n" }
+
+    it("creates the SQL file and the module that runs it, and lists only the module", async () => {
+      const listModule = { path: join(directory, "index.ts"), extensions: true }
+
+      const paths = await createMigration(
+        [],
+        "create_schema",
+        getOptions({ ...options, listModule }),
+      )
+
+      expect(paths).toEqual([
+        join(directory, "0001_create_schema.ts"),
+        join(directory, "0001_create_schema.sql"),
+        listModule.path,
+      ])
+      expect(await readFile(paths[0]!, "utf8")).toBe(`import { readFile } from "node:fs/promises"
+
+import { defineMigration } from "kern-migrations"
+
+export default defineMigration({
+  up: async database => {
+    const file = new URL("./0001_create_schema.sql", import.meta.url)
+    await database.script(await readFile(file, "utf8"))
+  },
+  irreversible: true,
+})
+`)
+      expect(await readFile(paths[1]!, "utf8")).toBe("SELECT 1;\n")
+      expect(await readFile(listModule.path, "utf8")).not.toContain(".sql")
+    })
+
+    it("keeps an existing SQL file of the name, and creates no module", async () => {
+      await writeFiles("0001_create_schema.sql")
+
+      await expect(createMigration([], "create_schema", getOptions(options))).rejects.toThrow(
+        "EEXIST",
+      )
+      expect(await readdir(directory)).toEqual(["0001_create_schema.sql"])
+      expect(await readFile(join(directory, "0001_create_schema.sql"), "utf8")).toBe("")
+    })
+
+    it("leaves no SQL file when it cannot create the module, so that it can run again", async () => {
+      const obstacle = join(directory, "0001_create_schema.ts")
+      await mkdir(obstacle, { recursive: true })
+
+      await expect(createMigration([], "create_schema", getOptions(options))).rejects.toThrow()
+      expect(await readdir(directory)).toEqual(["0001_create_schema.ts"])
+
+      await rm(obstacle, { recursive: true })
+      await createMigration([], "create_schema", getOptions(options))
+      expect((await readdir(directory)).sort()).toEqual([
+        "0001_create_schema.sql",
+        "0001_create_schema.ts",
+      ])
+    })
+
+    it.each([
+      ["the SQL file", () => ({ template: getSqlFileTemplate, sql: failWriting() })],
+      ["the module", () => ({ template: failWriting, sql: "SELECT 1;\n" })],
+    ])("leaves no file when writing %s fails halfway", async (_, getFailingOptions) => {
+      await expect(
+        createMigration([], "create_schema", getOptions(getFailingOptions())),
+      ).rejects.toThrow("The disk is full")
+      expect(await readdir(directory)).toEqual([])
+    })
   })
 
   describe("list module", () => {

@@ -1,6 +1,6 @@
-// Command `new`: the module of the next migration, and the list module of the migration modules of the directory.
+// Command `new`: the module of the next migration, the SQL file that it runs, if any, and the list module of the migration modules of the directory.
 
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path"
 
 import { moduleExtensions } from "../files"
@@ -20,6 +20,8 @@ export interface CreateMigrationOptions {
   readonly listModule: { readonly path: string; readonly extensions: boolean } | undefined
   /** Returns the text of the module by its key, and whether it is the first migration of the history and the directory. */
   readonly template: (key: string, isFirst: boolean) => string
+  /** SQL of the file `<key>.sql` beside the module, which the module of `template` runs; without it, there is no such file. */
+  readonly sql?: string
 }
 
 /** Migration module of a directory. */
@@ -55,8 +57,25 @@ export default defineMigration([
 `
 }
 
+/** Text of a migration module that runs the SQL file `<key>.sql` beside it and cannot be undone. */
+export function getSqlFileTemplate(key: string): string {
+  // Reading the file works on Node.js and Bun, while Node.js imports text only with an experimental flag.
+  return `import { readFile } from "node:fs/promises"
+
+import { defineMigration } from "kern-migrations"
+
+export default defineMigration({
+  up: async database => {
+    const file = new URL("./${key}.sql", import.meta.url)
+    await database.script(await readFile(file, "utf8"))
+  },
+  irreversible: true,
+})
+`
+}
+
 /**
- * Creates the module of the next migration named `name` in the directory, and then writes the list module, if any; returns the paths that it wrote.
+ * Creates the module of the next migration named `name` in the directory, with its SQL file, if any, and then writes the list module, if any; returns the paths that it wrote, in this order.
  *
  * The number of the migration follows the greatest number of `keys` and of the modules of the directory, with as many digits as the key of that number.
  * It checks the list module and builds its text before it creates the migration, so that a list module written by hand or a module that the list cannot import fails without writing anything.
@@ -84,15 +103,52 @@ export async function createMigration(
   }
   await mkdir(directory, { recursive: true })
   const path = join(directory, fileName)
-  // The `wx` flag never overwrites a file, such as one that another process has created meanwhile.
-  await writeFile(path, options.template(key, existingKeys.length === 0), { flag: "wx" })
+  const moduleText = options.template(key, existingKeys.length === 0)
+  const paths = [path]
+  if (options.sql === undefined) {
+    await createFile(path, moduleText)
+  } else {
+    const sqlPath = join(directory, `${key}.sql`)
+    await createFile(sqlPath, options.sql)
+    try {
+      await createFile(path, moduleText)
+    } catch (error) {
+      // Without its module, the file would make the next `new` of this name fail.
+      await removeCreatedFile(sqlPath)
+      throw error
+    }
+    paths.push(sqlPath)
+  }
   if (listModule === undefined) {
-    return [path]
+    return paths
   }
   const text = formatListModule(await listMigrationModules(directory), directory, listModule)
   await mkdir(dirname(listModule.path), { recursive: true })
   await writeFile(listModule.path, text)
-  return [path, listModule.path]
+  paths.push(listModule.path)
+  return paths
+}
+
+/** Creates the file `path` with `text`, rejecting when it exists, such as when another process has created it meanwhile; after a failed write, such as on a full disk, it tries to remove the file. */
+async function createFile(path: string, text: string): Promise<void> {
+  const file = await open(path, "wx")
+  try {
+    try {
+      await file.writeFile(text)
+    } finally {
+      await file.close()
+    }
+  } catch (error) {
+    await removeCreatedFile(path)
+    throw error
+  }
+}
+
+/** Removes a file that this call has created, ignoring a failure, so that the caller rejects with the error that made it remove the file. */
+async function removeCreatedFile(path: string): Promise<void> {
+  try {
+    await rm(path, { force: true })
+  } catch {}
 }
 
 /**

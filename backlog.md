@@ -20,7 +20,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 
 ### Adopting a schema of another migrator
 
-- [Adopting a schema of another migrator](backlog/adopting-a-schema-of-another-migrator.md): writing the first migration of `adoptOrCreate` from a dump, and the cases that its check does not cover.
+- [Adopting a schema of another migrator](backlog/adopting-a-schema-of-another-migrator.md): the cases that the structure check of `adoptOrCreate` does not cover, and the guide for a database that other code keeps using.
 - [Checking a database for drift](backlog/checking-a-database-for-drift.md): a command that reports the objects of a database that its applied migrations did not build or built otherwise, such as an index added by hand.
 
 ### Orchid interoperability

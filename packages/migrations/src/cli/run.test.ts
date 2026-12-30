@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -424,6 +424,61 @@ describe("runCli without a database", () => {
       })
 
       expect(result.log[1]).toBe(`Wrote ${relative(process.cwd(), join(root, "migrations.ts"))}`)
+    })
+
+    it("creates a migration from a dump of the schema of --schema, ignoring the template of the options", async () => {
+      const dump = join(root, "dump.sql")
+      await writeFile(dump, "CREATE SCHEMA app;\n\nCREATE TABLE app.form ();\n")
+      const directory = join(root, "migrations")
+
+      const result = await run(
+        db,
+        ["new", "create_schema", "--from-dump", dump, "--schema", "app"],
+        {
+          directory,
+          listModule: join(directory, "index.ts"),
+          template: () => {
+            throw new Error("The command must not use the template")
+          },
+        },
+      )
+
+      expect(result).toEqual({
+        exitCode: 0,
+        log: [
+          `Created ${relative(process.cwd(), join(directory, "0003_create_schema.ts"))}`,
+          `Created ${relative(process.cwd(), join(directory, "0003_create_schema.sql"))}`,
+          `Wrote ${relative(process.cwd(), join(directory, "index.ts"))}`,
+        ],
+        errors: [],
+      })
+      expect(await readFile(join(directory, "0003_create_schema.ts"), "utf8")).toContain(
+        'new URL("./0003_create_schema.sql", import.meta.url)',
+      )
+      expect(await readFile(join(directory, "0003_create_schema.sql"), "utf8")).toContain(
+        "\nCREATE TABLE form ();\n",
+      )
+    })
+
+    it("writes nothing when it cannot convert the dump", async () => {
+      const dump = join(root, "dump.sql")
+      await writeFile(dump, "DROP TABLE public.form;\n")
+
+      const result = await run(db, ["new", "create_schema", "--from-dump", dump], {
+        directory: join(root, "migrations"),
+        listModule: join(root, "migrations.ts"),
+      })
+
+      expect(result).toEqual({
+        exitCode: 1,
+        log: [],
+        errors: [
+          new Error(
+            "The dump has DROP: run pg_dump with --schema-only, and without --clean and --create",
+          ),
+        ],
+      })
+      expect(await readdir(root)).toEqual(["dump.sql"])
     })
 
     it("requires the directory option", async () => {

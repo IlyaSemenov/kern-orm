@@ -1,5 +1,6 @@
 // Command line of a history on a target: runs the command of the arguments and prints its result.
 
+import { readFile } from "node:fs/promises"
 import { relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -14,8 +15,9 @@ import type { MigrationTarget } from "../target"
 import { getTargetDatabase, isMigrationTargetDb } from "../target"
 
 import { CliUsageError, parseCliArgs, usage } from "./args"
+import { convertDump, decodeDump } from "./dump"
 import type { MigrationListModuleOptions } from "./new"
-import { createMigration, getDefaultTemplate } from "./new"
+import { createMigration, getDefaultTemplate, getSqlFileTemplate } from "./new"
 
 /** Options of `runMigrationCli`. */
 export interface MigrationCliOptions {
@@ -23,7 +25,7 @@ export interface MigrationCliOptions {
   readonly directory?: string | URL
   /** Module that the command `new` writes with the loaders of the migration modules of `directory`, for runtimes without `import.meta.glob`: its path or URL, or its options. */
   readonly listModule?: string | URL | MigrationListModuleOptions
-  /** Returns the text of a new migration module by its key, such as `0003_add_form_slug`. */
+  /** Returns the text of a new migration module by its key, such as `0003_add_form_slug`; `new` with `--from-dump` does not use it. */
   readonly template?: (key: string) => string
   /** Arguments of the command, `process.argv.slice(2)` by default. */
   readonly args?: readonly string[]
@@ -108,18 +110,25 @@ export async function runCli(
           typeof options.listModule === "string" || options.listModule instanceof URL
             ? { path: options.listModule }
             : options.listModule
+        const { dump } = command
+        const sql =
+          dump === undefined
+            ? undefined
+            : convertDump(decodeDump(await readFile(resolvePath(dump.path))), dump.schemaName)
+        const listPath = listModule === undefined ? undefined : resolvePath(listModule.path)
         // The keys that a baseline replaces count too, also those without modules, so that the next migration follows them.
         const paths = await createMigration(listHistoryKeys(history), command.migrationName, {
           directory: resolvePath(options.directory),
           listModule:
-            listModule === undefined
+            listPath === undefined
               ? undefined
-              : { path: resolvePath(listModule.path), extensions: listModule.extensions ?? true },
-          template: options.template ?? getDefaultTemplate,
+              : { path: listPath, extensions: listModule?.extensions ?? true },
+          ...(sql === undefined
+            ? { template: options.template ?? getDefaultTemplate }
+            : { template: getSqlFileTemplate, sql }),
         })
-        output.log(`Created ${relative(process.cwd(), paths[0]!)}`)
-        if (paths[1] !== undefined) {
-          output.log(`Wrote ${relative(process.cwd(), paths[1])}`)
+        for (const path of paths) {
+          output.log(`${path === listPath ? "Wrote" : "Created"} ${relative(process.cwd(), path)}`)
         }
         return 0
       }

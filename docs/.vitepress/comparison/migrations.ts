@@ -269,6 +269,29 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "migration-from-a-database",
+          title: "Migration of an existing database",
+          description: "Generate a migration directly from an existing database.",
+          research: research("migrations/histories.md#adopting-a-schema-of-another-migrator"),
+          cells: {
+            kern: {
+              status: "limited",
+              note: "`new --from-dump` creates a SQL migration from a dump that you make with `pg_dump`; add extensions and privileges by hand.",
+              href: "/migrations/adopting-from-a-dump",
+            },
+            drizzle: {
+              status: "supported",
+              note: "`drizzle-kit pull --init` generates a SQL migration, without functions and triggers, in a project without migrations.",
+              href: `${drizzle}/drizzle-kit/src/cli/commands/generate-common.ts#L81-L87`,
+            },
+            rakeDb: {
+              status: "supported",
+              note: "`pull` generates a migration of rake-db helpers, without functions and triggers.",
+              href: `${orchid}/packages/rake-db/src/generate/pull.ts#L27-L34`,
+            },
+          },
+        },
+        {
           id: "pushed-tables",
           title: "Tables pushed to the database without migrations",
           description:

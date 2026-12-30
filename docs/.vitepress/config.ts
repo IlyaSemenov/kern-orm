@@ -201,7 +201,16 @@ export default defineConfig({
             { text: "Writing Migrations", link: "/migrations/writing" },
             { text: "Migrations Outside a Transaction", link: "/migrations/outside-transaction" },
             { text: "Squashing Migrations", link: "/migrations/squashing" },
-            { text: "Moving from Another Migrator", link: "/migrations/adopting" },
+            {
+              text: "Moving from Another Migrator",
+              link: "/migrations/adopting",
+              items: [
+                {
+                  text: "First Migration from a Dump",
+                  link: "/migrations/adopting-from-a-dump",
+                },
+              ],
+            },
           ],
         },
         {

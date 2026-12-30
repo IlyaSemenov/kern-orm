@@ -14,8 +14,24 @@ describe("parseCliArgs", () => {
     [["rollback", "all"], { name: "rollback", count: "all", schemaName: undefined }],
     [["redo", "2"], { name: "redo", count: 2, schemaName: undefined }],
     [["status"], { name: "status", schemaName: undefined }],
-    [["new", "add_form_slug"], { name: "new", migrationName: "add_form_slug" }],
-    [["new", "добавить-slug2"], { name: "new", migrationName: "добавить-slug2" }],
+    [["new", "add_form_slug"], { name: "new", migrationName: "add_form_slug", dump: undefined }],
+    [["new", "добавить-slug2"], { name: "new", migrationName: "добавить-slug2", dump: undefined }],
+    [
+      ["new", "create_schema", "--from-dump", "dump.sql"],
+      {
+        name: "new",
+        migrationName: "create_schema",
+        dump: { path: "dump.sql", schemaName: "public" },
+      },
+    ],
+    [
+      ["new", "create_schema", "--from-dump", "dump.sql", "--schema", "app"],
+      {
+        name: "new",
+        migrationName: "create_schema",
+        dump: { path: "dump.sql", schemaName: "app" },
+      },
+    ],
   ])("parses %j", (args, command) => {
     expect(parseCliArgs(args)).toEqual(command)
   })
@@ -91,7 +107,21 @@ describe("parseCliArgs", () => {
       ["new", "forms/add_slug"],
       "The name of a migration must have only letters, digits, _, and -, such as add_form_slug, not forms/add_slug",
     ],
-    ["--schema of new", ["new", "add_slug", "--schema", "app"], "new takes no --schema"],
+    [
+      "--schema of new without --from-dump",
+      ["new", "add_slug", "--schema", "app"],
+      "new takes --schema only with --from-dump",
+    ],
+    [
+      "--from-dump of another command",
+      ["migrate", "--from-dump", "dump.sql"],
+      "Only new takes --from-dump",
+    ],
+    [
+      "an empty --from-dump",
+      ["new", "create_schema", "--from-dump="],
+      "--from-dump requires the path of a dump",
+    ],
     [
       "an empty --schema",
       ["status", "--schema="],
