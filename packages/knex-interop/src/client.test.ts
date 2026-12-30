@@ -86,12 +86,13 @@ describeVersions("client", ({ Knex, createKnex, objection }) => {
       expectSame(async knex =>
         toResult(
           await knex.raw(
-            "SELECT ?::int4 AS int, ?::int8 AS bigint, ?::bool AS bool, ?::text AS text, ?::text AS missing, ?::timestamptz AS timestamptz, ?::jsonb AS object, ?::int4[] AS ints, ?::text[] AS texts, ?::bytea AS buffer, ?::bytea AS bytes, ?::bytea[] AS buffers, ?::int4 AS custom, ?::bytea AS custom_buffer",
+            "SELECT ?::int4 AS int, ?::int8 AS bigint, ?::bool AS bool, ?::text AS text, ?::text AS empty, ?::text AS missing, ?::timestamptz AS timestamptz, ?::jsonb AS object, ?::int4[] AS ints, ?::text[] AS texts, ?::bytea AS buffer, ?::bytea AS bytes, ?::bytea[] AS buffers, ?::int4 AS custom, ?::bytea AS custom_buffer, ?::jsonb IS NULL AS omitted",
             [
               1,
               9007199254740993n,
               false,
               'quote " and \\ backslash',
+              "",
               null,
               new Date("2024-02-03T04:05:06.789Z"),
               { a: [1, null, "b"] },
@@ -102,6 +103,7 @@ describeVersions("client", ({ Knex, createKnex, objection }) => {
               [Buffer.from("a"), null],
               { toPostgres: () => 7 },
               { toPostgres: () => Buffer.from([1]) },
+              { toJSON: () => undefined },
             ] as unknown as Knex.RawBinding[],
           ),
         ),

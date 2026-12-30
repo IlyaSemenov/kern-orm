@@ -19,9 +19,15 @@ export interface PgResult {
   fields: { name: string; dataTypeID: number }[]
 }
 
-/** `prepareValue` of `pg`, which its types omit. */
+/**
+ * `prepareValue` of `pg`, which its types omit.
+ *
+ * It returns `undefined` when `JSON.stringify` does, such as for an object whose `toJSON` returns `undefined`.
+ */
 const { prepareValue } = (
-  pg as unknown as { utils: { prepareValue: (value: unknown) => string | Buffer | null } }
+  pg as unknown as {
+    utils: { prepareValue: (value: unknown) => string | Buffer | null | undefined }
+  }
 ).utils
 
 /**
@@ -33,7 +39,8 @@ export function encodeBindings(bindings: readonly unknown[] | null | undefined):
   const parameters: TextValue[] = []
   if (bindings) {
     for (const binding of bindings) {
-      const value = prepareValue(binding)
+      // `pg` sends `undefined` as NULL too.
+      const value = prepareValue(binding) ?? null
       parameters.push(Buffer.isBuffer(value) ? `\\x${value.toString("hex")}` : value)
     }
   }
