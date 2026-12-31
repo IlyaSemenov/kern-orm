@@ -11,7 +11,7 @@ defineMigration([
 ])
 ```
 
-`rollback` skips a step with `down: null`.
+`rollback` skips a step with `down: null`, and `migrate` skips a step with `up: null`.
 An irreversible step makes its migration irreversible: `migrate` applies it, `rollback` and `redo` reject before they change anything when they reach it, and `verifyMigrations` applies it without rolling it back.
 
 The design gives up the short form of a step without `down`, and a rollback of every migration when one that it must undo is irreversible.
@@ -51,7 +51,7 @@ The records would then tell that a migration is undone whose changes stay: the n
 `rollback` could leave an irreversible migration recorded as applied and undo the migrations before it, as Kysely does with a migration without `down`.
 The earlier migrations would be undone from under it, and the records would have a gap, which `migrate` rejects as a pending migration before an applied one.
 
-## An empty function for nothing to undo
+## An empty function for nothing to do
 
-`down: async () => {}` skips a step without a value of its own, and works as any function.
-It does not read as a statement that there is nothing to undo, and `combineSteps` would turn the scripts beside it into a function.
+An empty function, such as `async () => {}`, in `up` or `down` needs no special value in the API.
+It leaves the intent implicit, and `combineSteps` turns the SQL scripts of the same direction into a function.

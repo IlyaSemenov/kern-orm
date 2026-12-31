@@ -64,7 +64,13 @@ describe("invertStep", () => {
     })
   })
 
-  it("rejects a step without a change in down", () => {
+  it("gives down: null for a step whose up is null", () => {
+    const change = "DELETE FROM form WHERE name IS NULL"
+
+    expect(invertStep({ up: null, down: change })).toStrictEqual({ up: change, down: null })
+  })
+
+  it("rejects a step without a change in down, whose inverted step would apply nothing", () => {
     const up = "UPDATE form SET slug = ''"
 
     expect(() => invertStep({ up, irreversible: true })).toThrow(
@@ -92,16 +98,17 @@ describe("invertStep", () => {
 })
 
 describe("combineSteps", () => {
-  it("joins the scripts of up in order and those of down in reverse order, skipping a step whose down is null", () => {
+  it("joins the scripts of up in order and those of down in reverse order, skipping a step without a change in the direction", () => {
     expect(
       combineSteps(
         { up: "CREATE TABLE form ()", down: "DROP TABLE form" },
         { up: "UPDATE app SET version = 2", down: null },
         { up: "CREATE TABLE tag ()", down: "DROP TABLE tag" },
+        { up: null, down: "DELETE FROM app" },
       ),
     ).toEqual({
       up: "CREATE TABLE form ()\n;\nUPDATE app SET version = 2\n;\nCREATE TABLE tag ()",
-      down: "DROP TABLE tag\n;\nDROP TABLE form",
+      down: "DELETE FROM app\n;\nDROP TABLE tag\n;\nDROP TABLE form",
     })
   })
 
@@ -111,10 +118,12 @@ describe("combineSteps", () => {
     expect(combineSteps({ up, down: "DROP TABLE form" })).toEqual({ up, down: "DROP TABLE form" })
   })
 
-  it("returns down: null when every step has down: null", () => {
-    const step = { up: "UPDATE app SET version = 2", down: null }
+  it("returns null for a direction when every step has null there", () => {
+    const update = { up: "UPDATE app SET version = 2", down: null }
+    const deleteOnRollback = { up: null, down: "DELETE FROM app" }
 
-    expect(combineSteps(step, step).down).toBeNull()
+    expect(combineSteps(update, update).down).toBeNull()
+    expect(combineSteps(deleteOnRollback, deleteOnRollback).up).toBeNull()
   })
 
   it("is irreversible when a step is, so that a rollback rejects instead of undoing only the other steps", () => {
@@ -155,7 +164,7 @@ describe("combineSteps", () => {
       return { waiting, done: [...statements] }
     }
 
-    expect(await run(step.up)).toEqual({
+    expect(await run(step.up!)).toEqual({
       waiting: ["CREATE TABLE form ()", "convert started"],
       done: ["CREATE TABLE form ()", "convert started", "convert ended", "CREATE TABLE tag ()"],
     })

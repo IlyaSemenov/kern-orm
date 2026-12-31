@@ -2,7 +2,7 @@
 
 ## SQL of a migration
 
-A migration is a module of code, whose steps take SQL that applies a change and optional SQL that undoes it, beside the steps of helpers.
+A migration is a module of code, which can mix the steps of helpers with steps of SQL that run when applying the migration, when rolling it back, or in both directions.
 
 - Drizzle ORM, differs: a migration is a folder with `migration.sql`, which `migrate` reads and splits at `--> statement-breakpoint`, without SQL that undoes it ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L50-L67)), and `drizzle-kit generate --custom` writes an empty one for SQL of your own ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/cli/commands/generate-common.ts#L89-L94)).
 - Prisma ORM, differs: a migration is a folder with `migration.sql` ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/understanding-prisma-migrate/migration-histories.mdx#L9-L11)), and `migrate dev --create-only` writes one to edit before it applies ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/customizing-migrations.mdx#L63-L69)).
@@ -26,13 +26,15 @@ The `up` and `down` of a step can be functions, which take the database of the m
 - Drizzle ORM, lacks: `migrate` runs only the SQL of `migration.sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/up-migrations/pg-program.ts#L222-L228)).
 - Prisma ORM, lacks: a migration is a file of SQL, and its guide of data migrations shows how to run a separate script that uses Prisma Client between two migrations, in a transaction of its own ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/guides/v7/database/data-migration.mdx#L130-L190)).
 
-## Steps without a rollback
+## Steps for one direction
 
-Rolling back a migration skips a step with `down: null`, such as a change of data that has nothing to undo, and undoes its other steps; `rollback` rejects a migration that has a step with `irreversible: true` before it changes anything.
+Rolling back a migration skips a step with `down: null`, such as a change of data that has nothing to undo, and undoes its other steps.
+Applying a migration skips a step with `up: null`, such as one that on rollback deletes the rows that the schema before the migration rejects.
+`rollback` rejects a migration that has a step with `irreversible: true` before it changes anything.
 
-- rake-db, same: rolling back skips a statement that a `change` runs only when `up` is true ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L55-L80)), while the reversible methods of `db` undo the other calls ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
-- Kysely, differs: a migration has one `down` written by hand, which can leave out a change that cannot be undone, and a migration without `down` is skipped on rollback and stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L694-L720)).
-- node-pg-migrate, differs: a `down` written by hand can leave out a change that cannot be undone, and without `down`, rolling back reverses the operations of `up` and rejects when one has no reverse, such as `pgm.sql` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L834-L852)); `down = false` rejects a rollback of the migration ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L53-L58)).
+- rake-db, same: a `change` receives `up`, which is false on rollback, and can run a statement only in one direction ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/migration-writing.md#L55-L80)), while the reversible methods of `db` undo the other calls ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/commands/migrate-or-rollback.ts#L627-L649)).
+- Kysely, differs: a migration has one `up` and one `down` written by hand, and a statement for one direction appears in only one of them; a migration without `down` is skipped on rollback and stays recorded as executed ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/migration/migrator.ts#L694-L720)).
+- node-pg-migrate, differs: with a `down` written by hand, an operation for one direction appears in only one of `up` and `down`; without `down`, rolling back reverses the operations of `up` and rejects when one has no reverse, such as `pgm.sql` ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/migrationBuilder.ts#L834-L852)); `down = false` rejects a rollback of the migration ([docs](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/docs/src/migrations/index.md#L53-L58)).
 - Drizzle ORM, lacks: a migration is a file of SQL without a rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L50-L67)).
 - Prisma ORM, lacks: a migration is a file of SQL without a rollback, and you can run SQL that undoes a migration by hand only after the migration failed ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations.mdx#L21-L22)).
 

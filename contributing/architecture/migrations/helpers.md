@@ -4,8 +4,9 @@
   A step with changes outside a transaction, such as of `createIndex` with `concurrently`, has functions there.
 - A project writes its own helpers with the public primitives that the built-in helpers use:
   - the `sqlText` tag of `kern-db`, with `identifier` for names and `literal` for values, to build SQL text for a step ([decision](../../decisions/migrations/sql-scripts.md)), which the root of `kern-migrations` re-exports with `sql`, `joinSql`, and `unsafeSql`;
-  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step without a change in `down` and a step with `adopt`;
-  - `combineSteps`, which makes one step that runs the `up` of the steps in order and their `down` in reverse order; it has no `down` when one of them has none, and `null` when all of them have `null`.
+  - `invertStep`, which swaps `up` and `down`, also of the changes outside a transaction, and rejects a step with `adopt` and a step whose `down` is missing or `null`.
+    So a drop helper built from a helper that has nothing to undo, such as `createExtension`, fails instead of applying nothing;
+  - `combineSteps`, which makes one step that runs the `up` of the steps in order and their `down` in reverse order; it has no `down` when one of them has none, and `null` in a direction when all of them have `null` there.
     Changes of a direction that are all SQL text join into one script with each semicolon on a line of its own, so that a script that ends with a line comment does not comment it out; other changes run in order from a function.
     The changes outside a transaction run in order from a function also when all of them are SQL text, since PostgreSQL runs a script of several statements in one transaction.
     It takes the steps that can share a migration by their [changes outside a transaction](../migrations.md#changes-outside-a-transaction).

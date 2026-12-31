@@ -23,12 +23,13 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
 - A migration is a step or a non-empty array of steps, plain values without runtime identity, which `defineMigration` only types.
   It is the default export of a module, or a value that a [history](#histories) takes directly.
   A module that does not export a migration rejects when it loads, rather than being recorded as applied.
-- A step has `up` and `down`, each a SQL script or a function of the database of the migration; `down` may also be `null`, and `irreversible: true` takes its place in a step that cannot be undone.
+- A step has `up` and `down`, each a SQL script, a function of the database of the migration, or `null`, and `irreversible: true` takes the place of `down` in a step that cannot be undone.
   It may also have either [changes outside a transaction](#changes-outside-a-transaction) or `adopt`, which [adopts an existing schema](migrations/adopting.md).
   An unknown property rejects before the migration runs, so the error of a misspelled one names it.
   Blank SQL text rejects too, so that a migration left blank is never recorded as applied.
   - Applying runs `up` of the steps in their order, unless it adopts the schema instead, and rolling back runs `down` in reverse order, so that a step that depends on an earlier one, such as a table using a type, is undone before it.
   - A step with `down: null` has nothing to undo, such as a change of data in a column that another step adds, and rolling back skips it.
+  - Applying skips a step with `up: null`, such as one that on rollback deletes the rows that the schema before the migration rejects.
   - A step with `irreversible: true` makes its migration irreversible: `migrate` applies it, `rollback` and `redo` reject it by `requireReversible` before they change anything, and [`verifyMigrations`](migrations/verification.md#irreversible-migrations) applies it without rolling it back ([decision](../decisions/migrations/irreversible-steps.md)).
     A step with neither `down` nor `irreversible`, or with both, rejects when its migration loads, so that a forgotten `down` never leaves a rollback unchecked.
     The history of a library may come from an earlier version of the package, which accepts a step without `down` and without the mark.
@@ -45,7 +46,7 @@ The migrator follows the [contract of package compatibility](compatibility.md), 
   A direction without a change there runs in a transaction, as the changes of other steps do.
   - Such a change sends each statement that PostgreSQL rejects in a transaction block in a call of its own, since PostgreSQL runs a script of several statements in one transaction.
 - In a transaction block, the step runs `up` and `down`, so that every migration applies inside an enclosing transaction, such as one that creates a tenant, in a test transaction, and in the [verification](migrations/verification.md), whose option also checks the changes outside a transaction ([decision](../decisions/migrations/transactional-form.md)).
-  So the step requires `up` as every step does, and `outsideTransaction.down` requires a change in `down`, which undoes the step in a transaction block.
+  So `outsideTransaction.up` requires a change in `up`, and `outsideTransaction.down` one in `down`, which the step runs in a transaction block.
   `up` and `down` must build the same objects, with the same names, as the changes outside a transaction, since later migrations rely on them whichever form ran.
 - The migrator records no progress of the steps of a migration, so after a step fails outside a transaction, the changes of all the steps run again in the order of the direction, those of `down` from the last step ([decision](../decisions/migrations/outside-transaction-steps.md)).
   So in each direction that a migration runs, either all the steps that change something have a change outside a transaction, or none does; an irreversible migration runs only `up`.

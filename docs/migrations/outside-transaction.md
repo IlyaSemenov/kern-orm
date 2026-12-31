@@ -47,7 +47,7 @@ Write the changes so that they can run again: when a change fails, or when the c
 Check what an earlier attempt left: a failed `CREATE INDEX CONCURRENTLY` leaves an index that is not valid, which `IF NOT EXISTS` would keep.
 
 A migration can have several such steps.
-Give either all of its steps a change of `up` outside a transaction, or none, and the same for `down`, where a step with `down: null` needs none.
+Give either all of its steps a change of `up` outside a transaction, or none, and the same for `down`; a step with `null` in a direction needs none there.
 In a migration with an `irreversible` step, only `up` matters.
 After a failure, all the changes of `up`, or of `down` in reverse order, run again, so each must be able to run again also after the ones that follow it.
 

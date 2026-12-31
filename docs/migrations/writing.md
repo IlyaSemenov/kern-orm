@@ -50,6 +50,21 @@ export default defineMigration([
 
 Pass `down: null` when rolling back has nothing to undo, such as here, where it drops the filled column: rolling back skips the step.
 
+When a migration allows rows that the previous schema rejects, add a last step with `up: null` that deletes or updates those rows on rollback.
+Applying the migration skips the step, and rolling it back runs the step first:
+
+```ts [src/migrations/0004_allow_unnamed_forms.ts]
+import { changeColumn, defineMigration } from "kern-migrations"
+
+export default defineMigration([
+  changeColumn("form", "name", { notNull: true }, { notNull: false }),
+  {
+    up: null,
+    down: "UPDATE form SET name = '' WHERE name IS NULL",
+  },
+])
+```
+
 When a step drops something that you no longer need, such as a function, still undo it in `down`, or use a [drop helper](./helpers/#drop-an-object) that supplies the inverse change: rolling back the earlier migrations expects the schema that they left.
 Rolling back restores the structure of the schema, not the deleted data.
 

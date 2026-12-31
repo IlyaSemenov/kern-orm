@@ -157,15 +157,14 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
-          id: "steps-without-rollback",
-          title: "Steps skipped on rollback",
-          description:
-            "Mark a step that has nothing to undo, such as a change of data, so that rolling back the migration skips it and undoes its other steps.",
-          research: research("migrations/steps.md#steps-without-a-rollback"),
+          id: "steps-for-one-direction",
+          title: "Steps for one direction",
+          description: "Run a step only when applying a migration or only when rolling it back.",
+          research: research("migrations/steps.md#steps-for-one-direction"),
           cells: {
             kern: {
               status: "supported",
-              note: "A step with `down: null`.",
+              note: "A step with `down: null` or `up: null`.",
               href: "/migrations/writing#sql-steps",
             },
             drizzle: {
@@ -175,7 +174,7 @@ export const migrationsMatrix = defineMatrix({
             },
             kysely: {
               status: "limited",
-              note: "Leave the step out of the `down` function that you write; a migration without `down` is skipped on rollback and stays recorded as executed.",
+              note: "Define both functions and put the step in just one of them; a migration without `down` is skipped on rollback and stays recorded as executed.",
               href: `${kysely}/src/migration/migrator.ts#L694-L720`,
             },
             prisma: {
@@ -185,12 +184,12 @@ export const migrationsMatrix = defineMatrix({
             },
             rakeDb: {
               status: "supported",
-              note: "A statement that `change` runs only when `up` is true.",
+              note: "A statement that `change` runs only for one value of `up`.",
               href: `${orchid}/docs/src/guide/migration-writing.md#L55-L80`,
             },
             nodePgMigrate: {
               status: "limited",
-              note: "Leave the step out of the `down` function that you write; without `down`, rolling back reverses the operations of `up`, and rejects `pgm.sql`, which has no reverse.",
+              note: "Define both functions and put the step in just one of them; without `down`, rolling back reverses the operations of `up`, and rejects `pgm.sql`, which has no reverse.",
               href: `${nodePgMigrate}/src/migrationBuilder.ts#L834-L852`,
             },
           },

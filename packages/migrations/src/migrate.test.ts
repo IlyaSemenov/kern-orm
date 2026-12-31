@@ -753,6 +753,39 @@ describePostgres("migrate", ({ database, testTransaction, recordStatements, noti
       expect(changes).toEqual(["0002:down:3", "0002:down:1"])
     })
 
+    it("runs down of a step whose up is null, such as to delete rows that the constraints before the migration reject", async () => {
+      const history = defineMigrations({
+        "0001_create_form": {
+          up: "CREATE TABLE form (id integer, name text CONSTRAINT form_name_check CHECK (name IS NOT NULL))",
+          down: "DROP TABLE form",
+        },
+        "0002_allow_unnamed_forms": [
+          {
+            up: "ALTER TABLE form DROP CONSTRAINT form_name_check",
+            down: "ALTER TABLE form ADD CONSTRAINT form_name_check CHECK (name IS NOT NULL)",
+          },
+          { up: null, down: "DELETE FROM form WHERE name IS NULL" },
+        ],
+      })
+
+      const result = await testTransaction(async () => {
+        const applied = await migrate(db, history)
+        await database.script("INSERT INTO migrations_tenant.form VALUES (1, 'Contact'), (2, NULL)")
+        const rolledBack = await rollback(db, history)
+        const { rows } = await database.execute({
+          text: "SELECT id FROM migrations_tenant.form",
+          parameters: [],
+        })
+        return { applied, rolledBack, rows }
+      })
+
+      expect(result).toEqual({
+        applied: ["0001_create_form", "0002_allow_unnamed_forms"],
+        rolledBack: ["0002_allow_unnamed_forms"],
+        rows: [["1"]],
+      })
+    })
+
     it("rolls back a given number of migrations, or all, in reverse order", async () => {
       const changes: string[] = []
       const history = defineRecordingHistory(changes)

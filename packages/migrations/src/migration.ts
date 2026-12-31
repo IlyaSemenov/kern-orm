@@ -17,11 +17,12 @@ export type MigrationChange = string | ((database: MigrationDatabase) => Promise
 
 /** Properties of every step of a migration. */
 interface MigrationStepBase {
-  readonly up: MigrationChange
+  /** Change that applies the step, or `null` for a step that runs only on rollback, such as to delete rows that the schema before the migration rejects. */
+  readonly up: MigrationChange | null
   /**
    * Changes that `migrate`, `rollback`, and `redo` run instead of `up` and `down` outside a transaction, such as `CREATE INDEX CONCURRENTLY`, which PostgreSQL rejects in a transaction block.
    *
-   * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so `outsideTransaction.down` requires a change in `down`.
+   * Inside a transaction, such as one that creates a tenant, a test transaction, or that of `verifyMigrations`, the step runs `up` and `down` instead, which must build the same objects, with the same names, so each change here requires one in the same direction of the step.
    * A direction without a change here runs in a transaction.
    * In each direction of a migration, either all the steps with a change there have one here, or none does.
    * Each change must be safe to run again: after it or a later step of the migration fails, and after all of them succeed but the record of the migration fails to change.
@@ -56,7 +57,7 @@ export interface IrreversibleMigrationStep extends MigrationStepBase {
   readonly irreversible: true
 }
 
-/** Step of a migration: `up` applies it, and `down` undoes it on rollback, which skips a step with `down: null`; `irreversible: true` marks a step that cannot be undone. */
+/** Step of a migration: `up` applies it, and `down` undoes it on rollback; a direction with `null` skips the step, and `irreversible: true` marks a step that cannot be undone. */
 export type MigrationStep = ReversibleMigrationStep | IrreversibleMigrationStep
 
 /** When and how a first migration adopts an existing schema, such as one that another migrator built, instead of building it. */
@@ -117,12 +118,12 @@ export function toMigrationDatabase(database: Database): MigrationDatabase {
   }
 }
 
-/** Runs a change of a step on the database of the migration: a SQL script, or a function of the database. */
+/** Runs a change of a step on the database of the migration: a SQL script, a function of the database, or `null`, which does nothing. */
 export async function runChange(
   database: MigrationDatabase,
-  change: MigrationChange,
+  change: MigrationChange | null,
 ): Promise<void> {
-  await (typeof change === "string" ? database.script(change) : change(database))
+  await (typeof change === "string" ? database.script(change) : change?.(database))
 }
 
 /** Returns the index of the last irreversible step, which keeps a migration or a baseline of `steps` from being undone, or -1. */
@@ -286,8 +287,8 @@ export function findStepProblem(value: unknown): string | undefined {
     return `has unknown property ${unknownKey}`
   }
   const { up, down, irreversible, outsideTransaction, adopt } = value
-  if (!isChange(up)) {
-    return "requires up as a non-blank SQL script or a function"
+  if (up !== null && !isChange(up)) {
+    return "requires up as a non-blank SQL script or a function, or null when there is nothing to apply"
   }
   if (irreversible !== undefined && irreversible !== true) {
     return "requires irreversible as true, or no irreversible"
@@ -310,7 +311,7 @@ export function findStepProblem(value: unknown): string | undefined {
   }
   return outsideTransaction === undefined
     ? undefined
-    : findOutsideTransactionProblem(outsideTransaction, isChange(down))
+    : findOutsideTransactionProblem(outsideTransaction, isChange(up), isChange(down))
 }
 
 /** Returns what makes `value` not the `adopt` of a step, such as `requires adopt.when as a non-blank SQL query or a function`, or `undefined` when it is one. */
@@ -390,8 +391,12 @@ function findBaselineStepProblem(step: MigrationStep): string | undefined {
     : "has outsideTransaction, which a baseline cannot have, since it records the migrations that it replaces in its transaction"
 }
 
-/** Returns what makes `value` not the `outsideTransaction` of a step, or `undefined` when it is one; `hasDown` tells whether the step has a change in `down`. */
-function findOutsideTransactionProblem(value: unknown, hasDown: boolean): string | undefined {
+/** Returns what makes `value` not the `outsideTransaction` of a step, or `undefined` when it is one; `hasUp` and `hasDown` tell whether the step has a change in `up` and in `down`. */
+function findOutsideTransactionProblem(
+  value: unknown,
+  hasUp: boolean,
+  hasDown: boolean,
+): string | undefined {
   if (!isNonArrayObject(value)) {
     return "requires outsideTransaction as an object with up, down, or both"
   }
@@ -411,7 +416,10 @@ function findOutsideTransactionProblem(value: unknown, hasDown: boolean): string
       return `requires outsideTransaction.${name} as a non-blank SQL script or a function, or no outsideTransaction.${name}`
     }
   }
-  // In a transaction, the step rolls back with `down`, which must undo what `outsideTransaction.down` undoes outside one.
+  // In a transaction, the step runs `up` and `down`, which must do what the changes of `outsideTransaction` do outside one.
+  if (up !== undefined && !hasUp) {
+    return "has outsideTransaction.up without a change in up, which applies the step in a transaction"
+  }
   if (down !== undefined && !hasDown) {
     return "has outsideTransaction.down without a change in down, which rolls the step back in a transaction"
   }

@@ -36,6 +36,15 @@ describe("defineMigration", () => {
     ])
   })
 
+  test("accepts null for a direction that has nothing to do, and requires up", () => {
+    defineMigration([
+      { up: "UPDATE form SET name = ''", down: null },
+      { up: null, down: "DELETE FROM form WHERE name IS NULL" },
+    ])
+    // @ts-expect-error -- a forgotten up
+    defineMigration({ down: "DELETE FROM form WHERE name IS NULL" })
+  })
+
   test("requires each step to specify down or irreversible: true", () => {
     defineMigration([
       { up: "UPDATE form SET name = ''", down: null },

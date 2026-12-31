@@ -27,6 +27,12 @@ describe("toMigrationSteps", () => {
     expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
   })
 
+  it("accepts a step whose up is null, which has nothing to apply", () => {
+    const steps = [{ up: null, down: "SELECT 1" }]
+
+    expect(toMigrationSteps("0001_form", steps, requirement)).toBe(steps)
+  })
+
   it("accepts steps with outsideTransaction for the same directions, beside a step that changes nothing in one of them", () => {
     const createFormIndex = {
       up: "CREATE INDEX form_name_idx ON form (name)",
@@ -41,6 +47,11 @@ describe("toMigrationSteps", () => {
       down: null,
       outsideTransaction: { up: "VACUUM ANALYZE form" },
     }
+    const vacuumOnRollback = {
+      up: null,
+      down: "ANALYZE form",
+      outsideTransaction: { down: "VACUUM ANALYZE form" },
+    }
     const addValue = {
       up: "ALTER TYPE status ADD VALUE 'draft'",
       irreversible: true,
@@ -49,7 +60,7 @@ describe("toMigrationSteps", () => {
 
     for (const steps of [
       [createFormIndex],
-      [createFormIndex, createFormIndex, vacuum],
+      [createFormIndex, createFormIndex, vacuum, vacuumOnRollback],
       [createFormIndex, addValue],
     ]) {
       expect(toMigrationSteps("0002_index_form", steps, requirement)).toBe(steps)
@@ -104,7 +115,10 @@ describe("toMigrationSteps", () => {
 
   it.each([
     ["is not an object with up and either down or irreversible", null],
-    ["requires up as a non-blank SQL script or a function", { down: "SELECT 1" }],
+    [
+      "requires up as a non-blank SQL script or a function, or null when there is nothing to apply",
+      { down: "SELECT 1" },
+    ],
     [
       "requires down as a non-blank SQL script or a function, or null when there is nothing to undo",
       { up: "SELECT 1", down: 1 },
@@ -137,6 +151,10 @@ describe("toMigrationSteps", () => {
     [
       "requires outsideTransaction.down as a non-blank SQL script or a function, or no outsideTransaction.down",
       { up: "SELECT 1", down: "SELECT 2", outsideTransaction: { down: 1 } },
+    ],
+    [
+      "has outsideTransaction.up without a change in up, which applies the step in a transaction",
+      { up: null, down: "SELECT 1", outsideTransaction: { up: "SELECT 2" } },
     ],
     [
       "has outsideTransaction.down without a change in down, which rolls the step back in a transaction",
@@ -248,7 +266,9 @@ describe("toMigrationSteps", () => {
   it("rejects blank SQL text of up and down, such as of the template of a new migration", () => {
     expect(() =>
       toMigrationSteps("0001_form", { up: " \n ", down: "DROP TABLE form" }, requirement),
-    ).toThrow("Step 1 of migration 0001_form requires up as a non-blank SQL script or a function")
+    ).toThrow(
+      "Step 1 of migration 0001_form requires up as a non-blank SQL script or a function, or null when there is nothing to apply",
+    )
     expect(() =>
       toMigrationSteps(
         "0001_form",
