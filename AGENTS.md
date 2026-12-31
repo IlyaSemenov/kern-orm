@@ -28,6 +28,7 @@ Before starting a task, find the documents that cover it in the [project documen
 - Reserve query methods for common operations such as filtering and sorting.
   Prefer [standalone functions](contributing/decisions/queries/methods-and-functions.md) that compose through `use` for specialized query transformations, even when they need access to query internals.
 - Change the public API of `kern-db`, `kern-orm`, and `kern-migrations` by the [compatibility rules](contributing/architecture/compatibility.md#rules-of-1x).
+  Do not keep a worse design only to satisfy these rules formally: when an incompatible change makes the system better and is unlikely to break real code, propose it to the maintainer as a soft breaking change, telling what it breaks, and make it without a major version once they agree.
 - In a package before 1.0, change or remove a public API without a compatibility path in code, such as a deprecated alias, a runtime check of a removed option, or a type that rejects its former use, such as `alias?: never`.
 - Design the API and its documentation for the common case of one `Db` imported across the application, such as `import { db } from "#db"`: code of that case must not need to refer to a schema.
   Require schemas in user code only where the code has no `Db`, such as in code shared by several Dbs.
