@@ -1,5 +1,18 @@
 # kern-orm
 
+## 1.4.0
+
+### Minor Changes
+
+- 4ee6935: Add `cast(value, type)`, which converts an expression to another PostgreSQL type, such as `cast(field.config.getText("limit"), t.integer).gt(3)`.
+- 7cad61a: Add `set(path, value)` and `remove(path)` to `jsonb` expressions, which change one property of a value, such as `config: field.config.set(["settings", "limit"], 5)` in an update.
+- 38968a6: Add `hasKey(key)`, `hasAnyKey(keys)`, and `hasAllKeys(keys)` to `jsonb` expressions, which test the keys of an object, and `containedIn(value)`, which tells whether another value contains it, such as `field.config.get("choices").containedIn(["Yes", "No"])`.
+
+### Patch Changes
+
+- 542fa33: Fix the type error of `isNull()` and `isNotNull()` on a result of arithmetic, such as `item.price.add(1).isNull()`.
+- 3105a4b: Fix the type error of `param`, `sql`, and `caseWhen` with a JSON type of `transform` that stores values without keys, such as `t.jsonb.of<number>().transform(...)`.
+
 ## 1.3.0
 
 ### Minor Changes
