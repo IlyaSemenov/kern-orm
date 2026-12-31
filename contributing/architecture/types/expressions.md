@@ -171,7 +171,6 @@ A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall
     The checks `JsonSetPathCheck` and `JsonRemovePathCheck` name in the error the keys that the end of the path takes.
     `set` replaces an element of a tuple only by the literal index of a required one, since another index may add an element, and `remove` deletes none, while a path may lead through any element.
     A shape of both arrays and objects takes no key.
-  - `OwnOperatorsOf<this>` gives the operators of the expression without the index signature of `OperatorDefinitions` that `this["O"]` has, which would hide `isNull` of the result.
 - `get` gives `NULL` for a JSON `null` value, by `nullif` around the property ([decision](../../decisions/expressions/json-null-of-a-property.md)), so its result is an ordinary nullable expression of `json` or `jsonb`, whatever takes it, such as `coalesce`, a column of a union, or a cursor.
   - `json` has no `=`, so its property is compared as text, which PostgreSQL gives without the spaces around the value.
   - A JSON operator called on the result of `get` reads the property without the `nullif`, which it recognizes by the identity of the fragments of the raw node: a JSON `null` value has no properties, and PostgreSQL uses an expression index only for the same expression.

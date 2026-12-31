@@ -104,8 +104,8 @@ bench("custom type with an operator", () => {
 
 bench("set of a nested property of JSON", () => {
   return config.set(["settings", "limit"], 5)
-}).types([950, "instantiations"])
+}).types([939, "instantiations"])
 
 bench("remove of a property of JSON", () => {
   return config.remove("note")
-}).types([618, "instantiations"])
+}).types([607, "instantiations"])

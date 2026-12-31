@@ -96,6 +96,8 @@ test("operands are the values that the type accepts or expressions of its values
 
 test("the result keeps the operators of the type", () => {
   accounts.where(columns => columns.visits.add(1).mod(2).eq(0))
+  accounts.where(columns => columns.bonus.add(1).isNull())
+  accounts.where(columns => columns.bonus.add(1).mul(2).isNotNull())
 
   // @ts-expect-error Floating-point types have no mod.
   accounts.where(columns => columns.rate.add(1).mod(2).eq(0))

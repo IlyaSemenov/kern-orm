@@ -20,7 +20,11 @@ const betweenSymmetric = defineGenericOperator<BetweenSymmetric>(
   (self, low, high) =>
     sql(t.boolean)`${self} BETWEEN SYMMETRIC ${param(self, low)} AND ${param(self, high)}`,
 )
-const score = t.integer.withOperators({ betweenSymmetric })
+interface Same extends OperatorSignature {
+  readonly method: () => Expression<this["T"], this["O"], this["I"]>
+}
+const same = defineGenericOperator<Same>(self => self as never)
+const score = t.integer.withOperators({ betweenSymmetric, same })
 const event = declareTable("event", {
   rank: score,
   day: t.date.withOperators({ betweenSymmetric }),
@@ -60,4 +64,13 @@ test("generic operators infer Boolean nullability from self and both bounds", ()
   expectTypeOf(nullable.betweenSymmetric(1, 10)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(value.betweenSymmetric(nullable, 10)).toEqualTypeOf<Expression<boolean | null>>()
   expectTypeOf(value.betweenSymmetric(1, nullable)).toEqualTypeOf<Expression<boolean | null>>()
+})
+
+test("a result with the operators of the expression has them and the base operators", () => {
+  from(event).where(columns => columns.rank.same().betweenSymmetric(1, 10))
+  from(event).where(columns => columns.rank.same().same().isNull())
+  from(event).where(columns => columns.rank.same().isNotNull())
+
+  // @ts-expect-error The type has no such operator.
+  from(event).where(columns => columns.rank.same().like("1"))
 })

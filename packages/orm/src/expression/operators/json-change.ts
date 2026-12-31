@@ -6,7 +6,6 @@ import type { ArgumentOfEach } from "../../utils/type-helpers"
 import type { AnyExpression, Expression } from "../expression"
 import { getType, toExpression, toNode, toValueNode } from "../expression"
 
-import type { OwnOperatorsOf } from "./generic"
 import type { JsonKey, JsonShapeOf, JsonSignature } from "./json"
 import { createLostValueCheck } from "./json-text"
 
@@ -219,14 +218,14 @@ export interface JsonbSetSignature extends JsonSignature {
   readonly method: <const P extends JsonPath<JsonShapeOf<this>>>(
     path: P & JsonSetPathCheck<JsonShapeOf<this>, P>,
     value: JsonSetValue<JsonShapeOf<this>, P>,
-  ) => Expression<this["T"], OwnOperatorsOf<this>, this["I"], this["mapping"]>
+  ) => Expression<this["T"], this["O"], this["I"], this["mapping"]>
 }
 
 /** Signature of `remove` of `jsonb`: deletes the value at a path. */
 export interface JsonbRemoveSignature extends JsonSignature {
   readonly method: <const P extends JsonPath<JsonShapeOf<this>>>(
     path: P & JsonRemovePathCheck<JsonShapeOf<this>, P>,
-  ) => Expression<this["T"], OwnOperatorsOf<this>, this["I"], this["mapping"]>
+  ) => Expression<this["T"], this["O"], this["I"], this["mapping"]>
 }
 
 const setFragments: readonly string[] = ["jsonb_set(", ", ", ", ", ")"]

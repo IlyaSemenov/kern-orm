@@ -1,7 +1,7 @@
 import type { SqlValue } from "../../type/type"
 import type { AnyExpression } from "../expression"
 
-import type { OperatorDefinitions } from "./definitions"
+import type { NoOperators, OperatorDefinitions } from "./definitions"
 
 declare const operatorSignature: unique symbol
 
@@ -20,7 +20,9 @@ export interface OperatorSignature {
   readonly mapping: unknown
   readonly T: unknown
   readonly I: unknown
-  readonly O: OperatorDefinitions
+  // Not `OperatorDefinitions`, whose index signature would stay in `this["O"]` and replace `isNull` and `isNotNull` of a result with these operators.
+  /** Operators of the type of the expression, which a result of the same type has. */
+  readonly O: NoOperators
   // oxlint-disable-next-line typescript/no-explicit-any -- methods take and return arbitrary values
   readonly method: (...args: any[]) => unknown
 }
@@ -45,13 +47,6 @@ export type ApplySignature<
   readonly O: O
 })["method"] &
   object
-
-// `ApplySignature` intersects `O` with `OperatorDefinitions` of `OperatorSignature`, whose index signature would replace `isNull` and `isNotNull` of an expression of these operators.
-/** Operators of the type of the expression that a generic operator of signature `S` is called on, such as `OwnOperatorsOf<this>`, for a result that has the same type. */
-export type OwnOperatorsOf<S extends OperatorSignature> = S["O"] extends OperatorDefinitions &
-  (infer O extends OperatorDefinitions)
-  ? O
-  : never
 
 /** Implementation of a generic operator of signature `S`: the expression it is called on, followed by the call arguments. */
 export type GenericOperatorImplementation<
