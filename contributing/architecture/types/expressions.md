@@ -176,6 +176,7 @@ A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall
   `transform` puts the values that its base type decodes into the signatures of the JSON operators (`TransformedOperators`), since its own values do not tell what the column stores.
   Adding `jsonbOperators` again to a type of `transform` replaces these signatures with those that read its own values.
   - `JsonKey` gives the keys of every member of a union, and `JsonProperty` the values of those that have the key, without `undefined` and `null`; the result adds `null` for every key, since the shape is not checked.
+    For a shape without keys, such as a number, it gives `NoJsonKeys`, which rejects every key and names the reason, rather than `never`, with which the operators of a type of `transform` would not match `OperatorDefinitions`, so that `param`, `sql`, `caseWhen`, and `cast` would reject the type.
   - An index of a scalar gives the scalar itself, as PostgreSQL does for the first and the last index of a `jsonb` scalar.
   - `getText` keeps a union of strings, whose text is the string itself, and gives `string` for any other value.
   - A result of `get` of a Boolean property passes for a condition, as a column of `jsonb.of<boolean>()` does, and PostgreSQL rejects the statement.

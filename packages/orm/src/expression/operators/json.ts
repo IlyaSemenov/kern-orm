@@ -34,8 +34,19 @@ export type JsonShapeOf<S extends JsonSignature> = S["storedJson"] extends { val
   : Exclude<S["sqlValue"], null>
 
 // `symbol` is not a JSON value, so only `unknown`, `any`, and `{}` include it: the values of a type without `of`.
-/** Keys that `get` and `getText` take for JSON of shape `T`: the keys of its objects, the indexes of its arrays, and any of them for a shape that is not declared. */
-export type JsonKey<T> = symbol extends T
+/** Keys that `get` and `getText` take for JSON of shape `T`: the keys of its objects, the indexes of its arrays, and any of them for a shape that is not declared; `NoJsonKeys` when no value of the shape has keys. */
+export type JsonKey<T> = [DeclaredJsonKey<T>] extends [never]
+  ? // Not `never`, to which `any` is not assignable: the operators of a type of `transform` would not match `OperatorDefinitions`.
+    NoJsonKeys
+  : DeclaredJsonKey<T>
+
+/** Type that a key of `get` and `getText` is checked against when no value of the shape has keys, naming the reason. */
+export interface NoJsonKeys {
+  readonly "the JSON has no keys, such as a number": never
+}
+
+/** Keys of `JsonKey`, or `never` when no value of shape `T` has them. */
+type DeclaredJsonKey<T> = symbol extends T
   ? string | number
   : T extends readonly unknown[]
     ? number

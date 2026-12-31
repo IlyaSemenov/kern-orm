@@ -8,7 +8,7 @@ import { from } from "../../query/select"
 import { declareTable } from "../../table/table"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
-import { coalesce } from "../functions"
+import { caseWhen, cast, coalesce } from "../functions"
 import { param, sql } from "../sql"
 
 import { jsonbOperators } from "./json"
@@ -269,6 +269,35 @@ describe("a converted type", () => {
     converted.where(row => row.once.contains({ id: 1 }))
     // @ts-expect-error The stored property is a string.
     converted.where(row => row.added.contains({ id: 1 }))
+  })
+
+  test("has a type that functions take when the stored JSON has no keys", () => {
+    const amount = t.jsonb
+      .of<number>()
+      .transform({ decode: value => String(value), encode: (value: string) => Number(value) })
+    const scalar = from(
+      declareTable("scalar", {
+        amount,
+      }),
+    )
+
+    const query = scalar.select(row => ({
+      param: param(amount, "1"),
+      fragment: sql(amount)`1`,
+      choice: caseWhen(amount, [[row.amount.eq("1"), "2"]], "3"),
+      cast: cast(param(t.text, "1"), amount),
+    }))
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      param: string
+      fragment: string
+      choice: string
+      cast: string
+    }>()
+
+    // @ts-expect-error A number has no keys.
+    scalar.where(row => row.amount.get("a").isNull())
+    // @ts-expect-error A number has no keys.
+    scalar.where(row => row.amount.getText("a").isNull())
   })
 
   test("keeps the operators of other types by their name", () => {

@@ -62,6 +62,7 @@ export type {
   JsonShapeOf,
   JsonSignature,
   JsonText,
+  NoJsonKeys,
   StoredJsonOperators,
   TransformedOperators,
 } from "./expression/operators/json"
