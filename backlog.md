@@ -13,7 +13,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): what still requires PostgreSQL 19.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
-- [More JSON operators](backlog/json-operators.md): SQL expressions as new values, and JSON paths.
+- [More JSON operators](backlog/json-operators.md): keys that are columns, SQL expressions as new values, and JSON paths.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
