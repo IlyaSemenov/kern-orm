@@ -158,6 +158,20 @@ A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall
 ## JSON operators
 
 - `get`, `getText`, and `isJsonNull` of `jsonOperators` and `jsonbOperators` (`expression/operators/json.ts`) are the SQL `->`, `->>`, and a test of `json_typeof` or `jsonb_typeof`, and `contains` of `jsonbOperators` is `@>`, as binary nodes, except the test, which is a comparison.
+- `set` and `remove` of `jsonbOperators` (`expression/operators/json-change.ts`) are `jsonb_set` and `#-` ([decision](../../decisions/expressions/changes-of-json-properties.md)).
+  - The result has the type of the expression, its decoder and operators too, and is `NULL` when the expression is.
+  - The path is a parameter of `text[]`, since no index serves the result, so statements that differ only in the path share their text.
+  - After `get`, they keep the `nullif`, unlike the operators that read a property: both fail in PostgreSQL for a whole value that is a scalar, also a JSON `null` value.
+  - `set` writes a property of `undefined` inside the value as the column does, by leaving it out, and rejects the other values that `contains` rejects at any depth, also an element of `undefined`, which JSON would write as `null`.
+    A SQL `NULL` would make the whole result `NULL`, so a plain `null` is a JSON `null` value.
+  - The types follow each path of a union on its own, through every member of the shape that has each key (`JsonPlacesOf`), and `set` takes the intersection of the values at the ends (`JsonSetValue`).
+    A member that certainly lacks a key is left out, since PostgreSQL changes nothing there, except for the last key of `set`.
+    A key that may be another one at runtime makes the path invalid: a string for an array, whose digits PostgreSQL reads as an index, and a key of many values, such as a `string`, beside declared properties or a narrower index signature.
+    A template such as `field_${key}` is rejected beside any declared property, since TypeScript finds a template of a branded string disjoint from a key that it can equal (`KeyConflict`).
+    The checks `JsonSetPathCheck` and `JsonRemovePathCheck` name in the error the keys that the end of the path takes.
+    `set` replaces an element of a tuple only by the literal index of a required one, since another index may add an element, and `remove` deletes none, while a path may lead through any element.
+    A shape of both arrays and objects takes no key.
+  - `OwnOperatorsOf<this>` gives the operators of the expression without the index signature of `OperatorDefinitions` that `this["O"]` has, which would hide `isNull` of the result.
 - `get` gives `NULL` for a JSON `null` value, by `nullif` around the property ([decision](../../decisions/expressions/json-null-of-a-property.md)), so its result is an ordinary nullable expression of `json` or `jsonb`, whatever takes it, such as `coalesce`, a column of a union, or a cursor.
   - `json` has no `=`, so its property is compared as text, which PostgreSQL gives without the spaces around the value.
   - A JSON operator called on the result of `get` reads the property without the `nullif`, which it recognizes by the identity of the fragments of the raw node: a JSON `null` value has no properties, and PostgreSQL uses an expression index only for the same expression.
@@ -166,7 +180,7 @@ A value that PostgreSQL computes, such as the result of `add` or `sum`, can fall
   - `get`, `getText`, and `contains` of a selected field, or of the value that a query selects, keep the `nullif`, since it may be a key of groups, which PostgreSQL finds in `HAVING` only as the same expression.
     PostgreSQL rejects a query that repeats a key such as `details.get("status")` to read a property of it, rather than reads it from the selected field.
     `isJsonNull` drops it there too, so PostgreSQL rejects it for a key of groups, which puts both values into one group.
-- A key is a `literal` node, a constant of the statement text, rather than a parameter, with which a generic plan uses no expression index and PostgreSQL does not find the same expression among the keys of groups.
+- A key of `get` and `getText` is a `literal` node, a constant of the statement text, rather than a parameter, with which a generic plan uses no expression index and PostgreSQL does not find the same expression among the keys of groups.
   An integer is an index of an array, and a string a key of an object, also when it has only digits.
 - `isJsonNull` is never `NULL`, as `isNull`.
 - `contains` binds the JSON text of a plain value, and rejects a value that JSON would leave out, write as an empty object, or write as `null` at any depth, such as `undefined`, an expression, a `Map`, or `NaN`, since the condition would match other rows.

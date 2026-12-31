@@ -7,7 +7,6 @@ import { getJsonbType, getJsonType } from "../../type/json"
 import type { JsonbTypeOperators, JsonTypeOperators, TextTypeOperators } from "../../type/operators"
 import { getTextType } from "../../type/text"
 import type { AnyType } from "../../type/type"
-import { isPlainObject } from "../../utils/plain-object"
 import type { AnyExpression, Expression } from "../expression"
 import {
   isFieldExpression,
@@ -21,6 +20,9 @@ import {
 import type { BooleanResult, SqlOperand, SqlOperandValue } from "./comparison"
 import type { GenericOperator, GenericOperatorSignature, OperatorSignature } from "./generic"
 import { defineGenericOperator } from "./generic"
+import type { JsonbRemoveSignature, JsonbSetSignature } from "./json-change"
+import { removeAtPath, setAtPath } from "./json-change"
+import { createLostValueCheck } from "./json-text"
 
 /** Signature of an operator that reads the stored JSON of the expression it is called on. */
 export interface JsonSignature extends OperatorSignature {
@@ -170,6 +172,8 @@ export type JsonbOperators = {
   getText: GenericOperator<JsonGetTextSignature>
   isJsonNull: GenericOperator<JsonNullTestSignature>
   contains: GenericOperator<JsonContainsSignature>
+  set: GenericOperator<JsonbSetSignature>
+  remove: GenericOperator<JsonbRemoveSignature>
 }
 
 /** Operators `O` of a type of `transform` whose base type decodes values `Stored`: its JSON operators keep reading the stored JSON, whose shape the values of the new type do not tell. */
@@ -177,6 +181,8 @@ export type TransformedOperators<O, Stored> = O extends
   | { get: GenericOperatorSignature<JsonSignature> }
   | { getText: GenericOperatorSignature<JsonSignature> }
   | { contains: GenericOperatorSignature<JsonSignature> }
+  | { set: GenericOperatorSignature<JsonSignature> }
+  | { remove: GenericOperatorSignature<JsonSignature> }
   ? StoredJsonOperators<O, Stored>
   : O
 
@@ -221,9 +227,11 @@ export const jsonOperators: JsonOperators = {
 }
 
 /**
- * Operators of `jsonb`, which read the stored JSON: those of `jsonOperators`, whose `get` gives `jsonb`, and `contains`, the SQL `@>`.
+ * Operators of `jsonb`, which read and change the stored JSON: those of `jsonOperators`, whose `get` gives `jsonb`, `contains`, the SQL `@>`, `set`, the SQL `jsonb_set`, and `remove`, the SQL `#-`.
  *
  * `contains(value)` tells whether the value has every key and every element of `value`, at any depth, whatever the order of the elements.
+ * `set(path, value)` replaces or adds the value at a key, or at an array of keys from the outside in, and `remove(path)` deletes it.
+ * Both keep the type of the expression, and change nothing when a value inside it on the way to the last key is missing or a scalar, such as a number or a JSON `null` value, while PostgreSQL rejects an expression whose whole value is a scalar.
  */
 export const jsonbOperators: JsonbOperators = {
   get: /* @__PURE__ */ defineGenericOperator<JsonbGetSignature>(
@@ -240,6 +248,12 @@ export const jsonbOperators: JsonbOperators = {
         right: toContainedNode(value),
       }),
     ),
+  ),
+  set: /* @__PURE__ */ defineGenericOperator<JsonbSetSignature>(
+    (self, path, value) => setAtPath(self, path, value) as never,
+  ),
+  remove: /* @__PURE__ */ defineGenericOperator<JsonbRemoveSignature>(
+    (self, path) => removeAtPath(self, path) as never,
   ),
 }
 
@@ -335,31 +349,8 @@ function toContainedNode(value: unknown): ExpressionNode {
   return toValueNode(text)
 }
 
-/**
- * Replacer of `JSON.stringify` that rejects a value that JSON leaves out or writes as another one, such as `undefined`, `NaN`, a SQL expression, or a `Map`.
- *
- * The condition would lose it without an error and match other records.
- */
-function rejectLostValue(key: string, value: unknown): unknown {
-  switch (typeof value) {
-    case "undefined":
-    case "function":
-    case "symbol":
-      break
-    case "object":
-      if (value === null || Array.isArray(value) || isPlainObject(value)) {
-        return value
-      }
-      break
-    case "number":
-      if (Number.isFinite(value)) {
-        return value
-      }
-      break
-    default:
-      return value
-  }
-  throw new TypeError(
-    `contains of JSON takes only JSON values${key === "" ? "" : `, unlike the value of ${JSON.stringify(key)}`}; pass a SQL expression as the whole value`,
-  )
-}
+// The condition would lose the value without an error and match other records.
+const rejectLostValue = /* @__PURE__ */ createLostValueCheck(
+  "contains",
+  "pass a SQL expression as the whole value",
+)

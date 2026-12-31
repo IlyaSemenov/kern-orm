@@ -19,7 +19,7 @@ Operators by type:
 - types with SQL `=`, which are every built-in type except `json`, `jsonWithJsonNull`, and arrays of them: `eq`, `ne`, and `in`;
 - ordered types, which are numbers, text, `uuid`, dates, times, intervals, `inet`, `cidr`, and enums: `lt`, `lte`, `gt`, `gte`, and `between`;
 - `text`, `varchar`, and `char`: `like`, `ilike`, `contains`, `startsWith`, `endsWith`, `icontains`, `istartsWith`, `iendsWith`, `lower`, `upper`, `trim`, `left`, `right`, `substr`, and `length`;
-- `json` and `jsonb`: `get`, `getText`, and `isJsonNull`, and for `jsonb` also `contains`;
+- `json` and `jsonb`: `get`, `getText`, and `isJsonNull`, and for `jsonb` also `contains`, `set`, and `remove`;
 - numbers: `add`, `sub`, `mul`, and `div`, and for integers and `numeric` also `mod`;
 - `vector`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`.
 
@@ -222,6 +222,44 @@ await db.field
 
 It is the SQL `@>`, so an empty object or array in the part matches any object or array there.
 A property of `undefined` throws, so that a value missing by mistake does not match more records.
+
+### Changing a property
+
+To change one property of a `jsonb` column rather than write the whole value, call `set` with its key in the callback of [`update`](./mutations#updating).
+Pass the keys of a nested property as an array, from the outside in:
+
+```ts
+await db.field.find(fieldId).update(field => ({
+  config: field.config.set(["settings", "limit"], 5),
+}))
+```
+
+To delete an optional property, a key of a record, or an element of an array, call `remove`:
+
+```ts
+await db.field.find(fieldId).update(field => ({
+  config: field.config.remove("placeholder"),
+}))
+```
+
+Two transactions that change separate properties of one record at once, such as `limit` and `multiple` of the settings, keep both changes at the default isolation level, while writing back a whole value that each has read may lose one of them.
+
+- `set` adds the last key when it is missing, but not the objects before it: without `settings`, or when it is `null`, the example of `limit` changes nothing.
+  So a field of the kind `text` stays as it is.
+- When the shape is a union, the last key must be one that every member has, so `set` does not take `choices` here, which a text field lacks.
+  The value must fit every member with the key, so `set` does not take another `kind`.
+  To turn a value into another member of the union, write the whole value.
+- `set` takes `null` as a JSON `null` value, where the shape has it, and plain values only.
+  For a SQL expression, write `jsonb_set` in a [`sql` fragment](./sql-fragments).
+- An index of an array counts as in `get`.
+  When the path ends in an index out of the range of the array, `set` adds the value at the nearer end, and `remove` changes nothing.
+- For a column without a declared shape, `"0"` and `0` are the same step of a path, unlike in `get`: an index in an array, and a key in an object.
+  PostgreSQL rejects the statement when a string that is not an integer leads into an array.
+- A column that is `NULL` stays `NULL`, and so does a property that you change after `get`, when it is missing or a JSON `null` value.
+  To start from a value, call `set` on [`coalesce`](./expressions#replacing-null) of the column, such as `coalesce(form.options, {}).set("color", "red")`.
+- PostgreSQL rejects the statement when the whole value of the column is a JSON `null` value, a string, a number, or a Boolean value, so filter such records out.
+
+Both return an expression of the type of the column, so you can chain them, and select the changed value without storing it.
 
 ### Indexes of properties
 

@@ -96,7 +96,7 @@ await db.field.where({ formId }).update(field => ({
 }))
 ```
 
-The callback can use any [operator](./operators) or [`sql` fragment](./sql-fragments).
+The callback can use any [operator](./operators) or [`sql` fragment](./sql-fragments), such as to [change one property](./operators#changing-a-property) of a `jsonb` column.
 
 To compute a value from [related records](./relations), such as the number of fields of each form, return a query of one value from the callback:
 

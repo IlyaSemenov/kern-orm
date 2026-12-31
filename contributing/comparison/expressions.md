@@ -103,6 +103,19 @@ All of them escape `%`, `_`, and `\` in the searched text, also of an expression
   The lookup `contains` is `@>`.
 - Drizzle ORM, lacks: its `json` and `jsonb` columns have no operators of properties, so a query writes them in `sql` ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/pg-core/columns/jsonb.ts)).
 
+## Changes of a property of a JSON value
+
+`field.config.set(["settings", "limit"], 5)` and `field.config.remove("placeholder")` in an update are `jsonb_set` and `#-`.
+Types check the path of both, and the new value of `set`, by the shape of the column.
+
+- Orchid ORM, differs: `jsonSet` and `jsonRemove` take a key or an array of keys, which types do not check.
+  The new value of `jsonSet` is `unknown`, and may be a SQL expression.
+  `jsonReplace` changes only a value that exists, and `jsonInsert` inserts an element into an array ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/pqb/src/columns/operators.ts#L506-L620)).
+- Prisma ORM, lacks: an update takes the whole value of a JSON field ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/data_input_mapper/update.rs#L42-L59)).
+- Kysely, lacks: its builder of JSON paths only reads a value, so a query writes `jsonb_set` in `sql` or by `fn` ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/query-builder/json-path-builder.ts#L95-L181)).
+- Drizzle ORM, lacks: a query writes `jsonb_set` in `sql`, as for the operators of [properties](#properties-of-json-values).
+- Django, lacks: its database functions for JSON, `JSONArray` and `JSONObject`, only build values ([docs](https://github.com/django/django/blob/6.0.10/docs/ref/models/database-functions.txt)).
+
 ## Arithmetic of expressions
 
 Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` also `mod`, whose result has the type of the expression they are called on, such as `item.price.mul(item.quantity)`.

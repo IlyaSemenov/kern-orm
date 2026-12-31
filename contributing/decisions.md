@@ -65,6 +65,7 @@ Filters, queries in expressions, and SQL fragments.
 - [`undefined` in an object condition](decisions/expressions/undefined-in-object-conditions.md): `where` rejects it, and `whereDefined` leaves it out.
 - [Relations in object conditions](decisions/expressions/relations-in-object-conditions.md): an object condition that some related record matches, rather than operators such as `some` and `every`, `null` for no record, or any condition.
 - [Result of arithmetic of the type of the expression](decisions/expressions/arithmetic-result-type.md): not read from the types of both operands.
+- [Changes of JSON properties](decisions/expressions/changes-of-json-properties.md): `set` and `remove` of `jsonb`, whose types take what fits every member of the shape, rather than any key of a member, a merge of an object, or a SQL expression as the value.
 - [JSON `null` of a property as `NULL`](decisions/expressions/json-null-of-a-property.md): by `nullif` around `->`, rather than a JSON `null` value read as `null`, value conversions that track it in types, or the marker `jsonNull`.
 - [Name of the negative inner product](decisions/expressions/negative-inner-product.md): `negativeInnerProduct` of the value of `<#>`, rather than `innerProduct` or `maxInnerProduct`.
 

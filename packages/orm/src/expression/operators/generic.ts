@@ -46,6 +46,13 @@ export type ApplySignature<
 })["method"] &
   object
 
+// `ApplySignature` intersects `O` with `OperatorDefinitions` of `OperatorSignature`, whose index signature would replace `isNull` and `isNotNull` of an expression of these operators.
+/** Operators of the type of the expression that a generic operator of signature `S` is called on, such as `OwnOperatorsOf<this>`, for a result that has the same type. */
+export type OwnOperatorsOf<S extends OperatorSignature> = S["O"] extends OperatorDefinitions &
+  (infer O extends OperatorDefinitions)
+  ? O
+  : never
+
 /** Implementation of a generic operator of signature `S`: the expression it is called on, followed by the call arguments. */
 export type GenericOperatorImplementation<
   S extends OperatorSignature,

@@ -44,6 +44,7 @@ export type {
   JsonOperators,
   StoredJsonOperators,
 } from "./expression/operators/json"
+export type { JsonbRemoveSignature, JsonbSetSignature } from "./expression/operators/json-change"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type { TextOperators } from "./expression/operators/text"
 export type {

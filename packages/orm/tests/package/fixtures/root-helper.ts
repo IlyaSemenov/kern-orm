@@ -150,6 +150,13 @@ export const readPayload = {
   contains: payload.contains.bind(payload),
 }
 
+/** Changed JSON, whose declaration names the operators of JSON, and bound operators that change it; see the file header. */
+export const changedPayload = payload.set("url", "/new")
+export const changePayload = {
+  set: payload.set.bind(payload),
+  remove: payload.remove.bind(payload),
+}
+
 const claimedJob = declareRows({
   ...job.columns,
   claimId: t.bigint,

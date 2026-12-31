@@ -5,6 +5,13 @@ import { bench } from "@ark/attest"
 import { declareTable, defineType, orderingOperators, param, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
+type Settings = { multiple: boolean; limit: number; hint?: string }
+
+const config = param(
+  t.jsonb.of<{ kind: "text" } | { kind: "choice"; settings: Settings; note?: string }>(),
+  { kind: "text" },
+)
+
 bench.baseline(() => {
   declareTable("baselineItem", {
     id: t.uuid.primaryKey(),
@@ -22,6 +29,9 @@ bench.baseline(() => {
   })
   param(t.smallint, 1)
   void sql(t.smallint)`1`
+  const baselineConfig = param(t.jsonb.of<{ a: { b?: number } }>(), { a: {} })
+  baselineConfig.set(["a", "b"], 1)
+  baselineConfig.remove(["a", "b"])
   defineType({ sqlType: "citext" })
     .withOperators(orderingOperators)
     .withOperators({
@@ -38,11 +48,11 @@ bench("transform with encode", () => {
     decode: value => Number(value),
     encode: (value: number) => String(value),
   })
-}).types([114, "instantiations"])
+}).types([116, "instantiations"])
 
 bench("transform of decode", () => {
   return t.timestamptz.transform({ decode: value => new Date(value) })
-}).types([101, "instantiations"])
+}).types([103, "instantiations"])
 
 bench("of", () => {
   return t.text.of<"a" | "b">()
@@ -57,7 +67,7 @@ bench("chain of nullable, transform, and with", () => {
     .nullable()
     .transform({ decode: value => Number(value) })
     .with(10, 2)
-}).types([151, "instantiations"])
+}).types([153, "instantiations"])
 
 bench("array", () => {
   return t.array(t.integer)
@@ -74,7 +84,7 @@ bench("table of derived types", () => {
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),
     kind: t.text.of<"a" | "b">(),
   })
-}).types([417, "instantiations"])
+}).types([419, "instantiations"])
 
 bench("param of a type", () => {
   return param(t.uuid, "x")
@@ -91,3 +101,11 @@ bench("custom type with an operator", () => {
       isAncestorOf: (self, other: string) => sql(t.boolean)`${self} @> ${param(self, other)}`,
     })
 }).types([131, "instantiations"])
+
+bench("set of a nested property of JSON", () => {
+  return config.set(["settings", "limit"], 5)
+}).types([950, "instantiations"])
+
+bench("remove of a property of JSON", () => {
+  return config.remove("note")
+}).types([618, "instantiations"])

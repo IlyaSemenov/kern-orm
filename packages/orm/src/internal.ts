@@ -66,6 +66,17 @@ export type {
   StoredJsonOperators,
   TransformedOperators,
 } from "./expression/operators/json"
+export type {
+  JsonbRemoveSignature,
+  JsonbSetSignature,
+  JsonPath,
+  JsonRemovePathCheck,
+  JsonSetPathCheck,
+  JsonSetValue,
+  NoValueOfEachMember,
+  NotARemovablePath,
+  NotASettablePath,
+} from "./expression/operators/json-change"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type {
   SubstrSignature,

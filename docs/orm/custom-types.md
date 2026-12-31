@@ -88,7 +88,7 @@ Add the operators that PostgreSQL has for the type with `withOperators`, reusing
 - `arithmeticOperators`: `add`, `sub`, `mul`, and `div`, for a type of numbers; their results have the type of the expression.
 - `exactArithmeticOperators`: those of `arithmeticOperators`, and `mod`, for a type of integers or exact numbers.
 - `jsonOperators`: `get`, `getText`, and `isJsonNull`, for a type of `json` values.
-- `jsonbOperators`: those of `jsonOperators`, and `contains`, for a type of `jsonb` values.
+- `jsonbOperators`: those of `jsonOperators`, and `contains`, `set`, and `remove`, for a type of `jsonb` values.
 - `vectorOperators`: `l2Distance`, `negativeInnerProduct`, `cosineDistance`, and `l1Distance`, for a vector type of pgvector, such as `halfvec`.
 
 ```ts

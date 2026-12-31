@@ -1159,6 +1159,35 @@ export const ormMatrix = defineMatrix({
           },
         },
         {
+          id: "json-property-changes",
+          title: "Changes of JSON properties",
+          description:
+            "Change or delete one property of a JSON column in an update, such as `settings.limit`, without writing the whole value, with types that check the path and the new value.",
+          research: research("expressions.md#changes-of-a-property-of-a-json-value"),
+          cells: {
+            kern: { status: "supported", href: "/orm/queries/operators#changing-a-property" },
+            drizzle: {
+              status: "unsupported",
+              note: "A query writes `jsonb_set` in `sql`.",
+            },
+            kysely: {
+              status: "unsupported",
+              note: "A query writes `jsonb_set` in `sql`; the builder of JSON paths only reads.",
+              href: `${kysely}/src/query-builder/json-path-builder.ts#L95-L181`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "An update takes the whole value.",
+              href: "https://github.com/prisma/prisma-engines/blob/7.10.1/query-compiler/schema/src/build/input_types/fields/data_input_mapper/update.rs#L42-L59",
+            },
+            orchid: {
+              status: "limited",
+              note: "`jsonSet`, `jsonReplace`, `jsonInsert`, and `jsonRemove`. Types check neither the paths nor the new values.",
+              href: `${orchid}/packages/pqb/src/columns/operators.ts#L506-L620`,
+            },
+          },
+        },
+        {
           id: "nullability-of-query-values",
           title: "Nullability of query values",
           description:
