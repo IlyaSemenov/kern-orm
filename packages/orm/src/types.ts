@@ -37,6 +37,7 @@ export type { GenericOperator } from "./expression/operators/generic"
 export type {
   JsonbGetSignature,
   JsonbOperators,
+  JsonContainedInSignature,
   JsonContainsSignature,
   JsonGetSignature,
   JsonGetTextSignature,
@@ -45,6 +46,7 @@ export type {
   StoredJsonOperators,
 } from "./expression/operators/json"
 export type { JsonbRemoveSignature, JsonbSetSignature } from "./expression/operators/json-change"
+export type { JsonbHasKeySignature, JsonbHasKeysSignature } from "./expression/operators/json-keys"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type { TextOperators } from "./expression/operators/text"
 export type {

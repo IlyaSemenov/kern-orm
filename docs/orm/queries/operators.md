@@ -223,6 +223,32 @@ await db.field
 It is the SQL `@>`, so an empty object or array in the part matches any object or array there.
 A property of `undefined` throws, so that a value missing by mistake does not match more records.
 
+To find the values that have nothing beyond a given one, call `containedIn` with a whole value of the shape, such as with the choices that a field may have:
+
+```ts
+await db.field
+  .where(field => field.config.get("choices").containedIn(["Yes", "No", "Maybe"]))
+  .select("id")
+```
+
+It is the SQL `<@`, so a field without some of these choices matches, and one with an empty array too.
+
+### Testing keys
+
+To find the records whose object has a key, whatever its value, call `hasKey`, and for several keys `hasAnyKey` or `hasAllKeys`:
+
+```ts
+await db.field.where(field => field.config.hasKey("placeholder")).select("id")
+await db.field.where(field => field.config.hasAllKeys(["choices", "settings"])).select("id")
+```
+
+- A key of a JSON `null` value counts, unlike in `get("placeholder").isNotNull()`.
+- They test the keys of the object itself, so for a nested object call them on the result of `get`, such as `field.config.get("settings").hasKey("limit")`.
+- To find an array with a string, call `contains(["Yes"])`.
+  In a column without a declared shape, the tests of keys are also `true` for an array with a string equal to the key, and for such a string itself.
+- For an empty list of keys, `hasAnyKey` is `false` and `hasAllKeys` is `true`.
+- For a column that is `NULL` or a missing property, all three are `null`, also with an empty list.
+
 ### Changing a property
 
 To change one property of a `jsonb` column rather than write the whole value, call `set` with its key in the callback of [`update`](./mutations#updating).
@@ -263,17 +289,17 @@ Both return an expression of the type of the column, so you can chain them, and 
 
 ### Indexes of properties
 
-PostgreSQL uses an index of the same expression for `getText` and `contains`, such as these for `getText("kind")` and `get("choices").contains(["Yes"])`:
+PostgreSQL uses an index of the same expression for `getText`, `contains`, and the tests of keys, such as these for `getText("kind")` and `get("choices").contains(["Yes"])`:
 
 ```sql
 CREATE INDEX ON form_field ((config ->> 'kind'));
 CREATE INDEX ON form_field USING gin ((config -> 'choices'));
 ```
 
-A GIN index of the whole column, `USING gin (config)`, serves `contains` of the column.
-A comparison of the result of `get`, such as `get("kind").eq("choice")`, uses neither.
+A GIN index of the whole column, `USING gin (config)`, serves `contains` and the tests of keys of the column, while one with `jsonb_path_ops` serves only `contains`.
+A comparison of the result of `get`, such as `get("kind").eq("choice")`, and `containedIn` of the column use none of them.
 
-The key is a part of the SQL text rather than a parameter.
+The key of `get` and `getText` is a part of the SQL text rather than a parameter.
 A key from the input of a user is safe, but each key makes a statement of its own.
 
 ### Telling JSON `null` from a missing key

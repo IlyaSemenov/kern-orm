@@ -166,6 +166,30 @@ describe("contains", () => {
   })
 })
 
+describe("containedIn", () => {
+  it("compiles <@ with a parameter of the JSON text or an expression", () => {
+    expect(compile(jsonb.get("a").containedIn(["b"]))).toEqual({
+      text: `(j) -> 'a' <@ $1`,
+      parameters: ['["b"]'],
+    })
+    expect(compile(jsonb.containedIn(sql`k`)).text).toBe(`(j) <@ (k)`)
+  })
+
+  it("rejects the values that contains rejects", () => {
+    expect(getThrownError(() => jsonb.containedIn({ a: undefined }))).toEqual(
+      new TypeError(
+        'containedIn of JSON takes only JSON values, unlike the value of "a"; pass a SQL expression as the whole value',
+      ),
+    )
+    expect(getThrownError(() => jsonb.containedIn(null as never))).toEqual(
+      new TypeError("containedIn of JSON takes a value other than null"),
+    )
+    expect(getThrownError(() => jsonb.containedIn({ toJSON: () => null }))).toEqual(
+      new TypeError("containedIn of JSON takes a value other than one that JSON writes as null"),
+    )
+  })
+})
+
 describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }) => {
   const db = bindSchema(defineSchema({ event }), database)
 
@@ -261,6 +285,20 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
 
     expect(await testTransaction(async () => await query)).toEqual([true, false, false, null, null])
     expect(await testTransaction(async () => await others)).toEqual([2, 3])
+  })
+
+  it("finds the values that another one contains, with NULL without the key", async () => {
+    const query = db.event
+      .orderBy("id")
+      .pluck(e => e.details.get("tags").containedIn(["c", "b", "a"]))
+    const ids = db.event
+      .where(e => e.details.containedIn({ event: "it's", status: null, tags: [], count: 10 }))
+      .orderBy("id")
+      .pluck("id")
+
+    // The array contains the empty one, and has no element of a JSON null value.
+    expect(await testTransaction(async () => await query)).toEqual([true, false, true, null, null])
+    expect(await testTransaction(async () => await ids)).toEqual([3, 4])
   })
 
   it("gives the element of a JSON null value in place of an array as in PostgreSQL", async () => {

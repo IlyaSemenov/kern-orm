@@ -5,6 +5,7 @@ Operators of arrays beyond `eq`, `ne`, and `in`, and the types and operators of 
 ## Arrays
 
 The operators `@>`, `<@`, and `&&` of arrays, which Drizzle ORM gives as `arrayContains`, `arrayContained`, and `arrayOverlaps` ([docs](https://orm.drizzle.team/docs/operators)), and the filters of Prisma ORM of a list that has an element, `has`, all given elements, `hasEvery`, or any of them, `hasSome` ([docs](https://www.prisma.io/docs/orm/v7/prisma-client/special-fields-and-types/working-with-scalar-lists-arrays)); Orchid ORM has array operators too ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/where.md#array-operators)).
+Give `@>` and `<@` the names that they have for `jsonb`, `contains` and `containedIn`.
 
 A condition that a column equals any element of an array column, `role = ANY (roles)`, is missing too, such as to join the roles that a visibility allows.
 

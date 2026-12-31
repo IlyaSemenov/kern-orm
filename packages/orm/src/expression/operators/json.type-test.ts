@@ -233,6 +233,54 @@ describe("contains", () => {
   })
 })
 
+describe("containedIn", () => {
+  test("takes a whole value of the shape", () => {
+    const allowed = [{ id: "a", weight: 1 }] as const
+    events.where(event => event.details.get("tags").containedIn(allowed))
+    events.where(event => event.details.containedIn({ event: "status", status: { title: "Done" } }))
+    events.where(event => event.pair.containedIn(["a"]))
+    events.where(event => event.tree.containedIn({ name: "a", children: [] }))
+    events.where(event => event.unknown.containedIn({ a: null }))
+    events.where(event => event.any.containedIn({ a: 1 }))
+
+    // @ts-expect-error A value that contains only the kind lacks the required status.
+    events.where(event => event.details.containedIn({ event: "status" }))
+    events.where(event =>
+      // @ts-expect-error The shape lacks the key.
+      event.details.containedIn({ event: "status", status: { title: "Done" }, stats: {} }),
+    )
+    // @ts-expect-error `NULL` contains nothing.
+    events.where(event => event.optional.containedIn(null))
+    // @ts-expect-error `isJsonNull` finds a JSON `null` value.
+    events.where(event => event.marked.containedIn(jsonNull))
+    // @ts-expect-error `json` has no `<@`.
+    events.where(event => event.plain.containedIn({ event: "status", status: { title: "" } }))
+  })
+
+  test("takes an expression of the shape, and is NULL when either can be", () => {
+    const query = events.select(event => ({
+      value: event.details.containedIn({ event: "status", status: { title: "Done" } }),
+      optional: event.optional.containedIn({ event: "status", status: { title: "Done" } }),
+      expression: event.details.containedIn(event.details),
+      nullable: event.details.containedIn(event.optional),
+      query: event.details.containedIn(events.get("details")),
+      unknown: event.unmarked.containedIn(event.unknown.get("a")),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      value: boolean
+      optional: boolean | null
+      expression: boolean
+      nullable: boolean | null
+      query: boolean | null
+      unknown: boolean | null
+    }>()
+
+    // @ts-expect-error Text is not a value of the shape.
+    events.where(event => event.details.containedIn(event.title))
+  })
+})
+
 describe("a converted type", () => {
   const stored = t.jsonb.of<{ id: string; tags: string[] }>()
   const decode = (value: { id: string }) => ({ id: Number(value.id) })
@@ -265,8 +313,15 @@ describe("a converted type", () => {
     converted.where(row => row.once.contains({ id: "1" }))
     converted.where(row => row.withNull.contains({ tags: ["a"] }))
     converted.where(row => row.added.contains({ id: "1" }))
+    converted.where(row => row.once.containedIn({ id: "1", tags: ["a"] }))
+    converted.where(row => row.once.hasKey("tags"))
+    converted.where(row => row.twice.hasAllKeys(["id", "tags"]))
     // @ts-expect-error The stored property is a string.
     converted.where(row => row.once.contains({ id: 1 }))
+    // @ts-expect-error The stored property is a string.
+    converted.where(row => row.once.containedIn({ id: 1, tags: [] }))
+    // @ts-expect-error The stored JSON has no such key.
+    converted.where(row => row.once.hasKey("name"))
     // @ts-expect-error The stored property is a string.
     converted.where(row => row.added.contains({ id: 1 }))
   })

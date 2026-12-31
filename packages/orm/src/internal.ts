@@ -46,9 +46,13 @@ export type {
   ExactArithmeticOperators,
 } from "./expression/operators/arithmetic"
 export type {
+  AnyJsonContainmentMethod,
   ContainedJson,
+  ContainingJson,
   JsonbGetSignature,
   JsonbOperators,
+  JsonContainedInSignature,
+  JsonContainmentMethod,
   JsonContainsMethod,
   JsonContainsSignature,
   JsonGetSignature,
@@ -77,6 +81,12 @@ export type {
   NotARemovablePath,
   NotASettablePath,
 } from "./expression/operators/json-change"
+export type {
+  JsonbHasKeySignature,
+  JsonbHasKeysSignature,
+  JsonObjectKey,
+  NoObjectKeys,
+} from "./expression/operators/json-keys"
 export type { OrderingOperators } from "./expression/operators/ordering"
 export type {
   SubstrSignature,

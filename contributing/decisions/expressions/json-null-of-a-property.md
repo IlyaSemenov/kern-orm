@@ -20,4 +20,4 @@ The alternatives:
 - `jsonNull` for a JSON `null` value, as `jsonbWithJsonNull` reads it, is exact in types and at runtime.
   But every nullable property, such as `parent: { … } | null`, would give a symbol, which JSON leaves out of a response.
 
-An index of `->` serves only `contains`, which reads the property without the `nullif`, and an index of `->>` serves `getText`.
+An index of `->` serves only `contains` and the tests of keys, which read the property without the `nullif`, and an index of `->>` serves `getText`.

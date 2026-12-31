@@ -32,6 +32,9 @@ bench.baseline(() => {
   const baselineConfig = param(t.jsonb.of<{ a: { b?: number } }>(), { a: {} })
   baselineConfig.set(["a", "b"], 1)
   baselineConfig.remove(["a", "b"])
+  baselineConfig.contains({ a: {} })
+  baselineConfig.containedIn({ a: {} })
+  baselineConfig.hasKey("a")
   defineType({ sqlType: "citext" })
     .withOperators(orderingOperators)
     .withOperators({
@@ -48,11 +51,11 @@ bench("transform with encode", () => {
     decode: value => Number(value),
     encode: (value: number) => String(value),
   })
-}).types([116, "instantiations"])
+}).types([120, "instantiations"])
 
 bench("transform of decode", () => {
   return t.timestamptz.transform({ decode: value => new Date(value) })
-}).types([103, "instantiations"])
+}).types([107, "instantiations"])
 
 bench("of", () => {
   return t.text.of<"a" | "b">()
@@ -67,7 +70,7 @@ bench("chain of nullable, transform, and with", () => {
     .nullable()
     .transform({ decode: value => Number(value) })
     .with(10, 2)
-}).types([153, "instantiations"])
+}).types([157, "instantiations"])
 
 bench("array", () => {
   return t.array(t.integer)
@@ -84,7 +87,7 @@ bench("table of derived types", () => {
     amount: t.numeric.with(10, 2).transform({ decode: value => Number(value) }),
     kind: t.text.of<"a" | "b">(),
   })
-}).types([419, "instantiations"])
+}).types([423, "instantiations"])
 
 bench("param of a type", () => {
   return param(t.uuid, "x")
@@ -109,3 +112,15 @@ bench("set of a nested property of JSON", () => {
 bench("remove of a property of JSON", () => {
   return config.remove("note")
 }).types([607, "instantiations"])
+
+bench("contains of a part of JSON", () => {
+  return config.contains({ settings: { limit: 5 } })
+}).types([254, "instantiations"])
+
+bench("containedIn of a value of JSON", () => {
+  return config.containedIn({ kind: "text" })
+}).types([174, "instantiations"])
+
+bench("hasKey of JSON", () => {
+  return config.hasKey("settings")
+}).types([130, "instantiations"])

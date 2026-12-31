@@ -148,6 +148,9 @@ export const readPayload = {
   get: payload.get.bind(payload),
   getText: payload.getText.bind(payload),
   contains: payload.contains.bind(payload),
+  containedIn: payload.containedIn.bind(payload),
+  hasKey: payload.hasKey.bind(payload),
+  hasAnyKey: payload.hasAnyKey.bind(payload),
 }
 
 /** Changed JSON, whose declaration names the operators of JSON, and bound operators that change it; see the file header. */

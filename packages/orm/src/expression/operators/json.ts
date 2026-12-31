@@ -22,6 +22,8 @@ import type { GenericOperator, GenericOperatorSignature, OperatorSignature } fro
 import { defineGenericOperator } from "./generic"
 import type { JsonbRemoveSignature, JsonbSetSignature } from "./json-change"
 import { removeAtPath, setAtPath } from "./json-change"
+import type { JsonbHasKeySignature, JsonbHasKeysSignature } from "./json-keys"
+import { testKey, testKeys } from "./json-keys"
 import { createLostValueCheck } from "./json-text"
 
 /** Signature of an operator that reads the stored JSON of the expression it is called on. */
@@ -57,7 +59,7 @@ type DeclaredJsonKey<T> = symbol extends T
       : never
 
 /** Key of an object as JSON writes it. */
-type ObjectKey<K> = K extends string ? K : K extends number ? `${K}` : never
+export type ObjectKey<K> = K extends string ? K : K extends number ? `${K}` : never
 
 /** Value of the key `K` in JSON of shape `T`, without `null`, which `get` adds for every key. */
 export type JsonProperty<T, K> = symbol extends T
@@ -142,21 +144,37 @@ export interface JsonNullTestSignature extends OperatorSignature {
   readonly method: () => Expression<boolean>
 }
 
-/** Method `contains` of a value of shape `T`, whose values `S` tell whether it can be `NULL`. */
-export interface JsonContainsMethod<T, S> {
+/** Plain operand of `containedIn` for a shape `T`: a whole value, whose array may be read-only. */
+export type ContainingJson<T> = symbol extends T ? {} : Readonly<Exclude<T, null | JsonNull>>
+
+/** Method `contains` or `containedIn` of a value whose values `S` tell whether it can be `NULL`, with a plain operand `P`. */
+export interface JsonContainmentMethod<P, S> {
   // A plain value has an overload of its own, whose parameter is not a type parameter, so that TypeScript rejects the keys that the shape lacks.
-  <V extends SqlOperand<ContainedJson<T>>>(
-    value: V,
-  ): Expression<BooleanResult<S | SqlOperandValue<V>>>
-  (value: ContainedJson<T>): Expression<BooleanResult<S>>
+  <V extends SqlOperand<P>>(value: V): Expression<BooleanResult<S | SqlOperandValue<V>>>
+  (value: P): Expression<BooleanResult<S>>
 }
+
+/** Method `contains` of a value of shape `T`, whose values `S` tell whether it can be `NULL`. */
+export type JsonContainsMethod<T, S> = JsonContainmentMethod<ContainedJson<T>, S>
+
+// Any value fits a shape that is not declared, also an expression, so one signature reads the nullability of whatever it takes.
+/** Method `contains` or `containedIn` of a value without a declared shape, whose values `S` tell whether it can be `NULL`. */
+export type AnyJsonContainmentMethod<S> = <V extends {}>(
+  value: V,
+) => Expression<BooleanResult<S | SqlOperandValue<V>>>
 
 /** Signature of `contains` of `jsonb`: whether the value contains a part of its shape. */
 export interface JsonContainsSignature extends JsonSignature {
   readonly method: symbol extends JsonShapeOf<this>
-    ? // Any value fits a shape that is not declared, also an expression, so one signature reads the nullability of whatever it takes.
-      <V extends {}>(value: V) => Expression<BooleanResult<this["sqlValue"] | SqlOperandValue<V>>>
+    ? AnyJsonContainmentMethod<this["sqlValue"]>
     : JsonContainsMethod<JsonShapeOf<this>, this["sqlValue"]>
+}
+
+/** Signature of `containedIn` of `jsonb`: whether a value of its shape contains the value. */
+export interface JsonContainedInSignature extends JsonSignature {
+  readonly method: symbol extends JsonShapeOf<this>
+    ? AnyJsonContainmentMethod<this["sqlValue"]>
+    : JsonContainmentMethod<ContainingJson<JsonShapeOf<this>>, this["sqlValue"]>
 }
 
 /** Operators of `jsonOperators`. */
@@ -172,6 +190,10 @@ export type JsonbOperators = {
   getText: GenericOperator<JsonGetTextSignature>
   isJsonNull: GenericOperator<JsonNullTestSignature>
   contains: GenericOperator<JsonContainsSignature>
+  containedIn: GenericOperator<JsonContainedInSignature>
+  hasKey: GenericOperator<JsonbHasKeySignature>
+  hasAnyKey: GenericOperator<JsonbHasKeysSignature>
+  hasAllKeys: GenericOperator<JsonbHasKeysSignature>
   set: GenericOperator<JsonbSetSignature>
   remove: GenericOperator<JsonbRemoveSignature>
 }
@@ -181,6 +203,10 @@ export type TransformedOperators<O, Stored> = O extends
   | { get: GenericOperatorSignature<JsonSignature> }
   | { getText: GenericOperatorSignature<JsonSignature> }
   | { contains: GenericOperatorSignature<JsonSignature> }
+  | { containedIn: GenericOperatorSignature<JsonSignature> }
+  | { hasKey: GenericOperatorSignature<JsonSignature> }
+  | { hasAnyKey: GenericOperatorSignature<JsonSignature> }
+  | { hasAllKeys: GenericOperatorSignature<JsonSignature> }
   | { set: GenericOperatorSignature<JsonSignature> }
   | { remove: GenericOperatorSignature<JsonSignature> }
   ? StoredJsonOperators<O, Stored>
@@ -227,9 +253,10 @@ export const jsonOperators: JsonOperators = {
 }
 
 /**
- * Operators of `jsonb`, which read and change the stored JSON: those of `jsonOperators`, whose `get` gives `jsonb`, `contains`, the SQL `@>`, `set`, the SQL `jsonb_set`, and `remove`, the SQL `#-`.
+ * Operators of `jsonb`, which read and change the stored JSON: those of `jsonOperators`, whose `get` gives `jsonb`, `contains` and `containedIn`, the SQL `@>` and `<@`, `hasKey`, `hasAnyKey`, and `hasAllKeys`, the SQL `?`, `?|`, and `?&`, `set`, the SQL `jsonb_set`, and `remove`, the SQL `#-`.
  *
- * `contains(value)` tells whether the value has every key and every element of `value`, at any depth, whatever the order of the elements.
+ * `contains(value)` tells whether the value has every key and every element of `value`, at any depth, whatever the order of the elements, and `containedIn(value)` whether `value` has those of the expression.
+ * `hasKey(key)`, `hasAnyKey(keys)`, and `hasAllKeys(keys)` tell whether an object has a key, any of the keys, or all of them, also a key of a JSON `null` value.
  * `set(path, value)` replaces or adds the value at a key, or at an array of keys from the outside in, and `remove(path)` deletes it.
  * Both keep the type of the expression, and change nothing when a value inside it on the way to the last key is missing or a scalar, such as a number or a JSON `null` value, while PostgreSQL rejects an expression whose whole value is a scalar.
  */
@@ -240,14 +267,19 @@ export const jsonbOperators: JsonbOperators = {
   getText: jsonOperators.getText,
   isJsonNull: /* @__PURE__ */ createJsonNullTest("jsonb_typeof("),
   contains: /* @__PURE__ */ defineGenericOperator<JsonContainsSignature>((self, value) =>
-    toBooleanExpression(
-      createNode({
-        kind: "binary",
-        operator: "@>",
-        left: toJsonNode(self),
-        right: toContainedNode(value),
-      }),
-    ),
+    testContainment(self, "@>", toContainmentOperand("contains", value)),
+  ),
+  containedIn: /* @__PURE__ */ defineGenericOperator<JsonContainedInSignature>((self, value) =>
+    testContainment(self, "<@", toContainmentOperand("containedIn", value)),
+  ),
+  hasKey: /* @__PURE__ */ defineGenericOperator<JsonbHasKeySignature>((self, key) =>
+    testKey(toJsonNode(self), key),
+  ),
+  hasAnyKey: /* @__PURE__ */ defineGenericOperator<JsonbHasKeysSignature>((self, keys) =>
+    testKeys(toJsonNode(self), "?|", keys),
+  ),
+  hasAllKeys: /* @__PURE__ */ defineGenericOperator<JsonbHasKeysSignature>((self, keys) =>
+    testKeys(toJsonNode(self), "?&", keys),
   ),
   set: /* @__PURE__ */ defineGenericOperator<JsonbSetSignature>(
     (self, path, value) => setAtPath(self, path, value) as never,
@@ -276,7 +308,7 @@ function createProperty(self: AnyExpression, operator: "->" | "->>", key: unknow
     kind: "binary",
     operator,
     // The `nullif` of the parent would not change the result, since a JSON `null` value has no properties.
-    // PostgreSQL gives a `jsonb` parent that is a JSON `null` value itself as its first and last element, which only `isJsonNull` and `contains` of the element tell from `NULL`.
+    // PostgreSQL gives a `jsonb` parent that is a JSON `null` value itself as its first and last element, which only the operators that read the element without its `nullif`, such as `isJsonNull` and `contains`, tell from `NULL`.
     left: toJsonNode(self),
     right: toKeyLiteral(key),
   })
@@ -334,23 +366,32 @@ function createJsonNullTest(call: string) {
   )
 }
 
-function toContainedNode(value: unknown): ExpressionNode {
+function testContainment(self: AnyExpression, operator: "@>" | "<@", right: ExpressionNode) {
+  return toBooleanExpression(
+    createNode({ kind: "binary", operator, left: toJsonNode(self), right }),
+  )
+}
+
+/** Converts the operand of `contains` or `containedIn`, whose name the errors tell: a plain value into a parameter of its JSON text. */
+function toContainmentOperand(name: keyof typeof lostValueChecks, value: unknown): ExpressionNode {
   if (isOperandSource(value)) {
     return toValueNode(value)
   }
   if (value === null || value === undefined) {
-    throw new TypeError(`contains of JSON takes a value other than ${String(value)}`)
+    throw new TypeError(`${name} of JSON takes a value other than ${String(value)}`)
   }
-  const text = JSON.stringify(value, rejectLostValue)
+  const text = JSON.stringify(value, lostValueChecks[name])
   if (text === "null") {
-    throw new TypeError("contains of JSON takes a value other than one that JSON writes as null")
+    throw new TypeError(`${name} of JSON takes a value other than one that JSON writes as null`)
   }
   // The operator types the parameter as `jsonb`.
   return toValueNode(text)
 }
 
+const wholeOperandAdvice = "pass a SQL expression as the whole value"
+
 // The condition would lose the value without an error and match other records.
-const rejectLostValue = /* @__PURE__ */ createLostValueCheck(
-  "contains",
-  "pass a SQL expression as the whole value",
-)
+const lostValueChecks = {
+  contains: /* @__PURE__ */ createLostValueCheck("contains", wholeOperandAdvice),
+  containedIn: /* @__PURE__ */ createLostValueCheck("containedIn", wholeOperandAdvice),
+}
