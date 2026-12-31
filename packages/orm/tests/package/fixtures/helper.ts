@@ -14,6 +14,7 @@ import type {
 } from "kern-orm"
 import {
   caseWhen,
+  cast,
   coalesce,
   count,
   createTableFactory,
@@ -194,6 +195,7 @@ export const selectComputedValues = schema.form.select(form => ({
   name: coalesce(form.name, ""),
   fieldCount: greatest(form.fields.count(), 1),
   weight: caseWhen(t.integer, [[form.fields.exists(), 1]], 0),
+  fieldCountText: cast(form.fields.count(), t.text),
 }))
 
 /** Aggregate expression with its group value in the inferred declaration. */

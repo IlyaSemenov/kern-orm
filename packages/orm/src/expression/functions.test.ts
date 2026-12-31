@@ -2,14 +2,16 @@ import { describe, expect, it } from "bun:test"
 
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { createRecordingDriver } from "@kern-orm/test-harness/recording-driver"
+import type { JsonNull } from "kern-db"
 import {
   createDatabase,
   defineType as defineDbType,
+  jsonNull,
   NotFoundError,
   ResultDecodeError,
 } from "kern-db"
 
-import { describePostgres } from "../../testing/postgres"
+import { describePostgres, serverVersion } from "../../testing/postgres"
 import { bindSchema } from "../execution/db"
 import { desc } from "../query/order"
 import { from } from "../query/select"
@@ -18,10 +20,11 @@ import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
 import * as t from "../types"
 
+import { count } from "./aggregates"
 import { getType, toNode } from "./expression"
-import { assumeNotNull, caseWhen, coalesce, greatest, least, positionIn } from "./functions"
+import { assumeNotNull, caseWhen, cast, coalesce, greatest, least, positionIn } from "./functions"
 import { and } from "./predicates"
-import { sql } from "./sql"
+import { param, sql } from "./sql"
 
 const scoreType = t.integer.transform({
   decode: value => ({ value }),
@@ -257,6 +260,72 @@ describe("assumeNotNull", () => {
     const expression = sql(t.integer.nullable())`1`
 
     expect<unknown>(assumeNotNull(expression)).toBe(expression)
+  })
+})
+
+describe("cast", () => {
+  it("compiles a cast of an expression, in parentheses when it has an operator", () => {
+    const query = from(form).select(form => ({
+      column: cast(form.limit, t.bigint),
+      property: cast(sql(t.jsonb)`j`.getText("limit"), t.integer).gt(3),
+      nested: cast(cast(form.price, t.text), t.varchar),
+    }))
+
+    expect(query.toSQL()).toEqual({
+      text: `SELECT "form"."limit"::bigint AS "column", ((j) ->> 'limit')::integer > $1 AS "property", "form"."price"::text::varchar AS "nested" FROM "form" AS "form"`,
+      parameters: ["3"],
+    })
+  })
+
+  it("takes a query of one value and a fragment without a type", () => {
+    const query = schema.form.select(form => ({
+      query: cast(form.fields.max("position"), t.text),
+      fragment: cast(sql`${"5"}`, t.integer),
+    }))
+
+    const { text, parameters } = query.toSQL()
+    expect(text).toContain(')::text AS "query"')
+    expect(text).toContain('($1)::integer AS "fragment"')
+    expect(parameters).toEqual(["5"])
+  })
+
+  it("casts a parameter to the type of its expression first", () => {
+    const query = from(form).select(form => ({
+      typed: cast(param(form.price, "1.5"), t.integer),
+      raw: cast(param(sql`price`, "2"), t.integer),
+    }))
+
+    expect(query.toSQL()).toEqual({
+      text: 'SELECT $1::numeric::integer AS "typed", $2::integer AS "raw" FROM "form" AS "form"',
+      parameters: ["1.5", "2"],
+    })
+  })
+
+  it("omits type parameters", () => {
+    const query = from(form).select(form => ({
+      name: cast(form.name, t.varchar.with(2)),
+    }))
+
+    expect(query.toSQL().text).toStartWith('SELECT "form"."name"::varchar AS "name"')
+  })
+
+  it("has its type, which gives its operators", () => {
+    const value = cast(sql(t.integer)`1`, t.text)
+
+    expect(getType(value)).toBe(t.text)
+    expect(toNode(value.like("1%")).kind).toBe("comparison")
+  })
+
+  it("rejects a value other than a type, such as a column", () => {
+    expect(getThrownError(() => cast(sql`1`, t.integer.primaryKey() as never))).toEqual(
+      new TypeError("cast() accepts a type of kern-orm, not a column"),
+    )
+  })
+
+  it("rejects a query of many rows", () => {
+    expect(() => cast(from(field).pluck("position") as never, t.text)).toThrow(
+      "An expression takes a query of one value",
+    )
   })
 })
 
@@ -633,6 +702,89 @@ describePostgres("in PostgreSQL", ({ database, testTransaction, useTestFixture }
         jsonb: 2,
         timestamptzPortable: 1,
       })
+    })
+  })
+
+  describe("cast", () => {
+    it("compares and computes in the new type, which decodes the result", async () => {
+      const query = db.form
+        .where(form => cast(form.price, t.doublePrecision).gt(1))
+        .select(form => ({
+          price: cast(form.price, t.doublePrecision),
+          score: cast(form.name.right(1), scoreType),
+          total: cast(form.limit, t.bigint).add(cast(form.fields.count(), t.bigint)),
+        }))
+
+      expect(await testTransaction(async () => await query)).toEqual([
+        { price: 1.5, score: { value: 1 }, total: 7n },
+      ])
+    })
+
+    it("is NULL for NULL and a query without its row", async () => {
+      const missing = db.form.where({ name: "missing" }).take()
+      const query = db.$select({
+        column: cast(sql(t.text.nullable())`NULL`, t.integer),
+        query: cast(missing.get("name"), t.integer),
+      })
+
+      expect(await testTransaction(async () => await query)).toEqual({ column: null, query: null })
+    })
+
+    // PostgreSQL 17 rejects the cast.
+    it.skipIf(serverVersion < 18)("is NULL for a JSON null value", async () => {
+      const payload = t.jsonbWithJsonNull.of<{ limit: number } | JsonNull>()
+      const converted = payload.transform({
+        decode: value => (value === jsonNull ? 0 : value.limit),
+      })
+      const query = db.$select({
+        json: cast(param(payload, jsonNull), t.integer),
+        converted: cast(sql(converted)`'null'::jsonb`, t.integer),
+        fallback: coalesce(cast(param(payload, jsonNull), t.integer), 7),
+        mapped: cast(
+          param(payload, jsonNull),
+          t.integer.nullable().transformWithNull({ decodeNull: () => "none" }),
+        ),
+      })
+
+      expect(await testTransaction(async () => await query)).toEqual({
+        json: null,
+        converted: null,
+        fallback: 7,
+        mapped: "none",
+      })
+    })
+
+    it("rejects text that the type cannot read", async () => {
+      const query = db.$select({
+        value: cast(sql(t.text)`'1.5'::text`, t.integer),
+      })
+
+      await expect(testTransaction(async () => await query)).rejects.toThrow(
+        'invalid input syntax for type integer: "1.5"',
+      )
+    })
+
+    it("is a key of groups, a sort key, and the value of an update", async () => {
+      const groups = db.form
+        .select(form => ({
+          suffix: cast(form.name.right(1), t.integer),
+          count: count(),
+        }))
+        .groupBy((_form, selected) => selected.suffix)
+        .orderBy((_form, selected) => desc(selected.suffix))
+      const updated = db.form
+        .where({ name: "form 3" })
+        .update(form => ({
+          limit: cast(form.name.right(1), t.integer),
+        }))
+        .pluck("limit")
+
+      expect(await testTransaction(async () => await groups)).toEqual([
+        { suffix: 3, count: 1 },
+        { suffix: 2, count: 1 },
+        { suffix: 1, count: 1 },
+      ])
+      expect(await testTransaction(async () => await updated)).toEqual([3])
     })
   })
 

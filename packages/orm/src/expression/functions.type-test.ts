@@ -1,6 +1,8 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
-import { createDatabase } from "kern-db"
+import type { JsonNull } from "kern-db"
+import { createDatabase, jsonNull } from "kern-db"
+import * as dbTypes from "kern-db/types"
 
 import { bindSchema } from "../execution/db"
 import type { ResultOf } from "../query/select"
@@ -8,10 +10,12 @@ import { from } from "../query/select"
 import { many, one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import { min } from "./aggregates"
-import { assumeNotNull, caseWhen, coalesce, greatest, least, positionIn } from "./functions"
+import { assumeNotNull, caseWhen, cast, coalesce, greatest, least, positionIn } from "./functions"
+import { orderingOperators } from "./operators/ordering"
 import { and, or } from "./predicates"
 import { param, sql } from "./sql"
 
@@ -392,6 +396,109 @@ describe("assumeNotNull", () => {
     assumeNotNull(from(form).get("hint"))
     // @ts-expect-error A plain value is not an expression.
     assumeNotNull("a")
+  })
+})
+
+describe("cast", () => {
+  test("has the values of its type, and is NULL when a value of an ordered type can be", () => {
+    const query = schema.form.select(form => ({
+      number: cast(form.position, t.bigint),
+      nullableNumber: cast(form.limit, t.bigint),
+      text: cast(form.name, scoreType),
+      date: cast(form.publishedAt, t.date),
+      enum: cast(form.kind, t.text),
+      count: cast(form.fields.count(), t.text),
+      aggregate: cast(form.fields.max("position"), t.text),
+      ofNullable: cast(form.position, t.text.nullable()),
+      mapped: cast(
+        form.limit,
+        t.text.nullable().transformWithNull({ decodeNull: () => undefined }),
+      ),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      number: bigint
+      nullableNumber: bigint | null
+      text: { value: number }
+      date: string | null
+      enum: string | null
+      count: string
+      aggregate: string | null
+      ofNullable: string
+      mapped: string | undefined
+    }>()
+  })
+
+  test("may be NULL for other values, which may hold a JSON null value", () => {
+    const payload = t.jsonbWithJsonNull.of<number | JsonNull>()
+    const job = from(
+      declareTable("job", {
+        payload,
+        converted: payload.transform({ decode: value => (value === jsonNull ? 0 : value) }),
+        bare: defineType(payload),
+        ordered: payload
+          .withOperators(orderingOperators)
+          .transform({ decode: value => (value === jsonNull ? 0 : value) }),
+        orderedDbType: defineType(dbTypes.jsonbWithJsonNull)
+          .of<number | JsonNull>()
+          .withOperators(orderingOperators),
+        attempts: t.integer,
+        settings: t.jsonb.of<{ limit: number }>(),
+        done: t.boolean,
+      }),
+    )
+    const query = job.select(row => ({
+      payload: cast(row.payload, t.integer),
+      converted: cast(row.converted, t.integer),
+      query: cast(job.take().get("converted"), t.integer),
+      bare: cast(row.bare, t.integer),
+      ordered: cast(row.ordered, t.integer),
+      orderedDbType: cast(row.orderedDbType, t.integer),
+      property: cast(row.settings.get("limit"), t.integer),
+      text: cast(row.settings.getText("limit"), t.integer),
+      boolean: cast(row.done, t.integer),
+      fragment: cast(sql`'null'::jsonb`.assumeNotNull(), t.integer),
+      chosenOrdered: cast(Math.random() > 0.5 ? row.ordered : row.attempts, t.integer),
+      chosen: cast(Math.random() > 0.5 ? row.converted : sql(t.integer)`1`, t.integer),
+      assumed: assumeNotNull(cast(row.done, t.integer)),
+    }))
+
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{
+      payload: number | null
+      converted: number | null
+      query: number | null
+      bare: number | null
+      ordered: number | null
+      orderedDbType: number | null
+      property: number | null
+      text: number | null
+      boolean: number | null
+      fragment: number | null
+      chosenOrdered: number | null
+      chosen: number | null
+      assumed: number
+    }>()
+  })
+
+  test("has the operators of its type and takes the values that it encodes", () => {
+    from(form).where(form => cast(form.name, t.integer).gt(3))
+    from(form).where(form => cast(form.position, t.text).like("1%"))
+    from(form).where(form => cast(form.name, t.timestamptz).lt(new Date()))
+    from(form).select(form => ({
+      total: form.size.add(cast(form.position, t.bigint)),
+    }))
+
+    // @ts-expect-error `integer` has no `like`.
+    from(form).where(form => cast(form.name, t.integer).like("1%"))
+  })
+
+  test("rejects a plain value, a query of many rows, and a value other than a type", () => {
+    // @ts-expect-error `param` takes a plain value.
+    cast("5", t.integer)
+    // @ts-expect-error A query of many rows is not a value.
+    cast(from(field).pluck("position"), t.text)
+    // @ts-expect-error A column is not a type.
+    from(form).select(form => ({ value: cast(form.position, form.name) }))
   })
 })
 

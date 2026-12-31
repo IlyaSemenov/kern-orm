@@ -145,6 +145,29 @@ const forms = await db.form.select(form => ({
 // forms: { name: string; weight: number }[]
 ```
 
+## Converting to another type
+
+To compare or compute with a value as another PostgreSQL type, such as with a number that a JSON column stores, pass the expression and the type to `cast`:
+
+```ts
+import { cast } from "kern-orm"
+import * as t from "kern-orm/types"
+
+const fields = await db.field
+  .where(field => cast(field.config.getText("limit"), t.integer).gt(3))
+  .select("id")
+```
+
+It is the SQL `value::type`.
+The type reads the result and gives it its operators.
+
+PostgreSQL rejects the statement when it cannot convert a value, such as the text `1.5` to `integer`.
+The conversion leaves out type parameters: `cast(form.name, t.varchar.with(2))` does not shorten the name.
+
+If the value is `NULL`, so is the result, which reads as `null` unless the type gives [another value](../types#values-that-stand-for-null) for `NULL`.
+A JSON `null` value of a `jsonb` expression becomes `NULL` too when you convert it to a number or a Boolean value, on [PostgreSQL 18 and newer](../postgresql-versions#queries-that-require-postgresql-18).
+So the type of the result always allows `NULL` for a JSON value, and also for a Boolean value and a `sql` fragment without a type; to leave it out, use [`assumeNotNull`](#values-that-are-never-null).
+
 ## Constant values
 
 To select a constant, such as a label identifying the source of each record, pass it to [`fixed`](./selecting#values-from-code), which leaves it out of the SQL statement.

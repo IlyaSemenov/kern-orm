@@ -1,8 +1,10 @@
 // Functions of expressions, whose types follow the rules by which their results are `NULL`.
 
+import type { JsonNull } from "kern-db"
+
 import type { ExpressionNode } from "../ast/nodes"
 import { createList, createNode } from "../ast/nodes"
-import type { TypedOperand, TypedScalarQuery } from "../query/operand"
+import type { ScalarOperand, TypedOperand, TypedScalarQuery } from "../query/operand"
 import { getScalarExpression } from "../query/operand"
 import type { ExpressionInput, ExpressionValue } from "../query/selection"
 import type { QueryValueType, StateOf } from "../query/state"
@@ -10,8 +12,8 @@ import { array } from "../type/builtins/array"
 import { getIntegerType } from "../type/number"
 import type { ExactNumberTypeOperators } from "../type/operators"
 import type { AnyType, DecodedValue, Type, WithSqlNullability } from "../type/type"
-import { describeRejectedDbType, isType } from "../type/type"
-import type { ArgumentOfEach } from "../utils/type-helpers"
+import { checkType } from "../type/type"
+import type { ArgumentOfEach, KeysOfEach } from "../utils/type-helpers"
 
 import type { AnyExpression, Expression, ExpressionOperators, TypedExpression } from "./expression"
 import {
@@ -22,6 +24,7 @@ import {
   toExpression,
   toFunctionOperandNode,
   toNode,
+  toValueNode,
 } from "./expression"
 import type { Operand, OperandMapping, OperandValue, SqlOperandValue } from "./operators/comparison"
 import type { OperatorDefinitions } from "./operators/definitions"
@@ -195,6 +198,61 @@ export function assumeNotNull<E extends TypedExpression>(expression: E): NonNull
   return expression as unknown as NonNullExpression<E>
 }
 
+// contributing/decisions/expressions/cast-function.md
+/**
+ * SQL value of a cast of the operand `F`, whose `null` tells that it can be `NULL`.
+ *
+ * An operand of an ordered type, such as of numbers, text, or dates, gives `NULL` only for `NULL`.
+ * Any other operand may be JSON, whose `null` value PostgreSQL casts to `NULL`, and so may an operand of an ordered type that has the JSON operators or `jsonNull` among its values.
+ */
+type CastSqlValue<F> = [F] extends [TypedOperand]
+  ? // One JSON operand of a union, such as of a choice by a condition, suffices.
+    "isJsonNull" extends KeysOfEach<TypedOperandOperators<F>>
+    ? unknown
+    : JsonNull extends OperandValue<F>
+      ? unknown
+      : TypedOperandOperators<F> extends { readonly lt: unknown }
+        ? SqlOperandValue<F>
+        : unknown
+  : unknown
+
+/** Result of a cast of the operand `F` to a type of values `Output` that encodes values `Input`, with operators `O` and conversions `M`. */
+export type CastResult<F, Output, Input, O extends OperatorDefinitions, M> = Expression<
+  DecodedValue<M, Output, CastSqlValue<F>>,
+  O,
+  Input,
+  WithSqlNullability<M, CastSqlValue<F>>
+>
+
+/**
+ * Converts a value to another PostgreSQL type, as the SQL `value::type`, such as `cast(field.config.getText("limit"), t.integer)` to compare a number of a JSON property.
+ *
+ * `value` is an expression or a query of one value; `type` decodes the result and gives it its operators.
+ * PostgreSQL rejects the statement when it cannot convert a value, such as the text `1.5` to `integer`.
+ * The cast omits type parameters, such as the length of `varchar.with(255)`, so it does not shorten the value.
+ * The result can be `NULL` when `value` can, and in types also for every `value` that is not a number, text, a date, or another ordered type, since PostgreSQL can cast a JSON `null` value to `NULL`; `assumeNotNull` leaves `null` out.
+ */
+export function cast<
+  F extends ScalarOperand,
+  Output,
+  Input,
+  O extends OperatorDefinitions,
+  M = undefined,
+>(
+  value: F,
+  // oxlint-disable-next-line typescript/no-explicit-any -- type parameters do not matter here
+  type: Type<Output, Input, O, any, M>,
+): CastResult<F, Output, Input, O, M>
+export function cast(value: unknown, type: AnyType): unknown {
+  checkType(type, "cast")
+  let operand = toValueNode(value)
+  // PostgreSQL would read a parameter of `param` with an expression as text of the new type, so it is cast to its own type first.
+  if (operand.kind === "param" && operand.type !== undefined) {
+    operand = createNode({ kind: "cast", operand, type: operand.type })
+  }
+  return toExpression(createNode({ kind: "cast", operand, type }), type)
+}
+
 /** Condition of a branch of `caseWhen`: a predicate, or a query of one Boolean value, such as of `exists`. */
 export type CaseCondition = Predicate | PredicateQuery
 
@@ -247,11 +305,7 @@ export function caseWhen(
   branches: readonly (readonly [unknown, unknown])[],
   otherwise?: unknown,
 ): unknown {
-  if (!isType(type)) {
-    throw new TypeError(
-      `caseWhen() accepts a type of kern-orm, not ${describeRejectedDbType(type) ?? "a column"}`,
-    )
-  }
+  checkType(type, "caseWhen")
   // PostgreSQL rejects `CASE` without a branch, while a list built in code may be empty, as those of `and` and `or` may.
   if (branches.length === 0) {
     const node =

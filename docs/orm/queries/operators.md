@@ -141,7 +141,7 @@ The result has the type of the column or expression you call the operator on.
 The operator takes an operand of the values of that type: a number for `integer`, a `bigint` or a number for `bigint`, and a string or a number for `numeric`.
 PostgreSQL computes it as for the SQL operators `+`, `-`, `*`, `/`, and `%`, so dividing an integer by an integer drops the fraction: call `div` on a column of `numeric` or `doublePrecision` for a fractional quotient.
 The result is read by the type you call the operator on, so call it on the wider type, such as on a `doublePrecision` column beside an `integer` one.
-To add an `integer` column to a `bigint` column, wrap the `integer` operand in a [`sql` fragment](./sql-fragments) of the wider type, as in ``total.add(sql(t.bigint)`${quantity}`)``.
+To add an `integer` column to a `bigint` column, convert the `integer` operand to the wider type with [`cast`](./expressions#converting-to-another-type), as in `total.add(cast(quantity, t.bigint))`.
 
 To increment a column, see [Updating](./mutations#updating).
 
@@ -197,13 +197,18 @@ To match a number or a Boolean value of a `jsonb` column, compare the result of 
 await db.field.where(field => field.config.get("settings").get("multiple").eq(true)).select("id")
 ```
 
-To compare numbers with `gt` or to compute with them, convert the text in a [`sql` fragment](./sql-fragments):
+To compare numbers with `gt` or to compute with them, convert the text with [`cast`](./expressions#converting-to-another-type):
 
 ```ts
+import { cast } from "kern-orm"
+import * as t from "kern-orm/types"
+
 await db.field
-  .where(field => sql(t.integer)`${field.config.get("settings").getText("limit")}::integer`.gt(3))
+  .where(field => cast(field.config.get("settings").getText("limit"), t.integer).gt(3))
   .select("id")
 ```
+
+Convert the text of `getText` rather than the result of `get`: PostgreSQL rounds a `jsonb` number to an integer, and does not convert `json` to numbers.
 
 ### Matching a part of a value
 

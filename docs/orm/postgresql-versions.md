@@ -37,3 +37,8 @@ These queries fail on PostgreSQL versions older than 19, also with `postgresVers
 - `doSelect` whose key includes a column that the insert leaves to a default of the database, such as a generated `id`.
 - `insertMany` of one or more records with `doSelect`; call `insert` with `doSelect` for each record instead.
 - A query that [groups by an expression](./queries/aggregates#keys-of-expressions), such as the day of a submission, when a nested query in it uses that expression too.
+
+## Queries that require PostgreSQL 18
+
+On PostgreSQL 17, [`cast`](./queries/expressions#converting-to-another-type) of a `jsonb` value to a number or a Boolean value fails when the value is a JSON `null` value, while newer versions give `NULL`.
+A property that you read with `get` or `getText` is `NULL` then on every version, so its conversion does not fail.

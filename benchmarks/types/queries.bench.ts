@@ -7,6 +7,7 @@ import {
   aliasOf,
   avg,
   caseWhen,
+  cast,
   coalesce,
   columnsOf,
   count,
@@ -157,6 +158,7 @@ bench.baseline(async () => {
   await tenantDb.field.select(field => ({
     value: greatest(field.answers.count(), field.position),
   }))
+  await tenantDb.field.pluck(field => cast(field.position, t.text))
   await tenantDb.field.pluck(field => caseWhen(t.integer, [[field.label.eq("baseline"), 1]], 0))
   await tenantDb.field.where({ label: "baseline" }).exists()
   await tenantDb.field.where({ answers: { value: "baseline" } }).pluck("id")
@@ -382,6 +384,10 @@ bench("function of an aggregate of a relation and a value", async () => {
     value: greatest(form.fields.count(), 1),
   }))
 }).types([688, "instantiations"])
+
+bench("cast of a column", async () => {
+  await tenantDb.form.pluck(form => cast(form.name, t.integer))
+}).types([275, "instantiations"])
 
 bench("case of two branches", async () => {
   await tenantDb.form.pluck(form =>

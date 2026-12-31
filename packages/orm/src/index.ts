@@ -25,6 +25,7 @@ export { fixed } from "./query/fixed"
 export {
   assumeNotNull,
   caseWhen,
+  cast,
   coalesce,
   greatest,
   least,

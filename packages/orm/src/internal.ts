@@ -85,6 +85,7 @@ export type {
   CaseBranch,
   CaseCondition,
   CaseValue,
+  CastResult,
   FollowingOperand,
   NoEquality,
   NonNullExpression,

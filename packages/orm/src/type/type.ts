@@ -406,6 +406,15 @@ export function describeRejectedDbType(value: unknown): string | undefined {
     : undefined
 }
 
+/** Checks that `value` is a type of kern-orm, and names the calling function `name` in the error. */
+export function checkType(value: unknown, name: string): asserts value is AnyType {
+  if (!isType(value)) {
+    throw new TypeError(
+      `${name}() accepts a type of kern-orm, not ${describeRejectedDbType(value) ?? "a column"}`,
+    )
+  }
+}
+
 // A final database type retains SQL type parameters, but its contract exposes no further conversions.
 // oxlint-disable-next-line typescript/no-explicit-any -- runtime code accepts the codecs and parameters of any database type
 type DatabaseType = AnyDerivableType | MappedType<any, any, any, any, any>

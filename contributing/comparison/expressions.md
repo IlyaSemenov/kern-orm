@@ -110,6 +110,13 @@ Number types have `add`, `sub`, `mul`, and `div`, and integers and `numeric` als
 - Kysely, same: `eb(lhs, op, rhs)` takes an arithmetic operator, such as `eb('age', '+', 1)`, and types the result by the reference on the left ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L172-L190)).
 - Drizzle ORM, lacks: its operators compare values, and a `sql` fragment writes arithmetic ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/sql/expressions/conditions.ts)).
 
+## Casts of expressions
+
+`cast(field.config.getText("limit"), t.integer)` is `value::integer`, whose type decodes the result, gives it its operators, and tells whether it can be `NULL`.
+
+- Kysely, differs: `eb.cast<number>("age", "integer")` is `cast("age" as integer)`, whose result type is the type argument, which nothing compares with the SQL type or the nullability of the operand ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/expression/expression-builder.ts#L1117-L1145)).
+- Django, same: `Cast("age", output_field=FloatField())` converts the value to the type of the field, which also reads it ([docs](https://github.com/django/django/blob/6.0.10/docs/ref/models/database-functions.txt#L32-L51)).
+
 ## Vectors of pgvector
 
 `vector` of pgvector is a built-in type of arrays of numbers, whose distances are operators that compile to the operators of pgvector, such as `document.embedding.cosineDistance(embedding)` to `embedding <=> $1`, with the result of `double precision`.

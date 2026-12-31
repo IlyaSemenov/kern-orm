@@ -13,7 +13,7 @@ Items of one piece of work that build on each other form a subsection of the buc
 - [Older versions of PostgreSQL](backlog/older-versions-of-postgresql.md): what still requires PostgreSQL 19.
 - [Updating records with values of each](backlog/updating-records-with-values-of-each.md): `UPDATE ... FROM (VALUES ...)` matched by a key.
 - [Update from a query](backlog/update-from-a-query.md): `UPDATE ... FROM (SELECT ...)` matched by a key.
-- [More JSON operators](backlog/json-operators.md): properties as numbers and dates, changes of a property, and JSON paths.
+- [More JSON operators](backlog/json-operators.md): changes of a property, tests of keys, and JSON paths.
 - [Computed columns](backlog/computed-columns.md): columns defined as expressions, and fields computed at runtime.
 - [Writing and checking a baseline](backlog/writing-and-checking-a-baseline.md): a command that creates the baseline of a history, and `verifyMigrations` comparing it with the migrations that it replaces.
 - [Features of the comparison matrix](backlog/features-of-the-comparison-matrix.md): rows of the documented features of the Kern libraries and of the features that they lack, reviewed for every project, starting with migrations.
@@ -151,3 +151,4 @@ Ideas that wait for an application that needs them, or that are not planned; add
 - [Sessions inside a session](backlog/sessions-inside-a-session.md): a session that joins the enclosing one, with settings of its own that it restores.
 - [`$openSession` of a `Db`](backlog/open-sessions-of-a-db.md): an open session of a `Db` that checks the database of a function in the callbacks of `run`.
 - [Conditional keys of a relation `one`](backlog/conditional-keys-of-a-relation-one.md): accepting every choice between keys that are each accepted alone.
+- [JSON types without the JSON operators](backlog/json-types-without-json-operators.md): `null` in the type of `cast` of a custom JSON type that hides `jsonNull`.

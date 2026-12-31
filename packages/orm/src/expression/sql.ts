@@ -14,7 +14,7 @@ import { SelectQuery } from "../query/select"
 import type { ExpressionInput } from "../query/selection"
 import { SequenceReference } from "../schema/sequence"
 import type { AnyType, DecodedValue, NotNull, Type, WithSqlNullability } from "../type/type"
-import { describeRejectedDbType, isType } from "../type/type"
+import { checkType, describeRejectedDbType, isType } from "../type/type"
 
 import type {
   AnyExpression,
@@ -77,11 +77,7 @@ export function sql(first: TemplateStringsArray | AnyType, ...values: unknown[])
   if (isTemplateStrings(first)) {
     return createFragment(first, values, undefined)
   }
-  if (!isType(first)) {
-    throw new TypeError(
-      `sql() accepts a type of kern-orm, not ${describeRejectedDbType(first) ?? "a column"}`,
-    )
-  }
+  checkType(first, "sql")
   return (strings: TemplateStringsArray, ...values: unknown[]) =>
     createFragment(strings, values, first)
 }

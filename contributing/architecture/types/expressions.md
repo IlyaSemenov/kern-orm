@@ -76,6 +76,13 @@
 - `assumeNotNull` returns its argument, an expression with a type, and tells TypeScript to trust the caller that its SQL value is never `NULL` ([decision](../../decisions/expressions/assumed-nullability.md)).
   - Its result keeps the operators of the type and the values that they take, and a value of [conversions](../types.md#values-of-null) keeps what they decode values other than `NULL` to.
   - It does not carry the group mark of an aggregate, as no other function of one does.
+- `cast` is a `cast` node of an expression, also one without a type, or of a query of one value, to the cast type of its second argument, which decodes the result and gives it its operators ([decision](../../decisions/expressions/cast-function.md)).
+  - PostgreSQL 18 and newer cast a JSON `null` value of `jsonb` to a number or a Boolean value as `NULL`, which PostgreSQL 17 rejects, and types cannot always tell that an operand is JSON, such as after `transform`, without JSON operators, or for a fragment.
+    So the result follows the nullability of an operand of an ordered type, one with the operator `lt`, such as of numbers, text, or dates, and can be `NULL` for any other operand.
+    It can also be `NULL` for an operand of an ordered type that has `isJsonNull` or values of `jsonNull`; one such operand of a union suffices.
+    Types do not recognize a [JSON type that shows neither](../../../backlog/json-types-without-json-operators.md).
+  - A parameter without a cast whose type is known, such as of `param` with an expression, is cast to that type first, such as `$1::numeric::integer`; PostgreSQL would otherwise read its text as the new type.
+  - Types do not check that PostgreSQL has a cast between the two types.
 - `caseWhen` is a searched SQL `CASE` expression of its branches in order, of a type given as its first argument rather than read from an operand, since its values are often plain values, which have no SQL type.
   - The type decodes the result and gives it its operators.
     It casts each plain value to the cast type, as `param` with a type does, since PostgreSQL resolves `CASE` of parameters alone as `text`, whose `max` compares strings, so that `50` is above `100`.
@@ -131,7 +138,7 @@
 - The result has the type of the expression the operator is called on, as the first operand of a [function](#functions-of-expressions) gives it, so it decodes the result, gives it its operators, and encodes a plain operand, which takes no cast, as a compared value; it is not read from the types of both operands ([decision](../../decisions/expressions/arithmetic-result-type.md)).
   - An operand is what an operand of `lt` is: a value that the type accepts, or an expression or a query of one value of the values of the expression.
     Its literals widen, so that a column of `of<1 | 2>()` takes `add(3)`, although `lt(3)` rejects it.
-    Types check the values of an operand rather than its SQL type, as for the operands of functions, so they take `doublePrecision` beside `integer`, whose values are both numbers, and reject `bigint` beside `integer`, which requires `sql`.
+    Types check the values of an operand rather than its SQL type, as for the operands of functions, so they take `doublePrecision` beside `integer`, whose values are both numbers, and reject `bigint` beside `integer`, which requires `cast`.
   - PostgreSQL computes the result in the common type of the operands, so dividing integers truncates the quotient, and the type of the expression reads the value in that type, as the first operand of a function does.
   - Its types widen the literals of the expression as [computed values](#computed-values).
   - It is `NULL` when the expression or the operand can be.
