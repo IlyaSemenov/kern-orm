@@ -1,5 +1,11 @@
 # kern-migrations
 
+## 1.3.0
+
+### Minor Changes
+
+- cf74e0b: Allow `up: null` for migration steps that run only on rollback.
+
 ## 1.2.0
 
 ### Minor Changes
