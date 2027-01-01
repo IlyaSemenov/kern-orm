@@ -29,14 +29,21 @@ const form = declareTable("form", {
   path: defineType(defineDbType({ sqlType: "ltree" })).withOperators(equalityOperators),
 })
 
-/** Table exported with a key of a partial unique index. */
+/** Table exported with keys of partial unique indexes. */
 export const submission = declareTable(
   "submission",
   {
     formId: t.uuid,
     userId: t.uuid.nullable(),
+    deletedAt: t.timestamptz.nullable(),
   },
-  { unique: [{ columns: ["formId", "userId"], where: { userId: notNull } }] },
+  {
+    softDelete: "deletedAt",
+    unique: [
+      { columns: ["formId", "userId"], where: { userId: notNull } },
+      { columns: ["formId"], where: { deletedAt: null } },
+    ],
+  },
 )
 
 /** Copy of the keys of any table, whose declaration names the types of the members of its keys. */

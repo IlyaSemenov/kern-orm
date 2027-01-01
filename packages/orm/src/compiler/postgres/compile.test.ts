@@ -1238,6 +1238,31 @@ describe("mutations", () => {
     expect(compileTarget()).toBe(`${insert} DO NOTHING`)
   })
 
+  it("compiles the predicate of a key of the records that are not deleted in the target of ON CONFLICT apart from the condition of the action", () => {
+    const submission = declareTable(
+      "submission",
+      {
+        userId: t.integer.nullable(),
+        number: t.integer,
+        deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+      },
+      {
+        softDelete: "deletedAt",
+        unique: [{ columns: ["userId", "number"], where: { userId: notNull, deletedAt: null } }],
+      },
+    )
+
+    expect(
+      from(submission)
+        .insert({ userId: 1, number: 2 })
+        .onConflict("number", "userId")
+        .update({ number: 3 })
+        .toSQL().text,
+    ).toBe(
+      'INSERT INTO "submission" AS "submission" ("userId", "number") VALUES ($1, $2) ON CONFLICT ("userId", "number") WHERE "userId" IS NOT NULL AND "deleted_at" IS NULL DO UPDATE SET "number" = $3 WHERE "submission"."deleted_at" IS NULL',
+    )
+  })
+
   it("compiles DO UPDATE of ON CONFLICT, whose values see the existing row and the inserted row as excluded", () => {
     const excluded: TableSourceNode = { kind: "table", table: form }
     const node: InsertNode = {

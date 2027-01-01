@@ -8,6 +8,7 @@ import { param, sql } from "../expression/sql"
 import { from } from "../query/select"
 import type { AnyRowSource } from "../table/table"
 import { declareTable } from "../table/table"
+import { notNull } from "../table/unique-key"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -73,6 +74,7 @@ describe("defineRelation", () => {
       constants: [],
       throughConstants: [],
       required: false,
+      scopedKey: undefined,
     })
   })
 
@@ -447,6 +449,39 @@ describe("defineRelation", () => {
       ).toThrow(
         'Relation "post.related" cannot be required: column "groupId" of table "post" is nullable',
       )
+    })
+
+    it("rejects a required relation one by a key that holds only among the records that are not deleted", () => {
+      const author = declareTable(
+        "author",
+        {
+          email: t.uuid,
+          code: t.uuid.nullable(),
+          deletedAt: t.timestamptz.nullable(),
+        },
+        {
+          softDelete: "deletedAt",
+          unique: [
+            { columns: ["email"], where: { deletedAt: null } },
+            { columns: ["code"], where: { code: notNull } },
+          ],
+        },
+      )
+      const define = (to: "email" | "code", required: true | false) =>
+        defineRelation(
+          post,
+          "post",
+          "author",
+          one(author, { from: "authorId", to, required } as never),
+          () => "author",
+        )
+
+      expect(define("email", false).scopedKey).toEqual(["email"])
+      expect(() => define("email", true)).toThrow(
+        'Relation "post.author" cannot be required: key ("email") of table "author" is unique only among the records that are not deleted, and a foreign key cannot reference its partial index',
+      )
+      // The database may also have a full index, which a foreign key references.
+      expect(define("code", true)).toMatchObject({ required: true, scopedKey: undefined })
     })
 
     it("is false for a relation many", () => {

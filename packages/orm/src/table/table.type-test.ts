@@ -83,9 +83,25 @@ describe("declareTable", () => {
       unique: [{ columns: ["formId", "groupId"], where: { formId: notNull } }],
     })
     declareTable("submission", columns, {
-      // @ts-expect-error A predicate takes only notNull.
-      unique: [{ columns: ["formId", "userId"], where: { userId: null } }],
+      // @ts-expect-error A predicate takes only notNull and null.
+      unique: [{ columns: ["formId", "userId"], where: { userId: "user" } }],
     })
+  })
+
+  test("types a unique key of the records that are not deleted as a key of its columns", () => {
+    const user = declareTable(
+      "user",
+      {
+        email: t.text,
+        deletedAt: t.timestamptz.nullable(),
+      },
+      {
+        softDelete: "deletedAt",
+        unique: [{ columns: ["email"], where: { deletedAt: null } }],
+      },
+    )
+
+    expectTypeOf(user.keys).toEqualTypeOf<TableKeys<undefined, readonly ["email"]>>()
   })
 
   test("rejects keys of the options that a table cannot have", () => {

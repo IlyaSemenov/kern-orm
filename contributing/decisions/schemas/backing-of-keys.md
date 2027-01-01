@@ -1,6 +1,6 @@
 # Backing of keys in the schema check
 
-`findSchemaMismatches` finds the unique indexes that back a key in `pg_index`, by the rules by which PostgreSQL infers the arbiters of `ON CONFLICT` of the columns of the key: of the set of its columns, without expressions, valid, and without a predicate or with one that tests only columns that the declared predicate of the key tests; one of them must exist, and none may be deferrable.
+`findSchemaMismatches` finds the unique indexes that back a key in `pg_index`, by the rules by which PostgreSQL infers the arbiters of `ON CONFLICT` of the columns of the key: of the set of its columns, without expressions, valid, and without a predicate or with one whose tests are all among those of the declared predicate, by column and operator; one of them must exist, and none may be deferrable.
 
 ```sql
 SELECT indexrelid, indkey, indnkeyatts, indexprs IS NOT NULL, pg_get_expr(indpred, indrelid, true), indimmediate, indisvalid
@@ -8,7 +8,7 @@ FROM pg_index
 WHERE indisunique AND indrelid = 'form_field'::regclass
 ```
 
-A declared predicate has only tests of `IS NOT NULL`, whose text PostgreSQL writes in one way, so the query recognizes them by their text and ignores an index with any other predicate.
+A declared predicate has only tests of `IS NULL` and `IS NOT NULL`, whose text PostgreSQL writes in one way, so the query recognizes them by their text and ignores an index with any other predicate.
 
 The alternative asks PostgreSQL itself, by planning the insert that `onConflict` of the key builds, for each key:
 

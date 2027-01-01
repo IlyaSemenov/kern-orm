@@ -100,7 +100,7 @@ Filters, queries in expressions, and SQL fragments.
 - [Update without values as a select without a lock](decisions/mutations/update-without-values.md).
 - [Defaults of kern-orm added when the insert runs](decisions/mutations/runtime-defaults-when-the-insert-runs.md).
 - [Defaults of updates only beside other assignments](decisions/mutations/defaults-of-updates.md): an update without values touches no record, and an explicit value wins.
-- [No queries or expressions for nullable keys of `upsert`](decisions/mutations/nullable-keys-of-upsert.md): rejected at runtime, although some of them are never `NULL`.
+- [No queries or expressions for nullable keys of `upsert`](decisions/mutations/nullable-keys-of-upsert.md): rejected at runtime, although some of them are never `NULL`; `upsert` by a key of the records that are not deleted also rejects a time of deletion.
 - [Queries that require their row as values](decisions/mutations/queries-that-require-their-row.md): a column that is not nullable takes a query by its rows mode, rather than by a mark that its row exists.
 - [Soft delete](decisions/mutations/soft-delete.md): `includeDeleted` and `onlyDeleted` choose the records, and `delete({ hard: true })` deletes their rows, rather than the methods `hardDelete`, `restore`, and `purge`.
 - [An increment as an operator](decisions/mutations/increment-as-an-operator.md): `add` in the callback of `update` rather than `increment`.
@@ -171,7 +171,7 @@ The SQL that loads nested queries and relations.
 - [Many-to-many relations](decisions/schemas/many-to-many-relations.md): `many` takes the join table as `through`, rather than a function of its own or relations named or chained instead of tables, and the query joins the table and gives its columns to the callbacks as `$through`, rather than testing it with `EXISTS`.
 - [Conditions of relations](decisions/schemas/conditions-of-relations.md): an object of constants compared by SQL `=`, which can complete the key of a relation `one`, rather than a callback or `eq` of the type, and without `required: true`.
 - [Database of the current context](decisions/schemas/database-of-the-current-context.md): a function that returns the database, which a `Db` checks only in the callbacks of its own transactions and sessions, rather than in every transaction of the async context or not at all.
-- [Predicates of unique keys](decisions/schemas/predicates-of-unique-keys.md): declared with the key as `notNull` of its columns, rather than derived from its nullable columns or given by each query.
+- [Predicates of unique keys](decisions/schemas/predicates-of-unique-keys.md): declared with the key as `notNull` of its columns and `null` of the column of `softDelete`, rather than derived from its nullable columns or given by each query.
 - [Backing of keys in the schema check](decisions/schemas/backing-of-keys.md): rules of the inference of an arbiter of `ON CONFLICT` over `pg_index`, rather than planning the insert of each key.
 - [Effect of mismatches on reads in the schema check](decisions/schemas/effect-of-mismatches-on-reads.md): `affectsReads` of each mismatch, rather than a `kind` to filter by, a read-only mode of the whole check, or no mismatch of undeclared type parameters.
 - [Sequences in object parts of a schema](decisions/schemas/sequences-in-object-parts.md): the types read a part without sequences as its tables, rather than splitting the keys of every part, which makes TypeScript instantiate the queries of a `Db` again.

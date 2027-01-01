@@ -20,7 +20,16 @@ await db.item
 `ON CONFLICT` finds no conflict of `NULL`, unless the unique index is `NULLS NOT DISTINCT`, so each upsert by a key that is `NULL` inserts another record, without an error.
 It gives up expressions that are never `NULL`, such as `lower` of a value, and upserts by `NULL` of an index of `NULLS NOT DISTINCT`, which the declaration of a table does not tell.
 
-The alternatives:
+For the same reason, `upsert` by a [key of the records that are not deleted](../schemas/predicates-of-unique-keys.md) takes only `NULL` for the column of `softDelete`:
+
+```ts
+// Rejected
+await db.user.findBy({ email }).upsert({ deletedAt: new Date() })
+```
+
+The index of the key leaves the deleted record out, so each upsert would insert another one, also beside a record that is not deleted, which would stay unchanged.
+
+The alternatives for a nullable column of the key:
 
 - Any query and expression, as `find` and `findBy` take them, where `NULL` finds no row.
   A missing row of a query then silently duplicates records.

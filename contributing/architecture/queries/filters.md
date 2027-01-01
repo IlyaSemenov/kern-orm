@@ -98,6 +98,17 @@
     Unlike `where`, it drops `foundKey` of a query of `find` or `findBy`, so that types reject `upsert` after it; in the reverse order, such as `use(onlyDeleted).find(id)`, types allow `upsert`, which rejects at runtime.
   - They reject a query of a table without soft delete at runtime, and in types by `SoftDeleteQuery`, also of a table that may be without it, such as `AnyTable`: an ignored `onlyDeleted` before `delete({ hard: true })` would delete a record that is not deleted.
 
+### Scoped keys
+
+A scoped key is a [key that holds only among the records that are not deleted](../schemas.md), so it identifies one record only in a query with the default scope.
+
+- A query of `findBy` by such a key, also of a filtered query, and a query of a relation `one` that depends on it have the key as `scopedKey` of their node.
+  `derive` keeps `scopedKey` even when it drops `foundKey`, such as after `where` or `optional`.
+- `includeDeleted` and `onlyDeleted` reject a query with `scopedKey`, and `findBy` rejects such a key on a query without the scope (`query/scoped-key.ts`).
+  They reject it before a statement runs: the number of the rows is checked after it, so that `delete({ hard: true })` by the key would delete several deleted records before it rejects.
+- Types accept these calls, since the state of a query does not tell that `includeDeleted` has removed the scope.
+- Joins and nested conditions need no check: no other function removes the scope of a query, a joined table has its own in `ON`, and a query over the rows of another has no keys.
+
 ## Queries of a singleton table
 
 - A query of a [singleton table](../schemas.md) starts as a query of its row in rows `optional`, as of `find` of a key without columns: a schema, a `Db`, and `from` start it so, whereas a query of a relation to the table starts in the rows mode of the relation.

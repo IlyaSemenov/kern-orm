@@ -86,6 +86,7 @@
   Without columns, the conflict is on any key for `doNothing`, and on the row of a singleton table for `doSelect`, `merge`, and `update`.
   - For a key whose [declaration gives the predicate of its index](schemas.md), the compiler writes the predicate after the columns of the target, `ON CONFLICT (...) WHERE "user_id" IS NOT NULL`, also for `upsert`, since PostgreSQL infers a partial index only from a condition that implies its predicate.
     It differs from the `WHERE` of the action, which checks the existing row, and does not filter the rows of the insert.
+  - For a key that holds only among the records that are not deleted, `checkConflictScope` rejects an insert after `includeDeleted`, since a deleted record never conflicts on the key.
 - It applies only to an insert of `insert` or `insertMany` without returned fields, a conversion, or a conflict, such as right after them or after a [`comment`](queries/execution.md#comments) of the insert, in types and at runtime, as `ON CONFLICT` precedes `RETURNING`.
   - The state of an insert has the part `insert` outside of `MutationQueryState`, so that every change of the state by `ChangeMutationState` drops it and other mutations do not carry it; types reject `onConflict` without it, such as after `select` of an insert, as on an update or a delete.
 - It returns a `ConflictTarget`, whose methods choose the action and return the mutation ([decision](../decisions/mutations/conflict-actions.md)): `doNothing` gives the insert of `ON CONFLICT ... DO NOTHING`, which skips each row that conflicts on the key.
@@ -125,8 +126,10 @@
   - At runtime, it rejects values that are no object and a value of a column of the key.
 - The key has no `NULL`, of which `ON CONFLICT` finds no conflict, so that a repeated upsert does not insert another record: for a nullable column of the key, `upsert` takes, at runtime, only a parameter that is not `NULL`, such as of a value or of `param`, rather than a query or another expression ([decision](../decisions/mutations/nullable-keys-of-upsert.md)).
   PostgreSQL rejects `NULL` of another column.
+- By a key that holds only among the records that are not deleted, `upsert` takes only a parameter that is `NULL` for the physical column of `softDelete`, for the same reason: a deleted record is outside the index, so each upsert would insert another one beside the existing record.
+  It reads the encoded values of the insert, so that the conversions of the type run once.
 - It changes rows `one`, since the statement inserts, updates, or returns the record, so it resolves to `1`, and the fields selected after it are those of the record.
-  When [soft delete](#soft-delete) skips the record, it rejects with `NotFoundError`.
+  When [soft delete](#soft-delete) skips the record, it rejects with `NotFoundError`; by a key that holds only among the records that are not deleted, a deleted record does not conflict, and the upsert inserts a new one, unless the database also has a full index of the key, on which it conflicts.
 
 ## Existing rows before PostgreSQL 19
 

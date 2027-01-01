@@ -116,7 +116,7 @@ A table with `softDelete` that a query [joins](./queries/joins#conditions) gives
 
 ## Saving a deleted record
 
-A deleted record keeps its keys, so an insert of another record with the same key fails on a duplicate key.
+A deleted record keeps its keys, so an insert of another record with the same key fails on a duplicate key, unless the key [leaves out the deleted records](#reusing-the-keys-of-deleted-records).
 `upsert`, and `doSelect`, `merge`, and `update` after `onConflict`, do not return or change a deleted record either: `upsert` and `insert` reject with `NotFoundError`, and `insertMany` skips the record and leaves it out of the result.
 
 To save the record even when it is deleted, call `use(includeDeleted)` first, and clear the column to restore it:
@@ -124,6 +124,34 @@ To save the record even when it is deleted, call `use(includeDeleted)` first, an
 ```ts
 await db.form.use(includeDeleted).find(formId).upsert({ name, deletedAt: null })
 ```
+
+## Reusing the keys of deleted records
+
+To let a new record take the key of a deleted one, such as the slug of a deleted form, create a unique index that leaves out the deleted records, and [declare the key with its condition](./tables#keys):
+
+```ts
+unique: [{ columns: ["slug"], where: { deletedAt: null } }]
+```
+
+Queries by the key then find, save, and conflict with only the record that is not deleted:
+
+```ts
+await db.form.findBy({ slug }).upsert({ name })
+
+const form = await db.form.findBy({ slug }).select("id", "name")
+```
+
+When only deleted forms have the slug, `upsert` inserts a new form and leaves them unchanged.
+This requires that no other unique constraint or index prevents a deleted form and a new form from sharing a slug.
+
+Several deleted forms can have one slug, so `findBy` by such a key, `onConflict` on it, and a relation `one` to it do not work with `includeDeleted` and `onlyDeleted`.
+To read the deleted records by the key, filter them with `where`:
+
+```ts
+const deletedForms = await db.form.use(onlyDeleted).where({ slug }).select("id", "deletedAt")
+```
+
+Restoring a record whose key another record has taken fails on a duplicate key; to handle it, see [Unique violations](./errors#unique-violations).
 
 ## SQL text
 

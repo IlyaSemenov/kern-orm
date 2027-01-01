@@ -11,7 +11,8 @@ import { collectDefinitions, formatRelationName } from "../schema/relation"
 import { schemaRelations } from "../schema/schema"
 import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
-import { getNotNullColumns } from "../table/table"
+import { findKeyTests } from "../table/table"
+import type { KeyTest } from "../table/unique-key"
 import { qualifyTypeName } from "../type/type-name"
 import { capitalize } from "../utils/capitalize"
 
@@ -62,11 +63,11 @@ interface CatalogIndex {
   readonly expression: string | null
   readonly partial: boolean
   /**
-   * Names of the columns that its predicate tests to be not `NULL`, or `null` without a predicate or for one that no key can declare.
+   * Tests of its predicate as `formatTest` gives them, or `null` without a predicate or for one that no key can declare.
    *
-   * A key cannot declare any other test, nor one of a composite column, whose `IS NOT NULL` is false for a value with a `NULL` field.
+   * A key declares only tests of `IS NULL` and `IS NOT NULL`, and none of a composite column, whose `IS NOT NULL` is false for a value with a `NULL` field.
    */
-  readonly notNullColumns: readonly string[] | null
+  readonly predicateTests: readonly string[] | null
   readonly immediate: boolean
   readonly valid: boolean
 }
@@ -261,7 +262,7 @@ async function readIndexes(
   schemaName: string,
   names: string[],
 ): Promise<Map<string, CatalogIndex[]>> {
-  // A predicate with as many tested columns as conjuncts has no other test.
+  // A predicate with as many tests of columns as conjuncts has no other test.
   // It is split only after such a test, since a quoted name may contain ` AND `.
   const rows = await database.query`
     SELECT relation.relname::text AS table_name, index_relation.relname::text AS name,
@@ -277,7 +278,7 @@ async function readIndexes(
         THEN pg_catalog.pg_get_indexdef(index.indexrelid, 1, true)
       END AS expression,
       index.indpred IS NOT NULL AS is_partial,
-      CASE WHEN cardinality(tested.columns) = cardinality(predicate.conjuncts) THEN tested.columns END AS not_null_columns,
+      CASE WHEN cardinality(recognized.tests) = cardinality(predicate.conjuncts) THEN recognized.tests END AS predicate_tests,
       index.indimmediate AS is_immediate,
       index.indisvalid AND index.indisready AND index.indislive AS is_valid
     FROM pg_catalog.pg_index AS index
@@ -285,18 +286,19 @@ async function readIndexes(
     JOIN pg_catalog.pg_class AS index_relation ON index_relation.oid = index.indexrelid
     JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
     CROSS JOIN LATERAL (
-      SELECT regexp_split_to_array(pg_catalog.pg_get_expr(index.indpred, index.indrelid, true), '(?<= IS NOT NULL) AND ') AS conjuncts
+      SELECT regexp_split_to_array(pg_catalog.pg_get_expr(index.indpred, index.indrelid, true), '(?<= IS NULL| IS NOT NULL) AND ') AS conjuncts
     ) AS predicate
     CROSS JOIN LATERAL (
       SELECT ARRAY(
-        SELECT attribute.attname::text
+        SELECT attribute.attname || test.operator
         FROM pg_catalog.pg_attribute AS attribute
         JOIN pg_catalog.pg_type AS type ON type.oid = pg_catalog.pg_basetype(attribute.atttypid)
+        CROSS JOIN (VALUES (' IS NULL'), (' IS NOT NULL')) AS test(operator)
         WHERE attribute.attrelid = index.indrelid AND attribute.attnum > 0 AND NOT attribute.attisdropped
           AND type.typtype <> 'c'
-          AND quote_ident(attribute.attname) || ' IS NOT NULL' = ANY(predicate.conjuncts)
-      ) AS columns
-    ) AS tested
+          AND quote_ident(attribute.attname) || test.operator = ANY(predicate.conjuncts)
+      ) AS tests
+    ) AS recognized
     WHERE index.indisunique AND namespace.nspname = ${schemaName} AND relation.relname = ANY(${param(t.array(t.text), names)})
     ORDER BY index_relation.relname
   `.select({
@@ -306,7 +308,7 @@ async function readIndexes(
     has_expressions: t.boolean,
     expression: t.text.nullable(),
     is_partial: t.boolean,
-    not_null_columns: t.array(t.text).nullable(),
+    predicate_tests: t.array(t.text).nullable(),
     is_immediate: t.boolean,
     is_valid: t.boolean,
   })
@@ -318,7 +320,7 @@ async function readIndexes(
       hasExpressions: row.has_expressions,
       expression: row.expression,
       partial: row.is_partial,
-      notNullColumns: row.not_null_columns,
+      predicateTests: row.predicate_tests,
       immediate: row.is_immediate,
       valid: row.is_valid,
     })
@@ -530,7 +532,7 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
         "Singleton table",
         "unique index of (true)",
         indexes.filter(index => index.expression === "(true)"),
-        [],
+        new Set(),
       ),
     )
   }
@@ -561,7 +563,7 @@ function findTypeProblem(
 /**
  * Returns the problem of key `columns` of `table`, or `undefined` when a unique index backs it.
  *
- * The indexes are those that PostgreSQL infers as the arbiters of `ON CONFLICT` of the columns of the key, which `onConflict` and `upsert` build: of the same set of columns, in any order, without expressions, valid, and without a predicate or with one that tests only columns that the declared predicate of the key tests.
+ * The indexes are those that PostgreSQL infers as the arbiters of `ON CONFLICT` of the columns of the key, which `onConflict` and `upsert` build: of the same set of columns, in any order, without expressions, valid, and without a predicate or with one whose tests are all among those that the key declares.
  * One of them must exist, with the declared predicate, and none may be deferrable, since PostgreSQL rejects the insert of a deferrable arbiter.
  */
 function findKeyProblem(
@@ -572,7 +574,10 @@ function findKeyProblem(
 ): Problem | undefined {
   const toName = (key: string) => getColumnName(table.columns[key]!, key)
   const names = new Set(columns.map(toName))
-  const notNullColumns = [...new Set(getNotNullColumns(table, columns).map(toName))]
+  const declaredTests = new Set<string>()
+  for (const [key, test] of Object.entries(findKeyTests(table, columns) ?? {})) {
+    declaredTests.add(formatTest(toName(key), test))
+  }
   // An index may repeat a column, such as `(code, code)`, which PostgreSQL infers for `ON CONFLICT (code)`.
   const matching = indexes.filter(index => {
     const indexColumns = new Set(index.columns)
@@ -586,25 +591,30 @@ function findKeyProblem(
     `${kind} (${columns.join(", ")})`,
     "unique index",
     matching,
-    notNullColumns,
+    declaredTests,
   )
+}
+
+/** Returns test `test` of the column named `name` as the catalog query gives it, such as `deleted_at IS NULL`. */
+function formatTest(name: string, test: KeyTest): string {
+  return `${name} ${test === null ? "IS NULL" : "IS NOT NULL"}`
 }
 
 /**
  * Returns the problem of `subject` when the indexes of `matching` cannot serve as its arbiters of `ON CONFLICT`, or `undefined` when they can.
  *
- * `notNullColumns` are the names of the columns that the declared predicate tests, empty without a predicate.
+ * `declaredTests` are the tests of the declared predicate as `formatTest` gives them, empty without a predicate.
  */
 function findArbiterProblem(
   subject: string,
   description: string,
   matching: readonly CatalogIndex[],
-  notNullColumns: readonly string[],
+  declaredTests: ReadonlySet<string>,
 ): Problem | undefined {
   const arbiters = matching.filter(
     index =>
       index.valid &&
-      (!index.partial || index.notNullColumns?.every(name => notNullColumns.includes(name))),
+      (!index.partial || index.predicateTests?.every(test => declaredTests.has(test))),
   )
   const deferrable = arbiters.find(index => !index.immediate)
   if (deferrable !== undefined) {
@@ -614,7 +624,7 @@ function findArbiterProblem(
     )
   }
   const isDeclared = (index: CatalogIndex) =>
-    (index.notNullColumns?.length ?? 0) === notNullColumns.length
+    (index.predicateTests?.length ?? 0) === declaredTests.size
   if (arbiters.some(isDeclared)) {
     return undefined
   }
@@ -631,9 +641,9 @@ function findArbiterProblem(
   const flaws: string[] = []
   if (index.partial) {
     flaws.push(
-      notNullColumns.length === 0
+      declaredTests.size === 0
         ? "partial"
-        : index.notNullColumns === null
+        : index.predicateTests === null
           ? "partial by a predicate that a key cannot declare"
           : "partial by another predicate",
     )

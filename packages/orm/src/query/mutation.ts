@@ -19,6 +19,7 @@ import { operandNode, toExpression, toValueNode } from "../expression/expression
 import type { OperandValue } from "../expression/operators/comparison"
 import type { RowConversion } from "../result/result"
 import type { SchemaContext, UsedRelation } from "../schema/relation"
+import { getColumnName } from "../table/column"
 import type {
   AnyRowSource,
   AnyTable,
@@ -26,7 +27,7 @@ import type {
   ReadableRecord,
   Selectable,
 } from "../table/table"
-import { findKey, requireColumn } from "../table/table"
+import { findKey, isScopedKey, requireColumn } from "../table/table"
 import type { TypeOutput } from "../type/type"
 
 import type {
@@ -55,6 +56,7 @@ import { isTableQuery } from "./node"
 import type { OperandUses, TypedOperand, UpdateUses } from "./operand"
 import { mergeProjections, projectValue } from "./projections"
 import type { QueryResult } from "./rows"
+import { checkConflictScope } from "./scoped-key"
 import type { AnySelectQuery } from "./select"
 import { requireDerived } from "./select"
 import type {
@@ -522,6 +524,8 @@ export class MutationQuery<
   /**
    * Chooses the key, primary or unique, of `columns` on which a row of the insert may conflict with an existing record; without columns, `doNothing` skips a row that conflicts on any key, `doSelect` returns the row of a singleton table, and `merge` and `update` update it.
    *
+   * A deleted record does not conflict on a key that is unique only among the records that are not deleted.
+   * `onConflict` cannot use such a key after `includeDeleted`.
    * Call it right after `insert` or `insertMany`, choose the action on its result, such as `doNothing()`, and select the fields that the mutation returns after the action.
    */
   onConflict<
@@ -546,7 +550,9 @@ export class MutationQuery<
         "onConflict applies right after insert or insertMany, once; call select, get, pluck, map, and transform after its action",
       )
     }
-    return new ConflictTarget(this as AnyMutationQuery, toConflictTarget(this.table, columns))
+    const target = toConflictTarget(this.table, columns)
+    checkConflictScope(this.table, target, node.scope)
+    return new ConflictTarget(this as AnyMutationQuery, target)
   }
 
   /**
@@ -967,9 +973,32 @@ export function createUpsert(query: AnySelectQuery, values: unknown): AnyMutatio
   const insert = createInsertInto(query, [record], "one", "upsert")
   // `find` and `findBy` take only the values of the columns of a key, and the query of a singleton table has none, whose conflict is on its row.
   const target = key.length === 0 ? key : findKey(table, key)!
+  if (isScopedKey(table, target)) {
+    rejectDeletedRecord(table, insert.node as InsertNode)
+  }
   const conflict = new ConflictTarget(insert, target)
   // Without a column to set, the existing row stays untouched, also by `UPDATE` triggers and defaults of updates, as by an update without values.
   return hasValues ? conflict.merge() : conflict.doSelect()
+}
+
+// Each upsert of a deleted record would insert another one: contributing/decisions/mutations/nullable-keys-of-upsert.md
+/** Rejects the record of `node`, the insert of an upsert by a key that holds only among the records that are not deleted, when it gives the column of `softDelete`, under any key, a value that may be other than `NULL`. */
+function rejectDeletedRecord(table: AnyRowSource, { columns, values }: InsertNode): void {
+  const { softDelete } = table
+  const columnName = getColumnName(requireColumn(table, softDelete!), softDelete!)
+  for (let index = 0; index < columns.length; index++) {
+    const column = columns[index]!
+    if (getColumnName(requireColumn(table, column), column) !== columnName) {
+      continue
+    }
+    const value = values[0]![index]
+    const operand = value?.kind === "cast" ? value.operand : value
+    if (operand?.kind !== "param" || operand.value !== null) {
+      throw new Error(
+        `upsert by a key of table "${table.name}" that is unique only among the records that are not deleted takes only NULL for "${column}", since a deleted record would be inserted each time; to mark the record as deleted, use delete`,
+      )
+    }
+  }
 }
 
 // `ON CONFLICT` finds no conflict of `NULL`, so each upsert of it would insert another record.

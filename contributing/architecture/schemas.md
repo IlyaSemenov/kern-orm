@@ -25,10 +25,12 @@
     `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a list of fewer than two columns as a key, a key of the options with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
   - A key whose unique index is partial is declared in the option `unique` by an object of `columns`, even of one, and `where`, the predicate of the index (`table/unique-key.ts`), so that the declaration states what the database has ([decision](../decisions/schemas/predicates-of-unique-keys.md)).
-    - `where` takes only `notNull` of columns of the key, so the key is among the unique keys as any other and holds for every record: a unique index allows several records with `NULL` anyway.
-      `createKeyPredicate` rejects another column, another value, and a column of a type marked as composite, since `IS NOT NULL` is false for a composite value with a `NULL` field.
-      Types do not check that the column belongs to the key.
-    - `predicates` of `keys` holds the predicates apart from the keys, and `getNotNullColumns` reads the one of a key for the target of `ON CONFLICT` and for [the schema check](#schema-check).
+    - `where` takes `notNull` of a column of the key, with which the key holds for every record, since a unique index allows several records with `NULL` anyway.
+      It is not of a column of a type marked as composite, since `IS NOT NULL` is false for a composite value with a `NULL` field.
+    - `where` takes `null` of the column of `softDelete`, with which the key holds only among the records that are not deleted, as `isScopedKey` tells; queries rely on it only with the [default scope of the table](queries/filters.md#scoped-keys).
+      The key cannot have the physical column of `softDelete`, whose `NULL` would make every indexed row distinct.
+    - `createKeyPredicate` rejects any other test; types do not check the column of a test.
+    - Keys of both kinds are in `unique` of `keys`, and `predicates` of `keys` holds the predicates apart from them, which `findKeyTests` reads for the target of `ON CONFLICT` and for [the schema check](#schema-check).
       It is optional and absent from the parameters of `TableKeys`, so types give such a key as its columns alone.
   - `declareTable`, `declareView`, and `declareSequence` reject an unknown option at runtime too, by `rejectUnknownOptions` of `utils/options.ts`, so that a minor version can add an option without changing what an existing declaration does.
   - `schemaName` in the options of `declareTable`, `declareView`, and `declareSequence` names the PostgreSQL schema of the object in every statement, before that of the `Db` or of `toSQL`, so that one statement uses objects of several schemas ([decision](../decisions/schemas/postgresql-schema-of-a-table.md)).
@@ -134,6 +136,8 @@
       The value is the one that `transformWithNull` of the type writes; it is a parameter of the statement, as a value of a condition is.
     - Types check a constant by the input of the type of its column, so they accept `undefined`, and an expression or a query for a column that takes any value, such as of `jsonb`; `many` reports an unknown column only in an object literal.
     - A relation with `where` cannot be required, in types and at runtime.
+  - A relation `one` whose columns `to`, with those that `where` fixes, include only keys that hold among the records that are not deleted has one of them as `scopedKey` of its definition, which its [queries](queries/filters.md#scoped-keys) keep.
+    It cannot be required, since a foreign key cannot reference a partial index, which only the runtime checks.
   - A relation `one` is required only when `one` sets `required: true`, since only a foreign key or another guarantee of the database, which kern-orm does not know, ensures the record; a relation `many` is not required.
     Without its record, a query of a relation `one` that is not required, has a filter, or is to a table with [soft delete](queries/results.md) gives `null`, or `undefined` for a value of `get`; a query of any other relation `one` rejects.
   - `$relations` rejects a required relation with a column `from` that is nullable by `isNullable` of its type, since a record with a `NULL` key has no related record; types do not check it, since `one` does not always know its source table, such as outside `$relations`.
@@ -186,7 +190,7 @@ Returning a list lets tests in any test runner filter out accepted mismatches an
 - A column of a table that the table does not declare is a mismatch only when it has a not-null constraint, valid or not, and no such value, since every insert of the table fails on it.
 - Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions, valid, and without a predicate or with one that the declared predicate of the key covers ([decision](../decisions/schemas/backing-of-keys.md)).
   One of them must exist, and none may be deferrable, since PostgreSQL rejects an insert with a deferrable arbiter even beside one that is not.
-  - The check recognizes only a predicate that joins tests of `IS NOT NULL` with `AND`, and the declared predicate covers it when it tests all its columns.
+  - The check recognizes only a predicate that joins tests of `IS NULL` and `IS NOT NULL` with `AND`, and the declared predicate covers it when it has all its tests, by column and operator.
     PostgreSQL infers an index by any predicate that the condition implies, such as `code IS NOT NULL OR archived` by `code IS NOT NULL`, which the check does not take for an arbiter.
   - One of them must have exactly the declared predicate, or none for a key without it, since the declaration states what the database has.
   - The check does not read the collations and the operator classes of an index, so it takes for granted that the index compares values as `=` of its columns does, also in `affectsReads`.

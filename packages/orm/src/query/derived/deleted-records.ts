@@ -1,6 +1,7 @@
 // Functions that add the deleted records of a table with soft delete to a query, or choose only them.
 
 import { addUserCondition } from "../filters"
+import { rejectScopedKey } from "../scoped-key"
 import type { AnySelectQuery, QueryOf, SelectQuery } from "../select"
 import { checkSelectQuery, derive } from "../select"
 import type { FilteredState, UnguaranteedQueryState } from "../select-method-state"
@@ -30,6 +31,7 @@ export type OnlyDeleted<Q extends AnySelectQuery & SoftDeleteQuery> =
  * Call it as `query.use(includeDeleted)`.
  * It applies to the records of `query` only, not to those of its relations and nested queries.
  * It does not remove the filter of `onlyDeleted`, and keeps the key of `find`, so that `upsert` applies after it.
+ * It does not apply to a query of `findBy` or of a relation `one` by a key that is unique only among the records that are not deleted.
  */
 export function includeDeleted<Q extends AnySelectQuery>(query: Q & SoftDeleteQuery): Q {
   requireSoftDelete(query, "includeDeleted")
@@ -37,6 +39,7 @@ export function includeDeleted<Q extends AnySelectQuery>(query: Q & SoftDeleteQu
   if (filters.scope === undefined) {
     return query
   }
+  rejectScopedKey(query.node, "includeDeleted")
   return derive(query, { filters: removeTableScope(filters), foundKey }) as Q
 }
 
@@ -46,10 +49,12 @@ export function includeDeleted<Q extends AnySelectQuery>(query: Q & SoftDeleteQu
  * Call it as `query.use(onlyDeleted)`.
  * It applies to the records of `query` only, not to those of its relations and nested queries.
  * Like `where`, it counts as a filter for `update` and `delete`, and `upsert` does not apply after it.
+ * It does not apply to a query of `findBy` or of a relation `one` by a key that is unique only among the records that are not deleted.
  */
 export function onlyDeleted<Q extends AnySelectQuery & SoftDeleteQuery>(query: Q): OnlyDeleted<Q>
 export function onlyDeleted(query: AnySelectQuery): unknown {
   const softDelete = requireSoftDelete(query, "onlyDeleted")
+  rejectScopedKey(query.node, "onlyDeleted")
   const { filters, from } = query.node
   // A relation to a table with soft delete guarantees no row, so the filter leaves the rows mode as it is.
   return derive(query, {

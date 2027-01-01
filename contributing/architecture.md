@@ -78,7 +78,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Results](architecture/queries/results.md)
     - `kern-orm`: `query/rows.ts` and `query/conversion.ts`.
   - [Filters](architecture/queries/filters.md)
-    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, `query/table-scope.ts`, and `query/derived/deleted-records.ts`.
+    - `kern-orm`: `query/filters.ts`, `query/matches.ts`, `query/resolve-values.ts`, `query/operand.ts`, `query/find.ts`, `query/table-scope.ts`, `query/scoped-key.ts`, and `query/derived/deleted-records.ts`.
   - [Sorting and pagination](architecture/queries/sorting.md)
     - `kern-orm`: `query/order.ts`, `query/pagination.ts`, `query/keyset.ts`, and `query/derived/` apart from `query/derived/deleted-records.ts`.
   - [Distinct rows](architecture/queries/distinct.md)
@@ -93,7 +93,7 @@ A workspace imports another one only by its name, never a module of it by a rela
     - `kern-orm`: `execution/db.ts`, `query/can-skip-statement.ts`, `query/may-aggregate.ts`, and `recover` and `compileToSQL` of `query/binding.ts`.
     - `kern-db`: `sql/comment.ts`.
 - [Mutations](architecture/mutations.md)
-  - `kern-orm`: `query/mutation.ts`, `query/values.ts`, and `execution/keep.ts`.
+  - `kern-orm`: `query/mutation.ts`, `query/values.ts`, `checkConflictScope` of `query/scoped-key.ts`, and `execution/keep.ts`.
 - [Queries of SQL text](architecture/sql-queries.md)
   - `kern-db`: `sql/query.ts`, `sql/columns.ts`, `selected-columns.ts`, and `query` and `script` of `database.ts`.
   - `kern-orm`: `$query`, `$queryOn`, and the scripts of `execution/db.ts`, and `query/columns-of.ts`.

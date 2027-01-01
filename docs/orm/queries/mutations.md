@@ -243,6 +243,7 @@ For a nullable column of the key, pass a value to `findBy`, directly or with `pa
 
 To save the row of a [singleton table](../singleton-tables), call `upsert` on the query of the table itself, such as `db.settings.upsert({ locale })`.
 For a deleted record of a table with [soft delete](../soft-delete#saving-a-deleted-record), `upsert` rejects with `NotFoundError`; to save such a record too, call `use(includeDeleted)` before it.
+By a key that [leaves out the deleted records](../soft-delete#reusing-the-keys-of-deleted-records), it inserts a new record instead.
 
 To insert a record unless a record with the same key exists, such as to add a user to a group they may already belong to, call `onConflict` with the columns of the key right after `insert`, and then `doNothing`:
 

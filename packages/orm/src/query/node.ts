@@ -18,6 +18,7 @@ import { noJoins } from "../ast/nodes"
 import type { AnyDb } from "../execution/db"
 import type { ResultConversion, VaryingField } from "../result/result"
 import type { RelationDefinition } from "../schema/relation"
+import type { KeyColumns } from "../table/table"
 
 import { getRelationRows, getTableRows, guaranteesRow } from "./rows"
 import { createStartFilters } from "./table-scope"
@@ -107,6 +108,12 @@ export interface QueryNode extends ResultMode {
    * Every method that derives a node from the query drops them, apart from `comment`, which labels the statement without changing the query, and `includeDeleted`, which keeps the record of the key, whereas `use` returns the query of its callback, such as the query itself.
    */
   readonly foundKey: Readonly<Record<string, unknown>> | undefined
+  /**
+   * Key by which `findBy` or a relation `one` finds one record only among those that are not deleted, or `undefined`.
+   *
+   * Every query derived from it keeps the key, and with it the default scope of the table, which `includeDeleted` and `onlyDeleted` would remove.
+   */
+  readonly scopedKey: KeyColumns | undefined
   /** Label of `comment`, which the statement of the query starts with when it runs the query rather than nests it. */
   readonly comment: string | undefined
 }
@@ -168,6 +175,7 @@ export function createQueryNode(
     all: false,
     conversion: undefined,
     foundKey: singleton ? singletonKey : undefined,
+    scopedKey: relation?.scopedKey,
     comment: undefined,
   })
 }

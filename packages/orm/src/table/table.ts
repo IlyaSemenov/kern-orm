@@ -16,7 +16,7 @@ import type { IsUnion } from "../utils/type-helpers"
 import type { AnyColumn, columnDefault, ToColumn } from "./column"
 import { Column, noColumnAttributes } from "./column"
 import { checkSoftDelete } from "./soft-delete"
-import type { KeyPredicate, UniqueKeyOptions } from "./unique-key"
+import type { KeyPredicate, KeyTests, UniqueKeyOptions } from "./unique-key"
 import { checkUniqueKeyOptions, createKeyPredicate } from "./unique-key"
 
 /**
@@ -56,6 +56,7 @@ export type ComputedFunction = (columns: object) => unknown
  */
 export interface AnyTableKeys {
   readonly primaryKey: KeyColumns | undefined
+  /** Unique keys, which hold for every record, apart from those that `isScopedKey` tells, which hold only among the records that are not deleted. */
   readonly unique: readonly KeyColumns[]
   // Optional, so that a type that drops it, such as `Pick` of the other members, still gives the keys of a table.
   /** Predicates of the partial unique indexes of keys of `unique`, as the options of the table declare them, or `undefined` without any. */
@@ -689,7 +690,7 @@ function createRowSource(
     schemaName,
     columns: Object.freeze(columns),
     computed: defineComputed(name, columns, optionsOfTable?.computed),
-    keys: defineKeys(name, columns, optionsOfTable),
+    keys: defineKeys(name, columns, optionsOfTable, softDelete),
     singleton: singleton === true,
     softDelete,
   }) as AnyDeclaredSource
@@ -859,7 +860,7 @@ function nameColumns(
 type DeclarationKind = DeclaredSourceKind | DeclaredRows["kind"]
 
 /**
- * Defines the keys of table `name` of `columns` from the keys marked on the columns and those of `options`.
+ * Defines the keys of table `name` of `columns`, whose deleted records `softDelete` marks, from the keys marked on the columns and those of `options`.
  *
  * The unique keys are those of the columns in their order, followed by those of the options.
  * It rejects a primary key declared twice, a key that the options list with fewer than two columns, a predicate that `createKeyPredicate` rejects, an unknown column or a column listed twice in such a key, a nullable column of the primary key, and two keys of the same columns.
@@ -868,6 +869,7 @@ function defineKeys(
   name: string,
   columns: ColumnShape,
   options: TableOptions | undefined,
+  softDelete: string | undefined,
 ): AnyTableKeys {
   let primaryKey: KeyColumns | undefined
   const unique: KeyColumns[] = []
@@ -905,7 +907,7 @@ function defineKeys(
       checkUniqueKeyOptions(name, key)
       const keyColumns = toKeyColumns(name, columns, key.columns, 1)
       unique.push(keyColumns)
-      predicates.push(createKeyPredicate(name, columns, keyColumns, key.where))
+      predicates.push(createKeyPredicate(name, columns, keyColumns, key.where, softDelete))
     }
   }
   for (const key of primaryKey ?? []) {
@@ -994,17 +996,37 @@ export function findKey(table: AnyRowSource, columns: readonly string[]): KeyCol
   return primaryKey !== undefined && isListed(primaryKey) ? primaryKey : unique.find(isListed)
 }
 
-/** Returns the columns that the declared predicate of `key` of `table` tests to be not `NULL`, or an empty list for a key without a predicate. */
-export function getNotNullColumns(table: AnyRowSource, key: readonly string[]): readonly string[] {
-  const { predicates } = table.keys
-  if (predicates === undefined) {
-    return noColumns
-  }
-  return predicates.find(predicate => hasSameColumns(predicate.key, key))?.notNull ?? noColumns
+/** Returns the tests of the declared predicate of `key` of `table` by the keys of their columns, or `undefined` for a key without a predicate. */
+export function findKeyTests(table: AnyRowSource, key: readonly string[]): KeyTests | undefined {
+  return table.keys.predicates?.find(predicate => hasSameColumns(predicate.key, key))?.tests
 }
 
-/** Columns of an index without a predicate. */
-const noColumns: readonly string[] = /* @__PURE__ */ Object.freeze([])
+/** Tells whether `key` of `table` is scoped: unique only within the default scope of the table, among the records that are not deleted, as its declared predicate tells. */
+export function isScopedKey(table: AnyRowSource, key: readonly string[]): boolean {
+  const { softDelete } = table
+  // A test by `notNull` is of a key that has the column, which tells deleted records apart.
+  return softDelete !== undefined && findKeyTests(table, key)?.[softDelete] === null
+}
+
+/** Returns the key that makes the columns of `table` under `columns`, which include a key, identify one record only among those that are not deleted, or `undefined` when another key among them identifies it among all records. */
+export function findScopedKeyDependency(
+  table: AnyRowSource,
+  columns: readonly string[],
+): KeyColumns | undefined {
+  const listed = new Set(columns)
+  let scopedKey: KeyColumns | undefined
+  const identifies = someKey(table, key => {
+    if (!isKeyAmong(key, listed)) {
+      return false
+    }
+    if (!isScopedKey(table, key)) {
+      return true
+    }
+    scopedKey ??= key
+    return false
+  })
+  return identifies ? undefined : scopedKey
+}
 
 /** Tells whether the columns of `table` under `columns` include a key of it, primary or unique, as `ContainsKey` does in types. */
 export function containsKey(table: AnyRowSource, columns: readonly string[]): boolean {

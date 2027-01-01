@@ -27,10 +27,27 @@ It would save the declaration and keep a query working while one index replaces 
 `onConflict` could take the condition beside the columns, as SQL or as an object.
 Each query would repeat what the database has once, and `upsert` of a query of `findBy` would need it too.
 
-## Only `notNull` of columns of the key
+## Only `notNull` of columns of the key and `null` of `softDelete`
 
-Such a key holds for every record, so `findBy`, relations `one`, and `upsert` take it without a check of their own.
-Another predicate, such as of a constant or of a column outside the key, makes a key that holds only among some records, which these must not rely on.
+A key with only `notNull` of its columns holds for every record, so `findBy`, relations `one`, and `upsert` take it without a check of their own.
+
+A key with `null` of the column of `softDelete` holds only among the records that are not deleted, which the queries of the table read by default:
+
+```ts
+const user = declareTable("user", columns, {
+  softDelete: "deletedAt",
+  unique: [{ columns: ["email"], where: { deletedAt: null } }],
+})
+
+await db.user.findBy({ email }).upsert({ name })
+```
+
+- The condition is written, although `softDelete` names its column, since an index of such a table may also be full.
+- The key is among the other unique keys rather than in a member and a type parameter of its own: the default scope gives its condition, so types take it wherever they take a key, at no cost.
+  At runtime, `includeDeleted` and `onlyDeleted` reject a query by the key, and `findBy` and `onConflict` reject the key on a query without the scope.
+- Types that reject these functions before and after `findBy` by the key would need a part of the state of every query that tells whether the scope is removed.
+
+Another predicate, such as of a constant or of another column outside the key, makes a key that holds only among some records, which an ordinary query of the table does not choose.
 The object of `columns` and `where` can take such predicates later.
 
 `where` is an object rather than a callback, so that code tells which columns it tests, as the [conditions of relations](conditions-of-relations.md) do.

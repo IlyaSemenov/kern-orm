@@ -11,10 +11,17 @@ import type {
   AnyRowSource,
   ColumnOperators,
   ContainsKey,
+  KeyColumns,
   KeyOf,
   ReadableColumns,
 } from "../table/table"
-import { containsKey, findColumn, isColumnOrComputedKey } from "../table/table"
+import {
+  containsKey,
+  findColumn,
+  findScopedKeyDependency,
+  isColumnOrComputedKey,
+} from "../table/table"
+import { formatKey } from "../table/unique-key"
 import type { ColumnTypesOf, TypeInput } from "../type/type"
 import { haveOneSqlType } from "../type/type-name"
 import type { KnownOptions } from "../utils/options"
@@ -65,6 +72,8 @@ export interface RelationDefinition extends Relation {
   readonly constants: readonly RelationConstant[]
   /** Constants of the columns of the table of `through`, none without it. */
   readonly throughConstants: readonly RelationConstant[]
+  /** Key of the target by which a relation `one` finds one record only among those that are not deleted, or `undefined` for any other relation. */
+  readonly scopedKey: KeyColumns | undefined
 }
 
 /** Constant that a relation compares with the column under `key` of a table, as `where` of its declaration gives it. */
@@ -688,10 +697,20 @@ export function defineRelation(
       }
     }
   }
-  if (kind === "one" && !containsKey(target, [...to, ...listFixedColumns(constants)])) {
-    throw new Error(
-      `${subject}: columns "to", with those that "where" compares with a value other than NULL, must include a key of table "${target.name}", primary or unique`,
-    )
+  let scopedKey: KeyColumns | undefined
+  if (kind === "one") {
+    const fixed = [...to, ...listFixedColumns(constants)]
+    if (!containsKey(target, fixed)) {
+      throw new Error(
+        `${subject}: columns "to", with those that "where" compares with a value other than NULL, must include a key of table "${target.name}", primary or unique`,
+      )
+    }
+    scopedKey = findScopedKeyDependency(target, fixed)
+    if (required && scopedKey !== undefined) {
+      throw new Error(
+        `${subject} cannot be required: key ${formatKey(scopedKey)} of table "${target.name}" is unique only among the records that are not deleted, and a foreign key cannot reference its partial index`,
+      )
+    }
   }
   return Object.freeze({
     kind,
@@ -707,6 +726,7 @@ export function defineRelation(
     throughConstants:
       through === undefined ? noConstants : defineConstants(subject, through.table, through.where),
     required,
+    scopedKey,
   })
 }
 

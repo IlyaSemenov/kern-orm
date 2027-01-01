@@ -450,7 +450,8 @@ test("lets bundlers drop unused types, query functions, and execution code when 
       "cidr",
       "jsonb",
       "reverseOrderBy",
-      "includeDeleted",
+      // The error of `includeDeleted` and `onlyDeleted`, whose names the error of `findBy` also has.
+      "requires a table with the softDelete option",
       "withSortKeyText",
       "toSortKeyValues",
       "requireOrderedRows",

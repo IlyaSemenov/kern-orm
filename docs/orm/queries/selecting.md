@@ -124,6 +124,7 @@ const user = await db.user.findBy({ email }).select("id")
 `find(formId)` filters like `where({ id: formId })` and returns one row like `take()`, and `findBy({ email })` works the same way.
 Without the record, they reject with `NotFoundError` unless you add `optional` or `nullable`, or the query is of a [singleton table](../singleton-tables), as for [one row](#one-row).
 Call them on any query of a table with such a key, such as `form.fields.find(fieldId)` of a [relation](./relations), and pass them what `where` takes, such as a column of the parent row in [another nested query](./relations#other-queries), except a value stored as [`NULL`](../types#conditions-and-expressions).
+A key that [leaves out the deleted records](../soft-delete#reusing-the-keys-of-deleted-records) finds only a record that is not deleted, and `findBy` cannot use it with `includeDeleted` or `onlyDeleted`.
 
 ## Values
 

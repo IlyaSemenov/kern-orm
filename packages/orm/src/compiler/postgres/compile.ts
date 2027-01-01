@@ -33,7 +33,7 @@ import type { StatementPlan } from "../../result/result"
 import type { SchemaObject } from "../../schema/schema"
 import { getColumnName } from "../../table/column"
 import type { AnyDeclaredSource } from "../../table/table"
-import { getNotNullColumns, requireColumn } from "../../table/table"
+import { findKeyTests, requireColumn } from "../../table/table"
 import { qualifyTypeName } from "../../type/type-name"
 import { capitalize } from "../../utils/capitalize"
 
@@ -269,10 +269,13 @@ function compileConflict(context: CompileContext, scope: Scope, node: InsertNode
 // PostgreSQL infers a partial unique index only when the target states a condition that implies its predicate.
 /** Compiles `WHERE` of the target of `ON CONFLICT` on `key`, the predicate that the table of `target` declares for its unique index, or nothing for a key without one. */
 function compileKeyPredicate(target: TableSourceNode, key: readonly string[]): string {
-  const columns = getNotNullColumns(target.table, key)
+  const tests = findKeyTests(target.table, key)
+  if (tests === undefined) {
+    return ""
+  }
   let text = ""
-  for (let index = 0; index < columns.length; index++) {
-    text += `${index === 0 ? " WHERE " : " AND "}${compileColumnName(target, columns[index]!)} IS NOT NULL`
+  for (const column of Object.keys(tests)) {
+    text += `${text === "" ? " WHERE " : " AND "}${compileColumnName(target, column)} ${tests[column] === null ? "IS NULL" : "IS NOT NULL"}`
   }
   return text
 }

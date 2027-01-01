@@ -160,7 +160,33 @@ export const submission = declareTable(
 Use this form even for a key of one column, instead of `unique()`.
 Queries take such a key as any other, and [`onConflict` and `upsert`](./queries/mutations#records-that-already-exist) add its condition to the conflict target, since PostgreSQL does not find the index without it.
 
-Only `notNull` of columns of the key can be declared, so do not declare a key that is unique only among some records, such as those of a status.
+In a table with [soft delete](./soft-delete), a unique index can leave out the deleted records, such as to let a new form take the slug of a deleted one.
+Declare its condition with `null` for the column of `softDelete`:
+
+```sql
+CREATE UNIQUE INDEX ON form (slug) WHERE "deletedAt" IS NULL;
+```
+
+```ts
+export const form = declareTable(
+  "form",
+  {
+    id: t.uuid.primaryKey().hasDefault(),
+    slug: t.text,
+    name: t.text,
+    deletedAt: t.timestamptz.nullable(),
+  },
+  {
+    softDelete: "deletedAt",
+    unique: [{ columns: ["slug"], where: { deletedAt: null } }],
+  },
+)
+```
+
+See [Reusing the keys of deleted records](./soft-delete#reusing-the-keys-of-deleted-records) for the queries by such a key.
+For an index with both conditions, list both, such as `where: { userId: notNull, deletedAt: null }`.
+
+Other conditions cannot be declared, so do not declare a key that is unique only among some other records, such as those of a status.
 
 Declare the keys that the database guarantees, such as by a constraint, a unique index, or the query of a view: [relations](./schemas#relations) and [`find` and `findBy`](./queries/selecting#record-by-key) rely on them, and a query of a relation `one` fails when it finds several records.
 

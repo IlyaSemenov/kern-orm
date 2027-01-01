@@ -18,9 +18,11 @@ import {
   declareView,
   findColumn,
   findKey,
-  getNotNullColumns,
+  findKeyTests,
+  findScopedKeyDependency,
   isColumnOrComputedKey,
   isKey,
+  isScopedKey,
 } from "./table"
 import type { UniqueKeyOptions } from "./unique-key"
 import { notNull } from "./unique-key"
@@ -296,9 +298,43 @@ describe("declareTable", () => {
         ["code"],
       ])
       expect(findKey(submission, ["userId", "date", "formId"])).toBe(submission.keys.unique[1])
-      expect(getNotNullColumns(submission, ["formId", "userId", "date"])).toEqual(["userId"])
-      expect(getNotNullColumns(submission, ["code"])).toEqual(["code"])
-      expect(getNotNullColumns(submission, ["formId", "date"])).toEqual([])
+      expect(findKeyTests(submission, ["date", "formId", "userId"])).toEqual({ userId: notNull })
+      expect(findKeyTests(submission, ["code"])).toEqual({ code: notNull })
+      expect(findKeyTests(submission, ["formId", "date"])).toBeUndefined()
+    })
+
+    it("takes a unique key of the records that are not deleted", () => {
+      const submission = declareTable(
+        "submission",
+        {
+          code: t.text,
+          userId: t.uuid.nullable(),
+          number: t.integer,
+          deletedAt: t.timestamptz.nullable(),
+        },
+        {
+          softDelete: "deletedAt",
+          unique: [
+            { columns: ["code"], where: { deletedAt: null } },
+            { columns: ["userId", "number"], where: { deletedAt: null, userId: notNull } },
+            { columns: ["code", "deletedAt"], where: { deletedAt: notNull } },
+          ],
+        },
+      )
+
+      expect(submission.keys.unique).toEqual([
+        ["code"],
+        ["userId", "number"],
+        ["code", "deletedAt"],
+      ])
+      expect(findKeyTests(submission, ["number", "userId"])).toEqual({
+        deletedAt: null,
+        userId: notNull,
+      })
+      expect(isScopedKey(submission, ["code"])).toBe(true)
+      expect(isScopedKey(submission, ["userId", "number"])).toBe(true)
+      // This key tells the deleted records apart.
+      expect(isScopedKey(submission, ["code", "deletedAt"])).toBe(false)
     })
 
     it("has no keys for a table that declares none, also with undefined options", () => {
@@ -471,7 +507,10 @@ describe("declareTable", () => {
       expect(() => define({ columns, where: { status: notNull } })).toThrow(
         `${subject} tests "status", which is not a column of the key`,
       )
-      for (const value of [null, undefined, "user"]) {
+      expect(() => define({ columns, where: { userId: null } })).toThrow(
+        `${subject} takes null only for the column of the softDelete option, not for "userId"`,
+      )
+      for (const value of [undefined, "user"]) {
         expect(() => define({ columns, where: { userId: value } })).toThrow(
           `${subject} takes only notNull for column "userId"`,
         )
@@ -479,6 +518,27 @@ describe("declareTable", () => {
       expect(() => define({ columns: ["size"], where: { size: notNull } })).toThrow(
         'cannot test composite column "size", since IS NOT NULL leaves out a composite value with a NULL field',
       )
+    })
+
+    it("rejects a key of the records that are not deleted that has the column of softDelete, also under another key", () => {
+      for (const column of ["deletedAt", "archivedAt"] as const) {
+        expect(() =>
+          declareTable(
+            "user",
+            {
+              email: t.text,
+              deletedAt: t.timestamptz.nullable().columnName("deleted_at"),
+              archivedAt: t.timestamptz.nullable().columnName("deleted_at"),
+            },
+            {
+              softDelete: "deletedAt",
+              unique: [{ columns: ["email", column], where: { deletedAt: null } }],
+            },
+          ),
+        ).toThrow(
+          `where of unique key ("email", "${column}") of table "user" cannot test "deletedAt" to be NULL, since a unique index allows several records with NULL in a column of the key`,
+        )
+      }
     })
 
     it("rejects malformed declarations of unique keys", () => {
@@ -1239,6 +1299,37 @@ describe("findColumn", () => {
     expect(findColumn(form, "missing")).toBeUndefined()
     expect(findColumn(form, "toString")).toBeUndefined()
     expect(findColumn(form, "constructor")).toBeUndefined()
+  })
+})
+
+describe("findScopedKeyDependency", () => {
+  const declare = (scopedFirst: boolean, ...others: ["id", "email"][]) =>
+    declareTable(
+      "user",
+      {
+        id: t.uuid,
+        email: t.text,
+        deletedAt: t.timestamptz.nullable(),
+      },
+      {
+        softDelete: "deletedAt",
+        unique: scopedFirst
+          ? [{ columns: ["email"], where: { deletedAt: null } }, ...others]
+          : [...others, { columns: ["email"], where: { deletedAt: null } }],
+      },
+    )
+
+  it("returns the only key among the columns that holds among the records that are not deleted", () => {
+    expect(findScopedKeyDependency(declare(true), ["email", "id"])).toEqual(["email"])
+  })
+
+  it("returns none when another key among the columns holds for every record, in any order of declaration", () => {
+    for (const scopedFirst of [true, false]) {
+      const user = declare(scopedFirst, ["id", "email"])
+
+      expect(findScopedKeyDependency(user, ["id", "email"])).toBeUndefined()
+      expect(findScopedKeyDependency(user, ["email"])).toEqual(["email"])
+    }
   })
 })
 

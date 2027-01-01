@@ -17,6 +17,7 @@ import type {
   AnyDeclaredSource,
   AnyRowSource,
   AnyTable,
+  KeyColumns,
   ReadableKey,
   ReadableRecord,
   Selectable,
@@ -112,6 +113,7 @@ import type { QueryRows, ReadTable, SourceColumns, SourceQueryCheck } from "./qu
 import { createSingleQueryRows } from "./query-source"
 import type { QueryResult } from "./rows"
 import { limitToOne, toFilteredRows } from "./rows"
+import { findScopedKey } from "./scoped-key"
 import type {
   AggregateState,
   CoalescedState,
@@ -550,6 +552,7 @@ export class SelectQuery<
   /**
    * Filters the query by the values of the columns of one key of the table, primary or unique, and returns the row instead of an array, as `where` followed by `take`, but without a limit, except in a query with joins, whose first row it takes.
    *
+   * It cannot use a key that is unique only among the records that are not deleted with `includeDeleted` or `onlyDeleted`; filter with `where` instead.
    * An ordinary key requires a defined value that encodes to a value other than SQL NULL. A custom equality operator takes its own non-null operand.
    * Without a row, it rejects with `NotFoundError` unless `optional` or `nullable` makes the query resolve to `undefined` or `null`; `exists` after it resolves to `false` instead.
    * To insert the record of the key or update the existing one, call `upsert` right after it, on a query of a table without other clauses.
@@ -564,7 +567,8 @@ export class SelectQuery<
     values: { readonly [C in K]: KeyValue<S["table"], C> } & KeyCheck<S["table"], K>,
   ): SelectQuery<FoundState<S, K>, Binding>
   findBy(values: unknown): unknown {
-    return this.takeWhere(toKeyValues(this.table, values))
+    const key = toKeyValues(this.table, values)
+    return this.takeWhere(key, findScopedKey(this.node, key))
   }
 
   /**
@@ -1388,6 +1392,8 @@ export class SelectQuery<
    * Call it right after `find` or `findBy` of a query of a table without other clauses, such as filters, or on a query of a singleton table without clauses, such as `db.settings.upsert(values)`, to insert or update its row.
    * For a nullable column of the key, it takes a value that is not stored as `NULL`, also by `param`, rather than a query or another expression, which may be `NULL`, since `NULL` matches no existing record.
    * It rejects with `NotFoundError` for a deleted record of a table with soft delete, unless `includeDeleted` is applied before it.
+   * By a key that is unique only among the records that are not deleted, it inserts a new record beside a deleted one instead, unless another unique index prevents it.
+   * With such a key, `values` takes only `NULL` for the column of `softDelete`.
    * Select the fields that it returns after it, such as `upsert(values).get("id")`.
    * To update the existing record with other values than the inserted ones, such as to increment a counter, call `onConflict` after `insert` instead.
    */
@@ -1711,9 +1717,13 @@ export class SelectQuery<
    * Creates the query of `find` and `findBy`: `where` of `values`, an object of the values of the columns of a key, returning one row like `take`.
    *
    * On a query of a table without clauses, it keeps `values` as the key that `upsert` inserts.
+   * `scopedKey` is the key when it holds only among the records that are not deleted.
    */
-  private takeWhere(values: Record<string, unknown>): AnySelectQuery {
+  private takeWhere(values: Record<string, unknown>, scopedKey?: KeyColumns): AnySelectQuery {
     const changes = this.addFilter(values)
+    if (scopedKey !== undefined) {
+      changes.scopedKey = scopedKey
+    }
     if (changes.rows === "many") {
       changes.rows = "one"
       // Several rows of a joined source can repeat the record of a key; no mutation takes such a query, so it can have a limit.

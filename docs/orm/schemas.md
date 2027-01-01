@@ -48,6 +48,7 @@ Include a [key](./tables#keys) of the target in the columns `to` of `one`, such 
 
 Without the record, a query of a relation `one` gives `null`, and a query of a required relation rejects with `RequiredRelationError` unless it [filters the record](./queries/relations) or the record is of a table with [soft delete](./soft-delete#related-records).
 Set `required: true` on a relation without a condition when the database guarantees the record, such as by a foreign key, and the columns `from` are not nullable.
+A relation by a key that [leaves out the deleted records](./soft-delete#reusing-the-keys-of-deleted-records) cannot be required, since a foreign key cannot reference its index.
 
 The name of a relation cannot start with `$` or repeat a column of its table: the callbacks of `select` and `where` get both columns and relations.
 

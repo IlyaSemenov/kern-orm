@@ -700,7 +700,73 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
       ])
     }))
 
-  it("recognizes only IS NOT NULL tests of non-composite columns in the predicate of an index", () =>
+  it("requires the predicate of a key of the records that are not deleted", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE submission (code text NOT NULL, user_id integer, number integer NOT NULL, deleted_at timestamptz);
+        CREATE UNIQUE INDEX submission_code ON submission (code) WHERE deleted_at IS NULL;
+        CREATE UNIQUE INDEX submission_number ON submission (user_id, number) WHERE deleted_at IS NULL AND user_id IS NOT NULL;
+      `)
+      const submission = defineSnakeTable(
+        "submission",
+        {
+          code: t.text,
+          userId: t.integer.nullable(),
+          number: t.integer,
+          deletedAt: t.timestamptz.nullable(),
+        },
+        {
+          softDelete: "deletedAt",
+          unique: [
+            { columns: ["code"], where: { deletedAt: null } },
+            { columns: ["userId", "number"], where: { userId: notNull, deletedAt: null } },
+          ],
+        },
+      )
+      const check = () => findSchemaMismatches(bindSchema(defineSchema({ submission }), database))
+
+      expect(await check()).toEqual([])
+
+      await database.script(`
+        DROP INDEX submission_code, submission_number;
+        CREATE UNIQUE INDEX submission_code ON submission (code) WHERE deleted_at IS NOT NULL;
+        CREATE UNIQUE INDEX submission_number ON submission (user_id, number) WHERE deleted_at IS NULL;
+      `)
+      expect(await check()).toEqual([
+        {
+          key: "submission",
+          message:
+            'Unique key (code) has no usable unique index: "submission_code" is partial by another predicate',
+          affectsReads: true,
+        },
+        {
+          key: "submission",
+          message:
+            'Unique key (userId, number) has no unique index of its declared predicate: that of "submission_number" differs',
+          affectsReads: false,
+        },
+      ])
+
+      await database.script(`
+        DROP INDEX submission_code, submission_number;
+        CREATE UNIQUE INDEX submission_code ON submission (code);
+        CREATE UNIQUE INDEX submission_number ON submission (user_id, number) WHERE deleted_at IS NULL AND user_id > 0;
+      `)
+      expect(await check()).toMatchObject([
+        {
+          message:
+            'Unique key (code) has no unique index of its declared predicate: that of "submission_code" differs',
+          affectsReads: false,
+        },
+        {
+          message:
+            'Unique key (userId, number) has no usable unique index: "submission_number" is partial by a predicate that a key cannot declare',
+          affectsReads: true,
+        },
+      ])
+    }))
+
+  it("recognizes IS NOT NULL only of non-composite columns, and rejects a predicate with another condition", () =>
     testTransaction(async () => {
       await database.script(`
         CREATE TYPE size AS (width integer, height integer);
