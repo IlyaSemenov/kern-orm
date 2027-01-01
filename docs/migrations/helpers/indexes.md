@@ -9,6 +9,7 @@ export default defineMigration(createIndex("form", ["slug"], { unique: true }))
 ```
 
 - `createIndex(table, columns, options)` and `dropIndex` with the same arguments; the options are `name`, `unique`, `nullsNotDistinct`, `using`, `include`, [`with`](#storage-parameters), `where`, and [`concurrently`](../outside-transaction).
+- `renameIndex(from, to)`, which also renames the primary key, the unique constraint, or the exclusion constraint that the index belongs to.
 - `createSingletonIndex(table, { name })` and `dropSingletonIndex` with the same arguments, which create and drop a unique index of `(true)` that keeps a table to at most one row, such as a [singleton table](../../orm/singleton-tables) of the ORM.
 
 ## Storage parameters

@@ -1,3 +1,5 @@
+import { identifier, sqlText } from "kern-db"
+
 import type { MigrationStep } from "../migration"
 import type { SqlInput } from "../sql"
 
@@ -34,6 +36,18 @@ export function dropConstraints(
   constraints: Readonly<Record<string, SqlInput>>,
 ): MigrationStep {
   return invertStep(addConstraints(table, constraints))
+}
+
+/**
+ * Builds a step that renames a constraint of a table, and renames it back on rollback.
+ *
+ * It also renames the index of a primary key, a unique constraint, or an exclusion constraint.
+ */
+export function renameConstraint(table: string, from: string, to: string): MigrationStep {
+  return {
+    up: sqlText`ALTER TABLE ${identifier(table)} RENAME CONSTRAINT ${identifier(from)} TO ${identifier(to)}`,
+    down: sqlText`ALTER TABLE ${identifier(table)} RENAME CONSTRAINT ${identifier(to)} TO ${identifier(from)}`,
+  }
 }
 
 /** Builds a step that replaces the definition of a constraint of a table, keeping its name, and restores it on rollback. */

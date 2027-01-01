@@ -117,6 +117,18 @@ export function dropIndex(
   return invertStep(createIndex(table, columns, options))
 }
 
+/**
+ * Builds a step that renames an index, and renames it back on rollback.
+ *
+ * For the index of a primary key, a unique constraint, or an exclusion constraint, it also renames the constraint.
+ */
+export function renameIndex(from: string, to: string): MigrationStep {
+  return {
+    up: sqlText`ALTER INDEX ${identifier(from)} RENAME TO ${identifier(to)}`,
+    down: sqlText`ALTER INDEX ${identifier(to)} RENAME TO ${identifier(from)}`,
+  }
+}
+
 /** Options of `createSingletonIndex` and `dropSingletonIndex`. */
 export interface SingletonIndexOptions {
   /**

@@ -29,11 +29,12 @@ export default defineMigration(
 - Columns:
   - `addColumn(table, column, definition)` and `dropColumn` with the same arguments; the definition can fill the column for existing rows with an [initial default](#fill-a-new-column-for-existing-rows).
   - [`addColumns(table, columns)`](#change-several-columns-and-constraints) and `dropColumns` with the same arguments.
-  - `renameColumn(table, from, to)`.
+  - `renameColumn(table, from, to)`, which keeps the names of the constraints and indexes of the column; rename them with `renameConstraint` and [`renameIndex`](./indexes).
   - [`changeColumn(table, column, from, to)`](#change-a-column) and [`changeColumns(table, columns)`](#change-a-column).
 - Constraints:
   - `addConstraint(table, name, definition)` and `dropConstraint` with the same arguments.
   - [`addConstraints(table, constraints)`](#change-several-columns-and-constraints) and `dropConstraints` with the same arguments.
+  - `renameConstraint(table, from, to)`, which also renames the index of a primary key, a unique constraint, or an exclusion constraint, so such a pair needs one step.
   - `changeConstraint(table, name, from, to)`.
 
 ## Rename a table with its constraints and indexes
@@ -50,10 +51,10 @@ Without the option, they keep their names.
 
 Other names stay as they are, such as those of triggers, of foreign keys of other tables, and of `CHECK` constraints that the table inherits.
 
-Rename the table without the option, and its objects with [steps of SQL](../writing#sql-steps), in two cases:
+Rename the table without the option, and its objects one by one with `renameConstraint`, [`renameIndex`](./indexes), [`renameSequence`](./sequences), or a [step of SQL](../writing#sql-steps) for extended statistics, in two cases:
 
 - A constraint, an index, a sequence, or extended statistics of the table already have a name that starts with `survey_`, which rolling back could not tell from the renamed ones.
-- The new name of one of them would be longer than 63 bytes.
+- The new name of one of them would be longer than 63 bytes; choose a shorter one for it.
 
 ## Fill a new column for existing rows
 

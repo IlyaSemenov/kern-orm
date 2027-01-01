@@ -11,6 +11,7 @@ import {
   changeConstraint,
   dropConstraint,
   dropConstraints,
+  renameConstraint,
 } from "./constraints"
 import { applyStep } from "./testing"
 
@@ -68,6 +69,15 @@ describe("dropConstraints", () => {
     ).toEqual({
       up: 'ALTER TABLE "form" DROP CONSTRAINT "form_slug_key", DROP CONSTRAINT "form_price_check"',
       down: 'ALTER TABLE "form" ADD CONSTRAINT "form_price_check" CHECK (price > 0), ADD CONSTRAINT "form_slug_key" UNIQUE (slug)',
+    })
+  })
+})
+
+describe("renameConstraint", () => {
+  it("renames a constraint, and renames it back", () => {
+    expect(renameConstraint("form", "form_price_check", "form_cost_check")).toEqual({
+      up: 'ALTER TABLE "form" RENAME CONSTRAINT "form_price_check" TO "form_cost_check"',
+      down: 'ALTER TABLE "form" RENAME CONSTRAINT "form_cost_check" TO "form_price_check"',
     })
   })
 })
@@ -181,6 +191,24 @@ describePostgres("constraint helpers in PostgreSQL", ({ database, testTransactio
     )
 
     expect(result.up).toEqual(["column form.price integer", "column form.slug text", "table form"])
+    expect(result.down).toEqual(result.before)
+  })
+
+  it("renameConstraint renames a constraint with its index, and its rollback renames them back", async () => {
+    const result = await testTransaction(() =>
+      applyStep(
+        database,
+        renameConstraint("form", "form_slug_key", "form_code_key"),
+        "CREATE TABLE form (code text CONSTRAINT form_slug_key UNIQUE)",
+      ),
+    )
+
+    expect(result.up).toEqual([
+      "column form.code text",
+      "constraint form.form_code_key UNIQUE (code)",
+      "index CREATE UNIQUE INDEX form_code_key ON migrations_helpers.form USING btree (code)",
+      "table form",
+    ])
     expect(result.down).toEqual(result.before)
   })
 

@@ -21,6 +21,7 @@ export {
   changeConstraint,
   dropConstraint,
   dropConstraints,
+  renameConstraint,
 } from "./helpers/constraints"
 export { createEnum, dropEnum } from "./helpers/enums"
 export type { ExtensionOptions } from "./helpers/extensions"
@@ -34,7 +35,13 @@ export {
   replaceFunction,
 } from "./helpers/functions"
 export type { IndexOptions, SingletonIndexOptions } from "./helpers/indexes"
-export { createIndex, createSingletonIndex, dropIndex, dropSingletonIndex } from "./helpers/indexes"
+export {
+  createIndex,
+  createSingletonIndex,
+  dropIndex,
+  dropSingletonIndex,
+  renameIndex,
+} from "./helpers/indexes"
 export type { SequenceOptions, SequenceState } from "./helpers/sequences"
 export { changeSequence, createSequence, dropSequence, renameSequence } from "./helpers/sequences"
 export { combineSteps, invertStep } from "./helpers/step"

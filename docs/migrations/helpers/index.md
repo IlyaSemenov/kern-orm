@@ -40,8 +40,8 @@ To write values and names into a longer SQL expression or definition, compose it
 
 ## Guides
 
-- [Tables, Columns, and Constraints](./tables): create, rename, change, and drop tables and columns, add, change, and drop constraints, and change several columns and constraints of a table in one `ALTER TABLE`.
-- [Indexes](./indexes): create and drop indexes, also the singleton index that keeps a table to at most one row.
+- [Tables, Columns, and Constraints](./tables): create, rename, change, and drop tables and columns, add, rename, change, and drop constraints, and change several columns and constraints of a table in one `ALTER TABLE`.
+- [Indexes](./indexes): create, rename, and drop indexes, also the singleton index that keeps a table to at most one row.
 - [Sequences](./sequences): create, rename, change, and drop sequences.
 - [Enum Types](./enum-types): create and drop enum types.
 - [Views](./views): create, replace, and drop views.

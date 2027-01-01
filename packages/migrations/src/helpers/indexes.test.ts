@@ -9,7 +9,13 @@ import { describePooledPostgres, describePostgres } from "../../testing/postgres
 import type { MigrationChange } from "../migration"
 import { runChange } from "../migration"
 
-import { createIndex, createSingletonIndex, dropIndex, dropSingletonIndex } from "./indexes"
+import {
+  createIndex,
+  createSingletonIndex,
+  dropIndex,
+  dropSingletonIndex,
+  renameIndex,
+} from "./indexes"
 import { applyStep, describeHelperSchema, inHelperSchema, inHelperSession } from "./testing"
 
 describe("createIndex", () => {
@@ -146,6 +152,15 @@ describe("dropIndex", () => {
   })
 })
 
+describe("renameIndex", () => {
+  it("renames an index, and renames it back", () => {
+    expect(renameIndex("form_slug_idx", "form_code_idx")).toEqual({
+      up: 'ALTER INDEX "form_slug_idx" RENAME TO "form_code_idx"',
+      down: 'ALTER INDEX "form_code_idx" RENAME TO "form_slug_idx"',
+    })
+  })
+})
+
 describe("createSingletonIndex", () => {
   it("creates a unique index of (true) named after its table, and drops it", () => {
     expect(createSingletonIndex("license")).toEqual({
@@ -259,6 +274,23 @@ describePostgres("index helpers in PostgreSQL", ({ database, testTransaction }) 
     )
 
     expect(result.up).toEqual(result.before.filter(line => !line.startsWith("index ")))
+    expect(result.down).toEqual(result.before)
+  })
+
+  it("renameIndex renames an index, and its rollback renames it back", async () => {
+    const result = await testTransaction(() =>
+      applyStep(
+        database,
+        renameIndex("form_slug_idx", "form_code_idx"),
+        "CREATE TABLE form (code text); CREATE INDEX form_slug_idx ON form (code)",
+      ),
+    )
+
+    expect(result.up).toEqual([
+      "column form.code text",
+      "index CREATE INDEX form_code_idx ON migrations_helpers.form USING btree (code)",
+      "table form",
+    ])
     expect(result.down).toEqual(result.before)
   })
 
