@@ -1,5 +1,14 @@
 # kern-orm
 
+## 1.5.0
+
+### Minor Changes
+
+- 001fb3f: Add computed columns: the `computed` option of `declareTable` defines columns by SQL expressions, which queries select, filter, sort, and group by their keys.
+- 884243d: Support partial unique indexes that leave out `NULL`, declared in `declareTable` as `unique: [{ columns: ["formId", "userId"], where: { userId: notNull } }]`, in `onConflict`, `upsert`, and `findSchemaMismatches`.
+- 001fb3f: Let `select` take `"*"` at any place among column keys, as in `select("*", "kind")`.
+- 26498ff: Support unique indexes that leave out the deleted records of a table with soft delete, declared in `declareTable` as `unique: [{ columns: ["email"], where: { deletedAt: null } }]`, in `findBy`, `upsert`, `onConflict`, relations `one`, and `findSchemaMismatches`.
+
 ## 1.4.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # kern-migrations
 
+## 1.4.0
+
+### Minor Changes
+
+- 0b8db4d: Add `renameConstraint` and `renameIndex`, which rename a constraint of a table and an index, and rename them back on rollback.
+- 872e2f4: Add the `renamePrefixed` option of `renameTable`, which also renames the constraints, indexes, sequences, and extended statistics whose names start with the name of the table and `_`.
+
 ## 1.3.0
 
 ### Minor Changes
