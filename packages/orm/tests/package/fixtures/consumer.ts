@@ -1,6 +1,6 @@
 // Uses the entry points of `kern-orm`, other than the drivers of node-postgres and Bun SQL, without connecting to a database, as an application that does not require `kern-db` itself.
 
-import type { ResultOf } from "kern-orm"
+import type { AnyTable, ResultOf } from "kern-orm"
 import {
   bindSchema,
   createDatabase,
@@ -9,6 +9,7 @@ import {
   defineType,
   equalityOperators,
   FALSE,
+  notNull,
   or,
   orderingOperators,
   reverseOrderBy,
@@ -27,6 +28,19 @@ const form = declareTable("form", {
   name: t.text,
   path: defineType(defineDbType({ sqlType: "ltree" })).withOperators(equalityOperators),
 })
+
+/** Table exported with a key of a partial unique index. */
+export const submission = declareTable(
+  "submission",
+  {
+    formId: t.uuid,
+    userId: t.uuid.nullable(),
+  },
+  { unique: [{ columns: ["formId", "userId"], where: { userId: notNull } }] },
+)
+
+/** Copy of the keys of any table, whose declaration names the types of the members of its keys. */
+export const copyKeys = (table: AnyTable) => ({ ...table.keys })
 
 const driver = postgresJsDriver(postgres())
 const database = createDatabase({ driver })

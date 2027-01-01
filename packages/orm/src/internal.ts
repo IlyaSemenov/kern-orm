@@ -378,3 +378,4 @@ export type {
   ToColumns,
   ToRowColumns,
 } from "./table/table"
+export type { KeyPredicate } from "./table/unique-key"

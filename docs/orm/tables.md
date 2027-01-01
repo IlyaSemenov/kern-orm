@@ -133,6 +133,35 @@ export const membership = declareTable(
 
 A column of a nullable type cannot be part of the primary key.
 
+If the unique index of a key leaves out the records with `NULL` in a column of the key, declare its condition with `notNull`.
+For example, a form can accept anonymous submissions while each signed-in user submits it only once:
+
+```sql
+CREATE UNIQUE INDEX ON submission ("formId", "userId") WHERE "userId" IS NOT NULL;
+```
+
+```ts
+import { declareTable, notNull } from "kern-orm"
+import * as t from "kern-orm/types"
+
+export const submission = declareTable(
+  "submission",
+  {
+    id: t.uuid.primaryKey(),
+    formId: t.uuid,
+    userId: t.uuid.nullable(),
+  },
+  {
+    unique: [{ columns: ["formId", "userId"], where: { userId: notNull } }],
+  },
+)
+```
+
+Use this form even for a key of one column, instead of `unique()`.
+Queries take such a key as any other, and [`onConflict` and `upsert`](./queries/mutations#records-that-already-exist) add its condition to the conflict target, since PostgreSQL does not find the index without it.
+
+Only `notNull` of columns of the key can be declared, so do not declare a key that is unique only among some records, such as those of a status.
+
 Declare the keys that the database guarantees, such as by a constraint, a unique index, or the query of a view: [relations](./schemas#relations) and [`find` and `findBy`](./queries/selecting#record-by-key) rely on them, and a query of a relation `one` fails when it finds several records.
 
 ## Column names

@@ -11,6 +11,7 @@ import { collectDefinitions, formatRelationName } from "../schema/relation"
 import { schemaRelations } from "../schema/schema"
 import { getColumnName } from "../table/column"
 import type { AnyRowSource, KeyColumns } from "../table/table"
+import { getNotNullColumns } from "../table/table"
 import { qualifyTypeName } from "../type/type-name"
 import { capitalize } from "../utils/capitalize"
 
@@ -60,6 +61,12 @@ interface CatalogIndex {
   /** Its expression as `pg_get_indexdef` gives it, such as `(true)`, when it is its only key column. */
   readonly expression: string | null
   readonly partial: boolean
+  /**
+   * Names of the columns that its predicate tests to be not `NULL`, or `null` without a predicate or for one that no key can declare.
+   *
+   * A key cannot declare any other test, nor one of a composite column, whose `IS NOT NULL` is false for a value with a `NULL` field.
+   */
+  readonly notNullColumns: readonly string[] | null
   readonly immediate: boolean
   readonly valid: boolean
 }
@@ -114,7 +121,7 @@ const minimumServerVersion = 170000
  * Finds the mismatches of the tables of `db` and their PostgreSQL schemas, such as a missing column or a key without a unique index, resolving to an empty array when they match.
  *
  * It reads the catalog in the ambient transaction, such as a test transaction in which migrations have created the tables, and requires PostgreSQL 17 or newer.
- * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key, a unique index of `(true)` of a singleton table, no default of the column of `softDelete`, and a foreign key of each required relation `one` to a table.
+ * It checks that each table or view exists with the columns of the table under their physical names and of their types; for a table, also the nullability of each column, a default of each column marked with `hasDefault()`, no other column that every insert must give, a unique index of each key with the predicate that the table declares for it, a unique index of `(true)` of a singleton table, no default of the column of `softDelete`, and a foreign key of each required relation `one` to a table.
  */
 export async function findSchemaMismatches(db: AnyDb): Promise<SchemaMismatch[]> {
   const database = db.$database
@@ -254,6 +261,8 @@ async function readIndexes(
   schemaName: string,
   names: string[],
 ): Promise<Map<string, CatalogIndex[]>> {
+  // A predicate with as many tested columns as conjuncts has no other test.
+  // It is split only after such a test, since a quoted name may contain ` AND `.
   const rows = await database.query`
     SELECT relation.relname::text AS table_name, index_relation.relname::text AS name,
       ARRAY(
@@ -268,12 +277,26 @@ async function readIndexes(
         THEN pg_catalog.pg_get_indexdef(index.indexrelid, 1, true)
       END AS expression,
       index.indpred IS NOT NULL AS is_partial,
+      CASE WHEN cardinality(tested.columns) = cardinality(predicate.conjuncts) THEN tested.columns END AS not_null_columns,
       index.indimmediate AS is_immediate,
       index.indisvalid AND index.indisready AND index.indislive AS is_valid
     FROM pg_catalog.pg_index AS index
     JOIN pg_catalog.pg_class AS relation ON relation.oid = index.indrelid
     JOIN pg_catalog.pg_class AS index_relation ON index_relation.oid = index.indexrelid
     JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    CROSS JOIN LATERAL (
+      SELECT regexp_split_to_array(pg_catalog.pg_get_expr(index.indpred, index.indrelid, true), '(?<= IS NOT NULL) AND ') AS conjuncts
+    ) AS predicate
+    CROSS JOIN LATERAL (
+      SELECT ARRAY(
+        SELECT attribute.attname::text
+        FROM pg_catalog.pg_attribute AS attribute
+        JOIN pg_catalog.pg_type AS type ON type.oid = pg_catalog.pg_basetype(attribute.atttypid)
+        WHERE attribute.attrelid = index.indrelid AND attribute.attnum > 0 AND NOT attribute.attisdropped
+          AND type.typtype <> 'c'
+          AND quote_ident(attribute.attname) || ' IS NOT NULL' = ANY(predicate.conjuncts)
+      ) AS columns
+    ) AS tested
     WHERE index.indisunique AND namespace.nspname = ${schemaName} AND relation.relname = ANY(${param(t.array(t.text), names)})
     ORDER BY index_relation.relname
   `.select({
@@ -283,6 +306,7 @@ async function readIndexes(
     has_expressions: t.boolean,
     expression: t.text.nullable(),
     is_partial: t.boolean,
+    not_null_columns: t.array(t.text).nullable(),
     is_immediate: t.boolean,
     is_valid: t.boolean,
   })
@@ -294,6 +318,7 @@ async function readIndexes(
       hasExpressions: row.has_expressions,
       expression: row.expression,
       partial: row.is_partial,
+      notNullColumns: row.not_null_columns,
       immediate: row.is_immediate,
       valid: row.is_valid,
     })
@@ -505,6 +530,7 @@ function findTableProblems(table: AnyRowSource, catalog: Catalog): Problem[] {
         "Singleton table",
         "unique index of (true)",
         indexes.filter(index => index.expression === "(true)"),
+        [],
       ),
     )
   }
@@ -535,8 +561,8 @@ function findTypeProblem(
 /**
  * Returns the problem of key `columns` of `table`, or `undefined` when a unique index backs it.
  *
- * The indexes are those that PostgreSQL infers as the arbiters of `ON CONFLICT` of the columns of the key, which `onConflict` and `upsert` build: of the same set of columns, in any order, without expressions or a predicate, and valid.
- * One of them must exist, and none may be deferrable, since PostgreSQL rejects the insert of a deferrable arbiter.
+ * The indexes are those that PostgreSQL infers as the arbiters of `ON CONFLICT` of the columns of the key, which `onConflict` and `upsert` build: of the same set of columns, in any order, without expressions, valid, and without a predicate or with one that tests only columns that the declared predicate of the key tests.
+ * One of them must exist, with the declared predicate, and none may be deferrable, since PostgreSQL rejects the insert of a deferrable arbiter.
  */
 function findKeyProblem(
   table: AnyRowSource,
@@ -544,7 +570,9 @@ function findKeyProblem(
   columns: KeyColumns,
   indexes: readonly CatalogIndex[],
 ): Problem | undefined {
-  const names = new Set(columns.map(key => getColumnName(table.columns[key]!, key)))
+  const toName = (key: string) => getColumnName(table.columns[key]!, key)
+  const names = new Set(columns.map(toName))
+  const notNullColumns = [...new Set(getNotNullColumns(table, columns).map(toName))]
   // An index may repeat a column, such as `(code, code)`, which PostgreSQL infers for `ON CONFLICT (code)`.
   const matching = indexes.filter(index => {
     const indexColumns = new Set(index.columns)
@@ -554,16 +582,30 @@ function findKeyProblem(
       index.columns.every(name => names.has(name))
     )
   })
-  return findArbiterProblem(`${kind} (${columns.join(", ")})`, "unique index", matching)
+  return findArbiterProblem(
+    `${kind} (${columns.join(", ")})`,
+    "unique index",
+    matching,
+    notNullColumns,
+  )
 }
 
-/** Returns the problem of `subject` when the indexes of `matching` cannot serve as its arbiters of `ON CONFLICT`, or `undefined` when they can. */
+/**
+ * Returns the problem of `subject` when the indexes of `matching` cannot serve as its arbiters of `ON CONFLICT`, or `undefined` when they can.
+ *
+ * `notNullColumns` are the names of the columns that the declared predicate tests, empty without a predicate.
+ */
 function findArbiterProblem(
   subject: string,
   description: string,
   matching: readonly CatalogIndex[],
+  notNullColumns: readonly string[],
 ): Problem | undefined {
-  const arbiters = matching.filter(index => index.valid && !index.partial)
+  const arbiters = matching.filter(
+    index =>
+      index.valid &&
+      (!index.partial || index.notNullColumns?.every(name => notNullColumns.includes(name))),
+  )
   const deferrable = arbiters.find(index => !index.immediate)
   if (deferrable !== undefined) {
     // A deferrable index lets rows repeat only within the transaction that writes them.
@@ -571,8 +613,16 @@ function findArbiterProblem(
       `${subject} has deferrable ${description} "${deferrable.name}", which ON CONFLICT rejects as an arbiter`,
     )
   }
-  if (arbiters.length > 0) {
+  const isDeclared = (index: CatalogIndex) =>
+    (index.notNullColumns?.length ?? 0) === notNullColumns.length
+  if (arbiters.some(isDeclared)) {
     return undefined
+  }
+  if (arbiters.length > 0) {
+    // Every arbiter without the declared predicate, or with a part of it, guarantees the key too.
+    return createWriteProblem(
+      `${subject} has no ${description} of its declared predicate: that of "${arbiters[0]!.name}" differs`,
+    )
   }
   if (matching.length === 0) {
     return createProblem(`${subject} has no ${description}`)
@@ -580,7 +630,13 @@ function findArbiterProblem(
   const index = matching[0]!
   const flaws: string[] = []
   if (index.partial) {
-    flaws.push("partial")
+    flaws.push(
+      notNullColumns.length === 0
+        ? "partial"
+        : index.notNullColumns === null
+          ? "partial by a predicate that a key cannot declare"
+          : "partial by another predicate",
+    )
   }
   if (!index.valid) {
     flaws.push("not valid")

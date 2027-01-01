@@ -14,6 +14,7 @@ import { includeDeleted } from "../query/derived/deleted-records"
 import { many } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { declareTable } from "../table/table"
+import { notNull } from "../table/unique-key"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -430,6 +431,44 @@ describePostgres(
         `)
         expect(await join(null, "bot")).toBe("bot")
         expect(await join(null, "guest")).toBe("bot")
+      }))
+
+    it("find the existing record by a key of a partial unique index", () =>
+      testTransaction(async () => {
+        await database.script(`
+          CREATE TABLE submission (
+            id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            form_id integer NOT NULL,
+            user_id integer,
+            note text
+          );
+          CREATE UNIQUE INDEX ON submission (form_id, user_id) WHERE user_id IS NOT NULL;
+        `)
+        const submission = declareTable(
+          "submission",
+          {
+            id: t.integer.primaryKey().hasDefault(),
+            formId: t.integer.columnName("form_id"),
+            userId: t.integer.nullable().columnName("user_id"),
+            note: t.text.nullable(),
+          },
+          { unique: [{ columns: ["formId", "userId"], where: { userId: notNull } }] },
+        )
+        const submissions = bindSchema(defineSchema({ submission }), database).submission
+        const getOrCreate = (userId: number | null, note: string) =>
+          submissions
+            .insert({ formId: 1, userId, note })
+            .onConflict("formId", "userId")
+            .doSelect()
+            .get("note")
+
+        expect(await getOrCreate(1, "first")).toBe("first")
+        expect(await getOrCreate(1, "second")).toBe("first")
+        expect(await getOrCreate(null, "first")).toBe("first")
+        expect(await getOrCreate(null, "second")).toBe("second")
+        expect(await submissions.findBy({ formId: 1, userId: 1 }).upsert({}).get("note")).toBe(
+          "first",
+        )
       }))
 
     it("give the number, records without fields, relations, and converted results of either statement", () =>

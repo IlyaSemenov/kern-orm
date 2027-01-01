@@ -302,7 +302,8 @@ The requirements are:
 - the object described by `declareTable` is a table or a view, and the object described by `declareView` is an ordinary or materialized view;
 - each column of a table is nullable or `NOT NULL` as you declare it, and has a default, an identity, or a generated value when you mark it with `hasDefault()`;
 - a table has no other `NOT NULL` column without a default, which every insert would have to give;
-- each key of a table has a unique index or constraint of its columns that is not partial, and none of them is deferrable;
+- each key of a table has a unique index or constraint of its columns, and none of them is deferrable.
+  The index has exactly the [condition that you declare for the key](./tables#keys), and is not partial when you declare none;
 - a [table of one row](./singleton-tables#the-table-in-a-migration) has a unique index of `(true)`;
 - the column of [soft delete](./soft-delete) has no default, which could mark an inserted record as deleted;
 - each required relation `one` between tables has a valid foreign key that is not deferrable and includes the pairs of columns of the relation.
@@ -310,6 +311,9 @@ The requirements are:
   Its extra source column `project_id` must have a valid `NOT NULL` constraint unless the key is `MATCH FULL`.
 
 Of a view, the check compares only the columns and their types.
+
+The check ignores the collations and operator classes of indexes.
+Make sure that the index of a key considers the same values equal as `=` of its columns does.
 :::
 
 If your application only reads the tables, such as those of another application, ignore the mismatches that do not affect reads:

@@ -22,7 +22,7 @@ On PostgreSQL 19, they take one statement.
 With `postgresVersion` of an older server, they run an insert and then, if the record already exists, a select that reads it, in the current transaction or in one of their own.
 
 The select finds the record by the key that you pass, so pass its values as the table stores them, such as a phone number that is already normalized.
-If the column rounds a value of the key or a trigger changes it, the select may find no record or another one.
+If the column rounds a value of the key, a trigger changes it, or the index of the key compares values differently from the column, such as by ignoring case, the select may find no record or another one.
 
 For an existing record that a policy of row-level security hides from the query, they reject with `NotFoundError` when the policies allow the new record, whereas PostgreSQL 19 rejects with the error of the policy.
 

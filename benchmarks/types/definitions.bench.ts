@@ -88,7 +88,7 @@ bench("table with keys", () => {
     },
     { unique: [["shelf", "slot"]] },
   )
-}).types([342, "instantiations"])
+}).types([346, "instantiations"])
 
 bench("table with a computed column", () => {
   declareTable(

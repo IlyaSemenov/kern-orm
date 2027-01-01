@@ -84,6 +84,8 @@
 
 - `onConflict` takes the columns of exactly one key of the table, primary or unique, in any order, checked as the object of `findBy` is: by `KeyCheck` in types, and by `findKey` at runtime, which gives the key in its own order for the target of `ON CONFLICT`.
   Without columns, the conflict is on any key for `doNothing`, and on the row of a singleton table for `doSelect`, `merge`, and `update`.
+  - For a key whose [declaration gives the predicate of its index](schemas.md), the compiler writes the predicate after the columns of the target, `ON CONFLICT (...) WHERE "user_id" IS NOT NULL`, also for `upsert`, since PostgreSQL infers a partial index only from a condition that implies its predicate.
+    It differs from the `WHERE` of the action, which checks the existing row, and does not filter the rows of the insert.
 - It applies only to an insert of `insert` or `insertMany` without returned fields, a conversion, or a conflict, such as right after them or after a [`comment`](queries/execution.md#comments) of the insert, in types and at runtime, as `ON CONFLICT` precedes `RETURNING`.
   - The state of an insert has the part `insert` outside of `MutationQueryState`, so that every change of the state by `ChangeMutationState` drops it and other mutations do not carry it; types reject `onConflict` without it, such as after `select` of an insert, as on an update or a delete.
 - It returns a `ConflictTarget`, whose methods choose the action and return the mutation ([decision](../decisions/mutations/conflict-actions.md)): `doNothing` gives the insert of `ON CONFLICT ... DO NOTHING`, which skips each row that conflicts on the key.

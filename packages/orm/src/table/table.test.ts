@@ -4,6 +4,7 @@ import { getThrownError } from "@kern-orm/test-harness/errors"
 import { defineType as defineDbType } from "kern-db"
 
 import { sql } from "../expression/sql"
+import { defineType } from "../type/type"
 import * as t from "../types"
 
 import type { Column } from "./column"
@@ -17,9 +18,12 @@ import {
   declareView,
   findColumn,
   findKey,
+  getNotNullColumns,
   isColumnOrComputedKey,
   isKey,
 } from "./table"
+import type { UniqueKeyOptions } from "./unique-key"
+import { notNull } from "./unique-key"
 
 describe("declareTable", () => {
   it("rejects column keys reserved for column reference members", () => {
@@ -268,6 +272,35 @@ describe("declareTable", () => {
       expect(membership.keys.unique).toEqual([])
     })
 
+    it("takes a unique key of one or several columns with the predicate of its index", () => {
+      const submission = declareTable(
+        "submission",
+        {
+          formId: t.uuid,
+          userId: t.uuid.nullable(),
+          code: t.text.nullable(),
+          date: t.date,
+        },
+        {
+          unique: [
+            ["formId", "date"],
+            { columns: ["formId", "userId", "date"], where: { userId: notNull } },
+            { columns: ["code"], where: { code: notNull } },
+          ],
+        },
+      )
+
+      expect(submission.keys.unique).toEqual([
+        ["formId", "date"],
+        ["formId", "userId", "date"],
+        ["code"],
+      ])
+      expect(findKey(submission, ["userId", "date", "formId"])).toBe(submission.keys.unique[1])
+      expect(getNotNullColumns(submission, ["formId", "userId", "date"])).toEqual(["userId"])
+      expect(getNotNullColumns(submission, ["code"])).toEqual(["code"])
+      expect(getNotNullColumns(submission, ["formId", "date"])).toEqual([])
+    })
+
     it("has no keys for a table that declares none, also with undefined options", () => {
       const log = declareTable("log", {
         message: t.text,
@@ -331,7 +364,7 @@ describe("declareTable", () => {
       )
     })
 
-    it("rejects a key of the options with fewer than two columns", () => {
+    it("rejects a list of fewer than two columns as a key of the options", () => {
       expect(() =>
         declareTable(
           "user",
@@ -342,7 +375,7 @@ describe("declareTable", () => {
           { unique: [["email"]] },
         ),
       ).toThrow(
-        'A key in the options of table "user" must list at least two columns; mark a key of one column with primaryKey() or unique()',
+        'A key in the options of table "user" must be a list of at least two columns; mark a key of one column with primaryKey() or unique()',
       )
     })
 
@@ -403,6 +436,74 @@ describe("declareTable", () => {
           { primaryKey: ["userId", "groupId"], unique: [["groupId", "userId"]] },
         ),
       ).toThrow('Table "membership" declares the key of columns "groupId", "userId" twice')
+      expect(() =>
+        declareTable(
+          "user",
+          {
+            email: t.text.nullable().unique(),
+          },
+          { unique: [{ columns: ["email"], where: { email: notNull } }] },
+        ),
+      ).toThrow('Table "user" declares the key of columns "email" twice')
+    })
+
+    it("rejects invalid predicates of unique keys", () => {
+      const define = (key: object) =>
+        declareTable(
+          "submission",
+          {
+            formId: t.uuid,
+            userId: t.uuid.nullable(),
+            status: t.text,
+            size: defineType({ sqlType: "size", composite: true }).nullable(),
+          },
+          { unique: [key as UniqueKeyOptions<"formId">] },
+        )
+      const columns = ["formId", "userId"]
+      const subject = 'where of unique key ("formId", "userId") of table "submission"'
+
+      expect(() => define({ columns })).toThrow(
+        `${subject} must be an object of columns, such as { formId: notNull }`,
+      )
+      expect(() => define({ columns, where: {} })).toThrow(
+        `${subject} must test at least one column`,
+      )
+      expect(() => define({ columns, where: { status: notNull } })).toThrow(
+        `${subject} tests "status", which is not a column of the key`,
+      )
+      for (const value of [null, undefined, "user"]) {
+        expect(() => define({ columns, where: { userId: value } })).toThrow(
+          `${subject} takes only notNull for column "userId"`,
+        )
+      }
+      expect(() => define({ columns: ["size"], where: { size: notNull } })).toThrow(
+        'cannot test composite column "size", since IS NOT NULL leaves out a composite value with a NULL field',
+      )
+    })
+
+    it("rejects malformed declarations of unique keys", () => {
+      const define = (key: unknown) =>
+        declareTable(
+          "user",
+          {
+            email: t.text.nullable(),
+          },
+          { unique: [key as UniqueKeyOptions<"email">] },
+        )
+      const where = { email: notNull }
+
+      expect(() => define("email")).toThrow(
+        'A unique key in the options of table "user" must be a list of columns or an object of columns and where',
+      )
+      expect(() => define({ columns: ["email"], where, name: "user_email_idx" })).toThrow(
+        'A unique key of table "user" has no option "name"',
+      )
+      expect(() => define({ columns: [], where })).toThrow(
+        'columns of a unique key in the options of table "user" must list at least one column',
+      )
+      expect(() => define({ columns: ["phone"], where })).toThrow(
+        'A key in the options of table "user" lists unknown column "phone"',
+      )
     })
 
     it("rejects unique keys of the options that are not an array", () => {

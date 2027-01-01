@@ -39,6 +39,7 @@ import { decodeResult } from "../../result/result"
 import { defineSchema } from "../../schema/schema"
 import type { AnyTable } from "../../table/table"
 import { declareTable } from "../../table/table"
+import { notNull } from "../../table/unique-key"
 import { defineType } from "../../type/type"
 import * as t from "../../types"
 
@@ -1201,6 +1202,40 @@ describe("mutations", () => {
     ).toBe(
       'INSERT INTO "form_field" AS "form_field" ("id", "form_id") VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING "form_field"."id" AS "id"',
     )
+  })
+
+  it("compiles the declared predicate of a key in the target of ON CONFLICT", () => {
+    const submission = declareTable(
+      "submission",
+      {
+        formId: t.integer,
+        userId: t.integer.nullable().columnName("user_id"),
+        code: t.text.nullable(),
+      },
+      {
+        unique: [
+          ["formId", "code"],
+          { columns: ["formId", "userId"], where: { userId: notNull } },
+          { columns: ["userId", "code"], where: { code: notNull, userId: notNull } },
+        ],
+      },
+    )
+    const compileTarget = (...columns: ("formId" | "userId" | "code")[]) =>
+      from(submission)
+        .insert({ formId: 1 })
+        .onConflict(...(columns as never[]))
+        .doNothing()
+        .toSQL().text
+    const insert = 'INSERT INTO "submission" AS "submission" ("formId") VALUES ($1) ON CONFLICT'
+
+    expect(compileTarget("userId", "formId")).toBe(
+      `${insert} ("formId", "user_id") WHERE "user_id" IS NOT NULL DO NOTHING`,
+    )
+    expect(compileTarget("userId", "code")).toBe(
+      `${insert} ("user_id", "code") WHERE "code" IS NOT NULL AND "user_id" IS NOT NULL DO NOTHING`,
+    )
+    expect(compileTarget("formId", "code")).toBe(`${insert} ("formId", "code") DO NOTHING`)
+    expect(compileTarget()).toBe(`${insert} DO NOTHING`)
   })
 
   it("compiles DO UPDATE of ON CONFLICT, whose values see the existing row and the inserted row as excluded", () => {

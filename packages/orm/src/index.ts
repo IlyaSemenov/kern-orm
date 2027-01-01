@@ -141,6 +141,8 @@ export type {
   View,
 } from "./table/table"
 export { createTableFactory, declareRows, declareTable, declareView } from "./table/table"
+export type { UniqueKeyOptions } from "./table/unique-key"
+export { notNull } from "./table/unique-key"
 export { toSnakeCase } from "./table/snake-case"
 export type { DeclarationOptions } from "./utils/schema-name"
 // Not a public contract: without these exports, declarations name the types through kern-db where it resolves; see contributing/decisions/packages/internal-entry-points.md.

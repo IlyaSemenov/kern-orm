@@ -22,6 +22,7 @@ import type {
   TableOptions,
 } from "./table"
 import { createTableFactory, declareRows, declareTable, declareView } from "./table"
+import { notNull } from "./unique-key"
 
 declare const flag: boolean
 
@@ -54,6 +55,37 @@ describe("declareTable", () => {
     >()
     expectTypeOf(membership.keys).toEqualTypeOf<TableKeys<readonly ["groupId", "userId"], never>>()
     expectTypeOf(log.keys).toEqualTypeOf<TableKeys<undefined, never>>()
+  })
+
+  test("types a unique key with the predicate of its index as a key of its columns", () => {
+    const columns = {
+      formId: t.uuid,
+      userId: t.uuid.nullable(),
+      date: t.date,
+    }
+    const submission = declareTable("submission", columns, {
+      unique: [
+        ["formId", "date"],
+        { columns: ["formId", "userId", "date"], where: { userId: notNull } },
+        { columns: ["userId"], where: { userId: notNull } },
+      ],
+    })
+
+    expectTypeOf(submission.keys).toEqualTypeOf<
+      TableKeys<
+        undefined,
+        readonly ["formId", "date"] | readonly ["formId", "userId", "date"] | readonly ["userId"]
+      >
+    >()
+    expectTypeOf<IsKey<typeof submission, "userId">>().toEqualTypeOf<true>()
+    declareTable("submission", columns, {
+      // @ts-expect-error The table has no column "groupId".
+      unique: [{ columns: ["formId", "groupId"], where: { formId: notNull } }],
+    })
+    declareTable("submission", columns, {
+      // @ts-expect-error A predicate takes only notNull.
+      unique: [{ columns: ["formId", "userId"], where: { userId: null } }],
+    })
   })
 
   test("rejects keys of the options that a table cannot have", () => {
@@ -165,6 +197,13 @@ describe("declareTable", () => {
       declareTable("choice", columns, { primaryKey: flag ? ["a", "b"] : ["a", "c"] }),
       declareTable("choice", columns, { unique: flag ? [["a", "b"]] : [] }),
       declareTable("choice", columns, { unique: [flag ? ["a", "b"] : ["a", "c"]] }),
+      declareTable("choice", columns, {
+        unique: [
+          flag
+            ? { columns: ["a", "b"], where: { a: notNull } }
+            : { columns: ["a", "c"], where: { a: notNull } },
+        ],
+      }),
     ] as const
     const define = <D extends ColumnDefinitions>(definitions: D) =>
       declareTable("generic", definitions)
@@ -176,6 +215,7 @@ describe("declareTable", () => {
     expectTypeOf(choices[0].keys).toEqualTypeOf<AnyTableKeys>()
     expectTypeOf(choices[1].keys).toEqualTypeOf<AnyTableKeys>()
     expectTypeOf(choices[2].keys).toEqualTypeOf<AnyTableKeys>()
+    expectTypeOf(choices[3].keys).toEqualTypeOf<AnyTableKeys>()
     expectTypeOf<ReturnType<typeof define>["keys"]>().toEqualTypeOf<AnyTableKeys>()
   })
 

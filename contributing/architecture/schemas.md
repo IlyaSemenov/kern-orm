@@ -21,9 +21,15 @@
   - A column of a declared table or view has its physical name: `declareTable` and `declareView` name a column by its key, or by the convention of `createTableFactory`, unless `columnName` names it, and record the name as a name of the declaration, without changing a column definition that they take, so that each declaration that shares a definition names it.
     A declaration of a table or view replaces a name so recorded, so a column of another table or view, such as `form.columns.userId`, takes the name of its key and of the convention where it is reused, whatever its physical name in its source, also one of `columnName`; `columnName` of the reused column names it for the declaration that reuses it ([decision](../decisions/schemas/physical-names-of-declared-columns.md)).
     The type of a column does not tell that it has a name, and a `RowSource` built without these functions may have a column without one, so the code that reads the physical name of a column of a `RowSource` falls back to its key.
-  - A key of one column is marked on its column, and a key of several columns is listed in the options of `declareTable`, so that each key has one place.
-    `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a key of the options with fewer than two columns or with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
+  - A key of one column is marked on its column, and a key of several columns is a list of them in the options of `declareTable`, so that each key has one place; a key with a predicate is always in the options.
+    `declareTable` rejects several columns marked with `primaryKey`, a primary key both on a column and in the options, a list of fewer than two columns as a key, a key of the options with an unknown or repeated column, a nullable column of the primary key, and two keys of the same columns in any order.
   - `keys` of a table holds the primary key, or `undefined`, and the unique keys, those of the columns in their order followed by those of the options, as frozen lists of column keys; a primary key of the options keeps its order.
+  - A key whose unique index is partial is declared in the option `unique` by an object of `columns`, even of one, and `where`, the predicate of the index (`table/unique-key.ts`), so that the declaration states what the database has ([decision](../decisions/schemas/predicates-of-unique-keys.md)).
+    - `where` takes only `notNull` of columns of the key, so the key is among the unique keys as any other and holds for every record: a unique index allows several records with `NULL` anyway.
+      `createKeyPredicate` rejects another column, another value, and a column of a type marked as composite, since `IS NOT NULL` is false for a composite value with a `NULL` field.
+      Types do not check that the column belongs to the key.
+    - `predicates` of `keys` holds the predicates apart from the keys, and `getNotNullColumns` reads the one of a key for the target of `ON CONFLICT` and for [the schema check](#schema-check).
+      It is optional and absent from the parameters of `TableKeys`, so types give such a key as its columns alone.
   - `declareTable`, `declareView`, and `declareSequence` reject an unknown option at runtime too, by `rejectUnknownOptions` of `utils/options.ts`, so that a minor version can add an option without changing what an existing declaration does.
   - `schemaName` in the options of `declareTable`, `declareView`, and `declareSequence` names the PostgreSQL schema of the object in every statement, before that of the `Db` or of `toSQL`, so that one statement uses objects of several schemas ([decision](../decisions/schemas/postgresql-schema-of-a-table.md)).
     - The compiler qualifies the name in one place, `compileObjectName`, for queries, mutations, and names interpolated into SQL text alike.
@@ -178,9 +184,14 @@ Returning a list lets tests in any test runner filter out accepted mismatches an
 - A column marked with `hasDefault` has a default, an identity, or a generated value; a default of a column without it is not a mismatch, since it breaks no insert or query of the table, unless it is the column of `softDelete`, whose default could mark inserted records as deleted.
   A default of kern-orm requires no default of the database, since an insert gives its value.
 - A column of a table that the table does not declare is a mismatch only when it has a not-null constraint, valid or not, and no such value, since every insert of the table fails on it.
-- Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions or a predicate, and valid ([decision](../decisions/schemas/backing-of-keys.md)).
+- Each key of a table is backed by the unique indexes that PostgreSQL infers as the arbiters of the target of `ON CONFLICT` that `onConflict` and `upsert` build for it: of the set of its columns in any order, ignoring `INCLUDE` columns and repeated columns, without expressions, valid, and without a predicate or with one that the declared predicate of the key covers ([decision](../decisions/schemas/backing-of-keys.md)).
   One of them must exist, and none may be deferrable, since PostgreSQL rejects an insert with a deferrable arbiter even beside one that is not.
-  A singleton table is backed by such an index of the single expression `(true)`.
+  - The check recognizes only a predicate that joins tests of `IS NOT NULL` with `AND`, and the declared predicate covers it when it tests all its columns.
+    PostgreSQL infers an index by any predicate that the condition implies, such as `code IS NOT NULL OR archived` by `code IS NOT NULL`, which the check does not take for an arbiter.
+  - One of them must have exactly the declared predicate, or none for a key without it, since the declaration states what the database has.
+  - The check does not read the collations and the operator classes of an index, so it takes for granted that the index compares values as `=` of its columns does, also in `affectsReads`.
+  - A predicate that tests a column of a composite type, or of a domain over one, cannot back a key.
+  - A singleton table is backed by such an index of the single expression `(true)`, without a predicate.
 - Each required relation `one` between tables is backed by a foreign key that includes its pairs of columns, in any order, and is valid, enforced, and not deferrable, since a deferrable one allows a missing record within a transaction.
   - The other columns of the key, such as a tenant ID, have a valid not-null constraint unless the key is `MATCH FULL`, since PostgreSQL does not check a row of a `MATCH SIMPLE` key with `NULL` in any of its columns.
   - The `PERIOD` of a temporal key is not a pair of the relation, since the key does not compare the ranges by equality.
@@ -190,7 +201,8 @@ Returning a list lets tests in any test runner filter out accepted mismatches an
   - a column declared as nullable that has a not-null constraint;
   - a column marked with `hasDefault` without a default, or the column of `softDelete` with one;
   - a column that the table does not declare and every insert must give;
-  - a unique key, a singleton table, or a required relation whose only flaw is a deferrable index or foreign key, whose violations only the transaction that makes them sees.
+  - a unique key, a singleton table, or a required relation whose only flaw is a deferrable index or foreign key, whose violations only the transaction that makes them sees;
+  - a unique key whose index lacks the declared predicate or a part of it, which guarantees the key all the same.
 
   Every other mismatch has `affectsReads: true`, also a doubtful one.
 

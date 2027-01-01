@@ -6,7 +6,9 @@ import { equalityOperators } from "../expression/operators/equality"
 import { one } from "../schema/relation"
 import { defineSchema } from "../schema/schema"
 import { toSnakeCase } from "../table/snake-case"
+import type { AnyTable } from "../table/table"
 import { createTableFactory, declareTable, declareView } from "../table/table"
+import { notNull } from "../table/unique-key"
 import { defineType } from "../type/type"
 import * as t from "../types"
 
@@ -621,6 +623,133 @@ describePostgres("findSchemaMismatches", ({ database, testTransaction }) => {
           affectsReads: false,
         },
       ])
+    }))
+
+  it("requires the predicate that a table declares for the index of a key", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TABLE submission (
+          id integer PRIMARY KEY,
+          form_id integer NOT NULL,
+          user_id integer,
+          "order" integer,
+          date date NOT NULL
+        );
+        CREATE UNIQUE INDEX submission_user ON submission (form_id, user_id, date) WHERE user_id IS NOT NULL;
+        CREATE UNIQUE INDEX submission_order ON submission ("order", user_id) WHERE "order" IS NOT NULL AND user_id IS NOT NULL;
+      `)
+      const columns = {
+        id: t.integer.primaryKey(),
+        formId: t.integer,
+        userId: t.integer.nullable(),
+        order: t.integer.nullable(),
+        date: t.date,
+      }
+      const check = (submission: AnyTable) =>
+        findSchemaMismatches(bindSchema(defineSchema({ submission }), database))
+      const declared = defineSnakeTable("submission", columns, {
+        unique: [
+          { columns: ["formId", "userId", "date"], where: { userId: notNull } },
+          { columns: ["userId", "order"], where: { userId: notNull, order: notNull } },
+        ],
+      })
+
+      expect(await check(declared)).toEqual([])
+      expect(
+        await check(
+          defineSnakeTable("submission", columns, {
+            unique: [
+              ["formId", "userId", "date"],
+              { columns: ["userId", "order"], where: { userId: notNull } },
+            ],
+          }),
+        ),
+      ).toEqual([
+        {
+          key: "submission",
+          message:
+            'Unique key (formId, userId, date) has no usable unique index: "submission_user" is partial',
+          affectsReads: true,
+        },
+        {
+          key: "submission",
+          message:
+            'Unique key (userId, order) has no usable unique index: "submission_order" is partial by another predicate',
+          affectsReads: true,
+        },
+      ])
+
+      await database.script(`
+        DROP INDEX submission_user, submission_order;
+        CREATE UNIQUE INDEX submission_user ON submission (form_id, user_id, date);
+        CREATE UNIQUE INDEX submission_order ON submission ("order", user_id) WHERE "order" IS NOT NULL;
+      `)
+      expect(await check(declared)).toEqual([
+        {
+          key: "submission",
+          message:
+            'Unique key (formId, userId, date) has no unique index of its declared predicate: that of "submission_user" differs',
+          affectsReads: false,
+        },
+        {
+          key: "submission",
+          message:
+            'Unique key (userId, order) has no unique index of its declared predicate: that of "submission_order" differs',
+          affectsReads: false,
+        },
+      ])
+    }))
+
+  it("recognizes only IS NOT NULL tests of non-composite columns in the predicate of an index", () =>
+    testTransaction(async () => {
+      await database.script(`
+        CREATE TYPE size AS (width integer, height integer);
+        CREATE DOMAIN page_size AS size;
+        CREATE DOMAIN paper_size AS page_size;
+        CREATE DOMAIN amount AS integer;
+        CREATE TABLE item (
+          size size,
+          paper paper_size,
+          amount amount,
+          "A AND B" text,
+          state text,
+          code text
+        );
+        CREATE UNIQUE INDEX item_size ON item (size) WHERE size IS NOT NULL;
+        CREATE UNIQUE INDEX item_paper ON item (paper) WHERE paper IS NOT NULL;
+        CREATE UNIQUE INDEX item_amount ON item (amount, "A AND B") WHERE "A AND B" IS NOT NULL AND amount IS NOT NULL;
+        CREATE UNIQUE INDEX item_state ON item (state) WHERE state IS NOT NULL AND state <> '';
+        CREATE UNIQUE INDEX item_code ON item (code) WHERE code <> '' AND code IS NOT NULL;
+      `)
+      const item = declareTable(
+        "item",
+        {
+          // Without `composite`, so that only the check finds it.
+          size: defineType({ sqlType: "size" }).nullable(),
+          paper: defineType({ sqlType: "paper_size" }).nullable(),
+          amount: defineType({ sqlType: "amount" }).nullable(),
+          name: t.text.nullable().columnName("A AND B"),
+          state: t.text.nullable(),
+          code: t.text.nullable(),
+        },
+        {
+          unique: [
+            { columns: ["size"], where: { size: notNull } },
+            { columns: ["paper"], where: { paper: notNull } },
+            { columns: ["amount", "name"], where: { amount: notNull, name: notNull } },
+            { columns: ["state"], where: { state: notNull } },
+            { columns: ["code"], where: { code: notNull } },
+          ],
+        },
+      )
+
+      expect(await findSchemaMismatches(bindSchema(defineSchema({ item }), database))).toEqual(
+        ["size", "paper", "state", "code"].map(key => ({
+          key: "item",
+          message: `Unique key (${key}) has no usable unique index: "item_${key}" is partial by a predicate that a key cannot declare`,
+          affectsReads: true,
+        })),
+      )
     }))
 
   it("tells that a deferrable primary key affects reads", () =>

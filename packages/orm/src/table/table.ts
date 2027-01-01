@@ -16,6 +16,8 @@ import type { IsUnion } from "../utils/type-helpers"
 import type { AnyColumn, columnDefault, ToColumn } from "./column"
 import { Column, noColumnAttributes } from "./column"
 import { checkSoftDelete } from "./soft-delete"
+import type { KeyPredicate, UniqueKeyOptions } from "./unique-key"
+import { checkUniqueKeyOptions, createKeyPredicate } from "./unique-key"
 
 /**
  * Column definitions by their keys: types or columns.
@@ -55,6 +57,9 @@ export type ComputedFunction = (columns: object) => unknown
 export interface AnyTableKeys {
   readonly primaryKey: KeyColumns | undefined
   readonly unique: readonly KeyColumns[]
+  // Optional, so that a type that drops it, such as `Pick` of the other members, still gives the keys of a table.
+  /** Predicates of the partial unique indexes of keys of `unique`, as the options of the table declare them, or `undefined` without any. */
+  readonly predicates?: readonly KeyPredicate[] | undefined
 }
 
 /** Keys of a table that its type tells: primary key `PrimaryKey`, or `undefined` without one, and each unique key of `UniqueKey`. */
@@ -167,8 +172,12 @@ export interface TableOptions<
 > extends DeclarationOptions {
   /** Columns of a primary key of several columns; mark a primary key of one column with `primaryKey()`. */
   readonly primaryKey?: readonly [PrimaryKeyColumn, PrimaryKeyColumn, ...PrimaryKeyColumn[]]
-  /** Unique keys of several columns; mark a unique key of one column with `unique()`. */
-  readonly unique?: readonly (readonly [Column, Column, ...Column[]])[]
+  /**
+   * Unique keys: a list of columns for each key of several columns; mark a key of one column with `unique()`.
+   *
+   * For a key whose unique index is partial, even of one column, give an object of its columns and the predicate of the index, such as `{ columns: ["formId", "userId"], where: { userId: notNull } }`.
+   */
+  readonly unique?: readonly (readonly [Column, Column, ...Column[]] | UniqueKeyOptions<Column>)[]
   /**
    * Whether the table holds at most one row, such as the settings of an application, which a unique index of `(true)` must guarantee.
    *
@@ -453,11 +462,15 @@ type OptionUniqueKey<O> = [O["unique" & keyof O]] extends [undefined]
       : number extends Keys["length"]
         ? "unknown"
         : true extends {
-              [I in keyof Keys]: IsExactKey<Keys[I]> extends true ? false : true
+              [I in keyof Keys]: IsExactKey<ListedColumns<Keys[I]>> extends true ? false : true
             }[number]
           ? "unknown"
-          : Keys[number]
+          : ListedColumns<Keys[number]>
     : "unknown"
+
+// Distributive, so that a union of objects gives the union of their columns, which `IsExactKey` rejects.
+/** Columns of a unique key `Key` of the options: those of an object of `columns` and `where`, or the list itself. */
+type ListedColumns<Key> = Key extends { readonly columns: infer Columns } ? Columns : Key
 
 /** Tells whether key `K` is one tuple of fixed length with one column key in each position, rather than a union. */
 export type IsExactKey<K> =
@@ -536,7 +549,7 @@ export function declareTable<Name extends string, Definitions extends ColumnDefi
  *
  * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
  * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
- * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, name the column that marks its deleted records and the PostgreSQL schema of a table outside that of the `Db`, and define computed columns.
+ * A key of one column is marked on its column, and `options` list the keys of several columns and the keys whose unique indexes are partial, tell whether the table holds at most one row, name the column that marks its deleted records and the PostgreSQL schema of a table outside that of the `Db`, and define computed columns.
  */
 export function declareTable<
   Name extends string,
@@ -849,7 +862,7 @@ type DeclarationKind = DeclaredSourceKind | DeclaredRows["kind"]
  * Defines the keys of table `name` of `columns` from the keys marked on the columns and those of `options`.
  *
  * The unique keys are those of the columns in their order, followed by those of the options.
- * It rejects a primary key declared twice, a key of the options with fewer than two columns, an unknown column or a column listed twice in such a key, a nullable column of the primary key, and two keys of the same columns.
+ * It rejects a primary key declared twice, a key that the options list with fewer than two columns, a predicate that `createKeyPredicate` rejects, an unknown column or a column listed twice in such a key, a nullable column of the primary key, and two keys of the same columns.
  */
 function defineKeys(
   name: string,
@@ -858,6 +871,7 @@ function defineKeys(
 ): AnyTableKeys {
   let primaryKey: KeyColumns | undefined
   const unique: KeyColumns[] = []
+  const predicates: KeyPredicate[] = []
   for (const key of Object.keys(columns)) {
     const keyKind = columns[key]!.attributes.keyKind
     if (keyKind === "primaryKey") {
@@ -883,8 +897,15 @@ function defineKeys(
     if (!Array.isArray(options.unique)) {
       throw new TypeError(`Unique keys in the options of table "${name}" must be an array`)
     }
-    for (const key of options.unique) {
-      unique.push(toKeyColumns(name, columns, key))
+    for (const key of options.unique as readonly unknown[]) {
+      if (Array.isArray(key)) {
+        unique.push(toKeyColumns(name, columns, key))
+        continue
+      }
+      checkUniqueKeyOptions(name, key)
+      const keyColumns = toKeyColumns(name, columns, key.columns, 1)
+      unique.push(keyColumns)
+      predicates.push(createKeyPredicate(name, columns, keyColumns, key.where))
     }
   }
   for (const key of primaryKey ?? []) {
@@ -902,14 +923,25 @@ function defineKeys(
       }
     }
   }
-  return Object.freeze({ primaryKey, unique: Object.freeze(unique) })
+  return Object.freeze({
+    primaryKey,
+    unique: Object.freeze(unique),
+    predicates: predicates.length === 0 ? undefined : Object.freeze(predicates),
+  })
 }
 
-/** Returns the column keys of a key of several columns from the options of table `name`, frozen, rejecting what `defineKeys` rejects in such a key. */
-function toKeyColumns(name: string, columns: ColumnShape, key: unknown): KeyColumns {
-  if (!Array.isArray(key) || key.length < 2) {
+/** Returns the column keys of a key of at least `minimum` columns from the options of table `name`, frozen, rejecting what `defineKeys` rejects in such a key. */
+function toKeyColumns(
+  name: string,
+  columns: ColumnShape,
+  key: unknown,
+  minimum: 1 | 2 = 2,
+): KeyColumns {
+  if (!Array.isArray(key) || key.length < minimum) {
     throw new Error(
-      `A key in the options of table "${name}" must list at least two columns; mark a key of one column with primaryKey() or unique()`,
+      minimum === 1
+        ? `columns of a unique key in the options of table "${name}" must list at least one column`
+        : `A key in the options of table "${name}" must be a list of at least two columns; mark a key of one column with primaryKey() or unique()`,
     )
   }
   for (let index = 0; index < key.length; index++) {
@@ -925,7 +957,7 @@ function toKeyColumns(name: string, columns: ColumnShape, key: unknown): KeyColu
 }
 
 /** Tells whether keys `key` and `other` have the same columns, in any order; neither lists a column twice. */
-function hasSameColumns(key: KeyColumns, other: KeyColumns): boolean {
+function hasSameColumns(key: readonly string[], other: readonly string[]): boolean {
   return key.length === other.length && key.every(column => other.includes(column))
 }
 
@@ -961,6 +993,18 @@ export function findKey(table: AnyRowSource, columns: readonly string[]): KeyCol
   const { primaryKey, unique } = table.keys
   return primaryKey !== undefined && isListed(primaryKey) ? primaryKey : unique.find(isListed)
 }
+
+/** Returns the columns that the declared predicate of `key` of `table` tests to be not `NULL`, or an empty list for a key without a predicate. */
+export function getNotNullColumns(table: AnyRowSource, key: readonly string[]): readonly string[] {
+  const { predicates } = table.keys
+  if (predicates === undefined) {
+    return noColumns
+  }
+  return predicates.find(predicate => hasSameColumns(predicate.key, key))?.notNull ?? noColumns
+}
+
+/** Columns of an index without a predicate. */
+const noColumns: readonly string[] = /* @__PURE__ */ Object.freeze([])
 
 /** Tells whether the columns of `table` under `columns` include a key of it, primary or unique, as `ContainsKey` does in types. */
 export function containsKey(table: AnyRowSource, columns: readonly string[]): boolean {
