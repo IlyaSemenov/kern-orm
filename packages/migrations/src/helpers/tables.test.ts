@@ -85,6 +85,31 @@ describe("renameTable", () => {
       down: 'ALTER TABLE "survey" RENAME TO "form"',
     })
   })
+
+  it("rejects an unknown option", () => {
+    expect(
+      getThrownError(() => renameTable("form", "survey", { renameIndexes: true } as never)),
+    ).toEqual(new TypeError('renameTable has no option "renameIndexes"'))
+  })
+
+  it("rejects an empty name, and with renamePrefixed, a name that PostgreSQL would truncate", () => {
+    const longest = "a".repeat(63)
+    const tooLong = "a".repeat(64)
+    for (const options of [{}, { renamePrefixed: true }]) {
+      expect(() => renameTable("", "survey", options)).toThrow()
+      expect(() => renameTable("form", "", options)).toThrow()
+    }
+    for (const [from, to] of [
+      ["form", tooLong],
+      [tooLong, "form"],
+    ] as const) {
+      expect(getThrownError(() => renameTable(from, to, { renamePrefixed: true }))).toEqual(
+        new Error(
+          `Cannot use "${tooLong}" as the name of a table: it is longer than 63 bytes in UTF-8, so PostgreSQL would truncate it to "${longest}"; use a shorter name`,
+        ),
+      )
+    }
+  })
 })
 
 describe("alterTable", () => {

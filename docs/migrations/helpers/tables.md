@@ -24,7 +24,7 @@ export default defineMigration(
 
 - Tables:
   - `createTable(table, columns, options)` and `dropTable` with the same arguments; the options are `constraints` and `singleton`, which creates the [singleton index](./indexes) of the table too.
-  - `renameTable(from, to)`.
+  - [`renameTable(from, to, options)`](#rename-a-table-with-its-constraints-and-indexes); the option is `renamePrefixed`.
   - [`alterTable(table, changes)`](#change-several-columns-and-constraints), which drops, changes, and adds columns, and drops and adds constraints, in one `ALTER TABLE`.
 - Columns:
   - `addColumn(table, column, definition)` and `dropColumn` with the same arguments; the definition can fill the column for existing rows with an [initial default](#fill-a-new-column-for-existing-rows).
@@ -35,6 +35,25 @@ export default defineMigration(
   - `addConstraint(table, name, definition)` and `dropConstraint` with the same arguments.
   - [`addConstraints(table, constraints)`](#change-several-columns-and-constraints) and `dropConstraints` with the same arguments.
   - `changeConstraint(table, name, from, to)`.
+
+## Rename a table with its constraints and indexes
+
+To rename a table together with its constraints and indexes, pass `renamePrefixed` to `renameTable`:
+
+```ts
+renameTable("form", "survey", { renamePrefixed: true })
+```
+
+It renames the constraints, indexes, and extended statistics of the table, and the sequences that its columns own, whose names start with `form_`, such as `form_slug_idx` to `survey_slug_idx`.
+Rolling back renames them back.
+Without the option, they keep their names.
+
+Other names stay as they are, such as those of triggers, of foreign keys of other tables, and of `CHECK` constraints that the table inherits.
+
+Rename the table without the option, and its objects with [steps of SQL](../writing#sql-steps), in two cases:
+
+- A constraint, an index, a sequence, or extended statistics of the table already have a name that starts with `survey_`, which rolling back could not tell from the renamed ones.
+- The new name of one of them would be longer than 63 bytes.
 
 ## Fill a new column for existing rows
 

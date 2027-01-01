@@ -116,7 +116,7 @@ A workspace imports another one only by its name, never a module of it by a rela
   - [Applying and rolling back](architecture/migrations/applying.md): `migrate.ts`, `error.ts`, and the table of versions and the search path of `target.ts`.
   - [Adopting a schema of another migrator](architecture/migrations/adopting.md): `adoption.ts` and `helpers/adopt-or-create.ts`.
   - [Helpers](architecture/migrations/helpers.md): `sql.ts`, `helpers/step.ts`, and `helpers/enums.ts`.
-    - [Tables, columns, and constraints](architecture/migrations/helpers/tables.md): `helpers/tables.ts`, `helpers/columns.ts`, `helpers/constraints.ts`, and `helpers/column-changes.ts`.
+    - [Tables, columns, and constraints](architecture/migrations/helpers/tables.md): `helpers/tables.ts`, `helpers/columns.ts`, `helpers/constraints.ts`, `helpers/column-changes.ts`, and `helpers/prefixed-rename.ts`.
     - [Indexes](architecture/migrations/helpers/indexes.md): `helpers/indexes.ts`.
     - [Sequences](architecture/migrations/helpers/sequences.md): `helpers/sequences.ts`.
     - [Views](architecture/migrations/helpers/views.md): `helpers/views.ts`.

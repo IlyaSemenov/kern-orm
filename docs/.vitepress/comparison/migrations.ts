@@ -989,6 +989,46 @@ export const migrationsMatrix = defineMatrix({
           },
         },
         {
+          id: "renames-with-constraints-and-indexes",
+          title: "Renaming a table with its constraints and indexes",
+          description:
+            "Rename a table together with the constraints and indexes that are named after it, without listing them.",
+          research: research(
+            "migrations/helpers.md#names-of-constraints-and-indexes-of-a-renamed-table",
+          ),
+          cells: {
+            kern: {
+              status: "supported",
+              href: "/migrations/helpers/tables#rename-a-table-with-its-constraints-and-indexes",
+            },
+            drizzle: {
+              status: "limited",
+              note: "`drizzle-kit generate` keeps the names that it generated, and writes a rename of a constraint or an index whose name the schema gives and changes, once you confirm it.",
+              href: `${drizzle}/drizzle-kit/src/dialects/postgres/diff.ts#L196-L201`,
+            },
+            kysely: {
+              status: "limited",
+              note: "`renameConstraint` renames one constraint, and SQL renames an index.",
+              href: `${kysely}/src/schema/alter-table-builder.ts#L309-L319`,
+            },
+            prisma: {
+              status: "unsupported",
+              note: "It writes a renamed table as a drop and a create. A migration edited by hand can rename the table, its constraints, and its indexes instead.",
+              href: `${prismaEngines}/schema-engine/connectors/sql-schema-connector/src/sql_schema_differ/differ_database.rs#L94-L135`,
+            },
+            rakeDb: {
+              status: "limited",
+              note: "`renameConstraint` and `renameIndex` rename one object each.",
+              href: `${orchid}/docs/src/guide/migration-writing.md#L608-L714`,
+            },
+            nodePgMigrate: {
+              status: "limited",
+              note: "`renameConstraint` and `renameIndex` rename one object each.",
+              href: `${nodePgMigrate}/src/operations/tables/renameConstraint.ts`,
+            },
+          },
+        },
+        {
           id: "reversible-drops",
           title: "Drops that roll back",
           description:

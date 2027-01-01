@@ -20,3 +20,13 @@
   When the type changes, it drops a default that the states list before the type and sets it after, since PostgreSQL otherwise casts the old default to the new type and fails, such as `''` of `text` to `integer`.
   In one `ALTER TABLE`, PostgreSQL drops a default before it changes the type and sets one after, whatever the order of the actions.
   - `changeColumns` takes such a change of each column as a tuple of its states by its name, and writes the actions of the columns in turn into one `ALTER TABLE`, in the same order in both directions: PostgreSQL runs the actions of all columns by kind, rewrites the table at most once for all changes of type, and evaluates `using` on the values before the change, so it may read the other columns.
+- `renameTable` with `renamePrefixed` renames the table and replaces the prefix `<from>_` in the names of its objects that PostgreSQL names after the table: constraints, indexes, sequences that its columns own, and extended statistics ([decision](../../../decisions/migrations/prefixed-names-of-a-renamed-table.md)).
+  Triggers and policies keep their names, which PostgreSQL never derives from that of the table.
+  - Each direction is one `DO` block, which reads the names from the catalog when it runs.
+  - It finds the table in the target schema only, unlike `renameTable` without the option: a table of a later schema of the search path could get a name that finds another table in an earlier one, which rollback would rename.
+  - It renames the table and the objects in the order of the lengths of their names, which frees a name before another object takes it, such as when `config` becomes `config_storage` and the table has constraints `config_gb_check` and `config_storage_gb_check`.
+  - It fails for an object that has the prefix `<to>_` but not `<from>_`, which rollback would rename too, and for a new name longer than 63 bytes, which PostgreSQL would truncate.
+    Building the step rejects a name of the table longer than 63 bytes in UTF-8, also the old one, which PostgreSQL would truncate to find the table, while rollback could not restore it.
+  - It keeps a `CHECK` or `NOT NULL` constraint that the table inherits, which PostgreSQL renames only with that of the parent table.
+  - It keeps the `NOT NULL` constraints of a table with partitions or inheriting tables: PostgreSQL renames such a constraint in each of them by its name, and fails for an attached table that has its own name for it.
+    The [verification](../verification.md) does not compare the names of `NOT NULL` constraints.

@@ -12,6 +12,7 @@ import {
   renderColumnState,
 } from "./column-changes"
 import { createSingletonIndex } from "./indexes"
+import { buildPrefixedRename } from "./prefixed-rename"
 import { combineSteps, invertStep } from "./step"
 
 /** Options of `createTable` and `dropTable`. */
@@ -60,11 +61,38 @@ export function dropTable(
   return invertStep(createTable(table, columns, options))
 }
 
-/** Builds a step that renames a table, and renames it back on rollback. */
-export function renameTable(from: string, to: string): MigrationStep {
+/** Options of `renameTable`. */
+export interface RenameTableOptions {
+  /**
+   * Also renames the constraints, indexes, and extended statistics of the table and the sequences that its columns own whose names start with the name of the table and `_`, such as `form_pkey` and `form_slug_idx`, replacing that prefix with the new name of the table.
+   *
+   * It keeps the names of the `CHECK` and `NOT NULL` constraints that the table inherits, and of the `NOT NULL` constraints of a table with partitions or inheriting tables.
+   *
+   * Without it, all of them keep their names, as PostgreSQL renames the table alone.
+   */
+  renamePrefixed?: boolean
+}
+
+/**
+ * Builds a step that renames a table, and renames it back on rollback.
+ *
+ * With `renamePrefixed`, it finds the table in the target schema only, and fails when an object of the table has the new prefix without the old one, which rollback would rename too, or when the new name of an object would be longer than 63 bytes.
+ * It throws for a name of the table longer than 63 bytes in UTF-8.
+ */
+export function renameTable(
+  from: string,
+  to: string,
+  options: RenameTableOptions = {},
+): MigrationStep {
+  checkOptions("renameTable", options, { renamePrefixed: true })
+  const fromName = identifier(from)
+  const toName = identifier(to)
+  if (options.renamePrefixed) {
+    return { up: buildPrefixedRename(from, to), down: buildPrefixedRename(to, from) }
+  }
   return {
-    up: sqlText`ALTER TABLE ${identifier(from)} RENAME TO ${identifier(to)}`,
-    down: sqlText`ALTER TABLE ${identifier(to)} RENAME TO ${identifier(from)}`,
+    up: sqlText`ALTER TABLE ${fromName} RENAME TO ${toName}`,
+    down: sqlText`ALTER TABLE ${toName} RENAME TO ${fromName}`,
   }
 }
 

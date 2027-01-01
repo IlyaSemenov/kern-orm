@@ -51,6 +51,17 @@ Helpers have no option of `IF EXISTS` or `IF NOT EXISTS`, which a SQL step write
 - Drizzle ORM, lacks: its migrations have no rollback ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-orm/src/migrator.ts#L41-L67)).
 - Prisma ORM, lacks: Prisma Migrate writes a renamed column as a drop and an add, which a migration edited by hand renames instead ([docs](https://github.com/prisma/docs/blob/7503f8376a127831ad15a4a46905b23a15369167/apps/docs/content/docs/orm/v7/prisma-migrate/workflows/customizing-migrations.mdx#L30-L36)), and its migrations have no rollback.
 
+## Names of constraints and indexes of a renamed table
+
+`renameTable` with `renamePrefixed` also renames the constraints, indexes, sequences, and extended statistics whose names start with the name of the table and `_`, and rolling back renames them back.
+
+- rake-db, lacks: `renameTable` runs `ALTER TABLE … RENAME TO` alone, and `renameConstraint` and `renameIndex` rename one object each, with a rollback ([source](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/packages/rake-db/src/migration/migration.ts#L2089-L2152)).
+- node-pg-migrate, lacks: `renameTable` runs `ALTER TABLE … RENAME TO` alone ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/tables/renameTable.ts)), and `renameConstraint` and `renameIndex` rename one object each, with a rollback ([source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/tables/renameConstraint.ts), [source](https://github.com/salsita/node-pg-migrate/blob/v9.0.0/src/operations/indexes/renameIndex.ts)).
+- Kysely, lacks: `renameTo` of its builder renames the table alone, and `renameConstraint` renames one constraint ([source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/alter-table-builder.ts#L78-L85), [source](https://github.com/kysely-org/kysely/blob/v0.29.8/src/schema/alter-table-builder.ts#L309-L319)).
+- Drizzle ORM, differs: `drizzle-kit generate` keeps the names that it generated for the unique constraints, foreign keys, primary key, and indexes of a renamed table ([source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/dialects/postgres/diff.ts#L196-L201), [source](https://github.com/drizzle-team/drizzle-orm/blob/v1.0.0-rc.6/drizzle-kit/src/dialects/utils.ts#L116-L165)), and writes a rename of a constraint or an index whose name the schema gives and changes, once the user confirms that it is a rename.
+- Prisma ORM, lacks: Prisma Migrate pairs the tables of the schema and of the database by name ([source](https://github.com/prisma/prisma-engines/blob/7.10.1/schema-engine/connectors/sql-schema-connector/src/sql_schema_differ/differ_database.rs#L94-L135)), so it writes a renamed table as a drop and a create.
+  A migration edited by hand can rename the table, its constraints, and its indexes instead.
+
 ## Drops that roll back
 
 A drop helper takes the definition of what it drops, from which rolling back creates it again without its data.
