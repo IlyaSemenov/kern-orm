@@ -67,7 +67,8 @@ The field `form` is the record of the row, with the keys and the types of the co
 `select` reads it from the result columns that `columnsOf` names in the statement, such as `id`, not from a column named `form`.
 `columnsOf` applies the [read expression](../custom-types#reading-values-by-an-expression) of the type of each column that has one.
 
-As with [`select`](./selecting#fields), name the columns explicitly: `"*"` takes all the columns of the table, and a list of keys, such as `columnsOf(db.form, ["id", "name"])`, takes those columns in its order.
+As with [`select`](./selecting#fields), name the columns explicitly: `"*"` takes all the columns that the table has in the database, and a list of their keys, such as `columnsOf(db.form, ["id", "name"])`, takes those columns in its order.
+Unlike `select`, `columnsOf` takes no [computed columns](../tables#computed-columns).
 As in `select` by keys, a column whose key is chosen at runtime is optional in the record unless the list also names it explicitly.
 
 To name the type of the record, pass the columns to `RecordOf`; for the columns of `nullable`, it includes `null`:

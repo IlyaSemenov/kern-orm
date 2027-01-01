@@ -324,11 +324,12 @@ function toJsonNode(self: AnyExpression): ExpressionNode {
   return isFieldExpression(self) ? node : toStoredNode(node)
 }
 
-/** Returns the node of the property that `get` reads, without the text that turns a JSON `null` value into `NULL`, or any other node as it is. */
+/** Returns the node of the property that `get` reads, without the text that turns a JSON `null` value into `NULL`, also in a computed column, or any other node as it is. */
 function toStoredNode(node: ExpressionNode): ExpressionNode {
-  return node.kind === "raw" &&
-    (node.fragments === jsonbValueFragments || node.fragments === jsonValueFragments)
-    ? node.values[0]!
+  const read = node.kind === "computed" ? node.expression : node
+  return read.kind === "raw" &&
+    (read.fragments === jsonbValueFragments || read.fragments === jsonValueFragments)
+    ? read.values[0]!
     : node
 }
 

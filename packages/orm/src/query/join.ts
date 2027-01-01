@@ -11,7 +11,7 @@ import { isOperandSource, operandNode } from "../expression/expression"
 import type { OperatorDefinitions } from "../expression/operators/definitions"
 import type { Predicate, PredicateQuery } from "../expression/predicates"
 import type { UsedRelation } from "../schema/relation"
-import type { AnyRowSource, ColumnShape } from "../table/table"
+import type { AnyRowSource, ColumnShape, ReadableColumns } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
 
@@ -105,7 +105,7 @@ export type InnerRefs<Tables extends Readonly<Record<string, AnyRowSource>>> = {
 
 /** References to the columns of each source name in `Tables` after `leftJoin`; each column is `NULL` without a match. */
 export type LeftRefs<Tables extends Readonly<Record<string, AnyRowSource>>> = {
-  readonly [N in keyof Tables]: LeftColumnRefs<Tables[N]["columns"]>
+  readonly [N in keyof Tables]: LeftColumnRefs<ReadableColumns<Tables[N]>>
 }
 
 // A type of its own, so that a choice between sources gives the columns of each, as `ColumnShapeRefs` does, rather than only the common ones, which would hide from a spread the others that it selects.

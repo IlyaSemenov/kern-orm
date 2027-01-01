@@ -47,11 +47,11 @@ bench.baseline(async () => {
 
 bench("chain of two helpers of relations and map", async () => {
   await tenantDb.form.select("id").use(withLabels).use(withPartCount)
-}).types([6028, "instantiations"])
+}).types([5145, "instantiations"])
 
 bench("chain of three helpers of relations and map", async () => {
   await tenantDb.form.select("id").use(withLabels).use(withPlaces).use(withPartCount)
-}).types([7476, "instantiations"])
+}).types([6587, "instantiations"])
 
 bench("chain of four helpers of relations and map", async () => {
   await tenantDb.form
@@ -60,4 +60,4 @@ bench("chain of four helpers of relations and map", async () => {
     .use(withPlaces)
     .use(withFields)
     .use(withPartCount)
-}).types([8998, "instantiations"])
+}).types([8103, "instantiations"])

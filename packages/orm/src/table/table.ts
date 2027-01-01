@@ -1,5 +1,10 @@
 import { checkIdentifierLength, isRecordKey } from "kern-db/builder"
 
+import type { OperandValue } from "../expression/operators/comparison"
+import type { ColumnShapeRefs } from "../query/column-refs"
+import type { TypedOperand } from "../query/operand"
+import type { FieldColumnType } from "../query/query-source"
+import type { OperandValueType } from "../query/select-method-state"
 import type { AnyType, ColumnTypesOf, TypeInput, TypeOperators, TypeOutput } from "../type/type"
 import { describeRejectedDbType, isType } from "../type/type"
 import type { KnownOptions } from "../utils/options"
@@ -12,7 +17,12 @@ import type { AnyColumn, columnDefault, ToColumn } from "./column"
 import { Column, noColumnAttributes } from "./column"
 import { checkSoftDelete } from "./soft-delete"
 
-/** Column definitions by their keys: types or columns; a key must not start with `$`, which is reserved for members of column references in queries. */
+/**
+ * Column definitions by their keys: types or columns.
+ *
+ * A key must not start with `$`, which is reserved for members of column references in queries.
+ * A key of a table or a view must not be `*`, which selects all columns.
+ */
 export type ColumnDefinitions = Record<string, AnyType | AnyColumn>
 
 /** Columns by their keys. */
@@ -30,6 +40,12 @@ export type ToRowColumns<D extends ColumnDefinitions> = {
 export type KeyColumns = readonly [string, ...string[]]
 
 declare const keysType: unique symbol
+
+/** Key of the columns and the computed columns of a source together, for types only. */
+export declare const readableColumns: unique symbol
+
+/** Function of a computed column at runtime, which receives the references to the columns of the table that the database has. */
+export type ComputedFunction = (columns: object) => unknown
 
 /**
  * Keys of a table: its primary key, or `undefined` without one, and its other unique keys.
@@ -58,7 +74,7 @@ export interface TableKeys<
 type DeclaredSourceKind = "table" | "view"
 
 /**
- * Immutable descriptor of a source of rows that a query reads, a table, a view, or the rows of another query: physical name, PostgreSQL schema, columns, keys, whether it holds at most one row, and the column that marks its deleted records.
+ * Immutable descriptor of a source of rows that a query reads, a table, a view, or the rows of another query: physical name, PostgreSQL schema, columns, computed columns, keys, whether it holds at most one row, and the column that marks its deleted records.
  *
  * The rows of a query have the name of the table that it reads.
  * The same table or view can belong to several schemas.
@@ -71,6 +87,7 @@ export interface RowSource<
   Singleton extends boolean = boolean,
   SoftDelete extends string | undefined = string | undefined,
   SchemaName extends string | undefined = string | undefined,
+  Computed extends ColumnShape = {},
 > {
   readonly kind: DeclaredSourceKind | "query"
   readonly name: Name
@@ -79,6 +96,11 @@ export interface RowSource<
   readonly schemaName: SchemaName
   /** Columns by their keys: only those that the table or view has in the database, or the fields that the query of a source selects. */
   readonly columns: Columns
+  /** Functions of the computed columns by their keys, as the `computed` option of `declareTable` gives them, or `undefined` without them. */
+  readonly computed: Readonly<Record<string, ComputedFunction>> | undefined
+  // One member of both, so that a union of tables keeps the computed columns of each with its columns.
+  /** Columns and computed columns, which queries read by their keys; absent at runtime. */
+  readonly [readableColumns]: Columns & Computed
   readonly keys: Keys
   /** Whether the table holds at most one row, as the `singleton` option of `declareTable` declares; `boolean` where the type of the table does not tell it. */
   readonly singleton: Singleton
@@ -94,7 +116,8 @@ export interface Table<
   Singleton extends boolean = boolean,
   SoftDelete extends string | undefined = string | undefined,
   SchemaName extends string | undefined = string | undefined,
-> extends RowSource<Name, Columns, Keys, Singleton, SoftDelete, SchemaName> {
+  Computed extends ColumnShape = {},
+> extends RowSource<Name, Columns, Keys, Singleton, SoftDelete, SchemaName, Computed> {
   readonly kind: "table"
 }
 
@@ -134,7 +157,7 @@ export interface DeclaredRows<Columns extends ColumnShape = ColumnShape> {
 }
 
 /**
- * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, whether the table holds at most one row, the column that marks its deleted records, and its PostgreSQL schema.
+ * Options of `declareTable` over column keys `Column`: the keys of several columns, whose columns are listed in their order, whether the table holds at most one row, the column that marks its deleted records, its PostgreSQL schema, and its computed columns.
  *
  * The columns of the primary key are of `PrimaryKeyColumn`.
  */
@@ -159,7 +182,38 @@ export interface TableOptions<
    * The column has no default, of the database or of kern-orm.
    */
   readonly softDelete?: Column
+  /**
+   * Computed columns by their keys, which queries read as columns, such as `{ kind: event => event.details.getText("kind") }`.
+   *
+   * The function of each receives the references to the columns of the table and returns an expression with a type or a query of one value.
+   *
+   * A computed column is not in the database: `"*"` does not select it, and an insert and an update do not take it.
+   * A query calls the function each time that it reads the column, and takes the expressions for the same value, so the function must return the same expression, with the same parameters, throughout one query.
+   */
+  readonly computed?: object
 }
+
+/** Option `computed` of a table of columns `C`, whose functions return the operands `Operands` by their keys. */
+interface ComputedOption<C extends ColumnShape, Operands> {
+  readonly computed?: {
+    readonly [K in keyof Operands]: (columns: ColumnShapeRefs<C>) => Operands[K]
+  }
+}
+
+// Not distributive, so that a union of options gives only the computed columns that each of them has.
+/** Computed columns of a table of options `O` whose functions return `Operands`: those that the options are sure to have. */
+type DefinedComputed<O, Operands> = [O] extends [{ readonly computed: infer Functions }]
+  ? {
+      readonly [
+        K in keyof Functions & keyof Operands as {} extends Pick<Functions, K> ? never : K
+      ]: ComputedColumn<Operands[K]>
+    }
+  : {}
+
+/** Column of the values of operand `E`, an expression or a query of one value, without a key or a default. */
+type ComputedColumn<E> = E extends TypedOperand
+  ? Column<FieldColumnType<OperandValue<E>, OperandValueType<E>>, undefined, false>
+  : never
 
 /** Options of `createTableFactory`. */
 export interface TableFactoryOptions {
@@ -167,9 +221,30 @@ export interface TableFactoryOptions {
   readonly columnName: (key: string) => string
 }
 
-/** Record shape returned when all columns of a table are selected. */
+/** Record of all columns that a table has in the database, as `select("*")` returns it. */
 export type Selectable<T extends AnyRowSource> = {
   [K in keyof T["columns"]]: TypeOutput<T["columns"][K]["type"]>
+}
+
+// The columns are in both parts for a declared table, but code generic over the table can tell only `columns` in its constraint.
+// Distributive, so that a union of tables keeps the columns of each apart.
+/** Columns and computed columns of `T`, which queries read by their keys. */
+export type ReadableColumns<T extends AnyRowSource> = T extends unknown
+  ? T["columns"] & T[typeof readableColumns]
+  : never
+
+/** Keys of the columns and the computed columns of `T`. */
+export type ReadableKey<T extends AnyRowSource> = keyof ReadableColumns<T>
+
+/** Column or computed column of `T` under `K`. */
+export type ReadableColumn<T extends AnyRowSource, K> = ReadableColumns<T>[K &
+  keyof ReadableColumns<T>]
+
+/** Record of the columns and the computed columns of `T`, of which a query selects those that it names. */
+export type ReadableRecord<T extends AnyRowSource> = {
+  // Mapping over keyof directly preserves named columns beside an index signature that absorbs their keys in ReadableKey<T>.
+  // The declaration of a computed column is readonly, but its field in a result record is writable.
+  -readonly [K in keyof ReadableColumns<T>]: TypeOutput<ReadableColumns<T>[K]["type"]>
 }
 
 /** Input values of the types of the columns. */
@@ -177,7 +252,7 @@ export type ColumnValues<T extends AnyRowSource> = {
   [K in keyof T["columns"]]: TypeInput<T["columns"][K]["type"]>
 }
 
-/** Operators of the expressions of a column. */
+/** Operators of the expressions of a column of the database. */
 export type ColumnOperators<T extends AnyRowSource, K extends keyof T["columns"]> = TypeOperators<
   T["columns"][K]["type"]
 >
@@ -461,7 +536,7 @@ export function declareTable<Name extends string, Definitions extends ColumnDefi
  *
  * A column is named by its key, or by the naming convention of `createTableFactory`, unless `columnName()` names it.
  * A column of another declared table or view, such as `form.columns.id`, is named in the same way and does not keep its name there.
- * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, and name the column that marks its deleted records and the PostgreSQL schema of a table outside that of the `Db`.
+ * A key of one column is marked on its column, and `options` list the columns of the keys of several columns, tell whether the table holds at most one row, name the column that marks its deleted records and the PostgreSQL schema of a table outside that of the `Db`, and define computed columns.
  */
 export function declareTable<
   Name extends string,
@@ -470,17 +545,24 @@ export function declareTable<
     | TableOptions<ColumnKey<ToColumns<Definitions>>, PrimaryKeyOption<ToColumns<Definitions>>>
     | undefined,
   const K extends string = Extract<DefinedSoftDelete<Options>, string>,
+  Operands extends Record<string, TypedOperand> = {},
 >(
   name: Name,
   definitions: Definitions,
-  options: Options & (SoftDeleteOption<ToColumns<Definitions>, Options, K> | undefined),
+  options: Options &
+    (
+      | (SoftDeleteOption<ToColumns<Definitions>, Options, K> &
+          ComputedOption<ToColumns<Definitions>, Operands>)
+      | undefined
+    ),
 ): Table<
   Name,
   ToColumns<Definitions>,
   DefinedKeys<ToColumns<Definitions>, Options>,
   DefinedSingleton<Options>,
   DefinedSoftDelete<Options>,
-  DefinedSchemaName<Options>
+  DefinedSchemaName<Options>,
+  DefinedComputed<Options, Operands>
 >
 export function declareTable(
   name: string,
@@ -555,6 +637,7 @@ const tableOptions = {
   unique: true,
   singleton: true,
   softDelete: true,
+  computed: true,
 } satisfies KnownOptions<TableOptions>
 
 const optionsByKind = {
@@ -592,10 +675,54 @@ function createRowSource(
     name,
     schemaName,
     columns: Object.freeze(columns),
+    computed: defineComputed(name, columns, optionsOfTable?.computed),
     keys: defineKeys(name, columns, optionsOfTable),
     singleton: singleton === true,
     softDelete,
-  })
+  }) as AnyDeclaredSource
+}
+
+/**
+ * Returns the functions of the computed columns of table `name` of `columns` from the `computed` option, frozen, or `undefined` without any.
+ *
+ * It rejects a value other than a function, the key of a column, a key that starts with `$`, and the keys `*` and `__proto__`.
+ * It calls no function, since one may read a table of a module that is still loading.
+ */
+function defineComputed(
+  name: string,
+  columns: ColumnShape,
+  computed: unknown,
+): Readonly<Record<string, ComputedFunction>> | undefined {
+  if (computed === undefined) {
+    return undefined
+  }
+  if (typeof computed !== "object" || computed === null || Array.isArray(computed)) {
+    throw new TypeError(
+      `The computed option of table "${name}" must be an object of functions by the keys of the computed columns`,
+    )
+  }
+  const functions: Record<string, ComputedFunction> = {}
+  const entries = Object.entries(computed)
+  for (const [key, compute] of entries) {
+    const subject = `Computed column "${key}" of table "${name}"`
+    if (key.startsWith("$")) {
+      throw new Error(`${subject} must not start with "$"`)
+    }
+    // `select` takes `"*"` for the columns of the database.
+    if (key === "*" || !isRecordKey(key)) {
+      throw new Error(`${subject} is not allowed; use another key`)
+    }
+    if (Object.hasOwn(columns, key)) {
+      throw new Error(`${subject} has the key of a column of the table`)
+    }
+    if (typeof compute !== "function") {
+      throw new TypeError(
+        `${subject} must be a function that receives the columns and returns an expression`,
+      )
+    }
+    functions[key] = compute as ComputedFunction
+  }
+  return entries.length === 0 ? undefined : Object.freeze(functions)
 }
 
 /** Creates the descriptor of declared rows, whose columns keep the physical names they have and take the others from their keys or from `deriveColumnName`. */
@@ -610,7 +737,7 @@ function createDeclaredRows(
 /**
  * Creates the columns of a declaration of `kind` from its column definitions, named as `nameColumns` names them; `subject` names the declaration in errors, such as `table "form"`.
  *
- * It rejects a key that starts with `$` or is `__proto__`, a definition that is neither a type nor a column, and a key or a default on a column of a view.
+ * It rejects a key that starts with `$` or is `__proto__`, the key `*` in a table or a view, a definition that is neither a type nor a column, and a key or a default on a column of a view.
  */
 function createColumns(
   kind: DeclarationKind,
@@ -623,10 +750,9 @@ function createColumns(
     if (key.startsWith("$")) {
       throw new Error(`Column key "${key}" of ${subject} must not start with "$"`)
     }
-    if (!isRecordKey(key)) {
-      throw new Error(
-        `Column key "__proto__" of ${subject} is not allowed; use columnName("__proto__")`,
-      )
+    // `select` takes `"*"` for all columns; SQL text reads declared rows without it.
+    if ((key === "*" && kind !== "rows") || !isRecordKey(key)) {
+      throw new Error(`Column key "${key}" of ${subject} is not allowed; use columnName("${key}")`)
     }
     const column = toColumn(definition)
     if (!column) {
@@ -811,6 +937,16 @@ export function findColumn(table: AnyRowSource, key: string): AnyColumn | undefi
 /** Tells whether `key` is that of a column of `table`, or of a field among `unreadable` of a union, which `findColumn` throws for. */
 export function isColumnKey(table: AnyRowSource, key: string): boolean {
   return Object.hasOwn(table.columns, key)
+}
+
+/** Tells whether `key` is that of a computed column of `table`. */
+export function isComputedKey({ computed }: AnyRowSource, key: string): boolean {
+  return computed !== undefined && Object.hasOwn(computed, key)
+}
+
+/** Tells whether `key` is that of a column of `table`, as `isColumnKey` tells, or of a computed column. */
+export function isColumnOrComputedKey(table: AnyRowSource, key: string): boolean {
+  return isColumnKey(table, key) || isComputedKey(table, key)
 }
 
 /** Tells whether the columns of `table` under `columns` are exactly a key of it, primary or unique, in any order, as `IsKey` does in types. */

@@ -1,9 +1,16 @@
-import type { IsIndexKey, PickSelectedColumns } from "kern-db/builder"
+import type { GuaranteedColumnKeys, IsIndexKey, PickSelectedColumns } from "kern-db/builder"
 
 import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, TypedExpression } from "../expression/expression"
 import type { OperandValue } from "../expression/operators/comparison"
-import type { AnyRowSource } from "../table/table"
+import type {
+  AnyRowSource,
+  ColumnShape,
+  ReadableColumns,
+  ReadableKey,
+  ReadableRecord,
+  Selectable,
+} from "../table/table"
 import type { ArgumentOfEach, IsAny, Simplify } from "../utils/type-helpers"
 
 import type { QueryBinding } from "./binding"
@@ -26,17 +33,131 @@ export type NestedQuery =
   | QueryOf<SelectQueryState>
   | TransformedQuery<TransformedQueryState, QueryBinding>
 
-/** Arguments of `select` of a query over table `T` before a callback: `"*"` for all columns, or column keys. */
-export type KeysBeforeCallback<T extends AnyRowSource> =
-  | readonly ["*"]
-  | readonly (keyof T["columns"] & string)[]
+/** Arguments of `select` of a query over table `T` without the callback: keys of columns and computed columns, and `"*"` for all columns of the database. */
+export type SelectionKeys<T extends AnyRowSource> = readonly ("*" | (ReadableKey<T> & string))[]
 
-/** Fields of `Row`, a record of all columns, that arguments `Keys` of `select` before a callback select. */
-export type ColumnsBeforeCallback<Row, Keys> = Keys extends readonly ["*"]
-  ? Row
-  : Keys extends readonly (keyof Row)[]
-    ? PickSelectedColumns<Row, Keys>
-    : never
+// If the keys include "*" (even through `string`), let the overload of SelectionKeys handle every nonempty list.
+// See contributing/decisions/queries/keys-before-a-callback-of-select.md.
+/** Keys for the overload that selects each column by name, without checking for `"*"` in the result. */
+export type ListedKeys<T extends AnyRowSource> = readonly ("*" extends ReadableKey<T>
+  ? never
+  : ReadableKey<T> & string)[]
+
+/** Record that `select` of `Keys`, which may include `"*"`, returns from table `T`. */
+export type RecordFromSelectionKeys<
+  T extends AnyRowSource,
+  Keys extends SelectionKeys<T>,
+> = Keys extends readonly ["*"]
+  ? Selectable<T>
+  : "*" extends KeysToCheckForAll<Keys>
+    ? RecordWithAll<
+        T,
+        FieldsOfAll<Selectable<T>, Keys>,
+        FieldsBesideAll<ReadableRecord<T>, T, Keys>
+      >
+    : FieldsByName<ReadableRecord<T>, AsColumnKeys<T, Keys>>
+
+/** `fieldTypes` part of the state after `select` of `Keys`, which may include `"*"`, from table `T`; `F` is this part before it. */
+export type FieldTypesAfterSelectionKeys<
+  F,
+  T extends AnyRowSource,
+  Keys extends SelectionKeys<T>,
+> = Keys extends readonly ["*"]
+  ? SelectedFieldTypes<F, ColumnFieldTypes<T, keyof T["columns"]>>
+  : "*" extends KeysToCheckForAll<Keys>
+    ? SelectedFieldTypes<
+        SelectedFieldTypes<F, FieldsOfAll<ColumnFieldTypes<T, keyof T["columns"]>, Keys>>,
+        FieldsBesideAll<ReadableFieldTypes<T>, T, Keys>
+      >
+    : SelectedFieldTypes<F, FieldsByName<ReadableFieldTypes<T>, AsColumnKeys<T, Keys>>>
+
+/** Operators and inputs of the fields of `ReadableRecord<T>`, including named fields covered by an index signature. */
+export type ReadableFieldTypes<T extends AnyRowSource> = {
+  -readonly [K in keyof ReadableColumns<T>]: ColumnValueType<T, K>
+}
+
+/** Keys that can select all columns, counting `"*"` beside a key of type `string` only when a position in the list guarantees it. */
+type KeysToCheckForAll<Keys extends readonly PropertyKey[]> = string extends Keys[number]
+  ? GuaranteedColumnKeys<Keys>
+  : Keys[number]
+
+// Narrow only the list, so that TypeScript can still read a known field and its operators when T is a type parameter.
+/** The tuple of column names after ruling out `"*"` in `Keys`. */
+type AsColumnKeys<T extends AnyRowSource, Keys> = Keys extends infer List extends
+  readonly ReadableKey<T>[]
+  ? List
+  : never
+
+// Distribute over the lists first, so that a selection by a generic list keeps earlier fields readable.
+// Inspect only the selected keys, since the table may have many more columns.
+// See contributing/decisions/queries/keys-before-a-callback-of-select.md.
+/** Fields of `Row` selected by the column names in `Keys`, required where the list guarantees them. */
+export type FieldsByName<Row, Keys extends readonly (keyof Row)[]> = Keys extends unknown
+  ? true extends NeedsColumnLookup<Keys[number]>
+    ? ColumnFields<Row, PickSelectedColumns<Row, Keys>>
+    : PickSelectedColumns<Row, Keys>
+  : never
+
+/** Whether a member of `K` can pick an inherited property or miss a named field under an index signature. */
+// oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
+type NeedsColumnLookup<K extends PropertyKey> = K extends keyof Object ? true : IsIndexKey<K>
+
+/** Type of the column that `get`, `pluck`, or an aggregate reads by key `K`. */
+export type ScalarColumnType<T extends AnyRowSource, K extends ReadableKey<T>> = ScalarColumns<
+  ReadableColumns<T>,
+  K
+>[K]["type"]
+
+// A condition on K itself hides the operators of a generic key in having.
+// Map only K, since mapping every column would give a literal such as "name" the values of the whole string index.
+/** Columns that `K` can name in each member of a union, with the type of each key kept separately. */
+type ScalarColumns<Columns extends ColumnShape, K extends keyof Columns> = Columns extends unknown
+  ? { [P in K]: ColumnField<Columns, P, Columns[P]> }
+  : never
+
+// When the same column appears on both sides, the required field wins over the optional one.
+// An index signature can also cover other fields, so it needs the full merge.
+/** Record of the columns selected by `"*"` and the keys beside it in one call. */
+type RecordWithAll<T extends AnyRowSource, Stored, Extra> =
+  keyof T["columns"] extends NamedKeys<T["columns"]>
+    ? Stored & Extra
+    : MergeSelection<Stored, Extra>
+
+/** Fields `Stored` of the columns of the database, which `"*"` selects, optional when `Keys` may lack `"*"`. */
+type FieldsOfAll<Stored, Keys extends readonly PropertyKey[]> =
+  "*" extends GuaranteedColumnKeys<Keys> ? Stored : Partial<Stored>
+
+// A key chosen at runtime would make the field of a column that `"*"` guarantees optional.
+/** Fields of `Row` that the keys beside `"*"` select, without the columns of table `T` that `"*"` guarantees. */
+type FieldsBesideAll<
+  Row,
+  T extends AnyRowSource,
+  Keys extends readonly ("*" | keyof Row)[],
+> = ColumnFields<
+  Row,
+  PickSelectedColumns<Row & { "*": unknown }, Keys>,
+  "*" | ("*" extends GuaranteedColumnKeys<Keys> ? NamedKeys<T["columns"]> : never)
+>
+
+/** Fields picked from `Row` except for `Omitted`, with the values that a lookup by each key can return. */
+type ColumnFields<Row, Picked, Omitted = never> = {
+  [K in keyof Picked as K extends Omitted ? never : K]: ColumnField<Row, K, Picked[K]>
+}
+
+/** Value picked by `K`, including named fields that the index signature alone would miss. */
+// oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
+type ColumnField<Row, K extends PropertyKey, Value> = K extends keyof Object
+  ? // Give `toString` and the other members of Object an own property before looking them up under a string index.
+    // Keeping Row in the lookup preserves the operators of a known column in code generic over the table.
+    (Row & Record<K, OwnField<Row, K>>)[K]
+  : IsIndexKey<K> extends true
+    ? Value | Row[NamedKeys<Row> & K]
+    : Value
+
+/** Keys declared individually in `Row`, including those covered by an index signature. */
+type NamedKeys<Row> = keyof {
+  [K in keyof Row as IsIndexKey<K> extends true ? never : K]: true
+}
 
 /** Type that no callback of `select` has, naming the reason to reject arguments with alternatives, such as a key or a callback: their type does not tell which fields they select together. */
 export interface AmbiguousSelection {
@@ -286,10 +407,21 @@ type ExtendedKeys<Previous, Keys> =
 export type MergeSelection<Previous, Fields> = Previous extends unknown
   ? // Distributing over Previous keeps this alias in inferred generic declarations instead of expanding its mapped types.
     Fields extends unknown
-    ? MergeFields<RecordFields<Previous>, RecordFields<Fields>> &
-        (IsAny<Previous> extends true ? Previous : unknown)
+    ? keyof Previous extends never
+      ? // Keep Previous in this branch too, so that a later select can still read its known fields while the check is unresolved in generic code.
+        InitialFields<Previous & Fields>
+      : MergeFields<RecordFields<Previous>, RecordFields<Fields>> &
+          (IsAny<Previous> extends true ? Previous : unknown)
     : never
   : never
+
+// `& {}` shows the fields in errors and editors instead of the alias and its arguments.
+/** Fields of the first selection, with numeric keys normalized and a missing value allowed for each index signature. */
+type InitialFields<F> = {
+  [K in keyof F as K extends number ? `${K}` : K]: IsIndexKey<K> extends true
+    ? F[K] | undefined
+    : F[K]
+} & {}
 
 /** Fields with numeric keys represented as the string keys used in result records. */
 type RecordFields<Fields> = Fields extends unknown
@@ -304,6 +436,9 @@ type OwnFieldKey<K extends PropertyKey> = K extends string ? `:${K}` : K
 
 /** Fields under their lookup keys, retaining explicit properties, index signatures and optionality. */
 type OwnFields<F> = { [K in keyof F as OwnFieldKey<K>]: F[K] }
+
+/** Value of field `K` of `F` without a fallback to an inherited member. */
+type OwnField<F, K extends PropertyKey> = OwnFields<F>[OwnFieldKey<K> & keyof OwnFields<F>]
 
 /** Merge of normalized fields, retaining the previous value when an optional replacement is absent. */
 type MergeFields<Previous, Fields> = Simplify<
@@ -322,7 +457,7 @@ type MergeFields<Previous, Fields> = Simplify<
           Previous[K] | Fields[K & keyof Fields] | undefined
         : K extends keyof Fields
           ? // A decoder can return undefined, so it cannot be excluded as merely an absent property.
-            Previous[K] | OwnFields<Fields>[OwnFieldKey<K> & keyof OwnFields<Fields>]
+            Previous[K] | OwnField<Fields, K>
           : Previous[K]
   } & {
     // Optional overlapping fields are handled above to preserve the input field's requiredness.
@@ -337,7 +472,7 @@ type MergeFields<Previous, Fields> = Simplify<
 >
 
 /** Types of the values of columns `K` of table `T` as selected fields: the values that each encodes and its operators. */
-export type ColumnFieldTypes<T extends AnyRowSource, K extends keyof T["columns"]> = {
+export type ColumnFieldTypes<T extends AnyRowSource, K extends ReadableKey<T>> = {
   [P in K]: ColumnValueType<T, P>
 }
 

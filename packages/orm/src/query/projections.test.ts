@@ -202,21 +202,27 @@ describe("mergeProjections", () => {
     }
   })
 
-  it("selects all columns only with * before other arguments", () => {
-    const entry = declareTable("entry", {
-      id: t.uuid,
-      "*": t.text,
-      note: t.text,
-    })
+  it("selects all columns with * at any place, keeping the places of the keys before it", () => {
+    const all = mergeProjections([], source, ["*"], noContext)
+    const title = mergeProjections([], source, ["title"], noContext)
+
+    expect(mergeProjections([], source, ["title", "*"], noContext)).toEqual([
+      ...title,
+      ...all.filter(field => field.key !== "title"),
+    ])
+    expect(mergeProjections([], source, ["*", "title", "*"], noContext)).toEqual(all)
+  })
+
+  it("selects all columns with * over a query with a field of this key", () => {
+    const rows = from(
+      from(post).select("id", "title", columns => ({
+        "*": columns.title,
+      })),
+    )
 
     expect(
-      mergeProjections([], from(entry).node.from, ["id", "*"], noContext).map(
-        projection => projection.key,
-      ),
-    ).toEqual(["id", "*"])
-    expect(getThrownError(() => mergeProjections([], source, ["id", "*"], noContext))).toEqual(
-      new Error('Unknown column "*" of table "post"'),
-    )
+      mergeProjections([], rows.node.from, ["title", "*"], noContext).map(field => field.key),
+    ).toEqual(["title", "id", "*"])
   })
 
   it("rejects a callback before another argument", () => {

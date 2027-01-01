@@ -10,7 +10,8 @@ const forms = await db.form.select("id", "name")
 
 A query starts without fields, so a result never carries data that the code did not ask for; only [`unionAll`](./unions) starts one with the fields of its queries.
 
-To select all columns of the table, call `select("*")`.
+To select all columns that the table has in the database, call `select("*")`.
+To include [computed columns](../tables#computed-columns), add their keys, as in `db.field.select("*", "kind")`.
 
 To add computed fields, such as results of [operators](./operators), [functions](./expressions), and [`sql` fragments](./sql-fragments), or [related records](./relations), pass a callback as the last argument, after the columns or `"*"`:
 
@@ -24,6 +25,8 @@ const forms = await db.form.select("id", "name", form => ({
 }))
 // forms: { id: string; name: string; isDraft: boolean; slug: string }[]
 ```
+
+To use the same computed field in many queries, declare it as a [computed column](../tables#computed-columns) of the table.
 
 A field keeps the type of its expression, so a column or a fragment of `sql(type)` returns values of its type.
 A selected fragment needs a type, such as `t.text` of `slug` above.

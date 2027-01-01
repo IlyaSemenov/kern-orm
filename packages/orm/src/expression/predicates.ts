@@ -53,7 +53,9 @@ export type ConditionOperand<V, T = unknown> =
 /** Converts a condition operand into a node: a query nests in it, and an object of column values stays unresolved until `where`; it rejects any other value. */
 export function toConditionNode(operand: unknown): ExpressionNode {
   if (isOperandSource(operand)) {
-    return operand[operandNode]()
+    const node = operand[operandNode]()
+    // Constants of a condition are simplified, such as to reject an update of every row, so the expression of a computed column takes part in it.
+    return node.kind === "computed" ? node.expression : node
   }
   // A query of SQL text has keys, which would read as the keys of column values.
   if (operand instanceof SqlQuery) {

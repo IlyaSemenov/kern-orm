@@ -1,12 +1,5 @@
 import type { SqlQuery, SqlStatement, SynchronousResult } from "kern-db"
-import type {
-  AnySqlQuery,
-  OneRow,
-  OneValueRows,
-  PickSelectedColumns,
-  ResultRows,
-  ValueRows,
-} from "kern-db/builder"
+import type { AnySqlQuery, OneRow, OneValueRows, ResultRows, ValueRows } from "kern-db/builder"
 import { createComment, toValueRows } from "kern-db/builder"
 
 import type { ExpressionNode, NestedQueryNode, QueryFilters, ScalarProjection } from "../ast/nodes"
@@ -20,9 +13,16 @@ import type { Operand, OperandValue } from "../expression/operators/comparison"
 import { valuesQueryNode } from "../expression/operators/equality"
 import type { RowConversion } from "../result/result"
 import type { NoRelations, SchemaContext } from "../schema/relation"
-import type { AnyDeclaredSource, AnyRowSource, AnyTable, Selectable } from "../table/table"
+import type {
+  AnyDeclaredSource,
+  AnyRowSource,
+  AnyTable,
+  ReadableKey,
+  ReadableRecord,
+  Selectable,
+} from "../table/table"
 import { isDeclaredRows, isDeclaredSource } from "../table/table"
-import type { SqlValue } from "../type/type"
+import type { ColumnTypesOf, SqlValue, TypeOutput } from "../type/type"
 
 import type { AggregateMethod, CountValueType } from "./aggregate"
 import { countProjection, isAggregateQuery } from "./aggregate"
@@ -117,7 +117,6 @@ import type {
   CoalescedState,
   CoalesceQueryState,
   ColumnAggregateState,
-  ColumnValueType,
   ComputedColumnAggregateState,
   ComputedOperandAggregateState,
   CountState,
@@ -142,16 +141,21 @@ import type {
 import type {
   AmbiguousSelection,
   ColumnFieldTypes,
-  ColumnsBeforeCallback,
+  FieldsByName,
+  FieldTypesAfterSelectionKeys,
   GroupOperandValue,
   GroupSelectionResult,
-  KeysBeforeCallback,
+  ListedKeys,
   MappedFieldTypes,
   MergeSelection,
+  ReadableFieldTypes,
+  RecordFromSelectionKeys,
+  ScalarColumnType,
   SelectedFieldTypes,
   SelectedFieldTypesOf,
   Selection,
   SelectionFieldTypes,
+  SelectionKeys,
   SelectionResult,
   SelectionUses,
 } from "./selection"
@@ -269,7 +273,7 @@ export class SelectQuery<
     on?: QueryJoinCondition<JoinedState<S, InnerRefs<JoinedTables<J>>>>,
   ): SelectQuery<JoinedState<S, LeftRefs<JoinedTables<J>>, JoinedUses<J>>, Binding>
   /**
-   * Joins the rows of another table or query that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source is `NULL` for it.
+   * Joins the rows of another table or query that match the condition of `on`, as `join` does, but keeps a row without a match, as `LEFT JOIN`: every column of the source in the database is `NULL` for it, and its computed columns are computed from these.
    *
    * A condition on the source in `on` chooses its matches, whereas `where` after the join chooses the rows of the query, also those without a match.
    */
@@ -343,7 +347,7 @@ export class SelectQuery<
     return derive(this, this.toFilteredChanges(addUserCondition(this.node.filters, falseNode)))
   }
 
-  /** Selects all columns of the table, replacing fields under their keys; a query over `unionAll` rejects it, so name its columns instead. */
+  /** Selects all columns that the table has in the database, replacing fields under their keys; a query over `unionAll` rejects it, so name its columns instead. */
   select<S extends RecordQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
     all: "*",
@@ -364,7 +368,7 @@ export class SelectQuery<
   select<
     S extends RecordQueryState,
     Binding extends QueryBinding,
-    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+    const Keys extends ListedKeys<S["table"]>,
   >(
     this: SelectQuery<S, Binding>,
     ...keys: Keys
@@ -372,10 +376,10 @@ export class SelectQuery<
     ChangeState<
       S,
       {
-        result: MergeSelection<S["result"], PickSelectedColumns<Selectable<S["table"]>, Keys>>
+        result: MergeSelection<S["result"], FieldsByName<ReadableRecord<S["table"]>, Keys>>
         fieldTypes: SelectedFieldTypes<
           S["fieldTypes"],
-          PickSelectedColumns<ColumnFieldTypes<S["table"], Keys[number]>, Keys>
+          FieldsByName<ReadableFieldTypes<S["table"]>, Keys>
         >
       }
     >,
@@ -406,11 +410,15 @@ export class SelectQuery<
     >,
     Binding
   >
-  /** Selects the listed columns, or all columns of the table for `"*"`, which a query over `unionAll` rejects, and then the fields returned by `callback`, as calls of `select` one after another. */
+  /**
+   * Selects the listed columns and the fields returned by `callback`, replacing fields under their keys, as calls of `select` with each argument one after another.
+   *
+   * `"*"` selects all columns that the table has in the database; a query over `unionAll` rejects it.
+   */
   select<
     S extends RecordQueryState,
     Binding extends QueryBinding,
-    const Keys extends KeysBeforeCallback<S["table"]>,
+    const Keys extends SelectionKeys<S["table"]>,
     Sel extends Selection,
   >(
     this: SelectQuery<S, Binding>,
@@ -424,39 +432,55 @@ export class SelectQuery<
       {
         // Written out rather than as two changes of the state, which would cost more instantiations.
         result: MergeSelection<
-          MergeSelection<S["result"], ColumnsBeforeCallback<Selectable<S["table"]>, Keys>>,
+          MergeSelection<S["result"], RecordFromSelectionKeys<S["table"], Keys>>,
           S["aggregate"] extends Grouped ? GroupSelectionResult<Sel> : SelectionResult<Sel>
         >
         uses: S["uses"] | SelectionUses<Sel>
         fieldTypes: SelectedFieldTypes<
-          SelectedFieldTypes<
-            S["fieldTypes"],
-            ColumnsBeforeCallback<
-              ColumnFieldTypes<
-                S["table"],
-                Keys extends readonly ["*"] ? keyof S["table"]["columns"] : Keys[number]
-              >,
-              Keys
-            >
-          >,
+          FieldTypesAfterSelectionKeys<S["fieldTypes"], S["table"], Keys>,
           SelectionFieldTypes<Sel>
         >
       }
     >,
     Binding
   >
-  // The last two overloads are for errors: TypeScript reports the error of the last overload that takes as many arguments.
+  /**
+   * Selects the listed columns, such as computed ones, beside `"*"`, replacing fields under their keys.
+   *
+   * `"*"` selects all columns that the table has in the database; a query over `unionAll` rejects it.
+   */
+  select<
+    S extends RecordQueryState,
+    Binding extends QueryBinding,
+    const Keys extends SelectionKeys<S["table"]>,
+  >(
+    this: SelectQuery<S, Binding>,
+    ...keys: Keys
+  ): SelectQuery<
+    ChangeState<
+      S,
+      {
+        result: MergeSelection<S["result"], RecordFromSelectionKeys<S["table"], Keys>>
+        fieldTypes: FieldTypesAfterSelectionKeys<S["fieldTypes"], S["table"], Keys>
+      }
+    >,
+    Binding
+  >
+  // The reasons for the overloads and their order are in contributing/decisions/queries/keys-before-a-callback-of-select.md.
+  // The last two are for errors: TypeScript reports the error of the last overload that takes as many arguments.
   // The first of them lists the columns in the error of an unknown last key, which the overload of keys and a callback would report as not a callback.
   select<
     S extends RecordQueryState,
     Binding extends QueryBinding,
-    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+    const Keys extends SelectionKeys<S["table"]>,
   >(
     this: SelectQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback:
-        | (keyof S["table"]["columns"] & string)
+        // In place, since the error would show the name of an alias instead of the keys.
+        | "*"
+        | (ReadableKey<S["table"]> & string)
         | (((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Selection) &
             AmbiguousSelection),
     ]
@@ -553,7 +577,7 @@ export class SelectQuery<
   get<
     S extends UnconvertedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(
     this: SelectQuery<S, Binding>,
     key: K,
@@ -561,8 +585,8 @@ export class SelectQuery<
     ChangeState<
       S,
       {
-        result: Selectable<S["table"]>[K]
-        valueType: ColumnValueType<S["table"], K>
+        result: TypeOutput<ScalarColumnType<S["table"], K>>
+        valueType: ColumnTypesOf<ScalarColumnType<S["table"], K>>["valueType"]
         rows: OneValueRows<S["rows"]>
         value: true
       }
@@ -613,7 +637,7 @@ export class SelectQuery<
   pluck<
     S extends UnconvertedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(
     this: SelectQuery<S, Binding>,
     key: K,
@@ -621,8 +645,8 @@ export class SelectQuery<
     ChangeState<
       S,
       {
-        result: Selectable<S["table"]>[K]
-        valueType: ColumnValueType<S["table"], K>
+        result: TypeOutput<ScalarColumnType<S["table"], K>>
+        valueType: ColumnTypesOf<ScalarColumnType<S["table"], K>>["valueType"]
         rows: ValueRows<S["rows"]>
         value: true
       }
@@ -675,7 +699,7 @@ export class SelectQuery<
   count<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<CountState<S>, Binding>
   /**
    * Replaces the selected fields with the number of the values other than `NULL` of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
@@ -698,7 +722,7 @@ export class SelectQuery<
   countDistinct<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<CountState<S>, Binding>
   /**
    * Replaces the selected fields with the number of the distinct values other than `NULL` of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
@@ -724,7 +748,7 @@ export class SelectQuery<
   min<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the smallest value of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
@@ -747,7 +771,7 @@ export class SelectQuery<
   max<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the largest value of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
@@ -770,7 +794,7 @@ export class SelectQuery<
   sum<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ComputedColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the sum of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows.
@@ -793,7 +817,7 @@ export class SelectQuery<
   avg<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ComputedColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with the average of the values of the expression returned by `callback` among the rows of the query and returns it instead of the rows; for `bigint` values, average an expression of a type that can represent fractional values.
@@ -816,7 +840,7 @@ export class SelectQuery<
   every<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with whether every value other than `NULL` of the Boolean expression returned by `callback` among the rows of the query is true and returns it instead of the rows.
@@ -839,7 +863,7 @@ export class SelectQuery<
   some<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(this: SelectQuery<S, Binding>, key: K): SelectQuery<ColumnAggregateState<S, K>, Binding>
   /**
    * Replaces the selected fields with whether any value of the Boolean expression returned by `callback` among the rows of the query is true and returns it instead of the rows.
@@ -862,7 +886,7 @@ export class SelectQuery<
   stringAgg<
     S extends UnaggregatedQueryState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(
     this: SelectQuery<S, Binding>,
     key: K,
@@ -945,7 +969,7 @@ export class SelectQuery<
   /** Groups the rows by the listed columns, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`. */
   groupBy<S extends UnconvertedQueryState, Binding extends QueryBinding>(
     this: SelectQuery<S, Binding>,
-    ...keys: (keyof S["table"]["columns"] & string)[]
+    ...keys: (ReadableKey<S["table"]> & string)[]
   ): SelectQuery<GroupedState<S>, Binding>
   /**
    * Groups the rows by the keys returned by `callback`, after the keys of earlier calls, so that the query gives one row of each group, whose fields are its keys and the aggregates of its rows, such as `sum(field.position)`.
@@ -1220,7 +1244,7 @@ export class SelectQuery<
    */
   distinctOn<Q extends QueryOf<ManyRowsQueryState>>(
     this: Q,
-    ...keys: (keyof StateOf<Q>["table"]["columns"] & string)[]
+    ...keys: (ReadableKey<StateOf<Q>["table"]> & string)[]
   ): Q
   distinctOn(...args: unknown[]): unknown {
     const { node } = this

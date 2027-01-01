@@ -2,9 +2,10 @@
 // - A schema of forms of 2 tables, and a tenant schema that includes it and adds answers.
 // - A catalog schema of 12 tables, and a store schema that includes it and adds reviews, for the cost of a large schema.
 // - A schema of a singleton table of settings.
+// - A schema of a table of events with computed columns.
 
 import type { Driver } from "kern-orm"
-import { bindSchema, createDatabase, declareTable, defineSchema, many, one } from "kern-orm"
+import { bindSchema, createDatabase, declareTable, defineSchema, many, one, sql } from "kern-orm"
 import * as t from "kern-orm/types"
 
 const form = declareTable("form", {
@@ -180,3 +181,21 @@ export const formsDb = bindSchema(formsSchema, database)
 export const tenantDb = bindSchema(tenantSchema, database)
 export const storeDb = bindSchema(storeSchema, database)
 export const settingsDb = bindSchema(defineSchema({ settings }), database)
+
+const event = declareTable(
+  "event",
+  {
+    id: t.uuid.primaryKey(),
+    title: t.text,
+    actor: t.text,
+    details: t.jsonb,
+  },
+  {
+    computed: {
+      kind: event => sql(t.text)`${event.details} ->> 'kind'`,
+      source: event => sql(t.text)`${event.details} ->> 'source'`,
+    },
+  },
+)
+
+export const eventsDb = bindSchema(defineSchema({ event }), database)

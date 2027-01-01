@@ -3,7 +3,7 @@
 - An object condition takes, under the name of a relation of the table in the context of the query, an object condition on the related table: `EXISTS` of the query of the relation with `where` of the object, so an empty object matches any related record, and the conditions of one object apply to the same record ([decision](../../decisions/expressions/relations-in-object-conditions.md)).
   - The value must be such an object: building the query rejects another one, such as `null`, a callback, an expression, a query, or a condition of `and`, `or`, or `not`.
   - A query of `from(table)` has no relations, so the name of a relation is an unknown column there.
-  - `whereDefined`, `find`, `findBy`, and `matches` take only columns.
+  - `whereDefined`, `find`, `findBy`, and `matches` take only columns, and of these, `whereDefined` and `matches` also [computed ones](selection.md#computed-columns).
 - Objects of column values in `and`/`or`/`not` stay unresolved `values` nodes until `where` or `having` resolves them against the source and the relations of its query; the compiler rejects an unresolved one.
 - `matches` is a Boolean expression of an object of column values over the references it receives, so it needs no `where` and refers to their columns whichever query it is used in.
   - Each key takes the source and the key of the column reference of the same name, and `matchColumn` of `query/resolve-values.ts`, which `where` calls too, matches its value; a key without a column reference rejects at runtime, and so does a value that a condition rejects as not an object of column values, which would otherwise read as `TRUE`.

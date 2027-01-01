@@ -74,6 +74,7 @@ export function needsParentheses(node: ExpressionNode, position: OperandPosition
     case "values":
     case "nestedQuery":
     case "selectedField":
+    case "computed":
     case "name":
     case "subquery":
     case "exists":

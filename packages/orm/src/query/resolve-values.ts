@@ -1,5 +1,5 @@
 import { combineNodes, negateNode } from "../ast/boolean"
-import type { ColumnRefNode, ExpressionNode, TableSourceNode } from "../ast/nodes"
+import type { ExpressionNode, TableSourceNode } from "../ast/nodes"
 import { createNode, createNullTestNode } from "../ast/nodes"
 import {
   castComparedNode,
@@ -12,10 +12,12 @@ import {
 import { equalityOperators } from "../expression/operators/equality"
 import { isColumnValues, toConditionNode } from "../expression/predicates"
 import type { AnyRowSource } from "../table/table"
-import { createUnknownColumnError, findColumn } from "../table/table"
+import { createUnknownColumnError } from "../table/table"
 import type { AnyType } from "../type/type"
 
 import type { QueryContext } from "./column-refs"
+import type { ReadableNode } from "./computed"
+import { findReadableNode, getReadableType } from "./computed"
 import type { WhereObject } from "./filters"
 import type { AnySelectQuery } from "./select"
 
@@ -58,9 +60,9 @@ export function resolveValues(
 }
 
 /**
- * Matches the column of `source` or the relation of `context` under `key` with a value of an object filter.
+ * Matches the column or the computed column of `source` or the relation of `context` under `key` with a value of an object filter.
  *
- * Throws for a key that is neither.
+ * Throws for another key.
  */
 function matchKey(
   source: TableSourceNode,
@@ -68,9 +70,9 @@ function matchKey(
   key: string,
   value: unknown,
 ): ExpressionNode {
-  const column = findColumn(source.table, key)
+  const column = findReadableNode(source, key)
   if (column !== undefined) {
-    return matchColumn(source, key, column.type, value)
+    return matchColumn(column, value)
   }
   // A relation name is never a column key of its table, so most keys need only the lookup of the column.
   const related = context.startRelated(source, key)
@@ -81,24 +83,20 @@ function matchKey(
 }
 
 /**
- * Matches the column of `type` under `key` in an object filter, applying the column’s write conversion for SQL equality.
+ * Matches `column`, a column or a computed column of a table, with a value of an object filter, applying the column’s write conversion for SQL equality.
  *
  * The test of `NULL` is written with `DISTINCT`, since `IS NULL` also holds for a composite value whose fields are all `NULL`; for other values PostgreSQL parses both into the same test.
  * Throws for `undefined`, unless the type of the column replaces `eq`, which receives it.
  */
-export function matchColumn(
-  source: TableSourceNode,
-  key: string,
-  type: AnyType,
-  value: unknown,
-): ExpressionNode {
-  const column = createNode({ kind: "column", source, key })
+export function matchColumn(column: ReadableNode, value: unknown): ExpressionNode {
+  const type = getReadableType(column)
   // A replacement eq owns its operand, which can be unrelated to the application's write type, or be `undefined`.
   const isEqReplaced = !!type.operators.eq && type.operators.eq !== equalityOperators.eq
   // Types accept `undefined` for an optional key, so it is rejected while the condition is built, before the query is compiled.
   if (value === undefined && !isEqReplaced) {
+    const { table } = column.source as TableSourceNode
     throw new TypeError(
-      `A condition got undefined for column "${key}" of ${source.table.kind} "${source.table.name}"; use whereDefined for optional filters`,
+      `A condition got undefined for column "${column.key}" of ${table.kind} "${table.name}"; use whereDefined for optional filters`,
     )
   }
   if (type.parameterMapping) {
@@ -117,7 +115,7 @@ export function matchColumn(
   } else if (value === null) {
     return createNullTestNode(column, "IS NOT DISTINCT FROM NULL")
   }
-  return matchValue(source, column, type, value)
+  return matchValue(column, type, value)
 }
 
 /** Matches relation `name` of the table of `source` in an object filter: whether `related`, the query of its records, has one that matches `values`, the object condition of the relation. */
@@ -137,22 +135,17 @@ function matchRelation(
 }
 
 /** Matches a column with a value of an object condition by calling the `eq` operator of its type, whichever operator it is. */
-function matchValue(
-  source: TableSourceNode,
-  column: ColumnRefNode,
-  type: AnyType,
-  value: unknown,
-): ExpressionNode {
+function matchValue(column: ReadableNode, type: AnyType, value: unknown): ExpressionNode {
   const expression = toExpression(column, type) as { eq?: unknown }
   if (typeof expression.eq !== "function") {
     throw new TypeError(
-      `Column "${column.key}" of table "${source.table.name}" has no eq operator; an object condition can only match it with null`,
+      `Column "${column.key}" of table "${(column.source as TableSourceNode).table.name}" has no eq operator; an object condition can only match it with null`,
     )
   }
   const predicate: unknown = expression.eq(value)
   if (!isExpression(predicate)) {
     throw new TypeError(
-      `The eq operator of column "${column.key}" of table "${source.table.name}" must return an expression`,
+      `The eq operator of column "${column.key}" of table "${(column.source as TableSourceNode).table.name}" must return an expression`,
     )
   }
   return toNode(predicate)

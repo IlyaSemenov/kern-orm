@@ -1,7 +1,7 @@
 // Mutations of a table: inserts, updates, and deletes, which return the number of the rows they change or the fields of those rows.
 
 import type { SqlStatement, SynchronousResult } from "kern-db"
-import type { OneValueRows, PickSelectedColumns, ResultRows, ValueRows } from "kern-db/builder"
+import type { OneValueRows, ResultRows, ValueRows } from "kern-db/builder"
 import { createComment, toValueRows } from "kern-db/builder"
 
 import type {
@@ -19,8 +19,15 @@ import { operandNode, toExpression, toValueNode } from "../expression/expression
 import type { OperandValue } from "../expression/operators/comparison"
 import type { RowConversion } from "../result/result"
 import type { SchemaContext, UsedRelation } from "../schema/relation"
-import type { AnyRowSource, AnyTable, Selectable } from "../table/table"
+import type {
+  AnyRowSource,
+  AnyTable,
+  ReadableKey,
+  ReadableRecord,
+  Selectable,
+} from "../table/table"
 import { findKey, requireColumn } from "../table/table"
+import type { TypeOutput } from "../type/type"
 
 import type {
   QueryBinding,
@@ -53,11 +60,14 @@ import { requireDerived } from "./select"
 import type {
   AmbiguousSelection,
   AppliedResult,
-  ColumnsBeforeCallback,
   ExtendedRow,
-  KeysBeforeCallback,
+  FieldsByName,
+  ListedKeys,
   MergeSelection,
+  RecordFromSelectionKeys,
+  ScalarColumnType,
   Selection,
+  SelectionKeys,
   SelectionResult,
   SelectionUses,
 } from "./selection"
@@ -259,7 +269,7 @@ export class MutationQuery<
     Object.freeze(this)
   }
 
-  /** Returns all columns of each changed row, replacing fields under their keys, instead of the number of the rows. */
+  /** Returns all columns of each changed row that the table has in the database, replacing fields under their keys, instead of the number of the rows. */
   select<S extends RecordMutationState, Binding extends QueryBinding>(
     this: MutationQuery<S, Binding>,
     all: "*",
@@ -268,11 +278,11 @@ export class MutationQuery<
   select<
     S extends RecordMutationState,
     Binding extends QueryBinding,
-    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+    const Keys extends ListedKeys<S["table"]>,
   >(
     this: MutationQuery<S, Binding>,
     ...keys: Keys
-  ): MutationQuery<RecordsState<S, PickSelectedColumns<Selectable<S["table"]>, Keys>>, Binding>
+  ): MutationQuery<RecordsState<S, FieldsByName<ReadableRecord<S["table"]>, Keys>>, Binding>
   /**
    * Returns the expressions and nested queries that `callback` returns for each changed row, replacing fields under their keys, instead of the number of the rows.
    *
@@ -283,11 +293,15 @@ export class MutationQuery<
     this: MutationQuery<S, Binding>,
     callback: (columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Sel,
   ): MutationQuery<RecordsState<S, SelectionResult<Sel>, SelectionUses<Sel>>, Binding>
-  /** Returns the listed columns of each changed row, or all columns for `"*"`, and then the fields that `callback` returns for it, as calls of `select` one after another. */
+  /**
+   * Returns the listed columns of each changed row and the fields that `callback` returns for it, replacing fields under their keys, as calls of `select` with each argument one after another.
+   *
+   * `"*"` returns all columns that the table has in the database.
+   */
   select<
     S extends RecordMutationState,
     Binding extends QueryBinding,
-    const Keys extends KeysBeforeCallback<S["table"]>,
+    const Keys extends SelectionKeys<S["table"]>,
     Sel extends Selection,
   >(
     this: MutationQuery<S, Binding>,
@@ -297,23 +311,37 @@ export class MutationQuery<
     ]
   ): MutationQuery<
     RecordsState<
-      RecordsState<S, ColumnsBeforeCallback<Selectable<S["table"]>, Keys>>,
+      RecordsState<S, RecordFromSelectionKeys<S["table"], Keys>>,
       SelectionResult<Sel>,
       SelectionUses<Sel>
     >,
     Binding
   >
+  /**
+   * Returns the listed columns of each changed row, such as computed ones, beside `"*"`, replacing fields under their keys.
+   *
+   * `"*"` returns all columns that the table has in the database.
+   */
+  select<
+    S extends RecordMutationState,
+    Binding extends QueryBinding,
+    const Keys extends SelectionKeys<S["table"]>,
+  >(
+    this: MutationQuery<S, Binding>,
+    ...keys: Keys
+  ): MutationQuery<RecordsState<S, RecordFromSelectionKeys<S["table"], Keys>>, Binding>
   // The last two overloads are for errors, as in `SelectQuery`.
   select<
     S extends RecordMutationState,
     Binding extends QueryBinding,
-    const Keys extends readonly (keyof S["table"]["columns"] & string)[],
+    const Keys extends SelectionKeys<S["table"]>,
   >(
     this: MutationQuery<S, Binding>,
     ...args: [
       ...keys: Keys,
       callback:
-        | (keyof S["table"]["columns"] & string)
+        | "*"
+        | (ReadableKey<S["table"]> & string)
         | (((columns: ColumnRefs<S["table"]> & RelationRefs<S["schema"]>) => Selection) &
             AmbiguousSelection),
     ]
@@ -345,11 +373,14 @@ export class MutationQuery<
   get<
     S extends OneRowMutationState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(
     this: MutationQuery<S, Binding>,
     key: K,
-  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], OneValueRows<S["changed"]>>, Binding>
+  ): MutationQuery<
+    ValueState<S, TypeOutput<ScalarColumnType<S["table"], K>>, OneValueRows<S["changed"]>>,
+    Binding
+  >
   /**
    * Returns the value of the expression that `callback` returns for the changed row instead of the number of the rows, in a query that changes one row, such as of `insert` or `find`.
    *
@@ -373,11 +404,14 @@ export class MutationQuery<
   pluck<
     S extends UnconvertedMutationState,
     Binding extends QueryBinding,
-    K extends keyof S["table"]["columns"] & string,
+    K extends ReadableKey<S["table"]> & string,
   >(
     this: MutationQuery<S, Binding>,
     key: K,
-  ): MutationQuery<ValueState<S, Selectable<S["table"]>[K], ValueRows<S["changed"]>>, Binding>
+  ): MutationQuery<
+    ValueState<S, TypeOutput<ScalarColumnType<S["table"], K>>, ValueRows<S["changed"]>>,
+    Binding
+  >
   /**
    * Returns the value of the expression that `callback` returns for each changed row instead of the number of the rows, keeping whether the query returns an array or one value.
    *

@@ -5,9 +5,9 @@ import type { EqualityOperators } from "../expression/operators/equality"
 import type { ConditionOperand, Predicate } from "../expression/predicates"
 import { isColumnValues, toConditionNode } from "../expression/predicates"
 import type { NoRelations, SchemaContext, TableContext } from "../schema/relation"
-import type { AnyRowSource, ColumnOperators, ColumnValues } from "../table/table"
-import { requireColumn } from "../table/table"
-import type { ColumnTypesOf } from "../type/type"
+import type { AnyRowSource, ReadableColumn, ReadableColumns, ReadableKey } from "../table/table"
+import { isComputedKey, requireColumn } from "../table/table"
+import type { ColumnTypesOf, TypeInput, TypeOperators } from "../type/type"
 import type { ArgumentOfEach, IsAny, noKey } from "../utils/type-helpers"
 
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
@@ -21,17 +21,19 @@ import type { SelectQueryState } from "./state"
  * For a mapped type with a custom `eq`, the operator receives its own operand including any null it accepts.
  */
 export type WhereValues<T extends AnyRowSource> = {
-  [K in keyof T["columns"]]?: ArgumentOfEach<MatchedByColumn<T, K>>
+  [K in keyof ReadableColumns<T>]?: ArgumentOfEach<MatchedByColumn<T, K>>
 }
 
 /** Function of the value of column `K` in an object passed to `where`, one for each table of a union `T`. */
-type MatchedByColumn<T extends AnyRowSource, K extends keyof T["columns"]> = T extends unknown
-  ? (value: EqValue<T, K> | ColumnTypesOf<T["columns"][K]["type"]>["nullInput"]) => void
+type MatchedByColumn<T extends AnyRowSource, K> = T extends unknown
+  ? (
+      value: ReadableEqValue<T, K> | ColumnTypesOf<ReadableColumn<T, K>["type"]>["nullInput"],
+    ) => void
   : never
 
 /** Object condition of `where` over table `T` with schema context `C`: values of the columns, and object conditions on the related tables under the names of the relations. */
 export type WhereObject<T extends AnyRowSource, C extends SchemaContext = NoRelations> = ([
-  keyof T["columns"],
+  keyof ReadableColumns<T>,
 ] extends [never]
   ? NoValues
   : WhereValues<T>) &
@@ -60,7 +62,7 @@ type RelationObjects<R extends SchemaContext["relations"], K extends keyof R & s
 }
 
 /** Argument of `whereDefined` of a query over table `T`: an object of column values, as `where` takes, any of which can be `undefined`, also with `exactOptionalPropertyTypes`. */
-export type WhereDefinedValues<T extends AnyRowSource> = [keyof T["columns"]] extends [never]
+export type WhereDefinedValues<T extends AnyRowSource> = [keyof ReadableColumns<T>] extends [never]
   ? NoValues
   : { [K in keyof WhereValues<T>]: WhereValues<T>[K] | undefined }
 
@@ -70,14 +72,17 @@ interface NoValues {
 }
 
 /** Operand of the `eq` operator of column `K` of table `T` in an object passed to `where`, such as an expression. */
-export type EqValue<T extends AnyRowSource, K extends keyof T["columns"]> =
+export type EqValue<T extends AnyRowSource, K extends ReadableKey<T>> = ReadableEqValue<T, K>
+
+/** `EqValue` of a key `K` that a union of tables `T` has, for one of them. */
+type ReadableEqValue<T extends AnyRowSource, K> =
   // Operators of a table of any columns are `any`, and its values accept any value, so that a query over a specific table is a query over any table.
-  IsAny<ColumnOperators<T, K>> extends true
-    ? ColumnValues<T>[K]
+  IsAny<TypeOperators<ReadableColumn<T, K>["type"]>> extends true
+    ? TypeInput<ReadableColumn<T, K>["type"]>
     : // The operand of the `eq` of `equalityOperators` is read from the type of the column, which costs less than inferring it from the method with the check of `EqOperand`, since that evaluates the result type of the operator.
-      ColumnOperators<T, K> extends { readonly eq: EqualityOperators["eq"] }
-      ? ColumnTypesOf<T["columns"][K]["type"]>["operand"]
-      : EqOperand<ColumnRefs<T>[K]>
+      TypeOperators<ReadableColumn<T, K>["type"]> extends { readonly eq: EqualityOperators["eq"] }
+      ? ColumnTypesOf<ReadableColumn<T, K>["type"]>["operand"]
+      : EqOperand<ColumnTypesOf<ReadableColumn<T, K>["type"]>["expression"]>
 
 /** Operand of the `eq` operator of an expression, if it has one taking a single operand and returning a predicate. */
 export type EqOperand<E> = E extends { eq: (value: infer V) => Predicate } ? V : never
@@ -112,7 +117,7 @@ export type QueryWhereFilter<S extends SelectQueryState> = [S] extends [unknown]
 /**
  * Returns the filter of `whereDefined` with `values` over `table`: the object of its column values without the columns of `undefined`.
  *
- * It rejects a key of `undefined` that is not a column, as a filter without relations rejects the other keys.
+ * It rejects a key of `undefined` that is neither a column nor a computed column, as a filter without relations rejects the other keys.
  */
 export function omitUndefinedValues(table: AnyRowSource, values: unknown): Record<string, unknown> {
   // An expression or a query would read as an object of column values, whose keys are its properties.
@@ -127,7 +132,10 @@ export function omitUndefinedValues(table: AnyRowSource, values: unknown): Recor
   for (const key of Object.keys(given)) {
     const value = given[key]
     if (value === undefined) {
-      requireColumn(table, key)
+      // The function of a computed column is not called for a condition that is left out.
+      if (!isComputedKey(table, key)) {
+        requireColumn(table, key)
+      }
     } else {
       defined[key] = value
     }

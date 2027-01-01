@@ -61,6 +61,11 @@ Cursors are neither signed nor encrypted, so anyone with the URL can read or cha
 ### Sort columns
 
 Sort by columns of the table and selected columns of [joined tables](../queries/joins#pagination), in any directions and with any place of `NULL`.
+
+Pages by a cursor cannot be sorted by an expression, such as `form.name.lower()` or a [computed column](../tables#computed-columns).
+To page by an expression, select it and pass the last record to [`after`](../queries/sorting#rows-after-a-record).
+If the expression contains a query, [page over the rows of your query](../queries/queries-as-sources#pages-by-any-value) instead.
+
 If your database changes the default [connection settings](../types#connection-settings), such as `DateStyle`, or you sort by a column of a custom type, check the [requirements for sort values](../queries/sorting#keeping-the-values-of-sort-columns).
 
 ### Joins and groups

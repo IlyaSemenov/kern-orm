@@ -1,5 +1,8 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
+import type { Expression } from "../expression/expression"
+import { sql } from "../expression/sql"
+import { from } from "../query/select"
 import * as t from "../types"
 import type { DeclarationOptions } from "../utils/schema-name"
 
@@ -12,6 +15,8 @@ import type {
   ContainsKey,
   DeclaredRows,
   IsKey,
+  ReadableKey,
+  ReadableRecord,
   Table,
   TableKeys,
   TableOptions,
@@ -294,6 +299,112 @@ describe("declareTable", () => {
       string | undefined
     >()
     expectTypeOf<Table<"invoice">["schemaName"]>().toEqualTypeOf<string | undefined>()
+  })
+
+  describe("computed columns", () => {
+    const columns = {
+      id: t.uuid,
+      details: t.jsonb,
+    }
+
+    test("have the types of the expressions, apart from the columns, beside the other options", () => {
+      const event = declareTable("event", columns, {
+        singleton: true,
+        computed: {
+          kind: event => sql(t.text)`${event.details} ->> 'kind'`,
+          isKnown: event => event.id.isNotNull(),
+        },
+      })
+
+      expectTypeOf(event.singleton).toEqualTypeOf<true>()
+      expectTypeOf<keyof (typeof event)["columns"]>().toEqualTypeOf<"id" | "details">()
+      expectTypeOf<ReadableRecord<typeof event>>().toEqualTypeOf<{
+        id: string
+        details: unknown
+        kind: string
+        isKnown: boolean
+      }>()
+    })
+
+    test("are none for a table without them, also of a type without the parameter", () => {
+      const event = declareTable("event", columns)
+
+      expectTypeOf<ReadableKey<typeof event>>().toEqualTypeOf<"id" | "details">()
+      expectTypeOf<ReadableKey<Table<"event", (typeof event)["columns"]>>>().toEqualTypeOf<
+        "id" | "details"
+      >()
+    })
+
+    test("are those that the type of the options is sure to have", () => {
+      type ComputedKey<T extends AnyRowSource> = Exclude<ReadableKey<T>, keyof T["columns"]>
+      const options = {
+        computed: {
+          label: () => sql(t.text)`'label'`,
+        },
+      }
+      const given = declareTable("event", columns, options)
+      const widened: TableOptions<"id"> = options
+      const ofWidened = declareTable("event", columns, widened)
+      const orEmpty = declareTable("event", columns, flag ? options : {})
+      const orUndefined = declareTable("event", columns, flag ? options : undefined)
+      const spread = declareTable("event", columns, {
+        computed: {
+          ...(flag ? options.computed : {}),
+          kind: event => sql(t.text)`${event.details} ->> 'kind'`,
+        },
+      })
+      const common = declareTable(
+        "event",
+        columns,
+        flag
+          ? {
+              computed: {
+                kind: event => sql(t.text)`${event.details} ->> 'kind'`,
+                label: () => sql(t.text)`'label'`,
+              },
+            }
+          : {
+              computed: {
+                kind: event => sql(t.text)`${event.details} ->> 'type'`,
+              },
+            },
+      )
+
+      expectTypeOf<ComputedKey<typeof given>>().toEqualTypeOf<"label">()
+      expectTypeOf<ComputedKey<typeof ofWidened>>().toEqualTypeOf<never>()
+      expectTypeOf<ComputedKey<typeof orEmpty>>().toEqualTypeOf<never>()
+      expectTypeOf<ComputedKey<typeof orUndefined>>().toEqualTypeOf<never>()
+      expectTypeOf<ComputedKey<typeof spread>>().toEqualTypeOf<"kind">()
+      expectTypeOf<ComputedKey<typeof common>>().toEqualTypeOf<"kind">()
+    })
+
+    test("of tables that read each other need the type of one function", () => {
+      const parent = declareTable("parent", columns, {
+        computed: {
+          childCount: (parent): Expression<number> =>
+            from(child).where({ id: parent.id }).count().expr(),
+        },
+      })
+      const child = declareTable("child", columns, {
+        computed: {
+          parentCount: child => from(parent).where({ id: child.id }).count(),
+        },
+      })
+
+      expectTypeOf<ReadableRecord<typeof parent>["childCount"]>().toEqualTypeOf<number>()
+      expectTypeOf<ReadableRecord<typeof child>["parentCount"]>().toEqualTypeOf<number>()
+    })
+
+    test("reject what is no expression with a type, an unknown column, and an unknown option", () => {
+      // @ts-expect-error A fragment without a type.
+      declareTable("event", columns, { computed: { now: () => sql`now()` } })
+      // @ts-expect-error A value that is not an expression.
+      declareTable("event", columns, { computed: { five: () => 5 } })
+      // @ts-expect-error An unknown column.
+      declareTable("event", columns, { computed: { kind: event => event.kind } })
+      // @ts-expect-error A misspelled option.
+      declareTable("event", columns, { computde: {} })
+    })
   })
 })
 

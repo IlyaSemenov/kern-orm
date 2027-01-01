@@ -33,7 +33,7 @@
   Lowering replaces it in every expression of a statement: of the fields, the filters, the order, the arguments and fallbacks of aggregates, the parts of mutations, and SQL text.
   A query of `exists` becomes `EXISTS` of its rows, another query of one value a scalar subquery of its statement, the query of the values of `IN` its statement, and a query of records or of rows `many` in SQL text its statement in parentheses.
   Lowering checks each such query as a nested query of a field, and the compiler rejects a query that lowering has not replaced.
-  - It keeps every expression node, filter, and array of nodes without a query or a key that names a selected field, and creates only the nodes that hold one, so that an expression without them allocates nothing.
+  - It keeps every expression node, filter, and array of nodes without a query, a computed column, or a key that names a selected field, and creates only the nodes that hold one, so that an expression without them allocates nothing.
     It visits every node rather than tracking which subtrees hold a query, which keeps lowering simple ([decision](../decisions/sql/lowering-visits-every-node.md)).
   - A sort key of a selected expression, or of the query of a selected field of an aggregate or of `exists`, takes the node of the lowered projection, so the statement still finds the projection that has its value.
     A key that names a selected field, a `selectedField` node, takes the node of the projection by the key of the field.
@@ -100,9 +100,9 @@
 - A fixed field has no projection: lowering drops it from the fields of a statement before anything else reads them, so the select list, the positions of `ORDER BY`, packing, and the fields of a subquery interpolated into SQL text know only the fields that SQL selects, and a query of only fixed fields selects nothing, or has no `RETURNING`.
   An [upsert without values](mutations.md#upserts) uses `RETURNING 1` instead.
 - An executed query and a subquery sort by the position of the projection that has the value of a sort expression, such as `ORDER BY 2`, and by other expressions as they are; a packed nested query sorts by its sort keys as [packing](sql/nested-rows.md) describes, with the same rule of which projection has the value.
-  Only a projection of the same column or of the same expression node is guaranteed to have the value of a sort expression.
+  Only a projection of the same column, of the same [computed column](queries/selection.md#computed-columns), or of the same expression node is guaranteed to have the value of a sort expression.
   So sorting repeats neither a selected expression nor its parameters in `ORDER BY`, also in a generic plan.
-- The compiler compiles a key of `GROUP BY` or of `DISTINCT ON` as the position of the projection that has its value among the final projections of its `SELECT`, by the same rule of the same column or expression node, such as `GROUP BY 2`, and another key as its expression.
+- The compiler compiles a key of `GROUP BY` or of `DISTINCT ON` as the position of the projection that has its value among the final projections of its `SELECT`, by the same rule of the same value, such as `GROUP BY 2`, and another key as its expression.
   So the keys stay expressions in the statement, and one place covers the projections of an executed query and those that lowering adds, such as the sort keys of packed rows and the argument of an aggregate.
   A selected expression repeated in `GROUP BY` would have aliases of its own and parameters of its own other than of casts, which PostgreSQL rejects with `must appear in the GROUP BY clause` or `subquery uses ungrouped column`.
   A key of a selected field takes the node of its lowered projection, since lowering replaces the node of a field that holds a query.

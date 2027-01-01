@@ -47,7 +47,7 @@ type ContextRelationName<C extends SchemaContext> = [keyof C["relations"]] exten
 /**
  * Returns the names of the relations of the table of `query` that its schema defines, such as `["fields", "submissions"]` for `db.form`, or an empty array for a table without relations.
  *
- * These are the relations that the callback of `select` receives beside the columns of the table, whose keys are those of `query.table.columns`.
+ * These are the relations that the callback of `select` receives beside the columns of the table, whose keys are those of `query.table.columns`, and its computed columns.
  * The names do not depend on the clauses of the query, such as its selected fields and joined tables.
  * A query of `from` has no relations.
  *

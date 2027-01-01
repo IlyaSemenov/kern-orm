@@ -793,6 +793,7 @@ describe("unionAll", () => {
           compile(query)
           for (const read of [
             () => query.where({ [key]: 1 }),
+            () => query.whereDefined({ [key]: undefined }),
             () => query.where((row: any) => row[key].isNull()),
             () => query.orderBy(key),
             () => query.clearSelect().select(key),

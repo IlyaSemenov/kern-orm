@@ -14,11 +14,19 @@ import * as t from "../types"
 import type { RelationMap } from "./relation"
 import { addRelation, defineRelation, freezeRelations, many, one } from "./relation"
 
-const form = declareTable("form", {
-  id: t.uuid,
-  ownerId: t.uuid,
-  data: t.json,
-})
+const form = declareTable(
+  "form",
+  {
+    id: t.uuid,
+    ownerId: t.uuid,
+    data: t.json,
+  },
+  {
+    computed: {
+      summary: form => sql(t.text)`${form.data} ->> 'summary'`,
+    },
+  },
+)
 const field = declareTable(
   "form_field",
   {
@@ -101,13 +109,16 @@ describe("defineRelation", () => {
     ).toThrow('Relation "form.fields" must be declared with many or one')
   })
 
-  it("rejects a name of a column of its table or one starting with $", () => {
+  it("rejects a name of a column or a computed column of its table or one starting with $", () => {
     const declaration = many(field, { from: "id", to: "formId" })
     const define = (name: string) =>
       defineRelation(form, "form", name, declaration, table => keys.get(table))
 
     expect(() => define("ownerId")).toThrow(
-      'Relation "form.ownerId": a relation name must differ from the column keys of table "form"',
+      'Relation "form.ownerId": a relation name must differ from the keys of the columns and the computed columns of table "form"',
+    )
+    expect(() => define("summary")).toThrow(
+      'Relation "form.summary": a relation name must differ from the keys of the columns and the computed columns of table "form"',
     )
     expect(() => define("$fields")).toThrow(
       'Relation "form.$fields": a relation name must not start with "$"',

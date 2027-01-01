@@ -8,6 +8,7 @@ import {
   declareView,
   defineHelper,
   defineSchema,
+  from,
 } from "kern-orm"
 import type { EmptyRecord, NoOperators, TableKeys } from "kern-orm/internal"
 import * as t from "kern-orm/types"
@@ -15,9 +16,12 @@ import * as t from "kern-orm/types"
 import {
   aggregatePositions,
   aggregateValue,
+  allWithComputed,
   convertedFormCount,
+  declareNamed,
   defineSnakeCaseTable,
   defineSnakeCaseView,
+  deletedWithComputed,
   deleteForm,
   deleteFormsWithFields,
   fieldTotals,
@@ -28,13 +32,16 @@ import {
   formAndSurveyFeed,
   formAndSurveyIds,
   formHighlights,
+  formsWithComputed,
   formsWithTotals,
+  formWithComputed,
   getCheck,
   getLicenseToken,
   groupedTotals,
   groupNames,
   groupOptionalTotal,
   hasFieldId,
+  hasUpperName,
   insertForm,
   insertFormConflict,
   insertFormWithFieldIds,
@@ -54,6 +61,7 @@ import {
   renameForm,
   requireLicenseToken,
   schema,
+  selectComputed,
   selectName,
   selectNameAsTitle,
   selectNames,
@@ -70,11 +78,40 @@ import {
   withNameLength,
   withNestedForm,
   withTitle,
+  withUpperName,
 } from "../declarations/helper.js"
 
 declare const flag: boolean
 
 describe("emitted query declarations", () => {
+  test("preserves computed columns of tables", () => {
+    expectTypeOf<ResultOf<typeof formsWithComputed>>().toEqualTypeOf<{
+      id: string
+      upperName: string
+      fieldCount: number
+    }>()
+    expectTypeOf<ResultOf<typeof allWithComputed>>().toEqualTypeOf<{
+      id: string
+      name: string
+      upperName: string
+    }>()
+    const listed = selectComputed("upperName")
+    expectTypeOf<ResultOf<typeof listed>>().toEqualTypeOf<ResultOf<typeof allWithComputed>>()
+    expectTypeOf<ResultOf<typeof deletedWithComputed>>().toEqualTypeOf<{
+      id: string
+      name: string
+      upperName: string
+      fieldCount: number
+    }>()
+    const query = from(formWithComputed)
+      .where(form => hasUpperName(form, "SURVEY"))
+      .use(withUpperName)
+      .orderBy("fieldCount")
+    expectTypeOf<ResultOf<typeof query>>().toEqualTypeOf<{ upperName: string }>()
+    const named = from(declareNamed("tag")).select("name", "upperName")
+    expectTypeOf<ResultOf<typeof named>>().toEqualTypeOf<{ name: string; upperName: string }>()
+  })
+
   test("preserves grouped aggregate values and helper effects across declarations", () => {
     expectTypeOf<ResultOf<typeof groupedTotals>>().toEqualTypeOf<{ total: number }>()
     const optional = groupOptionalTotal({})

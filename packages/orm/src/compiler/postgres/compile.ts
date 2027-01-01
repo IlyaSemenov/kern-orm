@@ -677,6 +677,8 @@ function compileExpression(
       throw new Error("A query in an expression must be lowered before compilation")
     case "selectedField":
       throw new Error("A reference to a selected field must be lowered before compilation")
+    case "computed":
+      throw new Error("A computed column must be lowered before compilation")
     case "comparison":
       return `${compileOperand(context, scope, node.left, "value")} ${node.operator} ${compileOperand(context, scope, node.right, "value")}`
     case "between":

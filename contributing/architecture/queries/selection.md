@@ -1,6 +1,6 @@
 # Selection
 
-- A query returns only explicitly selected fields, and `select("*")` selects all columns of the table, except over [`unionAll`](sources.md#varying-fields), which rejects it.
+- A query returns only explicitly selected fields, and `select("*")` selects all columns that the table has in the database, except over [`unionAll`](sources.md#varying-fields), which rejects it.
   A query starts without fields, except that of `unionAll`, which starts with [those of its queries](sources.md#unions).
   A fixed argument that names a single column guarantees its field.
   Keys chosen from a union, an index signature, or an array of unknown length are optional in the result and in references to selected fields unless another selection or argument guarantees them ([decision](../../decisions/queries/dynamic-column-keys.md)).
@@ -18,16 +18,45 @@
   An optional selection retains the input field's requiredness and allows either its previous value or the selected property value, including `undefined`.
   `clearSelect` removes all fields and keeps the other clauses.
   Outside helper callbacks, TypeScript can reduce a union to a query of fewer fields when the shared fields have compatible types and the other state parts match; selecting a key hidden by that reduction replaces its runtime field.
-- A callback of `select` comes last, alone or after column keys or `"*"`, and such a call selects the same fields as a call of the keys followed by one of the callback, in types and at runtime ([decision](../../decisions/queries/keys-before-a-callback-of-select.md)).
+- `select` takes column keys, also with `"*"` at any place among them, and then an optional callback, and selects the same fields as calls with each of these arguments one after another ([decision](../../decisions/queries/keys-before-a-callback-of-select.md)).
+  Keys beside `"*"` are of use for [computed columns](#computed-columns), which it leaves out.
+  `"*"` guarantees the declared columns, so a key beside it that is chosen at runtime makes only the field of a computed column optional.
+  An index signature of a table guarantees no column, so a column of it is required only when a literal key beside `"*"` names it.
+  When an index signature covers a computed column, selecting the column by name gives its own value and operators.
+  A key typed as `string` or a template can also select any named column whose key fits that type, so the lookup includes its values.
+  In a separate call, such as `select("*").select(key)`, such a key follows the rule of an optional selection above, even for a column of the database.
+  If an argument may be either `"*"` or a key, the fields that no other argument guarantees are optional.
+  If a source is a query with a field `"*"`, `"*"` still selects all its columns, and a callback can select that field alone.
   Types take one list of keys and one callback, so a list of keys that may be one of several, such as `[] | ["id"]`, must be in a call of its own before that of the callback.
-  A callback before another argument rejects at runtime too, and `"*"` after the first argument is the key of a column, so that a list of keys chosen at runtime does not select all columns after other keys.
+  A callback before another argument rejects at runtime too.
 - `orderBy` takes the keys of [columns and selected fields](sorting.md).
-  The keys of other methods, such as `groupBy`, and column references name only the columns of their source, and those of an object condition also its relations.
+  The keys of other methods, such as `groupBy`, and column references name only the columns of their source, also [computed](#computed-columns), and those of an object condition also its relations.
+- `get`, `pluck`, and aggregates that read a column by name use `ScalarColumnType` for its values and operators.
+  A literal key gives the type of that column even under an index signature.
+  A key typed as `string` or a template also gives the types of all named columns it can select, on each table of a union.
+  The choice of column adds no `undefined` to a scalar value, since a missing column is an error.
 - A fixed field (`query/fixed.ts`), which `fixed` creates, is a field whose value comes from code and never reaches PostgreSQL, unlike `param` ([decision](../../decisions/queries/name-of-fixed.md)): it has no projection, and its value is in the result plan ([SQL generation](../sql.md#result-decoding)).
   - It is not an expression: types take it only in a selection, and at runtime it rejects as an operand, also as the value of a column of an unknown type, and `get`, `pluck`, and the aggregate methods reject it as their value.
   - Types keep the literal type of a primitive, such as `"none"`, so that a branch beside a column gives a union of its values, and leave objects and arrays mutable.
   - A selection holds it in place among its fields, so a later selection replaces it by key as any other field; reading it among the references of the callback of `orderBy` throws, as reading nested rows does, rather than dropping a sort key silently, and a query that selects a field conditionally must sort by it under the same condition.
   - Its record holds the value by reference, the same in every row.
+
+## Computed columns
+
+- A [computed column](../schemas.md) is read by its key or among the references of a callback wherever a column of the table is: in `select`, `get`, and `pluck`, also of a mutation, in object conditions, `whereDefined`, and `matches`, in `orderBy`, `groupBy`, and `distinctOn`, in aggregates, under `$joined` and `$through`, and in reusable expressions.
+  `"*"` selects only the columns of the database, while a spread of the references selects the computed columns too, since types cannot leave them out of it.
+- `query/computed.ts` calls the function of a computed column with the references to the columns of the source of the database alone, and rejects a value other than an expression with a type or a query of one value.
+  A parameter alone, such as of `param(event.id, 2)`, is cast to its type, since it would take the type of its place, such as of a cast of the computed column.
+- The function is called on each read, and its expression is not kept, since the source of a query of a `Db` lives as long as the `Db`: a kept expression would hold a value of the async context of the first query.
+  `whereDefined` calls no function for a value of `undefined`, and a getter of the references calls it only when the callback reads the column.
+- The expression is in a `computed` node, which names the source and the key, since each read has nodes and parameters of its own.
+  By it, `isSameValue` recognizes a selected computed column in a sort key, in a key of `groupBy` or `distinctOn`, and in the argument of an aggregate, as it does a column.
+  This relies on the contract that the function returns the same expression with the same values throughout one query, which nothing checks.
+  A key names the first of several fields of one computed column, and PostgreSQL rejects the second field in a query of groups when the expression has a query or parameters of its own at each place, as [other keys of groups](aggregates.md#groups).
+- Lowering replaces the node with its expression, so the compiler sees none in a statement.
+  A condition takes the expression rather than the node (`toConditionNode`), so that the constants in it are simplified before `update` and `delete` [require a restriction](../mutations.md#rows-to-change).
+  Code that decides by the kind of an expression, such as whether it may be `NULL`, what its cast is, or whether it is a property of JSON, must look at the expression in the node.
+- After `leftJoin` without a match, PostgreSQL evaluates the expression over columns of `NULL`, which can give a value, such as `0` of a count; types give it the types of any column of the source, which take `NULL` too.
 
 ## Nested queries and relations
 

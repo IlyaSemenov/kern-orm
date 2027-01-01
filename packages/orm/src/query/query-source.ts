@@ -6,7 +6,13 @@ import type { ColumnRefNode, ExpressionNode, ScalarProjection } from "../ast/nod
 import type { OperatorDefinitions, UnsharedOperator } from "../expression/operators/definitions"
 import type { AnyColumn } from "../table/column"
 import { Column, noColumnAttributes } from "../table/column"
-import type { AnyRowSource, ColumnShape, RowSource, TableKeys } from "../table/table"
+import type {
+  AnyRowSource,
+  ColumnShape,
+  readableColumns,
+  RowSource,
+  TableKeys,
+} from "../table/table"
 import { isColumnKey, requireColumn } from "../table/table"
 import type { AnyType, SqlValue, Type } from "../type/type"
 import type { IsUnion, KeysOfEach } from "../utils/type-helpers"
@@ -246,7 +252,8 @@ export function createQueryRows(
   unreadable?: PropertyDescriptorMap,
   materialized?: boolean,
 ): QueryRowsNode {
-  return Object.freeze({
+  // Every field but the one that only types have, so that TypeScript checks the others.
+  const rows: Omit<QueryRowsNode, typeof readableColumns> = {
     kind: "query",
     method,
     name,
@@ -258,9 +265,11 @@ export function createQueryRows(
     singleton: false,
     softDelete: undefined,
     queries,
+    computed: undefined,
     unreadable,
     materialized,
-  })
+  }
+  return Object.freeze(rows) as QueryRowsNode
 }
 
 /** Creates the source of the rows of the query of `node` for `method`, with a column for each of its fields; `materialized` is the option of `cte`. */
@@ -415,6 +424,8 @@ function mayExpressionBeNull(node: ExpressionNode): boolean {
   switch (node.kind) {
     case "column":
       return mayBeNull(node)
+    case "computed":
+      return mayExpressionBeNull(node.expression)
     case "nestedQuery":
       return !isNeverNullQuery(node.query)
     case "aggregate":
@@ -456,7 +467,8 @@ function hasFieldKnownSqlType(field: SelectedNode): boolean {
   if (!isScalarSelection(field)) {
     return false
   }
-  const { expression } = field
+  const expression =
+    field.expression.kind === "computed" ? field.expression.expression : field.expression
   return (
     isCount(expression) ||
     (expression.kind === "nestedQuery" && isCountQuery(expression.query)) ||
@@ -486,6 +498,8 @@ function findExpressionCastType(node: ExpressionNode): string | undefined {
   switch (node.kind) {
     case "column":
       return findKnownCastType(node)
+    case "computed":
+      return findExpressionCastType(node.expression)
     case "cast":
       return node.type.castType
     default:

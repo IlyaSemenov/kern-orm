@@ -2,7 +2,15 @@
 // The count in `.types([...])` is the one that `bun run --cwd benchmarks bench:types -u` wrote; a run prints the change from it.
 
 import { bench } from "@ark/attest"
-import { declareTable, defineExpression, defineHelper, defineSchema, many, one } from "kern-orm"
+import {
+  declareTable,
+  defineExpression,
+  defineHelper,
+  defineSchema,
+  many,
+  one,
+  sql,
+} from "kern-orm"
 import * as t from "kern-orm/types"
 
 import { formsSchema } from "./fixture.ts"
@@ -80,7 +88,25 @@ bench("table with keys", () => {
     },
     { unique: [["shelf", "slot"]] },
   )
-}).types([329, "instantiations"])
+}).types([342, "instantiations"])
+
+bench("table with a computed column", () => {
+  declareTable(
+    "computedItem",
+    {
+      id: t.uuid.primaryKey(),
+      code: t.text,
+      shelf: t.integer,
+      slot: t.integer,
+      parentId: t.uuid,
+    },
+    {
+      computed: {
+        place: item => sql(t.text)`${item.shelf} || '-' || ${item.slot}`,
+      },
+    },
+  )
+}).types([669, "instantiations"])
 
 bench("schema with relations", () => {
   defineSchema({ node }).$relations({
@@ -89,7 +115,7 @@ bench("schema with relations", () => {
       children: many(node, { from: "id", to: "parentId" }),
     },
   })
-}).types([1426, "instantiations"])
+}).types([1441, "instantiations"])
 
 bench("schema with a relation through a table", () => {
   defineSchema({ node, edge }).$relations({
@@ -101,7 +127,7 @@ bench("schema with a relation through a table", () => {
       }),
     },
   })
-}).types([1153, "instantiations"])
+}).types([1178, "instantiations"])
 
 bench("schema with relations with conditions", () => {
   defineSchema({ node, label }).$relations({
@@ -110,7 +136,7 @@ bench("schema with relations with conditions", () => {
       labels: many(label, { from: "id", to: "nodeId", where: { archivedAt: null } }),
     },
   })
-}).types([2347, "instantiations"])
+}).types([2372, "instantiations"])
 
 bench("first expression of a table", () => {
   defineExpression(formsSchema.form, (form, name: string) => form.name.eq(name))
@@ -118,4 +144,4 @@ bench("first expression of a table", () => {
 
 bench("first helper of a table", () => {
   defineHelper(formsSchema.form, query => query.where({ published: true }))
-}).types([512, "instantiations"])
+}).types([524, "instantiations"])

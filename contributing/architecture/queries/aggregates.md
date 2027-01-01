@@ -83,6 +83,7 @@
   A selected field of an aggregate or of `exists` without `map` or `transform` is a scalar, whose reference is a key as it is; with them, it is nested rows too.
 - The compiler binds the parameter of a cast once in a statement ([SQL generation](../sql.md#statements)), so the copies of a key built from one `param(type, value)` compile to equal text, which PostgreSQL takes for the key in `HAVING` and `ORDER BY`.
   Another parameter, such as of a value interpolated into `sql`, of an operator, or of `param` of an expression, is a parameter of its own at each place.
+  So is a `param` that the function of a [computed column](selection.md#computed-columns) creates, since each read calls the function: `having` must take such a key from its second parameter, which holds the expression of the selected field.
 - Only the position of its projection refers to a key with such other parameters or with a query, since each other place has parameters and aliases of its own ([backlog](../../../backlog/queries-repeated-in-a-statement.md)).
   - A condition of `having` cannot read such a key, also through its field: `HAVING` cannot refer to a projection, so a field is a copy of its expression there.
     Lowering `having` through the projections of the fields, as the keys are, would change no SQL, since the compiler gives each occurrence of a source an alias of its own.

@@ -49,6 +49,17 @@
     - Types check that the column is nullable and has no default of inserts by `SoftDeleteOption`, which reads only the columns that the options may name, so that the option costs other tables little ([decision](../decisions/mutations/soft-delete.md#check-of-the-column-in-types)).
       A function that is generic over the options can declare a table with inferred type parameters, unless its options may name an unsuitable column.
       Only the runtime checks the SQL type, `defaultOnUpdate`, the other keys of the physical column, and the column of an option whose type does not tell that it is given, such as of a variable of type `TableOptions`.
+  - `computed` in the options of `declareTable` holds the functions of the computed columns by their keys, which queries [read as columns](queries/selection.md#computed-columns) ([decision](../decisions/schemas/computed-columns.md)).
+    - `defineComputed` rejects a key that a column has, that starts with `$`, or that is `*` or `__proto__`, and calls no function, since a function may read a table of a module that is still loading.
+    - They are in `computed` of the table rather than in `columns`, so inserts, updates, keys, relations, `columnsOf`, `reorder`, and [the schema check](#schema-check) know only the columns of the database.
+      A view, declared rows, and the rows of a query have none.
+    - The last parameter `Computed` of the type of a table holds a column without a key and a default for each of them, of the type of the operand that its function returns.
+      `ReadableColumns` gives both kinds of columns from one member for types only, named by a symbol, so that a union of tables keeps the computed columns of each with its columns.
+      It intersects them with `columns` of each table, so that code generic over a table reads those that its constraint of `columns` tells.
+    - `ReadableKey` takes the keys of `ReadableColumns`, including those of `columns` in code generic over the table.
+    - Types tell only the computed columns that the options are sure to have: those of every branch of a union of options, without optional ones.
+      Where the options have others at runtime, a spread of the references selects them too, and their keys name them in `orderBy`, which types do not tell.
+    - Two tables whose functions read each other are circular for TypeScript until one function declares the type that it returns.
   - The type of a table tells its keys by `TableKeys`, from the types of its columns and its options, and gives `AnyTableKeys`, which tells none, where the types do not tell them: for a column whose type does not tell its key, for several columns marked with `primaryKey`, for options whose keys are not tuples of single column keys, such as with a union in a key or in the list of unique keys, and for a table typed as `Table<Name, Columns>`.
     A union of options gives the union of their keys; the options of `declareTable` are a required parameter of its second overload, so that options that may be `undefined` give the keys of the columns as one of them.
   - `TableKeys` holds the keys only in a member that takes and returns them, so that it is invariant in them, and that is required and named by an unexported symbol, so that no assignment gives a table more or fewer keys, and a type that drops the member, such as `Pick` of `primaryKey` and `unique`, tells no keys.
@@ -98,7 +109,7 @@
   A definition is an object that composition carries by identity: a relation that several parts include is one definition, and another definition of a relation of a table is rejected, whether it comes from another part or from `$relations` of a schema that has the relation, even with the same columns.
   `$relations` rejects a target outside the schema and checks the keys: own columns of their tables, the same number of them, at least one, and pairs of columns that `isEqualityCompatible` accepts.
   In types, an error of a wrong key lists the columns that it can name, so `EqualityKey` and `RelationKey` infer their unions, which errors would otherwise name by an alias with the type of the whole table.
-  It also rejects a relation name that is a column key of its table or starts with `$`, in types and at runtime, since the references of `select` have both the columns and the relations of the table.
+  It also rejects a relation name that is a key of a column or a computed column of its table or starts with `$`, in types and at runtime, since the references of `select` have both the columns and the relations of the table.
   `one` and `many` reject a key that they do not take, also in `through`, since an ignored condition would give records that the relation should leave out, and an ignored misspelling of `required` would give `null` where a query should reject.
   `one` infers the type of its keys, which accepts any member, so `MemberCheck` rejects the others in the type that it infers.
   For keys typed as a union, it infers one of them, so types can accept a key that only another one has and that a relation does not take, which `one` rejects at runtime.
@@ -145,6 +156,7 @@
 
 Members of schemas and `Db` other than tables and sequences start with `$`, and table and sequence keys must not.
 Column keys must not start with `$` either, which keeps such names free for members of the column references passed to query callbacks.
+In tables and views, `*` is not a column key either, since [`select`](queries/selection.md) takes it for all columns.
 
 ## Schema check
 

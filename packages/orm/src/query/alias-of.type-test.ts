@@ -46,6 +46,24 @@ describe("alias", () => {
     void j.run_at
   })
 
+  test("has no reference to a computed column of the table", () => {
+    const table = declareTable(
+      "table",
+      {
+        id: t.integer,
+      },
+      {
+        computed: {
+          double: table => table.id.mul(2),
+        },
+      },
+    )
+
+    void aliasOf(table, "a").id
+    // @ts-expect-error SQL text names only the columns of the database.
+    void aliasOf(table, "a").double
+  })
+
   test("has references that take the values of their columns", () => {
     const j = aliasOf(job, "j")
 

@@ -69,7 +69,10 @@ const rows = await db.form
 // rows: { name: string; submissionId: string | null }[]
 ```
 
-Without a match, every column of the joined table is `null`, or the value that its type [reads `NULL` as](../types#values-that-stand-for-null).
+Without a match, every column that the joined table has in the database is `null`, or the value that its type [reads `NULL` as](../types#values-that-stand-for-null).
+
+A [computed column](../tables#computed-columns) of the joined table is computed from these `NULL` values, so it can have a value without a match, such as the fallback of `coalesce` or the `0` of a count of other records.
+To tell whether there is a match, test a column of the table that is never `NULL`, such as `form.$joined.submission.id.isNotNull()`.
 
 A condition in the second argument chooses the matches and keeps the rows without one, while `where` after `leftJoin` chooses the rows of the result.
 So to list all forms with only their submissions of this year, put the date in the second argument:

@@ -512,6 +512,21 @@ describe("results", () => {
     )
   })
 
+  test('take "*" at any place among column keys, and reject an unknown key beside it', () => {
+    const changed = db.post.find("post-id").delete()
+    const allOrId = flag ? "*" : "id"
+
+    expectTypeOf(changed.select("*", "id")).toEqualTypeOf(changed.select("*"))
+    expectTypeOf(changed.select("id", "*")).toEqualTypeOf(changed.select("*"))
+    const chosen = changed.select(allOrId, "title")
+    expectTypeOf<StateOf<typeof chosen>["result"]["title"]>().toEqualTypeOf<string>()
+    expectTypeOf<StateOf<typeof chosen>["result"]["id"]>().toEqualTypeOf<string | undefined>()
+    // @ts-expect-error The table has no such column.
+    changed.select("*", "missing")
+    // @ts-expect-error The last argument may be a key or a callback.
+    changed.select("*", flag ? "title" : () => ({ one: sql(t.integer)`1` }))
+  })
+
   test("include a previously selected field in an open key lookup", () => {
     const columns: Record<string, typeof t.text> = { title: t.text }
     const changed = from(declareTable("post", columns)).all().delete()

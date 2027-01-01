@@ -207,7 +207,9 @@ const fields = await db.field.select(field => ({
 
 ## Reusable expressions
 
-To use one expression in several queries, such as whether a form has a field with a label, define it with `defineExpression` and call it with the columns of the query and its arguments:
+To use an expression by a key, as a column of its table, declare a [computed column](../tables#computed-columns).
+
+To use one expression with arguments or relations in several queries, such as whether a form has a field with a label, define it with `defineExpression` and call it with the columns of the query and its arguments:
 
 ```ts
 import { defineExpression } from "kern-orm"

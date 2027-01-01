@@ -13,7 +13,7 @@ import type {
   OperandValue,
   SqlOperandValue,
 } from "../expression/operators/comparison"
-import type { AnyRowSource } from "../table/table"
+import type { AnyRowSource, ReadableColumn, ReadableKey } from "../table/table"
 import type { ComputedMapping } from "../type/computed-value"
 import type {
   ColumnTypesOf,
@@ -27,7 +27,7 @@ import type { CountValueType } from "./aggregate"
 import type { OperandUses, QueryMapping, TypedOperand } from "./operand"
 import type { FilteredRows } from "./rows"
 import type { ChangeState } from "./select"
-import type { GroupedField, GroupedRecord, SelectedFieldTypes } from "./selection"
+import type { GroupedField, GroupedRecord, ScalarColumnType, SelectedFieldTypes } from "./selection"
 import type { FoundKey, Grouped, HelperGuarantee, QueryValueType, SelectQueryState } from "./state"
 
 // Non-distributive over the guarantee, so that a state that may be guaranteed relaxes its rows.
@@ -91,9 +91,9 @@ export type UnconvertedQueryState = UnaggregatedQueryState & { readonly value: b
 export type UnaggregatedValueQueryState = ValueQueryState & UnaggregatedQueryState
 
 // A type of literal members rather than parameters of input and operators: an alias instantiates its arguments with each new mapper, also where no call reads them, and the operators of a type are object types that TypeScript instantiates again each time.
-/** Type of the value of a query of column `K` of table `T`. */
-export type ColumnValueType<T extends AnyRowSource, K extends keyof T["columns"]> = ColumnTypesOf<
-  T["columns"][K]["type"]
+/** Type of a field in a record of column values, before selection by name. */
+export type ColumnValueType<T extends AnyRowSource, K extends ReadableKey<T>> = ColumnTypesOf<
+  ReadableColumn<T, K>["type"]
 >["valueType"]
 
 /** Type of the value of a query of `E`, an expression or a query of one value that a callback returns. */
@@ -175,14 +175,14 @@ export type CountState<S extends SelectQueryState> = AggregateState<S, number, C
 /** State of a query of an aggregate of the values of column `K` of the rows of a query of state `S`, `NULL` without values other than `NULL`. */
 export interface ColumnAggregateState<
   S extends SelectQueryState,
-  K extends keyof S["table"]["columns"],
+  K extends ReadableKey<S["table"]>,
 > extends SelectQueryState {
   readonly table: S["table"]
   readonly schema: S["schema"]
-  readonly result: ColumnTypesOf<S["table"]["columns"][K]["type"]>["aggregate"]["output"]
+  readonly result: ColumnTypesOf<ScalarColumnType<S["table"], K>>["aggregate"]["output"]
   readonly rows: "one"
   readonly value: true
-  readonly valueType: ColumnTypesOf<S["table"]["columns"][K]["type"]>["aggregate"]
+  readonly valueType: ColumnTypesOf<ScalarColumnType<S["table"], K>>["aggregate"]
   readonly fieldTypes: S["fieldTypes"]
   readonly uses: S["uses"]
   readonly guaranteed: false
@@ -203,14 +203,14 @@ export type OperandValueAggregateState<
 /** State of a query of an aggregate, such as `sum`, that computes a value from column `K` of the rows of a query of state `S`, `NULL` without values other than `NULL`. */
 export interface ComputedColumnAggregateState<
   S extends SelectQueryState,
-  K extends keyof S["table"]["columns"],
+  K extends ReadableKey<S["table"]>,
 > extends SelectQueryState {
   readonly table: S["table"]
   readonly schema: S["schema"]
-  readonly result: ColumnTypesOf<S["table"]["columns"][K]["type"]>["computed"]["output"]
+  readonly result: ColumnTypesOf<ScalarColumnType<S["table"], K>>["computed"]["output"]
   readonly rows: "one"
   readonly value: true
-  readonly valueType: ColumnTypesOf<S["table"]["columns"][K]["type"]>["computed"]
+  readonly valueType: ColumnTypesOf<ScalarColumnType<S["table"], K>>["computed"]
   readonly fieldTypes: S["fieldTypes"]
   readonly uses: S["uses"]
   readonly guaranteed: false

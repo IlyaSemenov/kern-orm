@@ -1587,11 +1587,31 @@ export const ormMatrix = defineMatrix({
           title: "Computed columns",
           description:
             "Define a column of a table as an expression over its other columns, which queries select, filter, and sort by.",
+          research: research("schemas.md#computed-columns"),
           cells: {
-            kern: { status: "unsupported", plan: backlog("computed-columns.md") },
+            kern: { status: "supported", href: "/orm/tables#computed-columns" },
             orchid: {
               status: "supported",
-              note: "`computed` and `computeAtRuntime`.",
+              note: "`computed` of a table.",
+              href: `${orchid}/docs/src/guide/computed-columns.md`,
+            },
+          },
+        },
+        {
+          id: "fields-computed-at-runtime",
+          title: "Fields computed in code",
+          description:
+            "Define a field of a table that code computes from its columns, which queries select by its key.",
+          cells: {
+            kern: {
+              status: "limited",
+              note: "Select the columns and add the field in `map` of a helper.",
+              href: "/orm/queries/helpers#fields-computed-in-code",
+              plan: backlog("fields-computed-at-runtime.md"),
+            },
+            orchid: {
+              status: "supported",
+              note: "`computeAtRuntime` and `computeBatchAtRuntime`.",
               href: `${orchid}/docs/src/guide/computed-columns.md`,
             },
           },

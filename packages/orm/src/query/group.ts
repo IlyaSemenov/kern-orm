@@ -3,18 +3,17 @@
 import type { IsIndexKey } from "kern-db/builder"
 
 import { combineNodes } from "../ast/boolean"
-import type { ExpressionNode, TableSourceNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
+import type { ExpressionNode } from "../ast/nodes"
 import type { GroupValue } from "../expression/aggregates"
 import type { AnyExpression, Expression } from "../expression/expression"
 import { isOperandSource, toKeyNode } from "../expression/expression"
 import type { AnyRowSource } from "../table/table"
-import { requireColumn } from "../table/table"
 import type { DecodedNull } from "../type/type"
 
 import { isAggregateQuery } from "./aggregate"
 import type { ColumnRefs, QueryContext, RelationRefs } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
+import { requireReadableNode } from "./computed"
 import { isExistsQuery } from "./exists"
 import type { WhereCondition, WhereFilter } from "./filters"
 import { toFilterNode } from "./filters"
@@ -36,8 +35,8 @@ const keyMethods = {
 /**
  * Creates the keys of `method`, `groupBy` or `distinctOn`, of `node` with the keys of the arguments of the call after its own.
  *
- * `args` are column keys, or a callback that receives the columns with the relations of `context` and the selected fields, and returns one key or an array of them.
- * A string names a column, never a selected field.
+ * `args` are keys of columns and computed columns, or a callback that receives the columns with the relations of `context` and the selected fields, and returns one key or an array of them.
+ * A string names a column or a computed column, never a selected field.
  * It rejects a call without keys, which would leave the rows of a query ungrouped, or keep all of them, when a list built in code is empty.
  */
 export function addGroupKeys(
@@ -66,19 +65,13 @@ export function addGroupKeys(
       if (typeof arg !== "string") {
         throw new TypeError(`${method} takes column keys or a callback`)
       }
-      keys.push(createColumnNode(node.from, arg))
+      keys.push(requireReadableNode(node.from, arg))
     }
   }
   if (keys.length === existing.length) {
     throw new TypeError(`${method} requires at least one key`)
   }
   return keys
-}
-
-/** Creates a reference to the column `key` of the table of `source`. */
-function createColumnNode(source: TableSourceNode, key: string): ExpressionNode {
-  requireColumn(source.table, key)
-  return createNode({ kind: "column", source, key })
 }
 
 /**

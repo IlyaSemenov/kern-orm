@@ -9,6 +9,7 @@ import type {
   SelectNode,
 } from "../ast/nodes"
 import { createNode, createNullTestNode } from "../ast/nodes"
+import { isSameValue } from "../ast/projections"
 import { isExistsQuery } from "../query/exists"
 import type { SqlSelectedNode } from "../query/node"
 import { isNestedSelection, isVaryingSelection } from "../query/node"
@@ -27,7 +28,7 @@ function addTextAlias(context: LoweringContext, alias: string): void {
  * Lowers an expression, replacing each query in it and checking the query as a nested query.
  * A query of `exists`, such as in a condition, becomes `EXISTS` of its rows, another query of one value a scalar subquery of its value, the query of the values of `IN` its statement, and another query in SQL text its statement in parentheses.
  *
- * It returns `node` itself when it holds no query, and creates only the nodes that hold one, apart from a key that names a selected field, which becomes the expression of the field.
+ * It returns `node` itself when it holds no query, and creates only the nodes that hold one, apart from a key that names a selected field and a computed column, which become their expressions.
  */
 export function lowerExpression(node: ExpressionNode, context: LoweringContext): ExpressionNode {
   switch (node.kind) {
@@ -55,6 +56,7 @@ export function lowerExpression(node: ExpressionNode, context: LoweringContext):
     case "nestedQuery":
       return lowerNestedQuery(node, context)
     case "selectedField":
+    case "computed":
       return lowerExpression(node.expression, context)
     case "cast": {
       const operand = lowerExpression(node.operand, context)
@@ -282,7 +284,7 @@ export function isFieldValue(field: SqlSelectedNode, expression: ExpressionNode)
   }
   return expression.kind === "selectedField"
     ? field.key === expression.key && field.expression === expression.expression
-    : field.expression === expression
+    : isSameValue(field.expression, expression)
 }
 
 /** Lowers each of `items` with `lower`; when none changes, it returns `items` itself. */

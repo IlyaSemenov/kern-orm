@@ -4,7 +4,7 @@
   - Column keys, objects with directions, and callbacks can appear in any order, and each callback contributes its keys at its position.
     The last [overload for mixed arguments](../../decisions/queries/mixed-sort-keys.md) gives callbacks the columns and relations even when the query type does not specify a result mode.
   - A string names a column or a selected field, sorted in ascending order, and an object gives them with their directions in the order of its keys, which JavaScript gives to integer-like keys first.
-    A key names the column of the table under it, or else the field selected when `orderBy` is called ([decision](../../decisions/queries/names-of-sort-keys.md)); a query over the rows of queries rejects the key of a column in whose place it has [selected another field](sources.md#columns).
+    A key names the column or the [computed column](selection.md#computed-columns) of the table under it, or else the field selected when `orderBy` is called ([decision](../../decisions/queries/names-of-sort-keys.md)); a query over the rows of queries rejects the key of a column in whose place it has [selected another field](sources.md#columns).
     A key of a query of values or after `map` names only a column, in types and at runtime.
     Types take the keys of the fields that every record has, without optional fields and index signatures.
     For a union of queries of tables without a common column, they take any key, which the runtime checks ([backlog](../../../backlog/union-of-queries-of-several-tables.md)).
@@ -61,7 +61,7 @@
     For such a record, users pass only the sort values.
   - The value of a sort key comes from one of these properties (`findKeyFields`):
     - A column of the table of the query reads the key of the column, or, when the object lacks it, the key of a selected field of the column.
-    - Another value, such as a column of a [joined source](joins.md) or of `$through`, or an expression, reads the key of the selected field that the sort key names (`needsName` in `query/order.ts`), or else of a field of the same value (`isSameValue`).
+    - Another value, such as a [computed column](selection.md#computed-columns), a column of a [joined source](joins.md) or of `$through`, or an expression, reads the key of the selected field that the sort key names (`needsName` in `query/order.ts`), or else of a field of the same value (`isSameValue`).
       The runtime rejects one that no field has selected, also in a query of values, whose field has no key for users.
     - A field under the key of a column of the table is not read, since the object and its types give the value of the column there; the runtime rejects a sort key that only such a field has.
   - The runtime rejects a query without an order, a sort key of an aggregate, which `WHERE` cannot compare, and one of a query, such as of a relation, which the condition would repeat; a query over the [rows of the query](sources.md) sorts by either as a column ([backlog](../../../backlog/expressions-as-sort-keys-of-after-and-before.md)).
@@ -99,7 +99,7 @@
   It returns a `TransformedQuery`, so it closes the selection and the order, preserves the binding and nests as `transform` does.
   It rejects `distinct`, `distinctOn`, groups and possible aggregates, since extra projections or filtering before grouping can change the rows.
 - The columns have the keys of `getOwnKey` and `findKeyFields` in `query/keyset.ts`, shared with `after` and `before`, once per key even with a NULL rank or a repeated key: by column key for the table of the query, and by the key of the selected field for a joined source.
-  An expression other than a column is rejected, since its type does not tell its PostgreSQL type.
+  An expression other than a column, also of a computed column, is rejected, since its type does not tell its PostgreSQL type.
   A column of the rows of a query must have a [known PostgreSQL type](sources.md#columns).
   A scalar field of the column without a read expression supplies its text by position.
   Any other column gets a separate projection of the column itself without a read expression, under a fresh key for SQL alone ([result decoding](../sql.md#result-decoding)).

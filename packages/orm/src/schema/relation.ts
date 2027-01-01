@@ -7,8 +7,14 @@ import { hasEquality, isEqualityCompatible } from "../expression/operators/equal
 import { isColumnValues } from "../expression/predicates"
 import type { ThroughRefs } from "../query/column-refs"
 import type { EmptyRecord } from "../query/state"
-import type { AnyRowSource, ColumnOperators, ContainsKey, KeyOf } from "../table/table"
-import { containsKey, findColumn } from "../table/table"
+import type {
+  AnyRowSource,
+  ColumnOperators,
+  ContainsKey,
+  KeyOf,
+  ReadableColumns,
+} from "../table/table"
+import { containsKey, findColumn, isColumnOrComputedKey } from "../table/table"
 import type { ColumnTypesOf, TypeInput } from "../type/type"
 import { haveOneSqlType } from "../type/type-name"
 import type { KnownOptions } from "../utils/options"
@@ -280,9 +286,9 @@ export type CheckDeclarations<T extends Tables, D> = {
         }
 }
 
-/** Names that a relation of table `T` cannot have: the keys of its columns, and names starting with `$`. */
+/** Names that a relation of table `T` cannot have: the keys of its columns and computed columns, and names starting with `$`. */
 type ReservedName<T extends AnyRowSource> =
-  | `${keyof T["columns"] & (string | number)}`
+  | `${keyof ReadableColumns<T> & (string | number)}`
   | `$${string}`
 
 /** Key of tables `T` written as key `K`, such as `1` for `"1"`, as object keys are strings at runtime. */
@@ -637,9 +643,9 @@ export function defineRelation(
   if (name.startsWith("$")) {
     throw new Error(`${subject}: a relation name must not start with "$"`)
   }
-  if (findColumn(source, name)) {
+  if (isColumnOrComputedKey(source, name)) {
     throw new Error(
-      `${subject}: a relation name must differ from the column keys of table "${source.name}"`,
+      `${subject}: a relation name must differ from the keys of the columns and the computed columns of table "${source.name}"`,
     )
   }
   const { kind, target, from, through, to, where, required } = declaration

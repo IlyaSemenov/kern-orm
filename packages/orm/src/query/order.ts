@@ -11,13 +11,14 @@ import {
   toFieldExpression,
   toKeyNode,
 } from "../expression/expression"
-import type { AnyRowSource } from "../table/table"
-import { createUnknownColumnError, findColumn } from "../table/table"
+import type { AnyRowSource, ReadableColumns, ReadableKey } from "../table/table"
+import { createUnknownColumnError } from "../table/table"
 import type { noKey } from "../utils/type-helpers"
 
 import { isSelectedAsValue } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
+import { findReadableNode } from "./computed"
 import type { NestedSelectionNode, QueryNode, SelectedNode, SqlSelectedNode } from "./node"
 import { isFixedSelection, isNestedSelection, isVaryingSelection } from "./node"
 import type { ScalarOperand } from "./operand"
@@ -37,18 +38,18 @@ export type OrderDirection =
   | "desc nulls last"
 
 // `noKey` keeps the type without other keys from taking a callback too, which would leave its parameters without types; it costs less than a conditional type.
-/** Sort directions by the keys of the columns of table `T` and of selected fields `Fields`, in the order of the keys. */
+/** Sort directions by the keys of the columns and the computed columns of table `T` and of selected fields `Fields`, in the order of the keys. */
 export type OrderColumns<T extends AnyRowSource, Fields extends string = never> = {
-  readonly [K in keyof T["columns"] | Fields | typeof noKey]?:
+  readonly [K in keyof ReadableColumns<T> | Fields | typeof noKey]?:
     | OrderDirection
     // A column or a field can be named as a member of `Object`, such as `toString`, which an object inherits.
     // oxlint-disable-next-line typescript/no-wrapper-object-types -- Unlike `Object`, `object` has no keys.
     | (K extends keyof Object ? Object[K] : never)
 }
 
-/** Argument of `orderBy` that names columns of table `T` and selected fields `Fields`: a key, sorted in ascending order, or directions by key. */
+/** Argument of `orderBy` that names columns and computed columns of table `T` and selected fields `Fields`: a key, sorted in ascending order, or directions by key. */
 export type OrderKey<T extends AnyRowSource, Fields extends string = never> =
-  | (keyof T["columns"] & string)
+  | (ReadableKey<T> & string)
   | Fields
   | OrderColumns<T, Fields>
 
@@ -136,7 +137,7 @@ export function orderBy(value: ScalarOperand, direction: OrderDirection): Orderi
 /**
  * Creates the order of `node` with the sort keys of the arguments of `orderBy` after its own.
  *
- * `args` are keys of columns and selected fields, objects mapping keys to sort directions, and callbacks that receive the columns with the relations of `context` and the selected fields, and return one sort key or an array of them.
+ * `args` are keys of columns, computed columns, and selected fields, objects mapping keys to sort directions, and callbacks that receive the columns with the relations of `context` and the selected fields, and return one sort key or an array of them.
  */
 export function addOrder(
   node: QueryNode,
@@ -176,7 +177,7 @@ export function addOrder(
 
 const sortPurpose = "sorted by"
 
-/** Creates the expression that `key` names in `orderBy`: a column, or else a selected field (contributing/decisions/queries/names-of-sort-keys.md). */
+/** Creates the expression that `key` names in `orderBy`: a column or a computed column, or else a selected field (contributing/decisions/queries/names-of-sort-keys.md). */
 function createKeyNode(node: QueryNode, key: string): ExpressionNode {
   const { from } = node
   if (isReplacedColumn(node, key)) {
@@ -184,8 +185,9 @@ function createKeyNode(node: QueryNode, key: string): ExpressionNode {
       `orderBy cannot use "${key}": the query has selected another field in place of the one with this key; select the new field under another key`,
     )
   }
-  if (findColumn(from.table, key) !== undefined) {
-    return createNode({ kind: "column", source: from, key })
+  const column = findReadableNode(from, key)
+  if (column !== undefined) {
+    return column
   }
   // The only field of a query of values has a key of its own, which users do not see, and the result of `map` can have another value under the key of a field.
   const field =

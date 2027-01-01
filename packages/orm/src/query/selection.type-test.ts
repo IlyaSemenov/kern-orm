@@ -1,8 +1,17 @@
 import { describe, expectTypeOf, test } from "bun:test"
 
 import type { HelperFields, MergeSelection } from "./selection"
+import type { EmptyRecord } from "./state"
 
 describe("MergeSelection", () => {
+  test("normalizes the fields of the first selection in each branch", () => {
+    type Result = MergeSelection<EmptyRecord, { 0: string; label?: number } | { other: boolean }>
+    type Open = MergeSelection<EmptyRecord, Record<`field_${string}`, number>>
+
+    expectTypeOf<Result>().toEqualTypeOf<{ "0": string; label?: number } | { other: boolean }>()
+    expectTypeOf<Open["field_id"]>().toEqualTypeOf<number | undefined>()
+  })
+
   test("replaces overlapping fields in every branch of the previous records", () => {
     type Result = MergeSelection<
       { id: string; value: string } | { value: boolean },

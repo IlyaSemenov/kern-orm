@@ -17,6 +17,7 @@ import * as t from "../types"
 
 import type { QueryBinding } from "./binding"
 import type { ColumnRefs } from "./column-refs"
+import { cte } from "./cte"
 import { fixed } from "./fixed"
 import { defineHelper } from "./helper"
 import { desc, orderBy } from "./order"
@@ -290,8 +291,111 @@ describe("select", () => {
     db.post.select("missing", columns => ({ heading: columns.title }))
     // @ts-expect-error A callback comes last.
     db.post.select((columns: ColumnRefs<typeof post>) => ({ heading: columns.title }), "id")
-    // @ts-expect-error All columns come before a callback without other keys.
-    db.post.select("*", "id", () => ({ one: sql(t.integer)`1` }))
+  })
+
+  test("keeps a listed field readable beside a key of a type parameter", () => {
+    const selectWith = <K extends "title" | "hint">(key: K) => {
+      const query = db.post.select("id", key)
+      return (row: StateOf<typeof query>["result"]) => row.id
+    }
+
+    expectTypeOf(selectWith("title")).returns.toEqualTypeOf<string | undefined>()
+  })
+
+  test("keeps a listed field readable over a table of a type parameter", () => {
+    const selectFrom = <T extends typeof post>(table: T) => {
+      const query = from(table).select("id")
+      return (row: StateOf<typeof query>["result"]) => row.id
+    }
+
+    expectTypeOf(selectFrom(post)).returns.toEqualTypeOf<string>()
+  })
+
+  test("keeps a listed field readable after another selection in generic code", () => {
+    const selectWith = <K extends "title" | "hint">(key: K) => {
+      const query = db.post.select("id", key).select("title")
+      return (row: StateOf<typeof query>["result"]) => row.id
+    }
+    const selectList = <Keys extends readonly ("title" | "hint")[]>(...keys: Keys) => {
+      const query = db.post.select("id").select(...keys)
+      return (row: StateOf<typeof query>["result"]) => row.id
+    }
+    const selectFrom = <T extends typeof post>(table: T) => {
+      const query = from(table).select("id").select("title")
+      return (row: StateOf<typeof query>["result"]) => row.id
+    }
+
+    expectTypeOf(selectWith("hint")).returns.toEqualTypeOf<string | undefined>()
+    expectTypeOf(selectList("title", "hint")).returns.toEqualTypeOf<string>()
+    expectTypeOf(selectFrom(post)).returns.toEqualTypeOf<string>()
+  })
+
+  test('takes "*" at any place among column keys, as calls one after another', () => {
+    const length = (columns: ColumnRefs<typeof post>) => ({
+      length: columns.title.length(),
+    })
+
+    expectTypeOf(db.post.select("*", "id")).toEqualTypeOf(db.post.select("*"))
+    expectTypeOf(db.post.select("id", "*")).toEqualTypeOf(db.post.select("*"))
+    expectTypeOf(db.post.select("*", "id", length)).toEqualTypeOf(db.post.select("*", length))
+    expectTypeOf(db.post.select("id", "*", length)).toEqualTypeOf(db.post.select("*", length))
+  })
+
+  test('makes fields optional when only an argument that may be "*" selects them', () => {
+    const allOrId = flag ? "*" : "id"
+    const chosen = db.post.select(allOrId, "title")
+    const withCallback = db.post.select("title", allOrId, () => ({
+      one: sql(t.integer)`1`,
+    }))
+    const list = db.post.select(...([] as ("*" | "id")[]))
+
+    expectTypeOf<Executed<typeof chosen>>().toEqualTypeOf<
+      { id?: string; title: string; hint?: string | null }[]
+    >()
+    expectTypeOf<Executed<typeof withCallback>>().toEqualTypeOf<
+      { id?: string; title: string; hint?: string | null; one: number }[]
+    >()
+    expectTypeOf<Executed<typeof list>>().toEqualTypeOf<
+      { id?: string; title?: string; hint?: string | null }[]
+    >()
+  })
+
+  test('takes "*" for all columns over a query with a field of this key', () => {
+    const inner = from(post).select("id", "title", columns => ({
+      "*": columns.title.length(),
+    }))
+    const replaced = () => ({
+      title: sql(t.integer)`1`,
+    })
+    const rows = from(inner).select(replaced).select("id", "*")
+    const ofCte = from(cte(inner)).select(replaced).select("id", "*")
+    const beforeCallback = from(inner).select("id", "*", columns => ({
+      length: columns["*"],
+    }))
+
+    expectTypeOf<ResultOf<typeof rows>>().toEqualTypeOf<{
+      id: string
+      title: string
+      "*": number
+    }>()
+    expectTypeOf<ResultOf<typeof ofCte>>().toEqualTypeOf<ResultOf<typeof rows>>()
+    expectTypeOf<ResultOf<typeof beforeCallback>>().toEqualTypeOf<{
+      id: string
+      title: string
+      "*": number
+      length: number
+    }>()
+  })
+
+  test('rejects an unknown key beside "*", and a last argument that may be a key or a callback', () => {
+    // @ts-expect-error The table has no such column.
+    db.post.select("*", "missing")
+    // @ts-expect-error The table has no such column.
+    db.post.select("missing", "*")
+    // @ts-expect-error The table has no such column.
+    db.post.select("*", "missing", columns => ({ heading: columns.title }))
+    // @ts-expect-error The last argument may be a key or a callback.
+    db.post.select("*", flag ? "title" : () => ({ one: sql(t.integer)`1` }))
   })
 
   test("reports a wrong field of a callback alone at the field", () => {
@@ -475,6 +579,38 @@ describe("select with open column keys", () => {
       expectTypeOf<undefined>().toMatchTypeOf<(typeof selected)[string]>()
       return selected.name.eq("known")
     })
+  })
+
+  test('takes "*" for all columns, not for a column of this key', () => {
+    const query = posts.select("name", "*")
+    const withCallback = posts.select("name", "*", () => length)
+    const besideKey = posts.select("name", "*", key)
+    const besideKeys = posts.select("name", "*", key, () => length)
+    const onlyBesideKey = posts.select(key, "*")
+    type Row = ResultOf<typeof query>
+
+    expectTypeOf<ResultOf<typeof besideKey>["name"]>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof besideKey>["*"]>().toEqualTypeOf<Row["label"] | undefined>()
+    expectTypeOf<ResultOf<typeof besideKeys>["name"]>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof besideKeys>["*"]>().toEqualTypeOf<
+      Row["label"] | number | undefined
+    >()
+    expectTypeOf<ResultOf<typeof onlyBesideKey>["*"]>().toEqualTypeOf<Row["label"] | undefined>()
+    expectTypeOf<Row["name"]>().toEqualTypeOf<string>()
+    expectTypeOf<Row["*"]>().toEqualTypeOf<Row["label"]>()
+    expectTypeOf<ResultOf<typeof withCallback>["title"]>().toEqualTypeOf<number>()
+    expectTypeOf<ResultOf<typeof withCallback>["name"]>().toEqualTypeOf<string>()
+  })
+
+  test('keeps an explicit key of a template index signature required beside "*"', () => {
+    const definitions: Record<`field_${string}`, typeof t.text> = { field_name: t.text }
+    const fields = from(declareTable("post", definitions))
+    const query = fields.select("field_name", "*")
+    const withCallback = fields.select("*", "field_name", () => length)
+
+    expectTypeOf<ResultOf<typeof query>["field_name"]>().toEqualTypeOf<string>()
+    expectTypeOf<ResultOf<typeof query>["field_title"]>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<ResultOf<typeof withCallback>["field_name"]>().toEqualTypeOf<string>()
   })
 
   test("keeps the operators of an explicit column listed before a callback", () => {
@@ -1697,6 +1833,33 @@ describe("having", () => {
       .having((_columns, selected) => selected.title.ilike("a%"))
   })
 
+  test("keeps the operators of a selected column in a function generic over the table", () => {
+    function byTitle<T extends typeof post>(table: T) {
+      return from(table)
+        .groupBy("title")
+        .select("title")
+        .having((_columns, selected) => selected.title.eq("Hello"))
+        .having((_columns, selected) => selected.title.ilike("h%"))
+    }
+
+    byTitle(post)
+  })
+
+  test("keeps the operators of a column named after an Object method in generic code", () => {
+    const entry = declareTable("entry", {
+      toString: t.text,
+    })
+
+    function byText<T extends typeof entry>(table: T) {
+      return from(table)
+        .groupBy("toString")
+        .select("toString")
+        .having((_columns, selected) => selected.toString.ilike("h%"))
+    }
+
+    byText(entry)
+  })
+
   test("gives the callback the value of a query of values, and nothing after an aggregate method, exists, or map", () => {
     const groups = from(post).groupBy("title")
     groups.pluck(() => count()).having((_columns, value) => value.gt(1))
@@ -1718,6 +1881,26 @@ describe("having", () => {
         expectTypeOf(selected).toEqualTypeOf<undefined>()
         return count().gt(1)
       })
+  })
+
+  test("keeps the operators of a value selected by a generic key", () => {
+    function byKey<K extends "id" | "title">(key: K) {
+      return from(post)
+        .groupBy(key)
+        .pluck(key)
+        .having((_columns, value) => value.isNotNull())
+        .having((_columns, value) => value.eq("Hello"))
+    }
+
+    function byTitle<T extends typeof post, K extends "title">(table: T, key: K) {
+      return from(table)
+        .groupBy(key)
+        .pluck(key)
+        .having((_columns, value) => value.ilike("h%"))
+    }
+
+    byKey("title")
+    byTitle(post, "title")
   })
 
   test("types a field by its latest selection, as the result does", () => {

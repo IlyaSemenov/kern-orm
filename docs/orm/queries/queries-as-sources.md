@@ -22,7 +22,7 @@ const repeated = await from(totalsQuery)
 `from(totalsQuery)` starts a new query, whose columns are the fields that `totalsQuery` selects.
 It runs as one SQL statement with `totalsQuery` as a subquery in `FROM`.
 
-Select the fields of the query that you pass, such as by `select("*")` for all the columns of its table.
+Select the fields of the query that you pass, such as by `select("*")` for all the columns that its table has in the database.
 Each must be a column, an expression, an aggregate, or `exists`.
 For a value of a related record, add `expr()`, such as `submission.form.get("name").expr()`.
 [Related records](./relations) and [values from code](./selecting#values-from-code) cannot be columns: select them in the query over the rows instead.

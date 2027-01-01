@@ -35,6 +35,7 @@ import {
   onlyDeleted,
   orderingOperators,
   param,
+  sql,
   sum,
   toSnakeCase,
   unionAll,
@@ -126,6 +127,72 @@ export const fieldsWithOptionalForm = fieldsWithForm
 export const joinForm = defineHelper(schema.field, query =>
   query.leftJoin({ form: schema.form }, field => field.$joined.form.id.eq(field.formId)),
 )
+
+/** Table with computed columns, one of which reads another table; see the file header. */
+export const formWithComputed = declareTable(
+  "form",
+  {
+    id: t.uuid.primaryKey(),
+    name: t.text,
+  },
+  {
+    computed: {
+      upperName: form => sql(t.text)`upper(${form.name})`,
+      fieldCount: form => from(field).where({ formId: form.id }).count(),
+    },
+  },
+)
+
+/** Queries, mutation, and helper that read computed columns; see the file header. */
+export const formsWithComputed = from(formWithComputed)
+  .where({ upperName: "SURVEY" })
+  .orderBy("fieldCount")
+  .select("id", "upperName", form => ({
+    fieldCount: form.fieldCount,
+  }))
+export const allWithComputed = from(formWithComputed).select("*", "upperName")
+export const deletedWithComputed = from(formWithComputed)
+  .where({ upperName: "SURVEY" })
+  .delete()
+  .select("*", "upperName", form => ({
+    fieldCount: form.fieldCount,
+  }))
+export const withUpperName = defineHelper(formWithComputed, query => query.select("upperName"))
+
+/** Selects a generic list of computed columns by name. */
+export function selectOnlyComputed<Keys extends ("upperName" | "fieldCount")[]>(...keys: Keys) {
+  return from(formWithComputed).select(...keys)
+}
+
+/** Selects a generic list of computed columns beside `"*"`; see the file header. */
+export function selectComputed<Keys extends ("upperName" | "fieldCount")[]>(...keys: Keys) {
+  return from(formWithComputed).select("*", ...keys)
+}
+
+/** Reads the value of a computed column by a generic key. */
+export function getComputed<K extends "upperName" | "fieldCount">(key: K) {
+  return from(formWithComputed).get(key)
+}
+
+/** Reusable expression that reads a computed column; see the file header. */
+export const hasUpperName = defineExpression(formWithComputed, (form, name: string) =>
+  form.upperName.eq(name),
+)
+
+/** Function that is generic over the name of a table with a computed column; see the file header. */
+export function declareNamed<Name extends string>(name: Name) {
+  return declareTable(
+    name,
+    {
+      name: t.text,
+    },
+    {
+      computed: {
+        upperName: named => sql(t.text)`upper(${named.name})`,
+      },
+    },
+  )
+}
 
 /** Table and view declaration functions exported by an application; see the file header. */
 export const { declareTable: defineSnakeCaseTable, declareView: defineSnakeCaseView } =

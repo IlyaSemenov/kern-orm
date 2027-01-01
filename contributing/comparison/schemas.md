@@ -145,6 +145,17 @@ A table declared with `singleton: true` holds at most one row, which a query of 
 
 - Orchid ORM, lacks: a table of one row has no declaration of its own, so an application either passes a constant of a sentinel key column to every query, or reads the row of a unique index of `(true)` with `take` and changes it with `all`, whose reason needs a comment at every call, such as `all().take().upsert({ data, create })` ([orchid-orm#752](https://github.com/romeerez/orchid-orm/issues/752)).
 
+## Computed columns
+
+The option `computed` of `declareTable` defines a column by a function that returns an expression over the columns of the table or a query of one value.
+Queries select, filter, sort, and group by its key.
+`"*"` leaves it out.
+
+- Orchid ORM, same: `computed` of a table takes a callback that returns the expressions.
+  Queries select them, also in nested selections, joined tables, and `returning`, and filter and order by them.
+  `*` leaves them out.
+  An expression given as a function is built for each query, and one computed column can read another by a method that reads `this` ([docs](https://github.com/romeerez/orchid-orm/blob/3302410cb48b02e7c65dec837862bc33250254fd/docs/src/guide/computed-columns.md)).
+
 ## Checking tables against the database
 
 `findSchemaMismatches` of `kern-orm/testing` finds the mismatches of the tables of a `Db` and its PostgreSQL schema, such as a missing column, a column of another type or nullability, a key without a unique index, and a required relation without a foreign key.

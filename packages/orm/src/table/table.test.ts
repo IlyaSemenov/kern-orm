@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { getThrownError } from "@kern-orm/test-harness/errors"
 import { defineType as defineDbType } from "kern-db"
 
+import { sql } from "../expression/sql"
 import * as t from "../types"
 
 import type { Column } from "./column"
@@ -16,6 +17,7 @@ import {
   declareView,
   findColumn,
   findKey,
+  isColumnOrComputedKey,
   isKey,
 } from "./table"
 
@@ -34,6 +36,19 @@ describe("declareTable", () => {
         ["__proto__"]: t.text,
       }),
     ).toThrow('Column key "__proto__" of table "form" is not allowed')
+  })
+
+  it("rejects the * column key, which selects all columns, and takes it as a name", () => {
+    expect(() =>
+      declareTable("form", {
+        "*": t.text,
+      }),
+    ).toThrow('Column key "*" of table "form" is not allowed; use columnName("*")')
+    expect(
+      declareTable("form", {
+        all: t.text.columnName("*"),
+      }).columns.all.attributes.name,
+    ).toBe("*")
   })
 
   it("rejects a nullable primary key column", () => {
@@ -463,6 +478,72 @@ describe("declareTable", () => {
       )
     })
   })
+
+  describe("computed", () => {
+    const declare = (computed: unknown) =>
+      declareTable(
+        "event",
+        {
+          id: t.uuid,
+          details: t.jsonb,
+        },
+        { computed } as never,
+      )
+
+    it("keeps the functions apart from the columns, frozen, without calling them", () => {
+      const kind = () => {
+        throw new Error("called")
+      }
+      const event = declare({ kind })
+
+      expect(event.computed).toEqual({ kind })
+      expect(Object.isFrozen(event.computed)).toBe(true)
+      expect(Object.keys(event.columns)).toEqual(["id", "details"])
+      expect(isColumnOrComputedKey(event, "kind")).toBe(true)
+      expect(isColumnOrComputedKey(event, "id")).toBe(true)
+      expect(isColumnOrComputedKey(event, "toString")).toBe(false)
+    })
+
+    it("is undefined without computed columns", () => {
+      expect(declare(undefined).computed).toBeUndefined()
+      expect(declare({}).computed).toBeUndefined()
+      expect(
+        declareTable("event", {
+          id: t.uuid,
+        }).computed,
+      ).toBeUndefined()
+    })
+
+    it("rejects a key that a column has or that is reserved", () => {
+      const compute = () => undefined
+
+      expect(() => declare({ id: compute })).toThrow(
+        'Computed column "id" of table "event" has the key of a column of the table',
+      )
+      expect(() => declare({ $kind: compute })).toThrow(
+        'Computed column "$kind" of table "event" must not start with "$"',
+      )
+      expect(() => declare({ "*": compute })).toThrow(
+        'Computed column "*" of table "event" is not allowed; use another key',
+      )
+      expect(() => declare({ ["__proto__"]: compute })).toThrow(
+        'Computed column "__proto__" of table "event" is not allowed; use another key',
+      )
+    })
+
+    it("rejects a value other than an object of functions", () => {
+      expect(getThrownError(() => declare({ kind: sql(t.text)`'created'` }))).toEqual(
+        new TypeError(
+          'Computed column "kind" of table "event" must be a function that receives the columns and returns an expression',
+        ),
+      )
+      expect(getThrownError(() => declare(() => ({})))).toEqual(
+        new TypeError(
+          'The computed option of table "event" must be an object of functions by the keys of the computed columns',
+        ),
+      )
+    })
+  })
 })
 
 describe("createTableFactory", () => {
@@ -670,6 +751,20 @@ describe("createTableFactory", () => {
 
     expect(defineSnakeCaseTable("invoice", columns, options).schemaName).toBe("billing")
     expect(defineSnakeCaseView("debtor", columns, options).schemaName).toBe("billing")
+  })
+
+  it("keeps the computed columns of the options of a table", () => {
+    const kind = () => undefined
+
+    expect(
+      createTableFactory({ columnName: toSnakeCase }).declareTable(
+        "event",
+        {
+          id: t.uuid,
+        },
+        { computed: { kind } } as never,
+      ).computed,
+    ).toEqual({ kind })
   })
 
   it("keeps the checks of declareTable", () => {
@@ -987,7 +1082,15 @@ describe("declareRows", () => {
     expect(claim.columns.claimId.attributes.name).toBe("claimId")
   })
 
-  it("keeps the checks of the column keys, names, and definitions of declareTable", () => {
+  it("takes * as a column key", () => {
+    const rows = declareRows({
+      "*": t.text,
+    })
+
+    expect(rows.columns["*"].attributes.name).toBe("*")
+  })
+
+  it("keeps the other checks of the column keys, names, and definitions of declareTable", () => {
     expect(
       getThrownError(() =>
         declareRows({

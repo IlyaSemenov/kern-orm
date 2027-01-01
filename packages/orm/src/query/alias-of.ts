@@ -8,7 +8,7 @@ import { isDeclaredRows, isDeclaredSource } from "../table/table"
 
 import { AliasedSource } from "./aliased-source"
 import type { QueryBinding } from "./binding"
-import type { ColumnRefs } from "./column-refs"
+import type { ColumnShapeRefs } from "./column-refs"
 import { isTableQuery } from "./node"
 import { RowsName } from "./rows-of"
 import { SelectQuery } from "./select"
@@ -41,7 +41,7 @@ export class AliasedTable<out T extends AnyRowSource> extends AliasedSource<Alia
 /**
  * Table or view `T` under an alias of SQL text, such as `r` of `FROM job r`, which `aliasOf` returns: interpolated into a template, such as of `$query`, it becomes the name of the table with its alias, and its property of each column is an expression of the column qualified by the alias.
  */
-export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnRefs<T>
+export type TableAlias<T extends AnyRowSource> = AliasedTable<T> & ColumnShapeRefs<T["columns"]>
 
 /**
  * Returns a table or view under an alias of a statement of SQL text, such as of `$query`, for the conditions and expressions that the statement writes with its columns.

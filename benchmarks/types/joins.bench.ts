@@ -93,7 +93,7 @@ bench("query without a join", async () => {
     .select("id", field => ({
       form: field.label,
     }))
-}).types([743, "instantiations"])
+}).types([694, "instantiations"])
 
 bench("join", async () => {
   await tenantDb.field
@@ -102,7 +102,7 @@ bench("join", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1014, "instantiations"])
+}).types([965, "instantiations"])
 
 bench("leftJoin", async () => {
   await tenantDb.field
@@ -111,7 +111,7 @@ bench("leftJoin", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1106, "instantiations"])
+}).types([1057, "instantiations"])
 
 bench("leftJoin by a condition of matches", async () => {
   await tenantDb.field
@@ -122,7 +122,7 @@ bench("leftJoin by a condition of matches", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1535, "instantiations"])
+}).types([1486, "instantiations"])
 
 bench("three joins", async () => {
   await storeDb.orderLine
@@ -135,7 +135,7 @@ bench("three joins", async () => {
       customer: line.$joined.customer.name,
       sku: line.$joined.variant.sku,
     }))
-}).types([1749, "instantiations"])
+}).types([1708, "instantiations"])
 
 bench("helper of a join", async () => {
   await tenantDb.field
@@ -144,7 +144,7 @@ bench("helper of a join", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1993, "instantiations"])
+}).types([1944, "instantiations"])
 
 bench("join of the rows of a query", async () => {
   await tenantDb.field
@@ -155,7 +155,7 @@ bench("join of the rows of a query", async () => {
     .select("id", field => ({
       form: field.$joined.form.name,
     }))
-}).types([1994, "instantiations"])
+}).types([1884, "instantiations"])
 
 bench("leftJoin of a callback", async () => {
   await tenantDb.form
@@ -166,7 +166,7 @@ bench("leftJoin of a callback", async () => {
     .select("id", form => ({
       label: form.$joined.last.label,
     }))
-}).types([2387, "instantiations"])
+}).types([2276, "instantiations"])
 
 bench("query over the rows of a query", async () => {
   await from(
@@ -176,7 +176,7 @@ bench("query over the rows of a query", async () => {
   )
     .where(row => row.total.gt(1))
     .select("formId", "total")
-}).types([1829, "instantiations"])
+}).types([1696, "instantiations"])
 
 bench("two reads of the rows of cte", async () => {
   const totals = cte(
@@ -187,7 +187,7 @@ bench("two reads of the rows of cte", async () => {
   await from(totals)
     .where(row => row.total.eq(from(totals).max("total")))
     .select("formId", "total")
-}).types([2134, "instantiations"])
+}).types([2015, "instantiations"])
 
 bench("leftJoin of the rows of cte", async () => {
   const totals = cte(
@@ -200,7 +200,7 @@ bench("leftJoin of the rows of cte", async () => {
     .select("id", form => ({
       fields: form.$joined.totals.total,
     }))
-}).types([2344, "instantiations"])
+}).types([2230, "instantiations"])
 
 bench("query over the rows of two queries", async () => {
   await unionAll(
@@ -213,7 +213,7 @@ bench("query over the rows of two queries", async () => {
   )
     .where(row => row.text.eq("a"))
     .orderBy("id")
-}).types([3426, "instantiations"])
+}).types([3240, "instantiations"])
 
 bench("query over the rows of two queries with different fields", async () => {
   await unionAll(
@@ -227,4 +227,4 @@ bench("query over the rows of two queries with different fields", async () => {
   )
     .where(row => row.id.eq("a"))
     .orderBy("id")
-}).types([3978, "instantiations"])
+}).types([3876, "instantiations"])

@@ -9,7 +9,7 @@ import type {
   SourceNode,
 } from "../ast/nodes"
 import { noOrder, noProjections } from "../ast/nodes"
-import { findValueProjection } from "../ast/projections"
+import { findValueProjection, isSameValue } from "../ast/projections"
 import type { QueryNode, SelectedNode, SqlSelectedNode } from "../query/node"
 import { isFixedSelection, isNestedSelection, isVaryingSelection } from "../query/node"
 import { getKeyExpression } from "../query/order"
@@ -194,7 +194,7 @@ function readsField(key: ExpressionNode, field: SelectedNode): boolean {
     return isFieldValue(field, key)
   }
   const { expression } = field
-  return expression.kind !== "column" && expression === getKeyExpression(key)
+  return expression.kind !== "column" && isSameValue(expression, getKeyExpression(key))
 }
 
 /**
@@ -215,6 +215,6 @@ function lowerArgument(
   if (groupBy === undefined || node.distinct || groupBy.includes(value)) {
     return value
   }
-  const position = node.groupBy.findIndex(key => getKeyExpression(key) === argument)
+  const position = node.groupBy.findIndex(key => isSameValue(getKeyExpression(key), argument))
   return position === -1 ? value : groupBy[position]!
 }

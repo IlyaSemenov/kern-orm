@@ -10,7 +10,6 @@ import { isExpression, toBooleanExpression, toNode } from "../expression/express
 import type { Operand, OperandMapping, SqlOperandValue } from "../expression/operators/comparison"
 import type { EqualityOperators } from "../expression/operators/equality"
 import { isColumnValues } from "../expression/predicates"
-import { requireColumn } from "../table/table"
 import type { ArgumentOfEach, IsAny } from "../utils/type-helpers"
 
 import type { EqOperand } from "./filters"
@@ -128,13 +127,12 @@ export function matches(
   const conditions: ExpressionNode[] = []
   for (const key of Object.keys(values)) {
     const reference = columns[key]
-    const column = isExpression(reference) ? toNode(reference) : undefined
-    // Types also take computed expressions among the references and values of `any`, which may have no column to match.
-    if (column?.kind !== "column" || column.source.kind !== "table") {
+    const node = isExpression(reference) ? toNode(reference) : undefined
+    // Types also take other expressions among the references and values of `any`, which may have no column to match.
+    if ((node?.kind !== "column" && node?.kind !== "computed") || node.source.kind !== "table") {
       throw new TypeError(`The references of matches have no column "${key}"`)
     }
-    const { type } = requireColumn(column.source.table, column.key)
-    conditions.push(matchColumn(column.source, column.key, type, values[key]))
+    conditions.push(matchColumn(node, values[key]))
   }
   return toBooleanExpression(combineNodes("and", conditions))
 }

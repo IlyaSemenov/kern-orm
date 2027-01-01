@@ -1,10 +1,9 @@
 import type { TableSourceNode } from "../ast/nodes"
-import { createNode } from "../ast/nodes"
-import { toExpression } from "../expression/expression"
 import type { RelatedContext, SchemaContext, UsedRelation } from "../schema/relation"
-import type { AnyRowSource, ColumnShape } from "../table/table"
+import type { AnyRowSource, ColumnShape, ReadableColumns } from "../table/table"
 import type { ColumnTypesOf } from "../type/type"
 
+import { createColumnRef, createComputedRef } from "./computed"
 import { createAllColumnsError, isQueryRows, isUnionRows } from "./query-source"
 import type { GuaranteesRow, RelationRows } from "./rows"
 import type { AnySelectQuery, SelectQuery } from "./select"
@@ -15,8 +14,8 @@ export type ColumnShapeRefs<Columns extends ColumnShape> = {
   readonly [K in keyof Columns]: ColumnTypesOf<Columns[K]["type"]>["expression"]
 }
 
-/** References to the columns of the query source, passed to query callbacks. */
-export type ColumnRefs<T extends AnyRowSource> = ColumnShapeRefs<T["columns"]>
+/** References to the columns and the computed columns of the query source, passed to query callbacks. */
+export type ColumnRefs<T extends AnyRowSource> = ColumnShapeRefs<ReadableColumns<T>>
 
 // Without relations for a context of any table, `DbQuery` of a `Db` keeps accepting queries of every schema context.
 // `$through` and `$joined` come from the context itself, since a condition on the context here would cost every callback more.
@@ -83,8 +82,8 @@ export const noContext: QueryContext = /* @__PURE__ */ Object.freeze({
   joined: undefined,
 })
 
-// The relations are own enumerable properties like the columns, so that the references and a spread of them hold every field their type has.
-/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, the relations of `context`, the columns of the table that `context` goes through as `$through`, and those of its joined sources as `$joined`. */
+// The computed columns and the relations are own enumerable properties like the columns, so that the references and a spread of them hold every field their type has.
+/** Creates the references of the callbacks of queries over `source`: expressions of its columns, each with the type of its column, those of its computed columns, the relations of `context`, the columns of the table that `context` goes through as `$through`, and those of its joined sources as `$joined`. */
 export function createSelectionRefs(source: TableSourceNode, context: QueryContext): object {
   const { through, joined } = context
   const refs: Record<string, unknown> =
@@ -92,7 +91,7 @@ export function createSelectionRefs(source: TableSourceNode, context: QueryConte
       ? {}
       : Object.create(createSourceGetters(through, joined))
   const { table } = source
-  const { columns } = table
+  const { columns, computed } = table
   const unreadable = isQueryRows(table) ? table.unreadable : undefined
   if (isUnionRows(table)) {
     // No column has a key that starts with `$`.
@@ -103,7 +102,16 @@ export function createSelectionRefs(source: TableSourceNode, context: QueryConte
     if (unreadable !== undefined && Object.hasOwn(unreadable, key)) {
       Object.defineProperty(refs, key, unreadable[key]!)
     } else {
-      refs[key] = toExpression(createNode({ kind: "column", source, key }), columns[key]!.type)
+      refs[key] = createColumnRef(source, key, columns[key]!.type)
+    }
+  }
+  if (computed !== undefined) {
+    for (const key of Object.keys(computed)) {
+      // A getter, so that a callback calls the functions of only the computed columns that it reads.
+      Object.defineProperty(refs, key, {
+        enumerable: true,
+        get: () => createComputedRef(source, key),
+      })
     }
   }
   return Object.defineProperties(refs, context.relations)

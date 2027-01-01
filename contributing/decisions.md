@@ -15,7 +15,7 @@ Query objects, their types, and the methods that choose rows.
 - [`catch` and `finally` typed by the binding](decisions/queries/catch-and-finally-typed-by-binding.md): accessors that return `undefined` for an unbound query, rather than methods typed by `this`, which cost less to check.
 - [Dynamic column keys in `select`](decisions/queries/dynamic-column-keys.md): optional fields for keys a call may omit.
 - [Column keys typed as string literals](decisions/queries/string-literal-column-keys.md): a key typed as a member of a string enum is not told as the column of its value, rather than naming each field of every selection by the name of its key.
-- [Column keys before a callback of `select`](decisions/queries/keys-before-a-callback-of-select.md): an overload after that of a callback and two more for errors, rather than one that infers all arguments as one tuple, which loses the fields of a generic callback.
+- [`"*"`, column keys, and a callback in `select`](decisions/queries/keys-before-a-callback-of-select.md): an overload for keys before a callback, one for keys with `"*"` among them, and two more for errors, rather than one that infers all arguments as one tuple, which loses the fields of a generic callback.
 - [Row locks rejected by the state in types](decisions/queries/row-lock-state.md).
 - [Relations in the references of callbacks](decisions/queries/relations-in-callbacks.md).
 - [One parameter of `$execute` for every class of query](decisions/queries/execute-parameter.md).
@@ -167,6 +167,7 @@ The SQL that loads nested queries and relations.
 - [Physical names of declared columns](decisions/schemas/physical-names-of-declared-columns.md): a column of a declared table or view holds its name there, and another declaration of a table or view names it again by its key, rather than a name kept in every declaration, only a name of `columnName` kept, or a name read from the key of each declaration.
 - [Read-only view descriptors](decisions/schemas/read-only-views.md): how the descriptor restricts writes and checks the database object.
 - [Singleton tables](decisions/schemas/singleton-tables.md): an option of a table whose queries start as queries of its row.
+- [Computed columns](decisions/schemas/computed-columns.md): an option of a table with a function for each column, whose expression is built on each read, rather than columns of a schema that read relations, a callback of all of them, or an expression kept by the source.
 - [Many-to-many relations](decisions/schemas/many-to-many-relations.md): `many` takes the join table as `through`, rather than a function of its own or relations named or chained instead of tables, and the query joins the table and gives its columns to the callbacks as `$through`, rather than testing it with `EXISTS`.
 - [Conditions of relations](decisions/schemas/conditions-of-relations.md): an object of constants compared by SQL `=`, which can complete the key of a relation `one`, rather than a callback or `eq` of the type, and without `required: true`.
 - [Database of the current context](decisions/schemas/database-of-the-current-context.md): a function that returns the database, which a `Db` checks only in the callbacks of its own transactions and sessions, rather than in every transaction of the async context or not at all.

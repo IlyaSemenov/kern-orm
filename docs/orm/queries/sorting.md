@@ -26,7 +26,7 @@ const forms = await db.form.orderBy({ [sort.column]: sort.direction }).select("i
 
 ## Callbacks
 
-To sort by a computed value, pass a callback that returns it.
+To sort by a computed value, pass a callback that returns it, or the key of a [computed column](../tables#computed-columns) of the table.
 For example, sort by name ignoring case by converting each name to lowercase.
 
 ```ts
@@ -248,7 +248,7 @@ const formsQuery = db.form.orderBy("name", "id").select("id", "name")
 const page = await formsQuery.after(lastForm).limit(20)
 ```
 
-To sort by another value, such as a column of a [joined table](./joins#pagination) or an [expression](#expressions), select it and sort by the selected field:
+To sort by another value, such as a [computed column](../tables#computed-columns), a column of a [joined table](./joins#pagination), or an [expression](#expressions), select it and sort by the selected field:
 
 ```ts
 const titlesQuery = db.form

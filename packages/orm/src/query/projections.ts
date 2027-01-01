@@ -1,15 +1,15 @@
 import { isRecordKey, SqlQuery } from "kern-db/builder"
 
 import type { ExpressionNode, ScalarProjection, TableSourceNode } from "../ast/nodes"
-import { createList, createNode } from "../ast/nodes"
+import { createList } from "../ast/nodes"
 import { getType, isExpression, toFunctionOperandNode, toNode } from "../expression/expression"
-import { requireColumn } from "../table/table"
 import type { AnyType } from "../type/type"
 
 import type { AggregateMethod } from "./aggregate"
 import { addFallback, isAggregateProjection, projectAggregate } from "./aggregate"
 import type { QueryContext } from "./column-refs"
 import { createSelectionRefs } from "./column-refs"
+import { getReadableType, requireReadableNode } from "./computed"
 import { TransformedQuery } from "./conversion"
 import { isExistsProjection } from "./exists"
 import { Fixed } from "./fixed"
@@ -23,7 +23,7 @@ import { SelectQuery } from "./select"
 /**
  * Creates the fields of `select` over `source`, appending new keys and replacing existing ones in place.
  *
- * `args` are the arguments of `select`: `"*"` first or column keys, followed by an optional callback.
+ * `args` are the arguments of `select`: keys of columns and computed columns, `"*"` for all columns of the database, then an optional callback.
  * The callback receives the references of `source` with the relations of `context`, and returns a selection.
  */
 export function mergeProjections(
@@ -46,7 +46,7 @@ export function mergeProjections(
           createSelectionRefs(source, context),
         ),
       )
-    } else if (index === 0 && arg === "*") {
+    } else if (arg === "*") {
       if (isUnionRows(source.table)) {
         throw createAllColumnsError()
       }
@@ -75,7 +75,7 @@ export function addSelection(
 }
 
 /**
- * Builds a scalar projection from a column key or a callback returning an expression or a query of one value.
+ * Builds a scalar projection from the key of a column or a computed column or a callback returning an expression or a query of one value.
  * A scalar query supplies its `expr` value, which is `NULL` without a row.
  * An aggregate method projects the aggregate result and takes its type from the aggregate, so counts accept a raw argument.
  * `delimiter` is the delimiter of `stringAgg`.
@@ -103,8 +103,9 @@ export function projectValue(
     type = getType(value)
   } else {
     key = arg as string
-    type = requireColumn(source.table, key).type
-    expression = createNode({ kind: "column", source, key })
+    const node = requireReadableNode(source, key)
+    type = getReadableType(node)
+    expression = node
   }
 
   if (method !== "select" && method !== "get" && method !== "pluck") {

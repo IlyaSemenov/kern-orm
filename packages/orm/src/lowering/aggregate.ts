@@ -111,6 +111,7 @@ function refersToSources(node: ExpressionNode, query: QueryNode): boolean {
     case "column":
       return bindsReference(query, node.source)
     case "selectedField":
+    case "computed":
       return refersToSources(node.expression, query)
     case "aliasColumn":
     case "alias":

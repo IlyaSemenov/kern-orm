@@ -55,3 +55,5 @@ type QueryWhereFilter<S extends SelectQueryState> = [S] extends [unknown]
   - An intersection of `this` with a whole query takes about 200 more instantiations for each query.
   - The overload that changes the state, placed first and guarded by the state, rejects a function generic over the state of its query and adds about 208 instantiations to a query.
   - A further overload of concrete queries before the one of the constraint types every form and keeps generic functions, but takes about 27% more instantiations for a filter of a value of a query and 16% for a filter of a required relation, and shows in declarations and editors.
+
+On a table with columns typed as `Record<string, typeof t.text>` and a numeric computed column `count`, `where({ count: 1 })` fails the string index of the filter, so use `where(row => row.count.eq(1))`.

@@ -183,6 +183,20 @@ export interface SelectedFieldNode {
   readonly expression: ExpressionNode
 }
 
+/**
+ * Computed column `key` of the table of `source`, which lowering replaces with `expression`, what its function returned for this reference.
+ *
+ * It names the column, since each reference has nodes and parameters of its own, while a sort key or a key of a group must be recognized as the selected column.
+ */
+export interface ComputedNode {
+  readonly kind: "computed"
+  readonly source: TableSourceNode
+  readonly key: string
+  readonly expression: ExpressionNode
+  /** Type of the values of `expression`. */
+  readonly type: AnyType
+}
+
 export interface ComparisonNode {
   readonly kind: "comparison"
   readonly operator:
@@ -329,6 +343,7 @@ export type ExpressionNode =
   | ValuesNode
   | NestedQueryNode
   | SelectedFieldNode
+  | ComputedNode
   | ComparisonNode
   | BetweenNode
   | BinaryNode
